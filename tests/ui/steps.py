@@ -1169,12 +1169,15 @@ def picture_equals(c, a, b):
 
 @step(r'the picture "([^"]+)" has black beside the still')
 def picture_black_beside(c, name):
-    """S5: the machine stands (Pause), the still is smaller than the canvas, and the canvas beside it is black, never white: the strips at the left and right edge."""
+    """S5 (D2): the machine stands (Pause), the still is narrower than the canvas, and the canvas beside it is black, never white. The strips are inside the
+    canvas, between its edge and the still: at 720p the canvas is x 160-1120, y 90-630, the still of the test core x 264-1016 (the baseline without D2
+    shows them white there, issue #459). Above y 0.2 the right strip would meet the PAUSED tag. The pillarbox outside the canvas is black in any case and
+    proves nothing. Whether the still itself is there is overlay_vc20.feature's S5 (issue #459: black in the emulator, before T335 too)."""
     path = os.path.join(emu_mod.OUT, name + ".png")
-    n, _, allp, _w = _frac(path, 0.35, 0.35, 0.65, 0.65, lambda r, g, b: not _is_black(r, g, b))   # a screen with nothing on it is black beside nothing: the still has to be there, in the same picture
-    if allp == 0 or n * 100 < allp * 5:
-        raise AssertionFailed("%s: the still is not there: only %d of %d pixels in the middle are not black" % (name, n, allp))
-    for box in ((0.0, 0.1, 0.04, 0.9), (0.96, 0.1, 1.0, 0.9)):
+    w, h = struct.unpack(">II", open(path, "rb").read()[16:24])    # the PNG header (IHDR), as _frac reads it
+    if (w, h) != (1280, 720):
+        raise AssertionFailed("%s: the step knows the strips of 720p only, the picture is %dx%d" % (name, w, h))
+    for box in ((0.135, 0.2, 0.195, 0.85), (0.805, 0.2, 0.865, 0.85)):
         n, _, allp, _w = _frac(path, box[0], box[1], box[2], box[3], _is_black)
         if allp == 0:
             raise AssertionFailed("%s: no pixels beside the still to look at" % name)
