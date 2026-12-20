@@ -47,7 +47,7 @@ case "$lane" in
 sdk)
   case "$step" in
     # 2: the units of the base and the shared libraries (the suite `coreapp`: the units that name no core)
-    unit) "$ROOT/ci/apptests.sh" --tier fast coreapp ;;
+    unit) "$ROOT/ci/apptests.sh" --tier fast coreapp loader ;;     # loader: the library loader links the base's services too (MultiCore ran it in its own apptests job)
     # 6: the base, the shared libraries, the sub-apps (.u2a), the base archives and the SDK package (ci/trxapps.sh, its part sdk)
     build) TRXAPPS_ONLY=sdk "$ROOT/ci/trxapps.sh" ;;
     # 7: the package checks itself - the example library, its menu record and the example core's app built from the unpacked package alone; then the example's app with the overlay test library (D19)
