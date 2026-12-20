@@ -3,6 +3,7 @@
 #include "ops.h"
 #include "ops_glue.h"
 #include "settings.h"
+#include "regset.h"
 #include "drvtab.h"
 #include <stdio.h>
 #include <string.h>
@@ -55,7 +56,7 @@ bool volume_is_generic(const Setting &s)
 
 static int op_volume(CoreCtx *c, const OpArgs &a, OpOut &)
 {
-    c->io->master_volume(volume_byte(a.i(0)));
+    c->io->master_volume(volume_muted() ? 0 : volume_byte(a.i(0)));   // T335 D3: a freeze's silence stays when the person turns Volume in the open menu; the unfreeze writes the new value
     return OPE_OK;
 }
 static const ArgSpec volume_args[] = { ARG_INT("value", 0, VOLUME_STEPS - 1) };
@@ -93,4 +94,39 @@ void volume_register(OpRegistry &r)
 {
     r.add_op(VOLUME_OP, volume_args, 1, op_volume);
     r.add_op("volume.change", change_args, 1, op_change);
+}
+
+// T335 D3: a freeze mutes the core's Volume and the end of the freeze puts the stored value back. The register is written, the setting never: nothing is stored for the mute, so a crash during the
+// freeze leaves the stored value as the person set it, and the next start applies that. Three kinds of Volume item, as above: the base's own (the host's master volume byte), a register
+// the core binds (the byte of the register is the OR of every setting bound to it: the item's part is the one that goes to its lowest value), and a core's own operation (its first value).
+static bool g_muted;
+
+void volume_reset()
+{
+    g_muted = false;
+}
+
+bool volume_muted()
+{
+    return g_muted;
+}
+
+void volume_freeze(CoreCtx *c, bool mute)
+{
+    if (mute == g_muted) {
+        return;
+    }
+    g_muted = mute;
+    const int i = c->settings && c->desc ? c->settings->find(VOLUME_KEY) : -1;
+    if (i < 0 || !c->io) {
+        return;
+    }
+    const Setting &s = c->desc->settings[i];
+    if (volume_is_generic(s)) {
+        c->io->master_volume(mute ? 0 : volume_byte(c->settings->value(i)));
+    } else if (s.bind) {
+        regset_commit(c, s.bind->reg);                     // regset_part carries the Volume item at its lowest value while muted: the other items' bits stay as they were
+    } else if (s.apply) {
+        regset_apply_setting(c, i);                        // the mute is in regset_apply_setting: the item's first value while muted
+    }
 }

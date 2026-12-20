@@ -107,4 +107,9 @@ void trx_lv_yield_layer(void);
 void trx_lv_suspend(void);
 void trx_lv_resume(void);
 
+// T335: the flip of a caller of the screen service. begin: the buffer at addr is shown from the next frame start (PX_BACK), the flip-done interrupt is armed; wait: returns true when it came
+// (or when there is no interrupt to wait for), false after timeout_ms. Any task; only while the layer is not LVGL's (trx_lv_suspend()).
+void trx_lv_flip_begin(uint32_t addr);
+bool trx_lv_flip_wait(uint32_t timeout_ms);
+
 #endif

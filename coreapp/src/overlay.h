@@ -59,7 +59,7 @@ const char *ovl_row_check(const UiElementRow &r);
 int ovl_merge(const UiElements *base, const UiElements *core, UiElements *out, char *why, int whylen);
 
 // ---- the state table (S1) ---------------------------------------------------------------------------------------------------------------------------------------------
-enum { OVH_CORE = 0, OVH_UI = 1 };         // who drives the pixel layer: the core's picture (the host's own picture, or the core's frame buffer), or the base's LVGL
+enum { OVH_CORE = 0, OVH_UI = 1, OVH_APP = 2 };   // who drives the pixel layer: the core's picture (the host's own picture, or the core's frame buffer), the base's LVGL, or a caller of the screen group (T335: LVGL idles, the layer's registers are the caller's)
 struct OvState {
     bool menu;                             // the open menu, a message, the picture question: LVGL's full screen is up
     bool stopped;                          // the machine is held: for the menu, or paused
@@ -68,6 +68,7 @@ struct OvState {
     bool still;                            // a still surface exists (the base's capture of the stopped machine, or a library's)
     bool live_key;                         // the page of the open menu lets the picture through (Timewarp)
     bool elems;                            // at least one element that is not the still is shown by a library or the base
+    bool app;                              // T335: a library or an application holds the picture (svc_screen.h): nothing of the base's is drawn
     uint8_t alpha;                         // the layer's alpha for the open menu: the menu's alpha (ui.cc)
 };
 struct OvPlan {
@@ -204,6 +205,10 @@ public:
     void menu(bool up);
     void frozen(bool on);                  // the machine is held for the menu
     void paused(bool on);
+    // T335: a caller of the screen group holds the layer (screensvc.h): the plan's holder is OVH_APP, whatever the menu or the machine do, until app(false). Takes effect by the UI task's next settle;
+    // from another task the call waits for it (200 ms at most), as remove() does.
+    bool app(bool on);                     // true: the UI task has settled and the plan is the wanted one (holder OVH_APP, or not); false: it did not within 200 ms
+    bool app_held() const { return app_; }
     void live_key(bool on);
     void look(uint8_t alpha);              // the menu's alpha (ui.cc)
     // The menu's close has begun (before the core's menu_closed hook), until the next menu(): a library's still that goes meanwhile asks for no new still of the base's while the menu is
@@ -218,6 +223,10 @@ public:
     int remove(int owner, int el);
     // T256 D11: paints the frame the machine drew last into the library's surface as the element `name` lies on the canvas (the SDK's frame()). Runs in the calling task.
     int paint_frame(int owner, const char *name, const SvcSurface *sf);
+    // T335 (the screen group's grab): the frame the machine drew last, fitted to pw x ph pixels with its top left at x, y of the surface; the part inside the surface is written. OVL_E_NOFRAME: none.
+    int paint_picture(int owner, const SvcSurface *sf, int x, int y, int pw, int ph);
+    // Waits until the UI task has drawn the text calls made before (200 ms at most); the UI task settles itself.
+    void flush_text() { sync_ui(); }
     // T256 fix round: the size of the canvas the elements are placed on now (the SDK's canvas()). OVL_E_NOSERVICE (w and h untouched) while no core's table is set.
     int canvas(int *w, int *h) const;
     // The library's source of the screen colours (null: the base's again); one per core, the last call counts. After drop_owner(owner) it is never called again.
@@ -260,7 +269,7 @@ private:
     };
     void settle();
     void drop_text_of(const uint16_t *px);
-    void sync_ui();                        // a surface was taken away: the UI task has settled before this returns (or after 200 ms, with a line in the log)
+    bool sync_ui();                        // a surface was taken away: the UI task has settled before this returns (true), or did not within 200 ms (false, with a line in the log)
     void place_slots();                    // every element's rectangle on the canvas of now (the lock is held)
     void build_scene(OvScene *sc, bool *elems, bool *lib_still) const;
     void take_still();
@@ -279,7 +288,7 @@ private:
     bool retake_;                          // a library's still went while the machine stands: the base takes its own again at the next settle (not while closing_)
     OvPalette pal_;                        // a library's source of the screen colours, null: the base's
     int pal_owner_;
-    bool menu_up_, frozen_, paused_, live_key_, closing_;
+    bool menu_up_, frozen_, paused_, live_key_, closing_, app_;
     bool was_standing_;
     uint8_t alpha_;
     TextCall text_[OVL_TEXT_MAX];

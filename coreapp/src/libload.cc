@@ -4,6 +4,7 @@
 #include "ctx.h"
 #include "contrib.h"
 #include "overlay.h"
+#include "screensvc.h"
 #include "writeback.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -76,6 +77,8 @@ LibLoader::LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor)
     overlay_svc_ = 0;
     memset(&wb_, 0, sizeof(wb_));
     wb_svc_ = 0;
+    memset(&screen_, 0, sizeof(screen_));
+    screen_svc_ = 0;
     api_.struct_size = sizeof(api_);
     api_.abi_major = U2A_ABI_MAJOR;
     api_.abi_minor = base_minor;
@@ -95,6 +98,7 @@ LibLoader::LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor)
     api_.board = 0;
     api_.overlay = 0;
     api_.wb = 0;                                        // add_services
+    api_.screen = 0;
 }
 
 void LibLoader::set_ctx(CoreCtx *c)
@@ -821,6 +825,9 @@ void LibLoader::discard(int si)
     }
     if (overlay_svc_) {
         overlay_svc_->drop_owner(si);                   // T256: the image's elements go at once, before its memory does
+    }
+    if (screen_svc_) {
+        screen_svc_->drop_owner(si);                    // T335 D1: the picture a library took goes back to the base when the library ends, before its memory does
     }
     if (wb_svc_) {
         wb_svc_->drop_owner(si);                        // D51: the image's medium is written (Auto) and dropped while its writer's code is still there

@@ -26,10 +26,11 @@
  
  // True on a bitstream with the RGB565 pixel layer.
  bool trx_lv_available(void);
-@@ -43,10 +60,34 @@
+@@ -43,10 +60,40 @@
  // (trx_lv_yield_layer): the caller then shuts the UI down with trx_lv_close().
  int trx_lv_handler(void);
  
+-// UI task: global alpha of the layer (255 opaque .. 0 invisible), written now.
 +// T146: the two frame buffers (both NULL while the port is not open). The one LVGL does not render into is free for the
 +// caller (a file read, the encoder) until LVGL needs it.
 +void trx_lv_buffers(uint16_t **a, uint16_t **b);
@@ -44,7 +45,8 @@
 +// one the user feels. Does nothing when the layer was taken away or suspended.
 +void trx_lv_refresh_now(void);
 +
- // UI task: global alpha of the layer (255 opaque .. 0 invisible), written now.
++// UI task: global alpha of the layer (255 opaque .. 0 invisible), written now when the layer is up, else with the first picture.
++// The layer going off (close, yield, suspend) sets it back to 255.
  // False when the layer was taken away.
  bool trx_lv_set_alpha(uint8_t alpha);
  
@@ -52,16 +54,21 @@
 +// own picture). Off is the default; the key is written now when the layer is up, else with the first picture.
 +void trx_lv_set_key(bool on, uint16_t rgb565);
 +
-+// T107 5.9, a core whose layer scales to an output size (PX_OSIZE): where the menu goes in the output, x/y of its top left and w/h of its size
-+// in output pixels. Kept; written with the first picture of every menu opening (layer_up) and at once to a menu that is up (the layer goes
-+// off for it and back on). Until it is called the layer is TRX_LV_SCALE times its source, centred in 1920 x 1080 (TRX_LV_X0 / TRX_LV_Y0). The
-+// host's pix_layer has PX_OSIZE on every bitstream (T164 WP5), so the size is always written.
++// T107 5.9: where the menu goes in the output, x/y of its top left and w/h of its size in output pixels (a whole multiple of the canvas,
++// trx_canvas_for). Kept; written with the first picture of every menu opening (layer_up) and at once to a menu that is up (the layer goes
++// off for it and back on). Until it is called the layer is TRX_LV_SCALE times its source, centred in 1920 x 1080 (TRX_LV_X0 / TRX_LV_Y0).
++// T228: not every bitstream's pix_layer has PX_OSIZE. The MultiCore host's sizes by it and does not read PX_CTRL b5:4; TRX64-Ultimate's
++// (trx64u.cor) has none and scales by b5:4. So the size goes to PX_OSIZE and its whole factor over the canvas (trx_canvas_factor) to b5:4.
 +void trx_lv_set_place(int x, int y, int w, int h);
++
++// T164 D10a: the canvas LVGL draws on, w x h pixels (at most TRX_LV_W wide and TRX_LV_W x TRX_LV_H pixels in all: 800 x 600 fits). 960 x 540 until it is called. It is the mode's own size
++// below 960 wide (app/video/trxcanvas.h). The layer is off until the next flush, which draws the whole screen; the caller builds its views again.
++void trx_lv_set_canvas(int w, int h);
 +
  // UI task: layer off (if still ours), display deleted, lv_deinit, buffers freed.
  void trx_lv_close(void);
  
-@@ -55,4 +96,9 @@
+@@ -55,4 +102,14 @@
  // and immediate when LVGL is not running.
  void trx_lv_yield_layer(void);
  
@@ -69,5 +76,10 @@
 +// rendering); resume() = the next trx_lv_handler() redraws the whole screen and switches the layer on. Both from the UI task.
 +void trx_lv_suspend(void);
 +void trx_lv_resume(void);
++
++// T335: the flip of a caller of the screen service. begin: the buffer at addr is shown from the next frame start (PX_BACK), the flip-done interrupt is armed; wait: returns true when it came
++// (or when there is no interrupt to wait for), false after timeout_ms. Any task; only while the layer is not LVGL's (trx_lv_suspend()).
++void trx_lv_flip_begin(uint32_t addr);
++bool trx_lv_flip_wait(uint32_t timeout_ms);
 +
  #endif

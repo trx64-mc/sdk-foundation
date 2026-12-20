@@ -309,6 +309,21 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.7.0 (base API 4.5, T335)
+
+The base API is 4.5 (4.4 is released with SDK 0.6.8 and stays as it was). A library built against 4.0 to 4.4 loads and runs on 4.5 unchanged. A library that calls the group `api->screen`, `freeze_start` or the freeze call writes `needs base >= 4.5`.
+
+- **A library or an application takes the whole picture and gives it back (T335, `api.md` 4.19).** The new group `api->screen` (after `api->wb`): `take` while the machine is
+  frozen, `show` of an RGB565 buffer of the caller's own at a place and size of its choice (the base flips the pixel layer at the next frame start, so a caller draws into the back buffer of
+  two), `wait_flip`, `key`, `alpha`, `text`, `grab` of the machine's last frame, `info` (output size, canvas, what the layer can do, where the live picture lies as the base models it) and
+  `give_back`. The menu key always belongs to the base: one press takes the picture back and calls the caller's `lost`; the end of the caller takes it back too. A library checks
+  `LIB_API_COVERS(api, screen)` first.
+- **The base is black (T335 D2).** LVGL's bottom layer is black instead of white, and a change of the still redraws only what changed.
+- **A freeze mutes the core's Volume (T335 D3, `api.md` 4.19.5).** At every freeze start the base writes 0 to the core's Volume register without changing the stored setting; the end of the
+  freeze writes the stored value back before the machine runs.
+- **A hook at every freeze start, and a freeze a library starts (T335 D7, `api.md` 9.7.15, 4.19.14).** `CoreHooks::freeze_start`, the counterpart of `menu_closed`, and
+  `api->screen->freeze(flags, lost, user)`: the same path as the menu key (the hook, the volume, then the menu or, with `SCR_FREEZE_TAKE`, the caller's picture).
+
 ## What is new in 0.6.8 (base API 4.4, T333)
 
 The base API is 4.4 (4.3 is released with SDK 0.6.6 and 0.6.7 and stays as it was). A library built against 4.0 to 4.3 loads and runs on 4.4 unchanged.

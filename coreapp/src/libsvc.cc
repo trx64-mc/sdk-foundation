@@ -7,6 +7,7 @@
 #include "corefolder.h"
 #include "descrec.h"
 #include "overlay.h"
+#include "screensvc.h"
 #include "writeback.h"
 #include "ops_glue.h"
 #include <stddef.h>
@@ -521,6 +522,58 @@ struct LibSvc {
         return l->overlay_svc_ && w && h ? l->overlay_svc_->canvas(w, h) : OVL_E_NOSERVICE;
     }
 
+    // ---- screen (svc_screen.h): the service is the base's (screensvc.h); the caller is the slot owner_at names, as for the overlay group, so what a library took goes with it
+    static int scr_take(void (*lost)(void *), void *user)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->take(l->owner_at(__builtin_return_address(0)), lost, user) : SCR_E_NOSERVICE;
+    }
+    static int scr_give_back()
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->give_back(l->owner_at(__builtin_return_address(0))) : SCR_E_NOSERVICE;
+    }
+    static int scr_info(SvcScreenInfo *out)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->info(l->owner_at(__builtin_return_address(0)), out) : SCR_E_NOSERVICE;
+    }
+    static int scr_show(const SvcSurface *b, int x, int y, int ow, int oh)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->show(l->owner_at(__builtin_return_address(0)), b, x, y, ow, oh) : SCR_E_NOSERVICE;
+    }
+    static int scr_wait_flip(uint32_t ms)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->wait_flip(l->owner_at(__builtin_return_address(0)), ms) : SCR_E_NOSERVICE;
+    }
+    static int scr_key(bool on, uint16_t rgb)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->key(l->owner_at(__builtin_return_address(0)), on, rgb) : SCR_E_NOSERVICE;
+    }
+    static int scr_alpha(uint8_t a)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->alpha(l->owner_at(__builtin_return_address(0)), a) : SCR_E_NOSERVICE;
+    }
+    static int scr_grab(const SvcSurface *b, int x, int y, int pw, int ph)
+    {
+        LibLoader *l = L();
+        if (!l->overlay_svc_) {
+            return SCR_E_NOSERVICE;
+        }
+        const int rc = l->overlay_svc_->paint_picture(l->owner_at(__builtin_return_address(0)), b, x, y, pw, ph);
+        return rc == 0 ? SCR_OK : rc == OVL_E_NOFRAME ? SCR_E_NOFRAME : rc == OVL_E_NOSERVICE ? SCR_E_NOSERVICE : SCR_E_ARG;
+    }
+    static int scr_freeze(uint32_t flags, void (*lost)(void *), void *user)
+    {
+        LibLoader *l = L();
+        return l->screen_svc_ ? l->screen_svc_->freeze(l->owner_at(__builtin_return_address(0)), flags, lost, user) : SCR_E_NOSERVICE;
+    }
+    static const char *scr_error(int code) { return ScreenSvc::error(code); }
+
     // ---- board (svc_board.h)
     static uint32_t fpga_caps() { return L()->host_->fpga_caps(); }
     static bool is_commodore() { return L()->host_->is_commodore(); }
@@ -801,6 +854,7 @@ void LibLoader::add_services()
     api_.board = &board_;
     api_.overlay = &overlay_;
     api_.wb = &wb_;
+    api_.screen = &screen_;
     api_.io = LibSvc::has_window(ctx_) ? &io_ : 0;
     memset(&sync_, 0, sizeof(sync_));
     sync_.size = sizeof(sync_);
@@ -917,6 +971,20 @@ void LibLoader::add_services()
     wb_.file_write = LibSvc::wbs_fwrite;
     wb_.file_size = LibSvc::wbs_fsize;
     wb_.error = LibSvc::wbs_error;
+
+    memset(&screen_, 0, sizeof(screen_));
+    screen_.size = sizeof(screen_);
+    screen_.take = LibSvc::scr_take;
+    screen_.give_back = LibSvc::scr_give_back;
+    screen_.info = LibSvc::scr_info;
+    screen_.show = LibSvc::scr_show;
+    screen_.wait_flip = LibSvc::scr_wait_flip;
+    screen_.key = LibSvc::scr_key;
+    screen_.alpha = LibSvc::scr_alpha;
+    screen_.text = LibSvc::ovl_text;
+    screen_.grab = LibSvc::scr_grab;
+    screen_.freeze = LibSvc::scr_freeze;
+    screen_.error = LibSvc::scr_error;
 }
 
 // where a file of the menu goes: the folder the menu was on (MenuCtl::note_folder), else the first medium; the extension is added when the name has none

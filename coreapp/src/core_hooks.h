@@ -100,6 +100,13 @@ typedef struct CoreHooks {
     // slot_steps: non-zero says that slot_mount loads in steps (SLOT_MORE above). The base sets ctx.job_step() inside slot_mount only for a table that reaches this member
     // and sets it: a library built against base 4.1 or earlier (its table ends before it) or one that leaves it 0 never sees job_step() true there and loads in one call.
     uint32_t slot_steps;
+    // ---- new in 4.5 (T335) -----------------------------------------------------------------------------------------------------------------------------------------
+    // freeze_start: a freeze has begun, by any way (the menu key, a library's api->screen->freeze(), a hotkey): the machine is stopped (PAUSED seen, or the descriptor's timeout run out) and the base
+    // is about to mute the core's Volume (the register, never the stored setting) and show the menu, or the picture of the library that asked for the freeze with SCR_FREEZE_TAKE. The counterpart
+    // of menu_closed: once per freeze, and a machine that is held already is not frozen again. The hook arms what the core's debugger needs while the machine stands (the monitor's observers watch for
+    // the next stop of the machine; the ring takes its frame). No result: it cannot refuse. Task, locks and the rules of blocking: those of menu_closed (the application's main loop; the core lock is NOT held, no poll is in the core
+    // and none starts until the freeze ends). The menu is not shown yet when the hook runs.
+    void (*freeze_start)(void);
 } CoreHooks;
 
 #ifdef __cplusplus

@@ -2,4 +2,4 @@
 version = "0.3.6"
 # The base API this image offers to libraries and applications (T239.3 S5): the same number as U2A_ABI_MAJOR.U2A_BASE_MINOR in coreapp/src/libfmt.h,
 # checked by tools/sdk_api.py (lint). The SDK package names it in VERSION and README.md.
-base_api = "4.4"
+base_api = "4.5"

@@ -12,6 +12,7 @@
 #include "d1541_fs.h"
 #include "boot.h"
 #include "video.h"
+#include "screensvc.h"
 #include "videomode.h"
 #include "corereport.h"
 #include "start.h"
@@ -143,6 +144,8 @@ public:
     uint32_t r32(uint32_t reg) { return trx_io_read32(TRX_IO_BASE + reg); }
     void menu_place(int x, int y, int w, int h) { trx_lv_set_place(x, y, w, h); }
     void menu_canvas(int w, int h) { ui_set_canvas(w, h); }
+    void flip_begin(uint32_t addr) { trx_lv_flip_begin(addr); }
+    bool flip_wait(uint32_t ms) { return trx_lv_flip_wait(ms); }
 };
 
 CoreCtx ctx;
@@ -242,6 +245,41 @@ private:
     SemaphoreHandle_t grab_mx_ = 0;
 };
 static BoardOverlayHost ov_host;
+
+// T335: what the screen service asks of the board. The layer is the caller's through the overlay service (OverlaySvc::app: LVGL idles); a freeze() request opens the menu as the menu key does.
+class BoardScreenHost : public ScreenHost {
+public:
+    void bind() { if (!mx_) mx_ = xSemaphoreCreateMutex(); }
+    void lock() { if (mx_) xSemaphoreTake(mx_, portMAX_DELAY); }
+    void unlock() { if (mx_) xSemaphoreGive(mx_); }
+    bool frozen() { return ctx.started && ctx.frozen && ctx.menu_open; }
+    bool started() { return ctx.started; }
+    bool layer_app(bool on) { OverlaySvc *o = ui_overlay(); return o && o->app(on); }
+    void flush_text() { if (OverlaySvc *o = ui_overlay()) o->flush_text(); }
+    void out_info(ScreenOut *o)
+    {
+        o->caps = SCR_CAP_FLIP | SCR_CAP_KEY | SCR_CAP_ALPHA | (video && video->gateware() ? SCR_CAP_FREE_SIZE : 0);
+        o->canvas_w = ui_canvas_w();
+        o->canvas_h = ui_canvas_h();
+        if (!video) {
+            return;
+        }
+        video->active_size(&o->out_w, &o->out_h);
+        int aw = 0, ah = 0;
+        o->pic = video->picture_out(&o->pic_x, &o->pic_y, &o->pic_w, &o->pic_h, &aw, &ah);
+        if (o->pic && aw > 0 && ah > 0) {
+            o->out_w = aw;
+            o->out_h = ah;
+        }
+    }
+    void open_menu() { uiapp_local_open(); }
+    uint32_t now_ms() { return ctx.io->now_ms(); }
+    void log(const char *line) { printf("%s\n", line); }
+private:
+    SemaphoreHandle_t mx_ = 0;
+};
+static BoardScreenHost scr_host;
+static ScreenSvc scr_svc(&px, &scr_host);
 
 // The main loop's side of a library's menu_hide / menu_show (ovl_menu_request, overlay.cc): the intents of the menu's own hotkey, and the loop's close.
 template <class Close> class LoopMenuPort : public OvMenuPort {
@@ -995,6 +1033,8 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             core_lock.lock();                     // ... and one that is in the core is finished (it holds the lock)
             core_lock.unlock();
             freeze->enter();                      // C64_STOP, PAUSED, the layer to the menu
+            hooks_freeze_start();                 // T335 D7: the one path of every freeze (the menu key, a library's freeze()): the core's hook, then the volume, then the menu or the caller's picture
+            volume_freeze(&ctx, true);            // T335 D3: the core's Volume register to 0, the stored setting untouched
             rawkeys_menu(&ctx, true);             // T141: the keys down on USB are released in the machine; USB keys go to the menu now
         } else {
             ui_show();                            // the core is not running yet: nothing to freeze
@@ -1021,6 +1061,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     };
     auto close_menu = [&]() {
         t_req = ctx.io->now_ms();
+        scr_svc.menu_closing();                   // T335 D6: the menu goes: a caller that holds the picture loses it (its `lost` is called), the layer is the base's again
         ui_overlay_closing();                     // T256: the core's menu_closed hook may take its still away: the base takes no new one for a machine that runs again
         rawkeys_menu(&ctx, false);                // T141: the keys still held are ignored until they are up
         menu->toast_clear();                      // T160: the volume line does not stay over the running core
@@ -1031,6 +1072,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         }
         ui_paused_tag(ctx.paused);                // T256: Pause is told to the service first, so the layer goes from the menu to the still and the tag in one step
         if (freeze->frozen()) {
+            volume_freeze(&ctx, false);           // T335 D3: the stored Volume goes back into the register, then the machine runs
             freeze->leave(ctx.paused);            // the picture back, the closing key out of the matrix, then C64_STOP = 0
         } else {
             ui_hide();                            // the service gives the layer back to the core (BoardOverlayHost::layer_to_core), or keeps it for the still
@@ -1116,8 +1158,12 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         ov_host.bind_task();
         video->still_start();
         ui_overlay_start(&ov_host, merge.has_elem ? &merge.elem_store : menu_elem_base(), video->own_picture());
+        scr_host.bind();
+        volume_reset();                           // T335 D3: no freeze mutes at the start of a core
+        scr_svc.set_enabled(true);
         if (lib_board_loader()) {
             lib_board_loader()->set_overlay(ui_overlay());
+            lib_board_loader()->set_screen(&scr_svc);
         }
     };
     if (r == BOOT_RUNNING) {
@@ -1222,6 +1268,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             return;
         }
         ov->frame();
+        scr_svc.pass();                            // T335: a library's freeze() request: the menu key's open, then the caller's picture
         LoopMenuPort<decltype(close_menu)> port(close_req, close_menu);
         const int req = ov_host.take_req();
         OvNav nav;
@@ -1269,7 +1316,12 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             vTaskDelay(1);
         } else {
             libtab_freeze_request();                // the menu is open already: the request is answered
-            if (!app_host.session() && menu->hotkey_leaves() && (hotkey_poll() & (1u << HKA_MENU))) {   // T207: not while a key is being learned; not in the middle of a stepped job
+            // T335 D6: while a caller holds the picture the menu key belongs to the base: one press takes the picture back (the caller is told) and is spent on that, whatever the menu would do with it
+            const bool held = scr_svc.held();
+            bool scr_key = false;
+            if (held) {
+                scr_key = (hotkey_poll() & (1u << HKA_MENU)) != 0;
+            } else if (!app_host.session() && menu->hotkey_leaves() && (hotkey_poll() & (1u << HKA_MENU))) {   // T207: not while a key is being learned; not in the middle of a stepped job
                 uiapp_local_leave();                  // T181: the menu hotkey closes it again (the leave intent; the loop closes below)
                 if (!close_req) {
                     continue;
@@ -1283,12 +1335,24 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             int k, nk = 0;
             close_req = false;
             while (!close_req && nk < 24 && (k = getch_nowait()) > 0) {
+                if (held && ((k == KEY_F10 && !rawkeys_active()) || k == KEY_SCRLOCK || k == KEY_MENU)) {
+                    scr_key = true;
+                    continue;
+                }
                 nk++;
                 uiapp_local_key(k);                   // T192.1-S7: the board keyboard enters through the same key intent a remote client's `key` uses
             }
             if (!nk && hw_menu_button_pressed()) {
-                nk++;
-                uiapp_local_key(KEY_MENU);
+                if (held) {
+                    scr_key = true;
+                } else {
+                    nk++;
+                    uiapp_local_key(KEY_MENU);
+                }
+            }
+            if (scr_key) {
+                scr_svc.menu_key();
+                redraw_next = true;                        // the menu is the base's again: it is drawn from scratch at the next pass
             }
             int nkeys = nk;                                // the log below is about keys; a redraw an application asked for is not one
             if (app_host.service(true)) {

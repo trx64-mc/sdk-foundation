@@ -118,6 +118,9 @@ bool ui_open(const CoreDesc *desc)
     }
     scr = lv_screen_active();
     lv_obj_set_flag(scr, LV_OBJ_FLAG_SCROLLABLE, false);
+    // T335 D2: the base is black. LVGL makes the display's bottom layer opaque and leaves its colour at the default, white (lv_display.c); every pixel no widget and no still covers
+    // (beside a still, under a screen that is redrawn) is the bottom layer's.
+    lv_obj_set_style_bg_color(lv_display_get_layer_bottom(lv_display_get_default()), lv_color_black(), 0);
     trx_skin_set(TRX_SKIN_PANEL);
     single_buffer();
     return true;
@@ -2072,6 +2075,7 @@ static OverlaySvc *g_svc;
 static bool g_ov_ui;                                         // the service gave LVGL the layer
 static bool g_scene;                                         // the screen shows the still and the elements, no menu widget
 static bool g_scr_saved;
+static int g_prev_holder = -1;                               // the holder of the last apply: a change of it redraws the whole screen, anything else only what changed (T335 D2)
 static lv_color_t g_scr_color;
 static lv_opa_t g_scr_opa;
 static lv_obj_t *g_still_img;                                // on the display's bottom layer
@@ -2137,6 +2141,14 @@ static void ov_apply(const OvPlan &p, const OvScene &sc)
         g_scr_color = lv_obj_get_style_bg_color(scr, LV_PART_MAIN);
         g_scr_opa = lv_obj_get_style_bg_opa(scr, LV_PART_MAIN);
     }
+    if (p.holder == OVH_APP) {                                  // T335: a caller of the screen group holds the layer's registers; LVGL idles and draws nothing until the holder changes
+        trx_lv_suspend();
+        g_ov_ui = false;
+        g_prev_holder = OVH_APP;
+        return;
+    }
+    bool full = p.holder != g_prev_holder;
+    g_prev_holder = p.holder;
     if (p.holder == OVH_UI) {
         trx_lv_resume();
         g_ov_ui = true;
@@ -2164,6 +2176,7 @@ static void ov_apply(const OvPlan &p, const OvScene &sc)
     }
     // the screen: the open menu (its own widgets, blended over the still), or the scene
     if (p.scene != g_scene) {
+        full = true;
         scr_forget();
         g_scene = p.scene;
         lv_obj_set_style_bg_color(scr, g_scene ? lv_color_hex(TRX_LIVE_KEY_RGB) : g_scr_color, 0);
@@ -2200,7 +2213,9 @@ static void ov_apply(const OvPlan &p, const OvScene &sc)
         trx_lv_suspend();
         g_ov_ui = false;
     }
-    lv_obj_invalidate(scr);
+    if (full) {
+        lv_obj_invalidate(scr);                                 // the other changes above (the still, an element, the opacity) invalidate their own area
+    }
 }
 
 // Text into a library's surface with the font of the menu's captions: LVGL's label drawing on a layer made over the library's buffer (what lv_canvas does, without the widget).

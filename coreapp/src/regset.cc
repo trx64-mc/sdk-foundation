@@ -1,5 +1,7 @@
 #include "regset.h"
 #include "ops_glue.h"
+#include "volume.h"
+#include <strings.h>
 
 uint8_t regset_part(const CoreCtx *c, int i)
 {
@@ -8,6 +10,9 @@ uint8_t regset_part(const CoreCtx *c, int i)
         return 0;
     }
     int v = c->settings->value(i);
+    if (volume_muted() && !strcasecmp(s.key, VOLUME_KEY)) {   // T335 D3: while a freeze mutes, every write of the register carries the Volume item at its lowest; the stored value is untouched
+        v = 0;
+    }
     unsigned b = s.bind->bytes ? s.bind->bytes[v] : (unsigned)v;
     return (uint8_t)((b & s.bind->mask) << s.bind->shift);
 }
@@ -36,7 +41,8 @@ void regset_apply_setting(CoreCtx *c, int i)
         return;
     }
     if (s.apply) {
-        ops_set(c, s.apply, c->settings->value(i) + s.base);
+        const bool mute = volume_muted() && !strcasecmp(s.key, VOLUME_KEY);   // T335 D3: the freeze's silence outlasts any write of the item
+        ops_set(c, s.apply, (mute ? 0 : c->settings->value(i)) + s.base);
     } else if (s.bind) {
         regset_commit(c, s.bind->reg);
     }

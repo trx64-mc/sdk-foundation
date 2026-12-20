@@ -987,5 +987,67 @@ int main()
         CHECK_EQ(r.svc.canvas(&w, &h), OVL_E_NOSERVICE);
         CHECK(w == 7 && h == 8);
     }
+    // ---- T335 S1, S3, S4: a caller of the screen group holds the layer: the holder is the caller's whatever the menu does, and the base's again when it lets go
+    {
+        Rig r(true);                                                                       // a C64-type core: the picture is the host's, the layer is the menu's
+        r.svc.frozen(true);
+        r.svc.menu(true);
+        CHECK_EQ(r.layer.plan.holder, OVH_UI);
+        const int to_ui = r.host.to_ui, to_core = r.host.to_core;
+        r.svc.app(true);
+        CHECK_EQ(r.layer.plan.holder, OVH_APP);                                            // LVGL idles: nothing of the base is drawn
+        CHECK(r.svc.app_held());
+        CHECK_EQ(r.host.to_ui, to_ui);                                                     // the layer was LVGL's already: the core's picture is not touched
+        r.svc.paused(true);                                                                // the machine's state changes under the caller's picture
+        r.svc.live_key(true);
+        CHECK_EQ(r.layer.plan.holder, OVH_APP);
+        r.svc.app(false);                                                                  // the base's again, as the state says
+        CHECK_EQ(r.layer.plan.holder, OVH_UI);                                             // with the menu up and the machine held, as before
+        CHECK(!r.svc.app_held());
+        CHECK_EQ(r.host.to_core, to_core);
+        // the machine runs (no menu): the layer is the core's, a caller may hold it all the same and the core's picture goes off for it
+        r.svc.live_key(false);
+        r.svc.paused(false);
+        r.svc.frozen(false);
+        r.svc.menu(false);
+        CHECK_EQ(r.layer.plan.holder, OVH_CORE);
+        const int ui2 = r.host.to_ui, core2 = r.host.to_core;
+        r.svc.app(true);
+        CHECK_EQ(r.layer.plan.holder, OVH_APP);
+        CHECK_EQ(r.host.to_ui, ui2 + 1);
+        r.svc.app(false);
+        CHECK_EQ(r.layer.plan.holder, OVH_CORE);
+        CHECK_EQ(r.host.to_core, core2 + 1);
+        // the end of the core takes the layer from a caller too
+        r.svc.app(true);
+        r.svc.clear();
+        CHECK_EQ(r.layer.plan.holder, OVH_CORE);
+        CHECK(!r.svc.app_held());
+    }
+    // ---- T335 grab: the machine's last frame, fitted to pw x ph with its top left at x, y of a surface; only the part inside is written
+    {
+        Rig r(true);
+        r.host.pattern = false;
+        static uint16_t surf[200 * 100];
+        SvcSurface s2 = sf(surf, 200, 100);
+        CHECK_EQ(r.svc.paint_picture(1, &s2, -20, -10, 400, 200), 0);
+        CHECK_EQ(r.host.g_w, 200);                                                         // the window inside the surface
+        CHECK_EQ(r.host.g_h, 100);
+        CHECK_EQ(r.host.g_fw, 400);                                                        // the picture's fitted size
+        CHECK_EQ(r.host.g_fh, 200);
+        CHECK_EQ(r.host.g_ox, 20);                                                         // the window starts 20 pixels into the picture
+        CHECK_EQ(r.host.g_oy, 10);
+        CHECK_EQ(r.host.g_stride, 200);
+        CHECK_EQ(r.svc.paint_picture(1, &s2, 150, 50, 100, 100), 0);
+        CHECK_EQ(r.host.g_w, 50);
+        CHECK_EQ(r.host.g_ox, 0);
+        const int grabs = r.host.grabs;
+        CHECK_EQ(r.svc.paint_picture(1, &s2, 200, 0, 100, 100), 0);                        // not inside: nothing to paint
+        CHECK_EQ(r.host.grabs, grabs);
+        CHECK_EQ(r.svc.paint_picture(1, 0, 0, 0, 10, 10), OVL_E_BYTES);
+        CHECK_EQ(r.svc.paint_picture(1, &s2, 0, 0, 0, 10), OVL_E_SIZE);
+        r.host.grab_ok = false;
+        CHECK_EQ(r.svc.paint_picture(1, &s2, 0, 0, 100, 100), OVL_E_NOFRAME);
+    }
     DONE("overlay");
 }

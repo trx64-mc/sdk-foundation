@@ -1,56 +1,93 @@
 --- apps/ultimate/software/lvgl_port/trx_lv_port.cc
 +++ host-app/software/lvgl_port/trx_lv_port.cc
-@@ -23,8 +23,9 @@
+@@ -1,12 +1,16 @@
+ // LVGL on the TRX64 Ultimate pixel layer. See trx_lv_port.h.
+ //
+ // Registers (pix_layer.v; 32-bit, byte 3 commits, trx_io.h):
+-//   0x101A6080 PX_CTRL   b0 enable, b3:1 format (1 RGB565), b5:4 scale
++//   0x101A6080 PX_CTRL   b0 enable, b3:1 format (1 RGB565), b5:4 scale S
+ //   0x101A6084 PX_FRONT  the shown buffer;  6088 PX_BACK: shown from the next frame start
+-//   6090 PX_SIZE {h, w}, 6094 PX_STRIDE, 6098 PX_POS {y0, x0}, 609C PX_GALPHA, 60A0 PX_KEY
++//   6090 PX_SIZE {h, w}, 6094 PX_STRIDE, 6098 PX_POS {y0, x0}, 609C PX_GALPHA, 60A0 PX_KEY, 60A8 PX_OSIZE {h, w}
++// Two pix_layers take them (T228). The MultiCore host's (host/pix_layer.v, and its copies in the large cores) sizes the picture by PX_OSIZE and does
++// not read b5:4. TRX64-Ultimate's (designs/c64_basic/pix_layer.v, the bitstream of trx64u.cor) has no PX_OSIZE: it shows each source pixel as S x S
++// output pixels (b5:4, 0 counting as 1). So the port writes both, the menu's output size and its whole factor over the canvas (px_ctrl).
+ 
+ #include "trx_lv_port.h"
+ #include "trx_io.h"
++#include "trxcanvas.h"
+ #include "lvgl.h"
+ #include "FreeRTOS.h"
+ #include "task.h"
+@@ -23,11 +27,10 @@
  #define PX_POS         (TRX_IO_BASE + 0x6098)
  #define PX_GALPHA      (TRX_IO_BASE + 0x609C)
  #define PX_KEY         (TRX_IO_BASE + 0x60A0)
 -#define PX_CTRL_OFF    0x22 // RGB565, scale 2, disabled
 -#define PX_CTRL_ON     0x23
 +#define PX_OSIZE       (TRX_IO_BASE + 0x60A8)
-+#define PX_CTRL_OFF    0x02 // RGB565, nearest sampling (b6 smoothing off), disabled; the size is PX_OSIZE (b5:4 are not read any more, T164 WP5)
-+#define PX_CTRL_ON     (PX_CTRL_OFF | 1)
++#define PX_CTRL_FMT    0x02 // RGB565, nearest sampling (b6 smoothing off)
  
- #define STRIDE         (TRX_LV_W * 2)
- #define BUF_BYTES      (STRIDE * TRX_LV_H)
-@@ -39,6 +40,10 @@
+-#define STRIDE         (TRX_LV_W * 2)
+-#define BUF_BYTES      (STRIDE * TRX_LV_H)
++#define BUF_BYTES      (TRX_LV_W * 2 * TRX_LV_H)   // the buffers hold the largest canvas (960 x 540); every other canvas has fewer pixels (T164 D10a)
+ #define FLIP_TIMEOUT   pdMS_TO_TICKS(100)
+ #define MAX_SLEEP_MS   50
+ 
+@@ -39,6 +42,12 @@
  static uint16_t *buf[2];             // 16-byte aligned
  static bool layer_on;                // LVGL switched the layer on
  static volatile bool taken;          // trx_lv_yield_layer() since trx_lv_open()
 +static volatile bool suspended;      // T93 D9: trx_lv_suspend(): the layer belongs to a core's picture for now
++static int cv_w = TRX_LV_W, cv_h = TRX_LV_H;   // T164 D10a: the canvas LVGL draws (trx_lv_set_canvas); the stride of the buffers is its width
 +static bool place_set;               // T107 5.9: trx_lv_set_place() was called; the menu has its own position and output size
 +static uint32_t place_pos, place_osize;
++static uint8_t alpha_reg = 255;      // PX_GALPHA as last asked for; written with the first picture and when it changes; 255 whenever the layer was given up
 +static uint32_t key_reg;             // PX_KEY as last asked for (b16 on, b15:0 the RGB565 colour); written with the first picture and when it changes
  
  bool trx_lv_available(void)
  {
-@@ -75,6 +80,26 @@
+@@ -75,26 +84,46 @@
      (void)*(volatile const uint16_t *)last;
  }
  
++// PX_CTRL, on or off: b5:4 is the whole factor of the menu's output size over its canvas (trx_canvas_factor; TRX_LV_SCALE until trx_lv_set_place),
++// the scale of TRX64-Ultimate's layer; the MultiCore layer does not read it and takes PX_OSIZE. With the lock held.
++static uint32_t px_ctrl(bool on)
++{
++    int ow = place_set ? int(place_osize & 0xFFFF) : cv_w * TRX_LV_SCALE;
++    int oh = place_set ? int(place_osize >> 16) : cv_h * TRX_LV_SCALE;
++    return (uint32_t(trx_canvas_factor(ow, oh, cv_w, cv_h)) << 4) | PX_CTRL_FMT | (on ? 1u : 0u);
++}
++
 +// First picture: shown opaque over everything, the whole output. With the lock held.
 +static void layer_up(const uint16_t *fb)
 +{
-+    trx_io_write32(PX_CTRL, PX_CTRL_OFF);
-+    trx_io_write32(PX_SIZE, (uint32_t(TRX_LV_H) << 16) | TRX_LV_W);
-+    trx_io_write32(PX_STRIDE, STRIDE);
++    trx_io_write32(PX_CTRL, px_ctrl(false));
++    trx_io_write32(PX_SIZE, (uint32_t(cv_h) << 16) | (uint32_t)cv_w);
++    trx_io_write32(PX_STRIDE, cv_w * 2);
 +    if (place_set) {
 +        trx_io_write32(PX_POS, place_pos);
 +        trx_io_write32(PX_OSIZE, place_osize);
 +    } else {
-+        trx_io_write32(PX_POS, (uint32_t(TRX_LV_Y0) << 16) | TRX_LV_X0);
-+        trx_io_write32(PX_OSIZE, (uint32_t(TRX_LV_H * TRX_LV_SCALE) << 16) | (uint32_t)(TRX_LV_W * TRX_LV_SCALE));   // the host's pix_layer scales to this size
++        trx_io_write32(PX_POS, (uint32_t((1080 - cv_h * TRX_LV_SCALE) / 2) << 16) | (uint32_t)((1920 - cv_w * TRX_LV_SCALE) / 2));
++        trx_io_write32(PX_OSIZE, (uint32_t(cv_h * TRX_LV_SCALE) << 16) | (uint32_t)(cv_w * TRX_LV_SCALE));   // the MultiCore pix_layer scales to this size
 +    }
-+    trx_io_write32(PX_GALPHA, 255);
++    trx_io_write32(PX_GALPHA, alpha_reg);
 +    trx_io_write32(PX_KEY, key_reg);
 +    trx_io_write32(PX_FRONT, (uint32_t)fb);
-+    trx_io_write32(PX_CTRL, PX_CTRL_ON);
++    trx_io_write32(PX_CTRL, px_ctrl(true));
 +    layer_on = true;
 +}
 +
  // Called by LVGL from trx_lv_handler(), so with the lock held.
  static void flush_cb(lv_display_t *d, const lv_area_t *area, uint8_t *px_map)
  {
-@@ -85,16 +110,7 @@
+     uint16_t *fb = (uint16_t *)px_map;
+-    stores_done(fb + area->y2 * TRX_LV_W + area->x2);
++    stores_done(fb + area->y2 * cv_w + area->x2);
+     if (taken || !lv_display_flush_is_last(d)) {
+         lv_display_flush_ready(d);
          return;
      }
      if (!layer_on) {
@@ -68,7 +105,7 @@
      } else {
          xSemaphoreTake(flip_sem, 0); // drop a stale give
          ioWrite8(TRX_IRQ_CAUSE, TRX_IRQ_FLIP);
-@@ -137,6 +153,7 @@
+@@ -137,10 +166,11 @@
  
      xSemaphoreTake(lock, portMAX_DELAY);
      taken = false;
@@ -76,7 +113,12 @@
      layer_on = false;
      lv_init();
      lv_tick_set_cb(tick_ms);
-@@ -170,10 +187,29 @@
+-    disp = lv_display_create(TRX_LV_W, TRX_LV_H);
++    disp = lv_display_create(cv_w, cv_h);
+     if (disp) {
+         lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
+         lv_display_set_buffers(disp, buf[0], buf[1], BUF_BYTES, LV_DISPLAY_RENDER_MODE_DIRECT);
+@@ -170,10 +200,29 @@
      xSemaphoreGive(lock);
  }
  
@@ -91,7 +133,7 @@
 +    bool ok = false;
 +    xSemaphoreTake(lock, portMAX_DELAY);
 +    if (disp && !taken && !layer_on && (fb == buf[0] || fb == buf[1])) {
-+        stores_done(fb + TRX_LV_W * TRX_LV_H - 1);
++        stores_done(fb + cv_w * cv_h - 1);
 +        layer_up(fb);
 +        ok = true;
 +    }
@@ -107,7 +149,7 @@
      bool gone = taken;
      xSemaphoreGive(lock);
      if (gone) {
-@@ -182,6 +218,15 @@
+@@ -182,17 +231,48 @@
      return (ms > MAX_SLEEP_MS) ? MAX_SLEEP_MS : int(ms);
  }
  
@@ -123,12 +165,19 @@
  bool trx_lv_set_alpha(uint8_t alpha)
  {
      xSemaphoreTake(lock, portMAX_DELAY);
-@@ -191,6 +236,25 @@
+     bool ok = !taken;
+-    if (ok && layer_on) {
+-        trx_io_write32(PX_GALPHA, alpha);
++    if (ok) {
++        alpha_reg = alpha;
++        if (layer_on) {
++            trx_io_write32(PX_GALPHA, alpha);
++        }
      }
      xSemaphoreGive(lock);
      return ok;
-+}
-+
+ }
+ 
 +// The colour key (pix_layer.v PX_KEY: b16 on, b15:0 the RGB565 colour whose pixels are transparent). The layer's registers are write only, so
 +// the value is kept here; it takes effect at once when the layer is up, else with the first picture.
 +void trx_lv_set_key(bool on, uint16_t rgb565)
@@ -146,10 +195,35 @@
 +        }
 +    }
 +    xSemaphoreGive(lock);
- }
- 
++}
++
  void trx_lv_close(void)
-@@ -230,3 +294,61 @@
+ {
+     if (!lock) {
+@@ -200,9 +280,10 @@
+     }
+     xSemaphoreTake(lock, portMAX_DELAY);
+     if (layer_on && !taken) {
+-        trx_io_write32(PX_CTRL, PX_CTRL_OFF);
++        trx_io_write32(PX_CTRL, px_ctrl(false));
+         trx_io_write32(PX_GALPHA, 255);
+     }
++    alpha_reg = 255;
+     layer_on = false;
+     if (disp) {
+         lv_display_delete(disp);
+@@ -221,12 +302,118 @@
+     xSemaphoreTake(lock, portMAX_DELAY);
+     if (disp && !taken) {
+         if (layer_on) {
+-            trx_io_write32(PX_CTRL, PX_CTRL_OFF);
++            trx_io_write32(PX_CTRL, px_ctrl(false));
+             trx_io_write32(PX_GALPHA, 255);
+             layer_on = false;
+         }
++        alpha_reg = 255;
+         taken = true;
+         printf("[TRX UI] pixel layer handed over\n");
      }
      xSemaphoreGive(lock);
  }
@@ -166,10 +240,11 @@
 +    xSemaphoreTake(lock, portMAX_DELAY);
 +    if (disp && !taken && !suspended) {
 +        if (layer_on) {
-+            trx_io_write32(PX_CTRL, PX_CTRL_OFF);
++            trx_io_write32(PX_CTRL, px_ctrl(false));
 +            trx_io_write32(PX_GALPHA, 255);
 +            layer_on = false;
 +        }
++        alpha_reg = 255;
 +        suspended = true;
 +    }
 +    xSemaphoreGive(lock);
@@ -189,6 +264,35 @@
 +    xSemaphoreGive(lock);
 +}
 +
++// T164 D10a: the canvas of the menu (960 x 540, or the mode's own size below 960 wide). The display is laid out for it again and the buffers get its
++// stride; the layer goes off and the next flush (the whole screen is drawn again) writes size, stride and the first picture as for a new opening.
++// Before trx_lv_open() it only sets the size the display is created with. The caller builds its views again and sets its buffer mode (one buffer).
++void trx_lv_set_canvas(int w, int h)
++{
++    if (w <= 0 || h <= 0 || w > TRX_LV_W || w * h > TRX_LV_W * TRX_LV_H) {          // the layer's line buffer holds 960 pixels; the frame buffers 960 x 540
++        return;
++    }
++    if (!lock) {
++        cv_w = w;
++        cv_h = h;
++        return;
++    }
++    xSemaphoreTake(lock, portMAX_DELAY);
++    if (w != cv_w || h != cv_h) {
++        cv_w = w;
++        cv_h = h;
++        if (layer_on && !taken && !suspended) {
++            trx_io_write32(PX_CTRL, px_ctrl(false));
++        }
++        layer_on = false;
++        if (disp) {
++            lv_display_set_resolution(disp, w, h);
++            lv_display_set_buffers(disp, buf[0], buf[1], BUF_BYTES, LV_DISPLAY_RENDER_MODE_DIRECT);
++        }
++    }
++    xSemaphoreGive(lock);
++}
++
 +// T107 5.9: the menu's place in the output. The registers are written with the layer off when it is up (a layer whose geometry changes under a
 +// shown frame tears), and not at all while the layer belongs to a core's picture (suspended): the next opening writes them in layer_up().
 +void trx_lv_set_place(int x, int y, int w, int h)
@@ -204,10 +308,27 @@
 +    place_pos = pos;
 +    place_osize = osize;
 +    if (!same && layer_on && !taken && !suspended) {
-+        trx_io_write32(PX_CTRL, PX_CTRL_OFF);
++        trx_io_write32(PX_CTRL, px_ctrl(false));
 +        trx_io_write32(PX_POS, place_pos);
 +        trx_io_write32(PX_OSIZE, place_osize);
-+        trx_io_write32(PX_CTRL, PX_CTRL_ON);
++        trx_io_write32(PX_CTRL, px_ctrl(true));
 +    }
 +    xSemaphoreGive(lock);
++}
++
++// T335: the flip of a caller of the screen service (coreapp/src/screensvc.cc), made the way flush_cb makes LVGL's: the stale give is dropped, the cause is cleared, the buffer is named, and the wait is
++// for the flip-done interrupt. Any task, while LVGL is suspended or closed (the layer's registers are then the caller's).
++void trx_lv_flip_begin(uint32_t addr)
++{
++    if (!lock || !flip_sem) {
++        return;
++    }
++    xSemaphoreTake(flip_sem, 0);
++    ioWrite8(TRX_IRQ_CAUSE, TRX_IRQ_FLIP);
++    trx_io_write32(PX_BACK, addr);
++}
++
++bool trx_lv_flip_wait(uint32_t timeout_ms)
++{
++    return !flip_sem || xSemaphoreTake(flip_sem, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
 +}
