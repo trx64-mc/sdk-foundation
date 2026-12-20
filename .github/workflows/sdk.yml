@@ -88,7 +88,7 @@ jobs:
     needs: sdk
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/jondalar/trx64u-emu@sha256:250f08bb1a00e66fccec6c136e3e132ad542b430ab668cd98ccf87b541382281
+      image: ghcr.io/jondalar/trx64u-emu@sha256:6aaed534366784fcff5e75b2e519c1a3f079ed438ed6bb4813617bf4c0533352
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
