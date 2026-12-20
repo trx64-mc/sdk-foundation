@@ -1,0 +1,93 @@
+name = "zx-spectrum"
+group = "reference-machines"
+summary = "ZX Spectrum 48/128/Pentagon from ZX-Spectrum_MiSTer: layer2, GHDL-generated Z80, TRX glue, parts shared with the CPC core (shared/)."
+licence = "GPL-3.0-or-later (ours); upstream per licence_files"
+licence_files = [
+    "rtl/COPYING",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:zx-spectrum",
+    "layer2:zx",
+]
+needs = [
+    "rom:Spectrum ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-z80-t80",
+    "block:drive-1541-gideon",
+    "block:io-via6522",
+    "block:sound-ym2149",
+    "block:video-zx-ula",
+]
+used_by = [
+    "zx",
+]
+files = [
+    "gen/t80pa.sha256",
+    "gen/t80pa.v",
+    "layer2_zx.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/COPYING",
+    "rtl/NOTICE",
+    "rtl/SHA256SUMS",
+    "shared/zxcpc_audio.v",
+    "shared/zxcpc_keyeng.v",
+    "shared/zxcpc_nco.v",
+    "shared/zxcpc_tape.v",
+    "trx/zx_core.v",
+    "trx/zx_keys.v",
+    "trx/zx_mem.v",
+    "trx/zx_pixw.v",
+    "trx/zx_regs.v",
+    "trx/zx_win.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zx",
+    "cores/zx/gen",
+    "cores/zx/mono",
+    "cores/zx/rtl",
+    "cores/zx/shared",
+    "cores/zx/trx",
+]
+
+[machine]
+core = "zx"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-z80-t80",
+    "drive-1541-gideon",
+    "io-via6522",
+    "sound-ym2149",
+    "video-zx-ula",
+]
+
+[sha256]
+"gen/t80pa.sha256" = "410367d2032b98c3dc9058a8f5ac5652e8f3077ce2d4b9fa8a8996dc01acbcff"
+"gen/t80pa.v" = "91aebee06daad707e02c62617bc0f89d0b13eb991a9ee17ba824a3441b9b7bc6"
+"layer2_zx.v" = "1176b5fa5a5ffebed5e750f49fc51a83fa2c9d319727b7eaa898856032913d1a"
+"mono/build.sh" = "0c94da2e846c014df69f605ef139d2ed7006c8df7ca221a7ad6098409ab632c6"
+"mono/build_mono.tcl" = "cd2d38f35040d75fb9474ef528bc3b88e59e09f0dfc3949127cd9e5e92597fdd"
+"mono/core.toml" = "dfb767890ecf0fca68c7fd806cc41718447efecdedee026b313ad740e90e091f"
+"rtl/COPYING" = "c53a65c2fd561c87eaabf1072ef5dcab8653042bc15308465f52413585eb6271"
+"rtl/NOTICE" = "5351040a760adf3a5e11d1ecbbd826bd022671010b798aa7420b2466c3fbe61f"
+"rtl/SHA256SUMS" = "d88d579f64a67b5fbdaafea7b02dd50273aa79e3ffd76dc9b97ff52d7fa491c6"
+"shared/zxcpc_audio.v" = "32379e2b62091bafb8e433c48f559b14e1a10c57b11328683d532ea39d5efb8d"
+"shared/zxcpc_keyeng.v" = "10b0266cf5ec63b15a3a6f75da4b1ee7336fb37d288730a360671e7bc651bfd9"
+"shared/zxcpc_nco.v" = "e02d8eee1bdceb251e96d184e8b49cc5a4cb2e07140f70ddedf78334a5708094"
+"shared/zxcpc_tape.v" = "48bdf9056bbc0057e0d9dee390d7b744bd092705c075453376fbe692beb48df1"
+"trx/zx_core.v" = "57b56e85df9d7c79a4bba52e915717795519c3b1abeb1e041499618e10d2857f"
+"trx/zx_keys.v" = "d03383682dd4e8ce1afd38d2c41eb10b3805098d7fef777c6f820167cca81891"
+"trx/zx_mem.v" = "7fb19f1300610d1f887138027b308950d01475d09de86b3c029f41f237b025e0"
+"trx/zx_pixw.v" = "5f6ab12ecc69346f166829c6d8e937f1e480bfacea1596bbdfb6683b123ad0f7"
+"trx/zx_regs.v" = "6dbdc2bc730267cf279ba243fd86a33d8affe673a69eec40eb75b4c01b914d3a"
+"trx/zx_win.v" = "80d1823568c366b9a1d8eca4b9464bec11b2a365e720c2cec48ce32bf00c86f6"

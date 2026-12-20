@@ -1,0 +1,51 @@
+0a1
+> // T140 D1 / T164 WP18: the C128 large core's copy of the host copy's top.v (mono/host/top.v; mono/top.v.diff): the A/V port (AVID_*) driven by c128_avout.v and c64_type 0 (T194: the 40-column picture is the pixel layer's, like the 80-column one, so every HDMI mode is offered as for the other cores; the VIC path of hdmi_out.v is built out, NO_VIC_SCALER). Built with NO_NET (no Ethernet MAC, the WiFi UART stays). Everything else is the host's.
+10c11
+< //   - vic_scaler takes the VIC's native pixels, scales them 4x (4.5x
+---
+> //   - (T194: not in the C128; the pixel layer's capture takes them) vic_scaler takes the VIC's native pixels, scales them 4x (4.5x
+103c104,105
+<     input  wire       IEC_ATN_I, IEC_CLOCK_I, IEC_DATA_I, IEC_RESET_I,   // IEC_RESET_I: T62 G19, 1 while the bus RESET line is low
+---
+>     input  wire       IEC_ATN_I, IEC_CLOCK_I, IEC_DATA_I, IEC_RESET_I, IEC_SRQ_I,   // T170: IEC_SRQ_I, the fast serial line (K14, mono/iec_srq_pins.xdc)
+>       // IEC_RESET_I: T62 G19, 1 while the bus RESET line is low
+115c117,121
+<     output wire        LED_DATA, LED_CLOCK  // case LED strip, WS2812 or APA102
+---
+>     output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
+>     // T140 D1, T259 P5 (the C128 large core): the A/V port's THS8136 DAC, RGB or S-Video and composite out of c128_avout (cores/common/av_port.v).
+>     // Three 8 bit words in the names map, MSB first (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: avid_pins.xdc)
+>     output wire [9:2]  AVID_R, AVID_G, AVID_B,
+>     output wire        AVID_CLK, AVID_SYNCn, AVID_FB
+738d743
+<     assign IEC_SRQ_O   = 1'b0;
+1399c1404
+<     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
+---
+>     // GTPs. c64_type 0 (T194, Alex 2026-11-09: every HDMI mode like the other cores): no VIC path (NO_VIC_SCALER), both pictures come from the pixel layer.
+1400a1406
+>     wire [1:0]  av_mode;                    // T259 P5: mode_req's 0x4F0A b1:0 (cpu_clk), for c128_avout
+1418c1424
+<         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+---
+>         .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
+1419a1426,1434
+>     );
+> 
+>     // T140 D1, T259 P5: the VIC's native picture as RGB, or S-Video and composite, on the A/V port (HDMI and analogue at the same time), the mode
+>     // from mode_req's 0x4F0A (av_mode). The DAC words change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a
+>     // clock later.
+>     c128_avout avout (
+>         .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .pix(pix_color), .px(pix_x), .py(pix_y),
+>         .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
+>         .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
+1420a1436,1437
+>     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
+>         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
+1471a1492
+>     wire l2_IEC_SRQ_O;
+1530a1552
+>     assign IEC_SRQ_O  = core_decouple ? 1'b0 : l2_IEC_SRQ_O;      // T170: the core's CNT on SRQ while the machine sends fast serial
+1637a1660,1661
+>         .IEC_SRQ_I(IEC_SRQ_I),
+>         .IEC_SRQ_O(l2_IEC_SRQ_O),

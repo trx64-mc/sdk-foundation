@@ -1,0 +1,110 @@
+name = "snes"
+group = "reference-machines"
+summary = "Super Nintendo from SNES_MiSTer: the upstream machine, its GHDL-generated Verilog form (gen/), Altera IP stand-ins, layer2 and TRX glue."
+licence = "GPL-3.0-or-later (ours); upstream GPL-3.0"
+licence_files = [
+    "rtl/COPYING",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:snes",
+    "layer2:snes",
+]
+needs = [
+    "rom:cartridge image (user file)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-65816-snes",
+    "block:cpu-spc700",
+    "block:drive-1541-gideon",
+    "block:io-snes-coprocessors",
+    "block:io-via6522",
+    "block:sound-snes-dsp",
+    "block:video-snes-ppu",
+]
+used_by = [
+    "snes",
+]
+files = [
+    "core_timing.tcl",
+    "gen/snes.v",
+    "gen/snes.vhd.sha256",
+    "gen/snes_ghdl.v.gz",
+    "ip/snes_ip.vhd",
+    "ip/snes_sys.vhd",
+    "layer2_snes.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/CEGen.vhd",
+    "rtl/COPYING",
+    "rtl/CPU.vhd",
+    "rtl/NOTICE",
+    "rtl/SHA256SUMS",
+    "rtl/SMP.vhd",
+    "rtl/SNES.vhd",
+    "rtl/SWRAM.vhd",
+    "trx/snes_audio.v",
+    "trx/snes_cch.v",
+    "trx/snes_core.v",
+    "trx/snes_mem.v",
+    "trx/snes_pad.v",
+    "trx/snes_pixw.v",
+    "trx/snes_regs.v",
+]
+note = "gen/snes_ghdl.v.gz is the generated form of rtl/."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/snes",
+    "cores/snes/gen",
+    "cores/snes/ip",
+    "cores/snes/mono",
+    "cores/snes/rtl",
+    "cores/snes/trx",
+]
+
+[machine]
+core = "snes"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-65816-snes",
+    "cpu-spc700",
+    "drive-1541-gideon",
+    "io-snes-coprocessors",
+    "io-via6522",
+    "sound-snes-dsp",
+    "video-snes-ppu",
+]
+
+[sha256]
+"core_timing.tcl" = "94ac23976ea9f8044cf496379a3df4ef6c80735aa7614a4d49c48d4f4ed35b60"
+"gen/snes.v" = "0d2608e5c9301e537f2096fd3f5f917cec5da1deab215ca2bab7ed0076a79474"
+"gen/snes.vhd.sha256" = "eac9eb10edd6d0b47bd777abde38d82f2cfbf9976920eadcd69f975233b232c5"
+"gen/snes_ghdl.v.gz" = "684980014182be866d560b24e33f37957106c4937f49e9fa2a4e4ff3206f8ee7"
+"ip/snes_ip.vhd" = "d54783728aa6222e8cc5ee04a805132925eb4d5537d39ddb5e7fd16bb14b4aa9"
+"ip/snes_sys.vhd" = "9bd88d998bf454e0c09b6c54093b1cd52d03443e55463f41197d979c796cf343"
+"layer2_snes.v" = "8ee4eb7af9b03138f0e6e29767871dcf8276c1fdc673a1bcc8671bca156d39a6"
+"mono/build.sh" = "7ed9a5907489fb6c57102e9e7e05c7af41ec3c02e3ff30145c44fbad2e5f1cc9"
+"mono/build_mono.tcl" = "d592dbb008261cfddfde743f5755d74c35a265b4e3108b7a5035fc5161f776c7"
+"mono/core.toml" = "012541c7ff1869fa5cd44b40a7ce67a8e23dc3b8fdc0e9549dc1767c88a3e640"
+"rtl/CEGen.vhd" = "4044cc0704742c8a1c9bc79bcf474cc547475ffe33f99974bce0130ae4e8a1f7"
+"rtl/COPYING" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+"rtl/CPU.vhd" = "1f6efe35f33a2c04d58eb2af46e6df2ee7d9836d2fe401b9925507dd030a7cad"
+"rtl/NOTICE" = "ca9880114895043814989dadea12d82616a2e917b95d1efa7aee8a0538ba4825"
+"rtl/SHA256SUMS" = "b5439cdbc04c8a4213a24aae88794538422bec0df37904c927c2622d8dd911a2"
+"rtl/SMP.vhd" = "36546723bc183e8200af4ee7efd5bd2e295ca334d322d99bf1d1a27402a0efe0"
+"rtl/SNES.vhd" = "a4e80934dc76cdbbb3ba3d1081c16833b1fa678f454676a36d4fdc0a1e6ea66e"
+"rtl/SWRAM.vhd" = "5f037ef494ac6c321b91fcc648470450d8a1b73a8ad3bac48110ad421a847573"
+"trx/snes_audio.v" = "4fa641f69784b26b6afebd7df7a030678aee89ff8c863045d80d44e67e1a8dbe"
+"trx/snes_cch.v" = "5deeea959c2878cbdbb917ef7e42fde0b7a44e2bcb05423f9f79561788f75666"
+"trx/snes_core.v" = "1b03602b1198dee51df0bdd300d5274bc336b210c7c60c8458a611951c1fb7da"
+"trx/snes_mem.v" = "d047efa4c20d15ea51e7facb02ba0633e02b046cb0e1ba896f7d0b10907abcca"
+"trx/snes_pad.v" = "36687a8907087ed0fe1b91c761094b172a28205b34260c64fa3282c1e65273b8"
+"trx/snes_pixw.v" = "87fdad105e39b51c25ec0ab5e3d6e3a74609f448d0935dbd6fad9799c0669c40"
+"trx/snes_regs.v" = "6b8ba8b8385356dc8e4dc5e5da39a4f00097c572943ba5be8ac6576787663937"

@@ -1,0 +1,103 @@
+name = "nes"
+group = "reference-machines"
+summary = "Nintendo NES/Famicom from NES_MiSTer: the upstream machine (nes.v), its generated Verilog form (gen/), layer2 and TRX glue."
+licence = "GPL-3.0-or-later (ours); upstream GPL-3.0"
+licence_files = [
+    "rtl/COPYING",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:nes",
+    "layer2:nes",
+]
+needs = [
+    "rom:cartridge image (user file)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-t65",
+    "block:drive-1541-gideon",
+    "block:io-via6522",
+    "block:mapper-nes",
+    "block:sound-nes-apu",
+    "block:video-nes-ppu",
+]
+used_by = [
+    "nes",
+]
+files = [
+    "gen/nes.v",
+    "gen/regs_savestates.sv",
+    "gen/t65/t65_nes.v",
+    "gen/t65/t65_nes.vhd.sha256",
+    "layer2_nes.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "nes_timing.tcl",
+    "rtl/COPYING",
+    "rtl/NOTICE",
+    "rtl/SHA256SUMS",
+    "rtl/nes.v",
+    "rtl/regs_savestates.sv",
+    "trx/nes_audio.v",
+    "trx/nes_core.v",
+    "trx/nes_flags.v",
+    "trx/nes_mem.v",
+    "trx/nes_pad.v",
+    "trx/nes_pal.v",
+    "trx/nes_pixw.v",
+    "trx/nes_regs.v",
+    "trx/nes_win.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/nes",
+    "cores/nes/gen",
+    "cores/nes/gen/t65",
+    "cores/nes/mono",
+    "cores/nes/rtl",
+    "cores/nes/trx",
+]
+
+[machine]
+core = "nes"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-t65",
+    "drive-1541-gideon",
+    "io-via6522",
+    "mapper-nes",
+    "sound-nes-apu",
+    "video-nes-ppu",
+]
+
+[sha256]
+"gen/nes.v" = "8495008103aee7e9e09cc1f336db7e9446bd2fc4d9cc34e36e38da5d8e3ab925"
+"gen/regs_savestates.sv" = "c473bcea2d9b9ccc51132a06f5885ee4a3be276a836cd9c497bcca6b84097a95"
+"gen/t65/t65_nes.v" = "fb325ec68230f7f786484a82821c83616faae1bf5fdc8c0122abd4ad750f828f"
+"gen/t65/t65_nes.vhd.sha256" = "4ecee05552e0fee14a0975dc087f2e3b57ec9e5285d9c9bc9475a3deaea7c346"
+"layer2_nes.v" = "55079abb64eecb21e1b4c3ee7efb30c24168c69bd46b4e2dd6fb62d6b6da45e2"
+"mono/build.sh" = "9393dbe499c85c086b4a11487b02b79708001db1cdd65d1a44edcef43d1e1161"
+"mono/build_mono.tcl" = "e046054e70f943abca27174e3d78e52cad4f02516cbaca2945cf5886138cbfb1"
+"mono/core.toml" = "32b9ff8e785f905ac4a8e9d76549a7d0733fc123da88f3450dc0429f37f328f3"
+"nes_timing.tcl" = "df2d5f67099e5f796c7879bc1d1f60f48e1ef208efc5b449fd38851332b41915"
+"rtl/COPYING" = "c53a65c2fd561c87eaabf1072ef5dcab8653042bc15308465f52413585eb6271"
+"rtl/NOTICE" = "905a28b64a4e9ce83ebcbfa861b93bfb7f939b20ee3358549b2302e08d9156e0"
+"rtl/SHA256SUMS" = "9d51302aef042a52f75f9da017abd49349c01b1f0451b5140f3d2639b605c928"
+"rtl/nes.v" = "4ba9a57322f2f7ec81518cb4af35e878a229602e2a6edfa50145046c5363d410"
+"rtl/regs_savestates.sv" = "c473bcea2d9b9ccc51132a06f5885ee4a3be276a836cd9c497bcca6b84097a95"
+"trx/nes_audio.v" = "83e326cc583f37c0ccc247f6ea78e4ab2931b5fa292706c458782ed3a846147e"
+"trx/nes_core.v" = "c500230c84044d6a52cb760d4888893ac88043e385d57c4307bf41c80f727378"
+"trx/nes_flags.v" = "358a55e46bf58f8811a4b006b8bfb8ac05133e608304f9f0305ff7b8d57e4b70"
+"trx/nes_mem.v" = "23221e5d1a5ec2788204f6a4c242bf3185391c83f07ba976739186d98edfba72"
+"trx/nes_pad.v" = "b8f95b2e9c9af94eb152abf566f50a645cc5cbd3d829c94f97812cd93a1d9498"
+"trx/nes_pal.v" = "9c55b02cfaa0514c720989d874ee7dde631a0ea73b388ce03a4853c87a90406f"
+"trx/nes_pixw.v" = "3f71a52605ae069346c7d51b9f4629cba387fa74d3f0f5a2cbe6dc91857c674b"
+"trx/nes_regs.v" = "d8cc9d659811485b678487acb624f93bca97683135ea71b5f4af542200d5f07d"
+"trx/nes_win.v" = "23aec0c39baebf8176ce9c806ee55422002c752ca600883701d5ab8fd1076f97"

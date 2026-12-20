@@ -1,0 +1,124 @@
+name = "c128"
+group = "reference-machines"
+summary = "Commodore 128: C64 skeleton forks, MMU, VDC and Z80 side, own large-core top (mono/top.v fork of the host top with its diff), analogue A/V path (c128_avout.v), stubs."
+licence = "GPL-3.0-or-later (ours); upstream per licence_files"
+licence_files = []
+provides = [
+    "machine:c128",
+    "layer2:c128",
+]
+needs = [
+    "rom:C128 ROMs (user files, loaded through DDR2)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:c64-cartridge-port",
+    "block:c64-reu",
+    "block:chipset-c64",
+    "block:cpu-6502n-gideon",
+    "block:cpu-6510-icepi",
+    "block:cpu-t65",
+    "block:cpu-z80-t80",
+    "block:drive-1541-gideon",
+    "block:drive-1541-icepi",
+    "block:io-redip-cia-via",
+    "block:io-usb-hid-host",
+    "block:io-via6522",
+    "block:mapper-c128-mmu8722",
+    "block:sound-redip-sid",
+    "block:video-vdc8563",
+    "block:video-vicii-kawari",
+]
+used_by = [
+    "c128",
+]
+files = [
+    "PROVENANCE.md",
+    "c128_act.v",
+    "c128_chr.v",
+    "c128_ddrx.v",
+    "c128_iecfs.v",
+    "c128_iectrace.v",
+    "c128_joyswap.v",
+    "c128_keys.v",
+    "c128_map.v",
+    "c128_pixw.v",
+    "c128_ramd.v",
+    "c128_regs.v",
+    "c128_rgbi.v",
+    "c128_romc.v",
+    "c128_rome.v",
+    "c128_x.v",
+    "c64_core_ooc.xdc",
+    "core_sources.tcl",
+    "layer2_c128.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/c128_avout.v",
+    "mono/core.toml",
+    "mono/iec_srq_pins.xdc",
+    "mono/stubs/con_ring_stub.v",
+    "mono/stubs/overlay_stub.v",
+    "mono/top.v.diff",
+]
+note = "Reads vendor/icepi in place (core_sources.tcl). mono/top.v is the core's own fork of the host top; see large-core-host/DEVIATIONS.md. mono/reports (Vivado reports) are not copied."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c128/mono",
+    "cores/c128/mono/stubs",
+]
+
+[machine]
+core = "c128"
+components = [
+    "bus-iec",
+    "c64-cartridge-port",
+    "c64-reu",
+    "chipset-c64",
+    "cpu-6502n-gideon",
+    "cpu-6510-icepi",
+    "cpu-t65",
+    "cpu-z80-t80",
+    "drive-1541-gideon",
+    "drive-1541-icepi",
+    "io-redip-cia-via",
+    "io-usb-hid-host",
+    "io-via6522",
+    "mapper-c128-mmu8722",
+    "sound-redip-sid",
+    "video-vdc8563",
+    "video-vicii-kawari",
+]
+
+[sha256]
+"PROVENANCE.md" = "763091c4bf1c27ddcb6ad93704291e1cc71c9055c9a6f139a27fb92d53fac9ac"
+"c128_act.v" = "6dba9cc53f1a0742c30b6201973d913bf2daf794b8d3c0926fd414a55b0b61b7"
+"c128_chr.v" = "4a9a0852140520bddf0e226278757584258c0bba53f14857436ce8987457789b"
+"c128_ddrx.v" = "b16d4a9ed72f19a89c839c9682b77e30be5f57d4498e3e0f1911c860b71358a1"
+"c128_iecfs.v" = "12d88bb88c8fdff00db35a832234be9e1cfe1918af9fab332464987a8ee194e9"
+"c128_iectrace.v" = "c46a8fffd571b0adc3ed3d66028ed9e82f10381b167b861db7dfca7a39d6e8f0"
+"c128_joyswap.v" = "aeac1d1b7366886dd84c6154c7f9e7b1bf0813cc72306f4491b1694db6392925"
+"c128_keys.v" = "072b06ce8e64e784ab0d797bffb7cc7c34758a731ed201b44f632d2cc55bd6fb"
+"c128_map.v" = "0cff59e526cc73f3b32875771697e2e9a4c9b7e1dba42368a0afc41646b8eae6"
+"c128_pixw.v" = "54ee85b14007b24e650252b907268a7a1f4ce98f514c7f7f2db19f6ecb6cb690"
+"c128_ramd.v" = "4faf8f344004e8b54172c063df0adbb66837e4802923784f00af5defaf924c3e"
+"c128_regs.v" = "b8e91b81d2de34de001fef89bed911d748db41598d5431a9ce2bfd5116aac129"
+"c128_rgbi.v" = "da2269c7ea99cd8f13f6b65484c5c70a0cfb9ce95b4e4df7f2d9a061271f0c4d"
+"c128_romc.v" = "1f6f9907f051a2d66727da17e9c3478e71f208a35e6b848587ec5a3a78da3ead"
+"c128_rome.v" = "6e7fe4b31bc4eaae8b38e5a67fce0947aa7ff0c87868837f24ce2950a6817c3f"
+"c128_x.v" = "00f5b2d04d95e95273e59e26133fbbc3921943657fb5dad77f4925bcc3143723"
+"c64_core_ooc.xdc" = "2a9074f49c76abe2af671fe8103e5475ead2c0182ff8b5c9426551cd43ccf005"
+"core_sources.tcl" = "4ca5ddbe86d84435d11dd9b032d8aee8838d1188a96a66fa5b002232d5199676"
+"layer2_c128.v" = "77523784d8f5c544b397cf4a50d078448094104b7e17fc9ba36925edc0189ce8"
+"mono/build.sh" = "87bfa9527e39a912f50ec130a6ef35ab35bc8a58988310f3a30153e47e7a95ee"
+"mono/build_mono.tcl" = "f33ac85b888d77e7fa209bd06fbfda6213f8648ccf5878d0e30bccecc685411f"
+"mono/c128_avout.v" = "65f61dbecc32aad888ef6c70191afadae9fd61546da78ea9c947685d06a1ae81"
+"mono/core.toml" = "03f4ad25710f668dc562798303841ccb216e4b2384ed169ee825d669b3e2e84d"
+"mono/iec_srq_pins.xdc" = "2cf365ae720daeffb4862b3cdaf56e28541bf5be9a2625b8cdef5cba1bd2a4ba"
+"mono/stubs/con_ring_stub.v" = "99783b3ad477e7950f7245fccc54e9e660832e6bafd5e7bc74b2bae66691141d"
+"mono/stubs/overlay_stub.v" = "2adb11d98742f48e4920ba3911ef3473eb6f00a9b5a50a43b3d8f84ad2f8d8d3"
+"mono/top.v.diff" = "dee0affa05b94c3206de459d964f9e80ca3b8a8289273f22dd524eb22301ed5d"

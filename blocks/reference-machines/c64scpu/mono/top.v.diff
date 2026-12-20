@@ -1,0 +1,37 @@
+0a1
+> // T140 D1 / T164 WP18: this large core's copy of the host copy's top.v (first made for the C128 core) (mono/host/top.v; mono/top.v.diff): the A/V port (AVID_*) driven by c64scpu_avout.v and c64_type 1 (a C64-type core: held to the System Mode's family and the VIC-locked rows). Built with the Ethernet interface since T250 (no NO_NET; T164's console builds define it). Everything else is the host's.
+115c116,120
+<     output wire        LED_DATA, LED_CLOCK  // case LED strip, WS2812 or APA102
+---
+>     output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
+>     // T140 D1, T259 P5: the A/V port's THS8136 DAC, RGB or S-Video and composite out of c64scpu_avout (cores/common/av_port.v). Three 8 bit
+>     // words in the names map, MSB first (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: avid_pins.xdc)
+>     output wire [9:2]  AVID_R, AVID_G, AVID_B,
+>     output wire        AVID_CLK, AVID_SYNCn, AVID_FB
+1399c1404,1405
+<     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
+---
+>     // GTPs. T222: every row of U16 D2 and the scale at 0x4F01; the request is held to the System Mode's family and to the seven VIC-locked rows
+>     // (this core's mode_req is a C64-type one without a switch); vmode gives the encoder the clock rate of the System Mode.
+1400a1407
+>     wire [1:0]  av_mode;                    // T259 P5: mode_req's write of 0x4F0A b1:0 (cpu_clk), for c64scpu_avout
+1403c1410
+<         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
+---
+>         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .fam_v60(mc_cdce_v60), .vmode(vmode),
+1418c1425
+<         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+---
+>         .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
+1421a1429,1439
+>     // T140 D1, T259 P5: the VIC's native picture as RGB, or S-Video and composite, on the A/V port (HDMI and analogue at the same time), the mode
+>     // from mode_req's 0x4F0A (av_mode). The DAC words change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a
+>     // clock later.
+>     c64scpu_avout avout (
+>         .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .pix(pix_color), .px(pix_x), .py(pix_y),
+>         .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
+>         .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
+>     );
+>     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
+>         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
+> 

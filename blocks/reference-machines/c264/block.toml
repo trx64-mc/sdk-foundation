@@ -1,0 +1,88 @@
+name = "c264"
+group = "reference-machines"
+summary = "Commodore 16/116/Plus4 (TED) from C16Nano: layer2, the TRX glue (cpu, memory, audio, keys, pixel writer), build scripts."
+licence = "GPL-3.0-or-later (ours); upstream per licence_files"
+licence_files = [
+    "rtl/LICENSE",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:c16",
+    "machine:plus4",
+    "layer2:c264",
+]
+needs = [
+    "rom:TED ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-t65",
+    "block:drive-1541-gideon",
+    "block:drive-1541-icepi",
+    "block:io-via6522",
+    "block:video-ted",
+]
+used_by = [
+    "c264",
+]
+files = [
+    "core_sources.tcl",
+    "layer2_c264.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/LICENSE",
+    "rtl/NOTICE",
+    "rtl/trx/c264_audio.v",
+    "rtl/trx/c264_core.v",
+    "rtl/trx/c264_cpu.v",
+    "rtl/trx/c264_keys.v",
+    "rtl/trx/c264_mem.v",
+    "rtl/trx/c264_nco.v",
+    "rtl/trx/c264_pixw.v",
+    "rtl/trx/c264_regs.v",
+    "rtl/trx/c264_std.v",
+    "rtl/trx/c264_win.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c264",
+    "cores/c264/mono",
+    "cores/c264/rtl",
+    "cores/c264/rtl/trx",
+]
+
+[machine]
+core = "c264"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-t65",
+    "drive-1541-gideon",
+    "drive-1541-icepi",
+    "io-via6522",
+    "video-ted",
+]
+
+[sha256]
+"core_sources.tcl" = "6ae3c497c19f85e4362a1ee2388c1bfffe89f33a46faed6457287a3ca6e4a3a1"
+"layer2_c264.v" = "a40954f50f80d127ea86d3ebfd3a4a6549d3f202c71d247a22d145b139c67368"
+"mono/build.sh" = "d7ba6b9e9373855b31b49162f911e9bacc48ac2a5d31e7c0b899af4bcca8c291"
+"mono/build_mono.tcl" = "5c71689336482b8f709dfdcb4eec61682dc1579f3124356963fd6961d3733fb9"
+"mono/core.toml" = "18ba1e6a5eff65d07733344eb866ac8b855bd3aaa369fff76c6686db00bd662e"
+"rtl/LICENSE" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+"rtl/NOTICE" = "501ffa55acb72ba524fda571fe2e96a67f967797a5465e2577f3569c6024b1bd"
+"rtl/trx/c264_audio.v" = "850c8e788168d8de574898679ed1e20c415e7fc035f40da026a33549ba6c8286"
+"rtl/trx/c264_core.v" = "dbe13217776b232d31cc7f4d1638988e0573c7a788f5752dd96d99142197e82b"
+"rtl/trx/c264_cpu.v" = "416cbe646016c4ef297bdee909ce13342e0b31ea6437b8790f180f46a682d38c"
+"rtl/trx/c264_keys.v" = "638af2c8466222d80c454ea096228cbc39ae730fc570525a10c7c874f2bccdcf"
+"rtl/trx/c264_mem.v" = "df3723c1f52f05a96ff11e1f86b616640c9c4081e2cd3056128b21cfea4a4e92"
+"rtl/trx/c264_nco.v" = "a8fe3cf2b4222bec39c191d82ba202bdc55fbee97e68e73ce20bec8bcd9dd343"
+"rtl/trx/c264_pixw.v" = "62185032c962814a3db061ec8af673b061af73e4fef5bee7821d124e8d8b1409"
+"rtl/trx/c264_regs.v" = "7d699a96e6213c95ff8dc464a342b531349788ce15d56944b320c2f8ccc2fa78"
+"rtl/trx/c264_std.v" = "60c154b16496958aa68eabe847b574c350b57f9775304dec1c0903a5e980cc07"
+"rtl/trx/c264_win.v" = "6b947895afdc6323cc10b0fac2b1db908912be6ee0e9cbbc6a0e929fd525dd64"

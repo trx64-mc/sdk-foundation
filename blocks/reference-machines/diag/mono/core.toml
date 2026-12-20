@@ -1,0 +1,14 @@
+# The Port Diagnostics core (T175): no machine. A generic timed probe engine (cores/diag/rtl/probe.v) measures the joystick / paddle ports from step lists the core
+# application compiles out of TOML test files; the results go back to the SD card as TOML and text. Spec docs/specs/T175-port-diag-core.md.
+# A LARGE core (own flat bitstream, own top mono/top.v: the joystick pins are open-drain outputs); this file is the only descriptor (no DFX lane): ci/plan.py, ci/lanes.py and
+# ci/bitstream_mono.sh find the core by cores/diag/mono/core.toml, lane large-diag. Network on (no NO_NET): Alex 2026-11-02 "WiFi, FTP etc. on in this core".
+id           = "diag"
+name         = "Port Diagnostics"
+short        = "DIAG"                 # T209 D15: no logo, the boot menu's text tile says this
+version      = "0.1.0"
+app          = "blueprint"     # the core's application is its own since T260 P7: cores/diag/app (TOML B sdk.toml), linked from the SDK; the shared image has no diag code
+order        = 17              # after the Neo Geo (16)
+delivery     = "cfw"
+experimental = true            # Alex 2026-11-02 (T175 Q5): experimental first
+mono_env     = ["TRX_FEATURES=jtag"]
+sources      = ["cores/diag", ":(exclude)cores/diag/sim", ":(exclude)cores/diag/sd"]   # sd/ (tests, presets, panels) is a folder of the lane's delivery (T260 D6), no input of the bitstream

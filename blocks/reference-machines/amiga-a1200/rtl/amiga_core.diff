@@ -1,0 +1,69 @@
+87,88c87,88
+<     output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a field is complete in the DDR2 (amiga_fb field_tgl, the machine's field rate also in interlace, where frame_done_tgl is half of it); the host's HDMI timing follows it
+<     // the chipset's raw line and vertical sync (sys_clk, high = active): top.v counts the lines between two vertical syncs for the machine's rate (50 / 60 Hz)
+---
+>     output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a frame or, interlaced, a field is complete in the DDR2 (amiga_fb field_tgl, the machine's field rate also in interlace, where frame_done_tgl is half of it); the host's HDMI timing follows it
+>     // the chipset's raw line and frame syncs (sys_clk, high = active): top.v counts the lines of a frame from them for the machine's rate (50 / 60 Hz)
+106,107d105
+<     wire [10:0] r_padw; wire [1:0] r_padm; wire cd32p2;   // T225: the USB pad for game port 2
+<     wire [7:0] r_rkd; wire r_rkt, rk_room;            // T141: raw key events of the application into amiga_input
+109a108,110
+>     wire [10:0] r_padw; wire [1:0] r_padm; wire cd32p2;   // T225: the USB pad for game port 2
+>     wire [7:0] r_rkd; wire r_rkt, rk_room;            // T141: raw key events of the application into amiga_input
+>     wire [39:0] diw; wire [32:0] r_fbwin;           // T97 5.10: the display window out of Agnus, the crop window the application writes
+111c112
+<     amiga_regs #(.FB_BUFS(FB_BUFS), .HDF_SECT(HDF_SECT)) regs (
+---
+>     amiga_regs #(.FB_BUFS(FB_BUFS), .FB_BYTE0(32'h04000000), .FB_SHIFT(21), .HDF_SECT(HDF_SECT)) regs (   // T136 D3
+123c124,125
+<         .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb));
+---
+>         .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb),
+>         .diw(diw), .fbwin(r_fbwin));
+133a136
+>     reg [32:0] win_b = {9'd270, 7'd90, 8'd10, 9'd36};   // the crop window (amiga_fb's fixed one until the application writes)
+139c142
+<             h0_b <= r_hdf0; h1_b <= r_hdf1; h2_b <= r_hdf2;
+---
+>             h0_b <= r_hdf0; h1_b <= r_hdf1; h2_b <= r_hdf2; win_b <= r_fbwin;
+191c194
+<     wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
+---
+>     wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
+194c197,198
+<     wire fastram_sel; wire [23:1] fastram_addr; wire fastram_lds, fastram_uds, fastram_wr; wire [15:0] fastram_din;
+---
+>     wire fastram_sel; wire [25:1] fastram_addr;   // T138: [25] = the Zorro III board (ramaddr[28] of the CPU wrapper)
+>     wire fastram_lds, fastram_uds, fastram_wr; wire [15:0] fastram_din;
+215a220,225
+>     // T97 5.9 (one of the changes against ../../amiga/rtl/trx/amiga_core.v, recorded in amiga_core.diff; the others are the display window out of nanomig and the crop window into amiga_fb, 5.10): FAST_CFG 3 (5.5 MB) takes 1.5 MB
+>     // "from the slow RAM" ($600000..$77FFFF are the fast cards 2 and 3; nanomig.v clears slowram_config for the CPU's own port). The
+>     // chipset (gary, minimig_sram_bridge) still got the raw memory_config and served the slow RAM at $C00000..$D7FFFF from the very
+>     // same DDR2 bytes, so the OS saw them twice, as slow and as fast RAM. The slow bits are cleared for the chipset as well then.
+>     wire [7:0] mem_nm = {mem_b[7:4], mem_b[3:2] & {2{~&fast_b[1:0]}}, mem_b[1:0]};
+> 
+222,223c232,233
+<         .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
+<         .memory_config(mem_b), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
+---
+>         .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
+>         .memory_config(mem_nm), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
+241c251
+<         .p2_sel(fastram_sel), .p2_wr(fastram_wr), .p2_addr(fastram_addr[22:1]), .p2_be(~{fastram_uds, fastram_lds}),
+---
+>         .p2_sel(fastram_sel), .p2_wr(fastram_wr), .p2_addr(fastram_addr[25:1]), .p2_be(~{fastram_uds, fastram_lds}),
+257c267,269
+<     amiga_fb #(.FB_BASE_W(BASE + 27'h0E80000 - 27'h0800000 + 27'h0000000), .BUF_STRIDE_W(27'h80000)) fb (
+---
+>     // T136 D3: 32 bits per pixel, 3 x 720 x 540 x 4 bytes do not fit the window's 3 MB at +0xD00000: the buffers are at DDR2
+>     // 0x4000000, 2 MB apart (outside the window, which ends at 0x1FFFFFF; a power of two, amiga_regs takes the buffer from the address bits)
+>     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
+259a272
+>         .skip_x(win_b[8:0]), .skip_y(win_b[16:9]), .cols_w(win_b[23:17]), .lines(win_b[32:24]),
+324,325c337,339
+<     // ---------------------------------------------------------------- the machine's rate for the A/V port
+<     // The picture of the A/V port is the scan-out of the frame buffer (hdmi_out.v av_rgb.v); the chipset's syncs only tell top.v its rate.
+---
+>     // ---------------------------------------------------------------- the machine's rate (T259 D30)
+>     // Agnus' line and frame syncs (minimig's _hsync, _vsync, low = active), inverted, as they are: the A/V port's picture is the frame buffer's scan-out, so
+>     // only the rate (lines from one vertical sync to the next) is taken from the chipset.

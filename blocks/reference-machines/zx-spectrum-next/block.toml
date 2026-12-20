@@ -1,0 +1,108 @@
+name = "zx-spectrum-next"
+group = "reference-machines"
+summary = "ZX Spectrum Next from the official FPGA sources: the machine top, GHDL-generated Verilog form, layer2, TRX glue (clock, I2C, SD, memory, keys)."
+licence = "GPL-3.0-or-later (ours); upstream GPL-3.0-or-later"
+licence_files = [
+    "rtl/COPYING",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:zxnext",
+    "layer2:zxnext",
+]
+needs = [
+    "rom:Next boot and system ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-z80n-t80n",
+    "block:drive-1541-gideon",
+    "block:io-via6522",
+    "block:io-zxnext-peripherals",
+    "block:sound-zxnext-audio",
+    "block:video-zxnext",
+]
+used_by = [
+    "zxnext",
+]
+files = [
+    "core_timing.tcl",
+    "gen/zxnext.v",
+    "gen/zxnext.vhd.sha256",
+    "gen/zxnext_ghdl.v.gz",
+    "ip/zxn_ip.vhd",
+    "layer2_zxnext.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/COPYING",
+    "rtl/NOTICE",
+    "rtl/SHA256SUMS",
+    "rtl/zxnext.vhd",
+    "trx/zxn_audio.v",
+    "trx/zxn_clk.v",
+    "trx/zxn_core.v",
+    "trx/zxn_i2c.v",
+    "trx/zxn_keyhold.v",
+    "trx/zxn_keys.v",
+    "trx/zxn_mem.v",
+    "trx/zxn_pixw.v",
+    "trx/zxn_regs.v",
+    "trx/zxn_sd.v",
+]
+note = "The two generated boot ROM VHDL files of upstream (rtl/rom/bootrom.vhd, bootrom_ab.vhd) are not copied: they look like ROM images."
+omitted = [
+    "cores/zxnext/rtl/rom/bootrom.vhd (boot ROM image of the ZX Spectrum Next: looks like a ROM image)",
+    "cores/zxnext/rtl/rom/bootrom_ab.vhd (boot ROM image of the ZX Spectrum Next: looks like a ROM image)",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zxnext",
+    "cores/zxnext/gen",
+    "cores/zxnext/ip",
+    "cores/zxnext/mono",
+    "cores/zxnext/rtl",
+    "cores/zxnext/trx",
+]
+
+[machine]
+core = "zxnext"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-z80n-t80n",
+    "drive-1541-gideon",
+    "io-via6522",
+    "io-zxnext-peripherals",
+    "sound-zxnext-audio",
+    "video-zxnext",
+]
+
+[sha256]
+"core_timing.tcl" = "d42ea30bd56691cf8db43bd51d28d1d183ff2a93dd3ef4424166c60238f52e77"
+"gen/zxnext.v" = "3a842152c6b24f9226153b9d7fec387ef5d5461f39624a80f97b1f3222659cec"
+"gen/zxnext.vhd.sha256" = "bda07df04fe237643c0cacc0e7b4b41bb4cdb90b5419f52caa35adbcab50758e"
+"gen/zxnext_ghdl.v.gz" = "1482426dd89f426c285f1b0b2b482a2eed48e8db0b655c98b767e0e24ffaac39"
+"ip/zxn_ip.vhd" = "9c65c2eca168f6b9d3cff71980935fa8023646885de8689d65ebafc4bfd2fc21"
+"layer2_zxnext.v" = "1ef6412ac4298449cbc1d3e7bf2769de41d57ffc289ace39a2e338fef3f8fb66"
+"mono/build.sh" = "1c5e9fe6d5fce86d6b79b5dcb99117684f4bb8158dcb327c2af981076c92ca4d"
+"mono/build_mono.tcl" = "4e93a714ffd70be9c7620d99e1452869111ee952376445b5101038812b4ea950"
+"mono/core.toml" = "a73d39dd86ce4aec992cafe3c3b7d566a8bd766c6cb736b62f2819b7e6017652"
+"rtl/COPYING" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+"rtl/NOTICE" = "d129af6ca5a737c89b058398ee87d594f812b2af819b5c85e2ebea53d100dddb"
+"rtl/SHA256SUMS" = "18825bd97e0a60e5f2d15558220a6916b6e59b780bbd25c98359e3cb626c03d1"
+"rtl/zxnext.vhd" = "f02e4dd0d7431b661578f8542c4aefdc76d3312b74cdc223e5c3bfce2df8a0f6"
+"trx/zxn_audio.v" = "accacab3f5366959c68e124cbd1cf22f180e862a85e97f8024a2790a56621b1d"
+"trx/zxn_clk.v" = "b0ddf0d4365e21292db36fe832b834d691fd419b8e5dc2300cb494bbca647eb9"
+"trx/zxn_core.v" = "9a98d69e85bae4ffcecbd64cab29e74e3e007130f3a1f9a5393203b3583e093d"
+"trx/zxn_i2c.v" = "71436ca8be6323db361865c351aee61299a729c364822a94e088227d4e1c4810"
+"trx/zxn_keyhold.v" = "39396aabd52a7a56abd580ae7741faa1f9a35da6810f24592cbea9a97a866145"
+"trx/zxn_keys.v" = "3ef0bf5ad5bcdb4d06cdd8d0fbe062398bd70e73b4ce9b3fbabe98370f9a7ed2"
+"trx/zxn_mem.v" = "2bc9cf8113462460fe09000253ae08d95df9f32f6c2dfaaeda5a2ac66209a0f5"
+"trx/zxn_pixw.v" = "4e46ae7daeb6ff0a383907a06472fb6d3858630a79274262ee41e9383a68c5d9"
+"trx/zxn_regs.v" = "ce3b4efa074d27411762edcce1f886400d0212bd0c50ff5dbe5e710370f38ae9"
+"trx/zxn_sd.v" = "a67c97fa36d6fb6339c67495f527ed196c2462fe2cd36e9d20081cc4b1bfe7cc"

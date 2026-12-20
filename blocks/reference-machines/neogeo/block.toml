@@ -1,0 +1,117 @@
+name = "neogeo"
+group = "reference-machines"
+summary = "SNK Neo Geo (MVS/AES): layer2, TRX glue (clocks, cores, memory, memory card, pads, audio), fixed upstream copies (fix/ with patches), synthesis helper scripts."
+licence = "GPL-3.0-or-later (ours); upstream per licence_files"
+licence_files = [
+    "rtl/LICENSE",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:neogeo",
+    "layer2:neogeo",
+]
+needs = [
+    "rom:BIOS + game ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-68000-fx68k",
+    "block:cpu-z80-t80",
+    "block:drive-1541-gideon",
+    "block:io-neogeo-system-chips",
+    "block:io-via6522",
+    "block:sound-jt12",
+    "block:sound-jt49",
+    "block:video-neogeo-lspc",
+]
+used_by = [
+    "neogeo",
+]
+files = [
+    "core_timing.tcl",
+    "fix/irq.v.diff",
+    "fix/jt12_div.v.diff",
+    "fix/lspc2_a2.v.diff",
+    "layer2_neogeo.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "mono/stubs/overlay_stub.v",
+    "mono/synth_ooc.tcl",
+    "rtl/LICENSE",
+    "rtl/NOTICE",
+    "rtl/SHA256SUMS",
+    "rtl/neogeo.sv",
+    "sources.tcl",
+    "trx/neo_audio.v",
+    "trx/neo_bk.v",
+    "trx/neo_clk48.v",
+    "trx/neo_core.v",
+    "trx/neo_lc.v",
+    "trx/neo_mem.v",
+    "trx/neo_memcard.v",
+    "trx/neo_mux.v",
+    "trx/neo_pad.v",
+    "trx/neo_pixw.v",
+    "trx/neo_ram.v",
+    "trx/neo_regs.v",
+    "trx/neo_top.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/neogeo",
+    "cores/neogeo/fix",
+    "cores/neogeo/mono",
+    "cores/neogeo/mono/stubs",
+    "cores/neogeo/rtl",
+    "cores/neogeo/trx",
+]
+
+[machine]
+core = "neogeo"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-68000-fx68k",
+    "cpu-z80-t80",
+    "drive-1541-gideon",
+    "io-neogeo-system-chips",
+    "io-via6522",
+    "sound-jt12",
+    "sound-jt49",
+    "video-neogeo-lspc",
+]
+
+[sha256]
+"core_timing.tcl" = "17ff614663f808f6949a09888fb810fbb73219537e725718c0e65ce88dc137f7"
+"fix/irq.v.diff" = "9fe36d9cccdb7e5b205b417f7478faeb43cf5814e45b7bfedab311a3cae20b10"
+"fix/jt12_div.v.diff" = "d9ac7189156b72a34fe9266d12d60c9e90ca0d0fe7df116a6b2af3bd2c9b133e"
+"fix/lspc2_a2.v.diff" = "f6fd03c7f9ff52fbca5b6e64782201158dccfb8dc3ec2d07d1057d0316fc4d02"
+"layer2_neogeo.v" = "ae5dd0968b45d35dca81270f901a86fee123a74e7caa3976008caa58f7bd2b87"
+"mono/build.sh" = "f27ead608a24364181c9765b10bf3bbc6ee8771c8b4b3110139d1fe9988910ce"
+"mono/build_mono.tcl" = "e4f60f7434e53211b4a38c58c983439ba837963b115f8bc41d38423034cdde3a"
+"mono/core.toml" = "53c17b887d1ab7f7f2a17e79b43c3558ab04bfbd031ec2b55ffae6b60c8988b0"
+"mono/stubs/overlay_stub.v" = "2f3595fad375a40827b0281f22632c4044165ebf7d0c0c397d3cb976b1e9cc6c"
+"mono/synth_ooc.tcl" = "91bce33aae592c07ec34e89d70358c8e9828911e828528f86a0872ae4bab3009"
+"rtl/LICENSE" = "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+"rtl/NOTICE" = "3e29e9be47955a372eaf30c2067a26b325133eaab8223e9c6c802071ba91bf2d"
+"rtl/SHA256SUMS" = "77ead48ffc89b4a04cf47b7b6f745625348a77cb359fd288dc7cf7e3778429bc"
+"rtl/neogeo.sv" = "c4ea084d73b05c8971ba6b516a191c3b94d711fcc3e3592a16881044434e5ca3"
+"sources.tcl" = "419dde7c47a8a28a7692c250cf2c75f668f3cf1fabfdf0d9994bf221f7fc8ed7"
+"trx/neo_audio.v" = "83f4924dbe86fa945df38daf0f8137a93c20bd4dae2493a2ec9652fcad5b0b2c"
+"trx/neo_bk.v" = "cb439ec9bcb9b1c3af8b5120941a61d10d6e98b39233873eafc767719a76db06"
+"trx/neo_clk48.v" = "09cbbcbe688e90f636c2a19f0e40d83c9edbbcf818112fde58cc184c2371b3fd"
+"trx/neo_core.v" = "af51cf5ca218642f57b77c8e53a4df90695d3be6976f096e0248018db6d38f04"
+"trx/neo_lc.v" = "b113762de599860c09e44fce9787d82bc3c030bad3331d2a83b32669cd43bd95"
+"trx/neo_mem.v" = "44c4ef6c97754dc42b725ab94481a5cfac4dffb7a754d049c622a6b1a4429385"
+"trx/neo_memcard.v" = "8fe74e021a22d0dc1f1b00fd1f291e3642fff926ff8cf2d41c559f5d88a96bbe"
+"trx/neo_mux.v" = "c693224f3ac6aacd775748c69018cd1d284bb4a86650914b609430ea635ca40c"
+"trx/neo_pad.v" = "f8ed58f8b36291e7d68a57affe59e5eddd2bca9b0593cc322d033a4fc9956434"
+"trx/neo_pixw.v" = "5f9ce4c693e09790ea43eb8968b4f2756e4ec4437a8a990aa40ca519d46b5ec9"
+"trx/neo_ram.v" = "7422845cc04ab39ffa902b2108b9796ee69f4494dbff6afba02a9e587cb2b8b4"
+"trx/neo_regs.v" = "65a4a675338d946449dc29825f7292f0a0ea6c44e54e9bd025bbc0749e09f076"
+"trx/neo_top.v" = "1a715c392756bde5ea7c391351ab534a07a66e6de345b0d74361afafd0cc5a86"
