@@ -1,0 +1,54 @@
+name = "drive-1541-icepi"
+group = "drives-and-buses"
+summary = "The Verilog 1541 of the icepi-zero C64 (Mateusz Nalewajski): CPU logic, GCR, track buffer, RAM/ROM modules, lookup tables."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+]
+provides = [
+    "drive:1541 (Verilog)",
+]
+needs = [
+    "block:cpu-6502n-gideon or T65",
+    "bus:iec",
+]
+used_by = [
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "vc20",
+]
+files = [
+    "c1541_drv.v",
+    "c1541_gcr.v",
+    "c1541_logic.v",
+    "c1541_track.v",
+    "iecdrv_ram.v",
+    "iecdrv_rom.v",
+    "mem/gcr_lut.mem",
+    "mem/start_sectors.mem",
+    "c64_c1541.v",
+]
+note = "iecdrv_rom.v loads the drive ROM from a file at build time; the ROM itself is not in this repository."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/icepi",
+    "vendor/icepi/c64_c1541",
+    "vendor/icepi/c64_c1541/mem",
+]
+
+[sha256]
+"c1541_drv.v" = "9e913ccc7c85529f100e7175eef677de91d2553e05c49d4ba983a1a8f98ad30b"
+"c1541_gcr.v" = "9a61f0471ee2505503e05576aa93834adffb9976f9749f06f1a0f141f4a0721a"
+"c1541_logic.v" = "e6f5162fd3f95b8cf1bcb89cbc063d62a0f6207c27113855665300593babeb9e"
+"c1541_track.v" = "6b7260222a7a2289770e097d5966406f1f93c9d1b1acaa22e81e4a145565abfa"
+"c64_c1541.v" = "e1bd45311351019159a2b74df00f5fce9736c08ad3da04893ab91caf9d521a10"
+"iecdrv_ram.v" = "8886727023b97bcdaeb930645895f48f75b8c5c08da2810740c572bdac285ea7"
+"iecdrv_rom.v" = "231165811ea85a8caccbf350b757abd23f709f0187e73ea1c4b0ed7b20e18f4b"
+"mem/gcr_lut.mem" = "84104b050a23268fca0d096f4b020d2122e312d73145743220e686d03b00ff73"
+"mem/start_sectors.mem" = "093b473c2eb6548f442a6b78240dd28796d916f1cc3da7e27e2b4d5912c23fb7"

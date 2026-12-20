@@ -1,0 +1,169 @@
+name = "chipset-c64"
+group = "chipsets"
+summary = "The TRX C64 machine skeleton on the icepi-zero base: top, core, memory glue, PLA, RAM, bus arbiter, turbo, tape, keyboard; the C64U core is the unmodified form, the C128 and SuperCPU cores carry forks."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__c64scpu__PROVENANCE.md",
+]
+provides = [
+    "chipset:c64",
+    "machine:c64-skeleton",
+]
+needs = [
+    "block:cpu-6510-icepi",
+    "block:video-vicii-kawari",
+    "block:io-redip-cia-via",
+    "block:sound-redip-sid",
+    "block:c64-cartridge-port",
+    "block:drive-1541-*",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "c64_top.v",
+    "c64_pla.v",
+    "c64_ram.v",
+    "c64_bus_arbiter.v",
+    "c64_turbo.v",
+    "c64_tape.v",
+    "c64_keyboard.v",
+    "c64_core.v",
+    "c64_mem.v",
+    "c64_mem_d.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c64scpu",
+    "cores/c64u",
+    "vendor/icepi",
+]
+
+[[variant]]
+file = "variants/c64u/c64_top.v"
+of = "c64_top.v"
+used_by = [
+    "c64u",
+]
+differs = "+79 -58 lines"
+origin = "cores/c64u/c64_top_c64u.v"
+
+[[variant]]
+file = "variants/c128/c64_top.v"
+of = "c64_top.v"
+used_by = [
+    "c128",
+]
+differs = "+362 -101 lines"
+origin = "cores/c128/c64_top_c128.v"
+
+[[variant]]
+file = "variants/c64scpu/c64_top.v"
+of = "c64_top.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+231 -82 lines"
+origin = "cores/c64scpu/c64_top_c64scpu.v"
+
+[[variant]]
+file = "variants/c128/c64_pla.v"
+of = "c64_pla.v"
+used_by = [
+    "c128",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/c64_pla_c128.v"
+
+[[variant]]
+file = "variants/c128/c64_bus_arbiter.v"
+of = "c64_bus_arbiter.v"
+used_by = [
+    "c128",
+]
+differs = "+125 -28 lines"
+origin = "cores/c128/c64_bus_arbiter_c128.v"
+
+[[variant]]
+file = "variants/c64scpu/c64_bus_arbiter.v"
+of = "c64_bus_arbiter.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+26 -9 lines"
+origin = "cores/c64scpu/c64_bus_arbiter_c64scpu.v"
+
+[[variant]]
+file = "variants/c64u/c64_turbo.v"
+of = "c64_turbo.v"
+used_by = [
+    "c64u",
+]
+differs = "+7 -2 lines"
+origin = "cores/c64u/c64_turbo_c64u.v"
+
+[[variant]]
+file = "variants/c128/c64_turbo.v"
+of = "c64_turbo.v"
+used_by = [
+    "c128",
+]
+differs = "+8 -2 lines"
+origin = "cores/c128/c64_turbo_c64u.v"
+
+[[variant]]
+file = "variants/c128/c64_core.v"
+of = "c64_core.v"
+used_by = [
+    "c128",
+]
+differs = "+246 -45 lines"
+origin = "cores/c128/c64_core_c128.v"
+
+[[variant]]
+file = "variants/c64scpu/c64_core.v"
+of = "c64_core.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+170 -39 lines"
+origin = "cores/c64scpu/c64_core_c64scpu.v"
+
+[[variant]]
+file = "variants/c128/c64_mem.v"
+of = "c64_mem.v"
+used_by = [
+    "c128",
+]
+differs = "+171 -32 lines"
+origin = "cores/c128/c64_mem_c128.v"
+
+[[variant]]
+file = "variants/c64scpu/c64_mem.v"
+of = "c64_mem.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+67 -153 lines"
+origin = "cores/c64scpu/c64_mem_c64scpu.v"
+
+[sha256]
+"c64_bus_arbiter.v" = "a0b821e814bb97d58f9654a1ede7f4f14a87286300f07af4ea66b1fde308f869"
+"c64_core.v" = "d8e51ff7c2200e129393ac3a3bdb6d583b781c4156c734165cce1f2b409afadf"
+"c64_keyboard.v" = "69381aad901e7bcc750c9b1d1782a89b9c0c46ab43b4dd3b5fc1c6acdf563e1d"
+"c64_mem.v" = "985ec7d8488089c2bb5e0eb0202e8048c1f946f8cd8466f25b36efc3bacc380a"
+"c64_mem_d.v" = "ea028a821711b5592d100e3e3c3f64f61f0478f9f39ca4174bf5aa8f6e034804"
+"c64_pla.v" = "f7b77fc2cdf1b0d6963c661d527f50be296299a15f7cdf052e05c472d5038bfa"
+"c64_ram.v" = "e34c6caa725263aeed27487ebc41ac5d25452ce9ade8f16ec438226f1f6e758f"
+"c64_tape.v" = "8b884a7cba0ab215fca766cdb4571af4d82e1eeb1587e760b56d4b11942f8efe"
+"c64_top.v" = "4e60093df17bdd2fea8fb2eff9b0721823af750302d00021bd4ec710c8aea603"
+"c64_turbo.v" = "2c33c0690387ba27970f96f3d572c206c65970bac05d3f71a91ed35e50606ff3"

@@ -1,0 +1,46 @@
+name = "drive-ieee-pet"
+group = "drives-and-buses"
+summary = "IEEE-488 floppy drive of the PET (2031/4040 style) with its M6532 RIOT, GCR track generator and stepper (htt)."
+licence = "GPL-3.0 (see pet NOTICE)"
+licence_files = [
+    "licence/cores__pet__rtl__NOTICE",
+]
+provides = [
+    "drive:ieee-488 floppy",
+]
+needs = [
+    "block:io-via6522",
+    "bus:ieee-488",
+]
+used_by = [
+    "pet",
+]
+files = [
+    "M6532.sv",
+    "ieee_drive.sv",
+    "ieee_misc.sv",
+    "ieeedrv_drv.sv",
+    "ieeedrv_logic.sv",
+    "ieeedrv_step.sv",
+    "ieeedrv_track.sv",
+    "ieeedrv_trkgen.sv",
+    "types.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/pet/rtl/ieee_drive",
+]
+
+[sha256]
+"M6532.sv" = "abd430704c0eaa161ea4c9360183f09f23ef620d32a84a193625718b5dde48fe"
+"ieee_drive.sv" = "0365933c34e088dfe64a6007652139ffaf3a04a83f94eef5a6409093f0a8031a"
+"ieee_misc.sv" = "0685a62158c195a027d826de29f1e5c71b51c5ccf29f41aa8e0cc71ec3bb9bf5"
+"ieeedrv_drv.sv" = "d0ce11e4d6707e468e5f3e418474a734096ba99a5228d880d39a97485cd55b4b"
+"ieeedrv_logic.sv" = "98310eb278333f4bdec93af71d9bebcc9d21a0111a77360ed613f9e7cd2749ef"
+"ieeedrv_step.sv" = "23c0aa72aada38aefbe7332628cf0ebf17b07f3d4aefc8394504098285ce5ee3"
+"ieeedrv_track.sv" = "66956573c8dcaa467ad18262ab35c97ef4b1c6bf6cd6178e0cc484b8e5ea8ff0"
+"ieeedrv_trkgen.sv" = "652dfcc89eee768a1b7405109f9f1444cc64babbf75c84819a9516e094838081"
+"types.sv" = "f0f95fb81f7f5c2cfd6db76844ce3853816a8495491fb857277eab5f44c4cd4f"

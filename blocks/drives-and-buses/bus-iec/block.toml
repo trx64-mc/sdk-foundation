@@ -1,0 +1,63 @@
+name = "bus-iec"
+group = "drives-and-buses"
+summary = "The IEC serial bus arbiter shared by machine and drive; per-machine copies."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__c128__PROVENANCE.md",
+]
+provides = [
+    "bus:iec",
+]
+needs = [
+    "pins:IEC",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "iec_bus.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c64u",
+    "cores/common",
+]
+
+[[variant]]
+file = "variants/c64u/iec_bus.v"
+of = "iec_bus.v"
+used_by = [
+    "c64u",
+]
+differs = "+1 -1 lines"
+origin = "cores/c64u/iec_bus_c64u.v"
+
+[[variant]]
+file = "variants/c128/iec_bus.v"
+of = "iec_bus.v"
+used_by = [
+    "c128",
+]
+differs = "+44 -36 lines"
+origin = "cores/c128/iec_bus_c128.v"
+
+[sha256]
+"iec_bus.v" = "0c6b38febbb806a59494b0c574b6263e28afd3384b34de63014c93e8579a5527"

@@ -1,0 +1,238 @@
+name = "chipset-amiga-minimig"
+group = "chipsets"
+summary = "The Amiga chipset of Minimig-AGA / NanoMig: Agnus (blitter, copper, DMA), Denise, Paula (audio, floppy, UART), Gary, Gayle, CIAs, the bridges. The A1200 copy differs in several files (variants), the A500 adds three floppy files."
+licence = "GPL-3.0-or-later (mixed headers: Tobias Gubener et al.; ide.v BSD-3-clause); see NOTICE"
+licence_files = [
+    "licence/cores__amiga__rtl__NOTICE",
+    "licence/cores__amiga1200__rtl__NOTICE",
+]
+provides = [
+    "chipset:amiga-ocs",
+    "chipset:amiga-ecs",
+    "chipset:amiga-aga",
+]
+needs = [
+    "block:cpu-68000-fx68k or cpu-68020-tg68k",
+    "bus:sdram-like memory port",
+    "clock:7MHz+28MHz enables",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+]
+files = [
+    "agnus.v",
+    "agnus_audiodma.v",
+    "agnus_beamcounter.v",
+    "agnus_bitplanedma.v",
+    "agnus_blitter.v",
+    "agnus_blitter_adrgen.v",
+    "agnus_blitter_barrelshifter.v",
+    "agnus_blitter_fill.v",
+    "agnus_blitter_minterm.v",
+    "agnus_copper.v",
+    "agnus_diskdma.v",
+    "agnus_refresh.v",
+    "agnus_spritedma.v",
+    "amiga_clk.v",
+    "cia_int.v",
+    "cia_timera.v",
+    "cia_timerb.v",
+    "cia_timerd.v",
+    "ciaa.v",
+    "ciab.v",
+    "cpu_wrapper.v",
+    "denise.v",
+    "denise_bitplane_shifter.v",
+    "denise_bitplanes.v",
+    "denise_collision.v",
+    "denise_colortable.v",
+    "denise_colortable_ram_mf.v",
+    "denise_hamgenerator.v",
+    "denise_playfields.v",
+    "denise_spritepriority.v",
+    "denise_sprites.v",
+    "denise_sprites_shifter.v",
+    "gary.v",
+    "gayle.v",
+    "ide.v",
+    "minimig.v",
+    "minimig_bankmapper.v",
+    "minimig_m68k_bridge.v",
+    "minimig_sram_bridge.v",
+    "minimig_syscontrol.v",
+    "paula.v",
+    "paula_audio.v",
+    "paula_audio_channel.v",
+    "paula_audio_mixer.v",
+    "paula_audio_volume.v",
+    "paula_floppy.v",
+    "paula_floppy_fifo.v",
+    "paula_intcontroller.v",
+    "paula_uart.v",
+    "userio.v",
+    "nanomig.v",
+    "trx_afifo_rr.v",
+    "unused/bitplane_ram.v",
+    "unused/cart.v",
+    "unused/dpram.v",
+    "unused/dpram_be_1024x16.v",
+    "unused/paula_floppy_dma_buf.v",
+    "unused/paula_floppy_ebr.v",
+    "unused/sprite_ram.v",
+    "cpu_wrapper.diff",
+    "minimig.diff",
+    "nanomig.diff",
+    "paula_floppy.diff",
+    "userio.diff",
+]
+note = "The *.diff files of the A1200 copy are its patch against the A500 copies."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/amiga/rtl/a500",
+    "cores/amiga/rtl/src",
+    "cores/amiga/rtl/src/minimig-aga",
+    "cores/amiga/rtl/src/unused",
+    "cores/amiga1200/rtl",
+]
+
+[[variant]]
+file = "variants/amiga1200/cpu_wrapper.v"
+of = "cpu_wrapper.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+29 -36 lines"
+origin = "cores/amiga1200/rtl/cpu_wrapper.v"
+
+[[variant]]
+file = "variants/amiga1200/minimig.v"
+of = "minimig.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+30 -6 lines"
+origin = "cores/amiga1200/rtl/minimig.v"
+
+[[variant]]
+file = "variants/amiga/paula_floppy.v"
+of = "paula_floppy.v"
+used_by = [
+    "amiga",
+]
+differs = "+46 -34 lines"
+origin = "cores/amiga/rtl/a500/paula_floppy.v"
+
+[[variant]]
+file = "variants/amiga1200/paula_floppy.v"
+of = "paula_floppy.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+45 -34 lines"
+origin = "cores/amiga1200/rtl/paula_floppy.v"
+
+[[variant]]
+file = "variants/amiga/paula_floppy_fifo.v"
+of = "paula_floppy_fifo.v"
+used_by = [
+    "amiga",
+]
+differs = "+45 -36 lines"
+origin = "cores/amiga/rtl/a500/paula_floppy_fifo.v"
+
+[[variant]]
+file = "variants/amiga1200/paula_floppy_fifo.v"
+of = "paula_floppy_fifo.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+44 -36 lines"
+origin = "cores/amiga1200/rtl/paula_floppy_fifo.v"
+
+[[variant]]
+file = "variants/amiga1200/nanomig.v"
+of = "nanomig.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+10 -8 lines"
+origin = "cores/amiga1200/rtl/nanomig.v"
+
+[[variant]]
+file = "variants/amiga1200/trx_afifo_rr.v"
+of = "trx_afifo_rr.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+0 -1 lines"
+origin = "cores/amiga1200/rtl/trx_afifo_rr.v"
+
+[sha256]
+"agnus.v" = "be7165d7f1a3c16615459dd994db057c7083251deb3924005cb9b421c9b0aef4"
+"agnus_audiodma.v" = "929bc9716f621f923556535a7cce5a1b8a6dc06a107f023c3eff4e278e0bc786"
+"agnus_beamcounter.v" = "6306fd08ce9a419b9c5ae798961ed22722d135e22e44985e4c6407a18b2727f7"
+"agnus_bitplanedma.v" = "cba31465d614592feeec3179fbcbc86ca67866c0d28bb164a379cd7e665c1576"
+"agnus_blitter.v" = "c3add27408d642a29a8347ce0470209f11d0cf7acbb1efa11857f67c9abd4286"
+"agnus_blitter_adrgen.v" = "5ebd6cd768b65bd4f46389d2d7244c0a38df3528e9e396fb8451c7823442d9da"
+"agnus_blitter_barrelshifter.v" = "643aaef9aa574d4476baa261ac3cef74294b352e92e74275a6c9065348f53e60"
+"agnus_blitter_fill.v" = "c360349591f63a7e31e26bc4c5dbda5ef497a3070d9d8986fbf941f837b9d135"
+"agnus_blitter_minterm.v" = "476dcb16a5f8ba4838b0a1c19db81b24339c1870089d385bd753fdf2705e4039"
+"agnus_copper.v" = "8559ff42a3201b590fda225508105f45812c217516fc5297b16cea9f8f592c32"
+"agnus_diskdma.v" = "96e9e11b7d728be4748fe56b1032946ce15946402f6830ffe1d341bb3596903a"
+"agnus_refresh.v" = "2ce33e78a551204b1c99f6df38a4a579ee55276080a71884896d520608eb66ec"
+"agnus_spritedma.v" = "3fb8806643ad6ec596c1215cc8196365ad5084112cd2c1deefe18e75e57f517b"
+"amiga_clk.v" = "075fb6d5a46bcfc11a512b6163f0529399c71cebaf42aba87297319a4f141f8d"
+"cia_int.v" = "8f019493105d6950ae25e679d4d1570bad42383ce1f1bff9594431fcf2d9bb64"
+"cia_timera.v" = "8fd24cfda2bd62ceef751efbab0c3d42680256ad0ea2db504686a64d50693a52"
+"cia_timerb.v" = "dd515865522494ce766182fb283fd9640a2c74c596a3d9bc6ada8f39947b13a5"
+"cia_timerd.v" = "39b3660146a3b90d225ccab7d938d50c7cc4abca3de41fda7c0ce21e4c0368b9"
+"ciaa.v" = "e352c979310476488ce6646a5df28d0c17e999181dd441c48b40db496753bee0"
+"ciab.v" = "00f7fdd5b309a61cdbf6af0b3d19c58c4ce587a246b24998c3d4b3b2a099fc0e"
+"cpu_wrapper.diff" = "8e9422eee2455c520053dd6cd42422c42b6ba9d19222da86f26e6edd7f884b31"
+"cpu_wrapper.v" = "18305e3e414a97ccbe03bddb12a62fcfc35cb12c93a82c6014308857b9b9a81a"
+"denise.v" = "98ae3a6bf86633a506ed890fc8acbea8415dfc91cd9bfbe09aaa70087a78bb1f"
+"denise_bitplane_shifter.v" = "9fcdf3e482aca3f5ac2f3732b1c92351f89aa6bf5c67fbc8132797ad8d02e915"
+"denise_bitplanes.v" = "3125d53122d0667ad709a486b2ab3176f43ea4265acca1fbff2d5e8e76d0877c"
+"denise_collision.v" = "a1c89093b6b9f0a6e9f1753f88c0eaa950afef59e99f4e898b281e689b3ba27c"
+"denise_colortable.v" = "9685ed997cbecd44e9e8b0cba7294b9c62a7a457f090ce038ef59a8280b73eb3"
+"denise_colortable_ram_mf.v" = "35ed7e28000de54aa998d3e2f1a6125ec81c6b78466074d809204bbb7be7311d"
+"denise_hamgenerator.v" = "988a1187533e43c1a240ac83290404b6f902a49775908e5123b8075d9a2e5252"
+"denise_playfields.v" = "32ebd497784a8152be51ece37336405e89c113e2fd3c73d008f1b1049070bd67"
+"denise_spritepriority.v" = "d5662f811ef633574e418480d155ae87dc6c8b963f7dccecc784195a8f68f4b4"
+"denise_sprites.v" = "6a2e84da890a4b65385b466170fd5fa60fce293eea8f1392138788fe26eeab21"
+"denise_sprites_shifter.v" = "5117ce3b4f754209bf2323c4d66f3b490c957e023c3dcd23060a7d7aa9c63119"
+"gary.v" = "0d4520181e21a008a0dc56a85b193123e7fb0ee73f6732c7abec14f13348ea45"
+"gayle.v" = "9101ce669bd34073c70f9b5a2beec376d90d78aaaf23500b196cd185fbfab35b"
+"ide.v" = "60f3e9d9ec0c3a4b789625648d41a738382740a1a959370bc66ff6a5cbca3b57"
+"minimig.diff" = "864d1b6a5578c2515f95e21d51414a64201a33a1187b009decc993c0094864b5"
+"minimig.v" = "815da492e53a52601f6ee141b8f2c21c9c9a2801c9b4d6a7aa4194d1cd6d9d4c"
+"minimig_bankmapper.v" = "9bb8cd943c2d255360398db646b9895aa043a8484fcff04393208c420141e38b"
+"minimig_m68k_bridge.v" = "a74d7eb9c642dcc1aeb92c0d9ba0a8f4b1290e04763254bae283fd891560e3bb"
+"minimig_sram_bridge.v" = "a7474b9be36d307b1d32d7905b472ec52c04ce562e90955f9d2ba7eff29b2026"
+"minimig_syscontrol.v" = "5e5e2f704c5fec152f7d1aeee81911f44423e5c35e828c89d01e6c1414f4d2d4"
+"nanomig.diff" = "c9ff7f8c16ff34247a5824959b11a77d3805030cade6a7b58e30a122a3a89ce9"
+"nanomig.v" = "b76311c648613ae8add071124a79a90fedfa203a2cabee38519da0b5539347bd"
+"paula.v" = "3d21a6e597aafb7725d460de3dbb4c96cf3ebedb5c1857006f197923c2bec48c"
+"paula_audio.v" = "4933e80aeb281caeb1905bb1cc9eb0950e18ebf07b159f23082713c7ca75bbeb"
+"paula_audio_channel.v" = "5d21265d16767d6df6d722302d3e10ba1985c6e76308300d03697fd678c6495b"
+"paula_audio_mixer.v" = "a06529736c5a06313f626b992ab603e112960c1fc6e2643185ed1496dc509d67"
+"paula_audio_volume.v" = "c48e6ad4cc6806b433a91d229922181531386628ffbcff8b6bd3d1286f2a7d05"
+"paula_floppy.diff" = "0f879371bff4314cd67fc637050e673ba587cd068c31312ca36f44bc5911b326"
+"paula_floppy.v" = "f3c1bdccf6a10fe43b310442863847750c33094a5cc24a2a6f8c3cda14b47deb"
+"paula_floppy_fifo.v" = "f69ecc771f632ae9f1d39ef3c13742aae023fa262e8903de597aea4fb6085b79"
+"paula_intcontroller.v" = "4891e74df9f1b15b03088f09903199beaa327e2507891a268630ff3e56555f95"
+"paula_uart.v" = "6802790ac105e235c845b557b792231f8a253c4f03c59ec6f0dee8db478e7392"
+"trx_afifo_rr.v" = "41b5700efad5ea5392e18eb985cdee5018a70a73f489a15b38aaa83251215ba2"
+"unused/bitplane_ram.v" = "3e412f9a9646f21f35579aa9aa3909ae4c7966a1904dc7b99485890698fe8dc8"
+"unused/cart.v" = "e33d23065957aade53e639da59dc745d754ee22079c82932aa44d24eda68c605"
+"unused/dpram.v" = "b1652e2ff9ad15779d4ce82400baebd0672d5e444af38ff7a5c8841cc9f8d06c"
+"unused/dpram_be_1024x16.v" = "d006a70e0930754d574fdd92d51163777eb27770ae6e59cb7a2400c3d0507b88"
+"unused/paula_floppy_dma_buf.v" = "8f46ff03a8005be9c1106d9e5afb09f3f1e4d352da88d6846e378f1a8a951446"
+"unused/paula_floppy_ebr.v" = "45b159c737b3972750a54a31969160adca0ab9e3194ace1a2b89a55caf93835f"
+"unused/sprite_ram.v" = "b4882c9fa531b8b51423b373d24ccad56ea05b764f9e286f5fe122e368399cee"
+"userio.diff" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+"userio.v" = "d9e921cd08b4cc4e5caea041251c1e22af8c694db80e506e1e5f9a5f5a0458bc"
