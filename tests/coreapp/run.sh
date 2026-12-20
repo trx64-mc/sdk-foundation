@@ -199,7 +199,7 @@ run freeze test_freeze.cc freeze.cc
 
 python3 "$TST/gen_bundle.py" "$T/bundles"       # the bundles and menu records the units libscan and desc open (a clean tree has none yet); the later gen_bundle call renews them
 # T239.3 P2-6 (D58): the linked libraries registered at the start with the menu records of record 7 (version 2), against a fake link step; lib_cor_menus on good and damaged records
-LIBSRC="overlay.cc libload.cc libmenu.cc descrec.cc libscan.cc desc_check.cc menutree.cc $BASEL board.cc"
+LIBSRC="overlay.cc screensvc.cc libload.cc libmenu.cc descrec.cc libscan.cc desc_check.cc menutree.cc $BASEL board.cc"
 RARGS="$T/bundles" run libscan test_libscan.cc $LIBSRC
 GUARDSRC="libguard.cc bootcfg.cc"
 run libguard test_libguard.cc $GUARDSRC
@@ -212,7 +212,7 @@ control guard_overwrite libguard.cc 's/    if (!known_) {                       
 control guard_unmounted libguard.cc 's/        return false;                    \/\/ "\/x": a volume root, never certain/        return true;/' test_libguard.cc $GUARDSRC
 control guard_listed_statfail libguard.cc 's/            return false;                \/\/ listed but not statable: not absent/            return true;/' test_libguard.cc $GUARDSRC
 control guard_write_in_begin libguard.cc 's/    out->armed = false;                  \/\/ armed by arm(), just before the first library loads/    out->armed = write(1);/' test_libguard.cc $GUARDSRC
-WAITSRC="libscan.cc overlay.cc libload.cc libmenu.cc descrec.cc ops.cc libtab_native.cc"   # libtab_native.cc: the slot table libload.cc reads (base 4.0)
+WAITSRC="libscan.cc overlay.cc screensvc.cc libload.cc libmenu.cc descrec.cc ops.cc libtab_native.cc"   # libtab_native.cc: the slot table libload.cc reads (base 4.0)
 run libwait test_libwait.cc $WAITSRC
 
 RARGS="$T/bundles/desc_own.bin" run desc test_desc.cc desc_check.cc menutree.cc $BASEL xinput.cc cbm_run.cc $C64 overlay.cc descrec.cc
@@ -244,12 +244,12 @@ run baserows test_baserows.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc me
 CL="$T/corelib_fx"
 python3 -I "$TST/gen_corelib.py" "$CL" "$ROOT"
 RARGS="$CL" CC_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec" \
-  run corelib test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL
+  run corelib test_corelib.cc overlay.cc screensvc.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL
 # T312 (section 5 of test_corelib): the controls of the persistence of a stepped load (T174 D5.4: the stepping itself is control flow and has none; final review B4:
 # a control stays only where the check it breaks is a stored .cfg or key state): a restore cancelled at the start drops the library's mark of the slot, so the stored key
 # stays (self-review S3); a config load cancelled in the menu stores nothing in the file the run is bound to (D7: its slot's key and the library's marks), nothing while it
 # waits either (mounts_ready down from its first call), the run stores again after it (mounts_ready back); and no config is saved while a load waits (second review 4)
-CL_SRC="test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL"
+CL_SRC="test_corelib.cc overlay.cc screensvc.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL"
 CL_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec"
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config_cancel mediamounts.cc 's/^    if (s_cl.cancel) {$/    if (false) {/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_stores mediamounts.cc 's/^    for (int e = 0; e < 32; e++) {$/    store_all(c); for (int e = 0; e < 32; e++) {/' $CL_SRC
@@ -329,10 +329,10 @@ control wb_eeprom_ignored writeback_crt.cc 's/    bool ee_new = dirty.aux \&\& m
 control wb_eeprom_torn c64_cart.cc 's/        if (wr_count(io) == before) {/        if (true) {/' test_writeback.cc $WBL
 control wb_eeprom_not_loaded c64_cart.cc 's/^        load_eeprom(io, f, fsize, hdr);/        (void)0;/' test_writeback.cc $WBL
 # T239.3 D51: the write-back service for libraries through api->wb: register, report, write now, the safe write; the setting decides; the base's driver's medium is not taken; the operation; the end of the image
-run wblib test_wblib.cc libload.cc libsvc.cc descrec.cc overlay.cc libmenu.cc $BASEL
+run wblib test_wblib.cc libload.cc libsvc.cc descrec.cc overlay.cc screensvc.cc libmenu.cc $BASEL
 # T262, SDK 0.5.0: a library built against the table of base 3.4 loads and runs on base 3.5; the additions are told by the table's size
-run libcompat test_libcompat.cc libload.cc libsvc.cc descrec.cc overlay.cc libmenu.cc $BASEL
-control wb_lib_mark_dropped libsvc.cc 's/            l->wb_svc_->mark(off, len);/            (void)off;/' test_wblib.cc libload.cc libsvc.cc descrec.cc overlay.cc libmenu.cc $BASEL
+run libcompat test_libcompat.cc libload.cc libsvc.cc descrec.cc overlay.cc screensvc.cc libmenu.cc $BASEL
+control wb_lib_mark_dropped libsvc.cc 's/            l->wb_svc_->mark(off, len);/            (void)off;/' test_wblib.cc libload.cc libsvc.cc descrec.cc overlay.cc screensvc.cc libmenu.cc $BASEL
 control wb_ef3_order c64_cart.cc 's/(((a >> 13) \& 7) << 14)/(((a >> 13) \& 7) << 13)/' test_writeback.cc $WBL
 control wb_ef3_window c64_cart.cc 's/^        g_image_max = IMAGE_MAX_EF3;/        g_image_max = IMAGE_MAX;/' test_writeback.cc $WBL
 control wb_ef3_caps c64_cart.cc 's/(C64_XCAPS_8MB | C64_XCAPS_EF3)) != (C64_XCAPS_8MB | C64_XCAPS_EF3) ||/(C64_XCAPS_8MB | C64_XCAPS_EF3)) == 0x7F ||/' test_writeback.cc $WBL
@@ -493,7 +493,7 @@ run contrib test_contrib.cc $CONSRC
 # T192.4: the overlay on a real MenuCtl: the index follows a tree made again under it, open() / goto_spec close it, recents by label and path
 run findctl test_findctl.cc overlay.cc descrec.cc $PICSRC
 
-BUNSRC="overlay.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc handover.cc $PICSRC"   # handover.cc: bundle.cc reads the hand-over (T239.3 D17)
+BUNSRC="overlay.cc screensvc.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc handover.cc $PICSRC"   # handover.cc: bundle.cc reads the hand-over (T239.3 D17)
 CARGS="$BUN" RARGS="$BUN"
 run bundle test_bundle.cc $BUNSRC
 # T299 S4, S29: a core's own tour (coretour.h) beside its .cor and in it (tour.cor), at the first start and from F8, over a real MenuCtl
@@ -565,7 +565,7 @@ vrun restinput "$TST/test_restinput.cc" "$SRC/restinput.cc" "$HSW/io/usb/keyboar
 # T192.1 D21: the API is generated from the declaration; the walk of every row, setting value and operation of a core's declaration is its app's unit <core>_uicover (T239.5 D13, T239.3 D61: the shared table is empty, the shared unit is gone)
 # T192.3 S6 / S15: every key of the menu of a core, one hash per (tab, start state) against a golden made before the intent cut: each core's unit <core>_keywalk with its goldens keywalk_<core>.txt and ids_<core>.txt (T239.5 D13, T239.3 D61: the shared unit is gone with the shared table's last core)
 # T192.3: the file manager module on its own, DEL deletes nothing, the neighbour takes a vanished row's place, the table is whole (the record menu's Timewarp and monitor keys: the NES's unit nes_cut)
-run cut test_cut.cc overlay.cc libload.cc libmenu.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc libfiles.cc table.cc $BASEL xinput.cc cbm_run.cc $C64 descrec.cc
+run cut test_cut.cc overlay.cc screensvc.cc libload.cc libmenu.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc libfiles.cc table.cc $BASEL xinput.cc cbm_run.cc $C64 descrec.cc
 
 # T162: the core application's bug report - sections, the descriptor's named registers (and no others), the file, GET /v1/report, no secrets
 CRSRC="$RESTSRC corereport.cc iectrace.cc bugreport.cc overlay.cc descrec.cc"   # descrec.cc: T228 R8; iectrace.cc: T170 D2
@@ -633,7 +633,7 @@ PASS=$((PASS + 1))
 # and the Mac build of apps/unzip runs inside the real loader over the FakeFs; the test needs no RISC-V instruction.
 python3 -I "$TST/gen_unzip.py" "$T/unzipfx" "$ROOT"
 UZ="$T/unzipfx"; BASEL_NOSTUB="${BASEL/appindex_stub.cc/appindex.cc}"   # the real index instead of the stub the base links
-UZSRC="overlay.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc handover.cc libload.cc libscan.cc unzip.c miniz.c miniz_tinfl.c miniz_zip.c miniz_lib.cc u2p_compat.c glue.cc desc_check.cc menutree.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc $BASEL_NOSTUB $C64"
+UZSRC="overlay.cc screensvc.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc handover.cc libload.cc libscan.cc unzip.c miniz.c miniz_tinfl.c miniz_zip.c miniz_lib.cc u2p_compat.c glue.cc desc_check.cc menutree.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc $BASEL_NOSTUB $C64"
 CC_EXTRA="$UZ/unzip.u2a $UZ/unzip2.u2a $UZ/plain.u2a $UZ/ringapp.u2a $UZ/libfile.u2a $UZ/t.zip $UZ/manifest.txt"
 CARGS="$UZ" RARGS="$UZ"
 run unzip test_unzip.cc $UZSRC

@@ -27,10 +27,16 @@ cp "$P/example/gateware/"* "$W/gateware/"
 cp "$P/example/app/toml_b.toml" "$W/app/toml_b.toml"
 cp "$P/example/menu.toml" "$W/menu.toml"
 { echo; cat "$HERE/library.toml"; } >> "$W/app/toml_b.toml"
+# T335: the hooks of the test core are counted by ovtest.hooks (freeze_start, menu_closed). A core has one hooks table (the export corehooks of its hooks library, api.md 9.7), so the example's library
+# takes ovtest's table in place of its own: a copy of example.cc whose table is ovtest.cc's `ovtest_hooks`, found first through --src
+mkdir -p "$W/over"
+grep -q '^static const CoreHooks hooks = ' "$P/example/example.cc" && grep -q 'offsetof(CoreHooks, start) } };$' "$P/example/example.cc" || fail "the example's library has no hooks table of the form build.sh replaces"
+sed -e 's|^static const CoreHooks hooks = .*|extern "C" const CoreHooks ovtest_hooks;|' -e 's|&hooks, (uint32_t)offsetof(CoreHooks, start) } };$|\&ovtest_hooks, (uint32_t)sizeof(CoreHooks) } };|' "$P/example/example.cc" > "$W/over/example.cc"
+grep -q 'ovtest_hooks, (uint32_t)sizeof(CoreHooks)' "$W/over/example.cc" || fail "the copy of the example's library has no table of ovtest"
 cd "$P/example"
 python3 -I "$P/tools/descrec.py" compile "$W/app/desc.toml" "$W/desc.bin" --maps "$P/maps" --maps "$W/gateware" --sizes "$W/app/toml_b.toml" >/dev/null || fail "the description of the example does not compile from the package"
 env -i PATH="$PATH" HOME="$W" LANG=C RV_PREFIX="$RV" nice -n 15 python3 -I "$P/tools/app_build.py" build --sdk "$P" --toml-a "$W/gateware/example.toml" --maps "$W/gateware" --toml-b "$W/app/toml_b.toml" \
-  --out "$W/out" --src app --src . --src "$HERE" --record "$W/desc.bin" > "$W/link.log" 2>&1 || { tail -40 "$W/link.log" >&2; fail "the link of the example with ovtest"; }
+  --out "$W/out" --src "$W/over" --src app --src . --src "$HERE" --record "$W/desc.bin" > "$W/link.log" 2>&1 || { tail -40 "$W/link.log" >&2; fail "the link of the example with ovtest"; }
 [ -s "$W/out/app.bin" ] || fail "app.bin missing"
 grep -q 'ovtest\.o' "$W/out/app.map" || fail "the link map holds no ovtest.o"
 dst="${2:-$HERE/../build/example_ovtest.app}"

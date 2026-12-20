@@ -143,6 +143,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			bindcheck.cc \
 			descrec.cc \
 			overlay.cc \
+			screensvc.cc \
 			libmenu.cc \
 			bundle.cc \
 			instfiles.cc \
