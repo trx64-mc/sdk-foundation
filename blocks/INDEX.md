@@ -1,0 +1,183 @@
+# Gateware building blocks
+
+Everything TRX64U MultiCore has built in gateware, sorted by what it does, so that a person or an LLM porting a core can say "my core needs these things and
+brings these things" and a tool assembles the blocks (T334). Copies only: no file here was edited; each block says where its files come from.
+
+## How a block is described
+
+A block is a directory `blocks/<group>/<block>/` with a `block.toml` and the files it names. The fields:
+
+| Field | Meaning |
+|---|---|
+| `name`, `group` | the block and its group; equal to the directory names |
+| `summary` | one sentence |
+| `licence` | the licence of the block's files in short form; `licence_files` lists the licence and NOTICE texts copied along (`licence/`, or inside the block) |
+| `provides` | what the block gives, in short words a tool can match: `cpu:6502`, `video:vic-ii`, `bus:iec`, `hdmi-out` |
+| `needs` | what it needs from outside: clocks (`clock:enable`), pins (`pins:ULPI`), buses, ports of the machine, other blocks (`block:<name>`) |
+| `used_by` | the MultiCore cores that build it, from where the files lie and from the core's build scripts (`host` = the menu bitstream, `core-example`); a vendor tree read by glob counts as used |
+| `files` | the block's files, relative to the block directory; a file keeps the path it has in the build that reads it (`hdmi_enc/hdmi.v`) |
+| `[origin]` | MultiCore repository, commit and source directories of the files |
+| `note`, `omitted` | free text; `omitted` names files left out on purpose and why |
+| `[[variant]]` | a file of the same name with different bytes: `file` (under `variants/<tag>/`), `of` (the main file), `used_by`, `differs` (line count against the main file), `origin` |
+| `[sha256]` | the sha256 of every file in `files` |
+
+Two more tables where they apply: `[[part]]` (a block that is one unit but has named functional parts, `large-core-host`) and `[machine]` (a `reference-machines` block: the core and the component blocks it is made of).
+
+Rules: one identical file used by several cores is in the block once and `used_by` names the cores. Copies of "the same" module that differ are kept as variants, named by the first core that has them;
+nothing is merged. Generated forms (GHDL output) stay with the machine that builds them. ROM images, disks and cartridges are never in a block; the `needs` of a reference machine names the ROM the user brings.
+
+`python3 tools/blocks.py check` verifies the tables against the files; `python3 tools/blocks.py index` rewrites this file's block list.
+
+## Not in the blocks
+
+The per-core application sources (`app/`), testbenches and sim media (`sim/`), Vivado reports, logos, the host's software (`host/app`, `vendor/gideon/software`), and the cores that moved to their own repositories
+(apple2, atari800, ddt_novic, coleco, defender, ti99). Left out as ROM-like: see `omitted` in `gideon-char-generator` and `zx-spectrum-next`.
+
+## Blocks
+
+### host-platform (14)
+
+The part every large core brings with the board: HDMI and A/V out, audio out, DDR2, the RISC-V system and its menu interface, USB, network, pins, buttons, boot and flash; Gideon's generic VHDL; the menu bitstream.
+
+- [`av-port`](host-platform/av-port/block.toml): The A/V port (THS8136 DAC): RGB, or S-Video and composite out, from the machine raster or the frame buffer scan-out; plus every core's pin map for the AVID balls.
+- [`gideon-char-generator`](host-platform/gideon-char-generator/block.toml): Character generator of the host menu overlay (registers, slave, font package). The 2 KiB character ROM package is not here.
+- [`gideon-command-interface`](host-platform/gideon-command-interface/block.toml): The Ultimate Command Interface (UCI): command protocol and interface.
+- [`gideon-ethernet-rmii`](host-platform/gideon-ethernet-rmii/block.toml): Ethernet MAC over RMII: transceiver, filter, transmit (store and forward, patch 0003), CRC.
+- [`gideon-io-misc`](host-platform/gideon-io-misc/block.toml): Small I/O peripherals of the host: ITU (timers and interrupts), SPI, UART lite with SLIP, the noise generator.
+- [`gideon-ip-library`](host-platform/gideon-ip-library/block.toml): Gideon's generic VHDL building blocks: bus packages and splitters, FIFOs, synchronisers, memories, clock divider, arbiters; the Altera-specific helper entities.
+- [`gideon-nano-cpu`](host-platform/gideon-nano-cpu/block.toml): Gideon's tiny 16-bit "nano" CPU (the USB host sequencer runs on it).
+- [`gideon-rvlite-cpu`](host-platform/gideon-rvlite-cpu/block.toml): The RISC-V soft CPU (rvlite) with its caches wrapper source and boot ROM entity, the application processor of the host.
+- [`gideon-usb2-host`](host-platform/gideon-usb2-host/block.toml): USB 2.0 host controller over ULPI: sequencer, token and data CRC, memory controller, host interface.
+- [`hdmi-hdl-util`](host-platform/hdmi-hdl-util/block.toml): The upstream HDMI encoder (hdl-util, Sameer Puri) as the C64 base of the icepi-zero tree vendors it; the large-core host keeps forked copies of six of its files in hdmi_enc/.
+- [`ip-cdc`](host-platform/ip-cdc/block.toml): Clock-domain-crossing helpers: synchroniser, pulse and handshake.
+- [`large-core-host`](host-platform/large-core-host/block.toml): The host half of every large core: board pins, clocks, DDR2, HDMI and A/V out, audio out, USB, network, buttons, the RISC-V system with the menu app interface, and top.v that instantiates the machine as layer2.
+  - part `top-and-contract`: top.v instantiates the machine as layer2 and ties every other part together; the port list it offers the machine.
+  - part `clocks-and-modes`: PLL programming for the HDMI mode (CDCE I2C), the mode tables, the locked pixel clock.
+  - part `hdmi-out`: HDMI transmitter path: timing, mode control and request, picture scaler, TMDS repeat, GTP serialisers, the forked hdl-util encoder.
+  - part `frame-buffer-and-overlay`: Pixel layer (frame buffer in DDR2, the app's picture), menu overlay with fonts, C64 text layer, and the scan-out used by the A/V port.
+  - part `audio-out`: Audio to the codec (I2S) and to HDMI: volume, tone presets, monitor.
+  - part `ddr2-memory`: DDR2 controller without MIG (calibration, PHY, ports) and the arbiter that shares it between the RISC-V, the machine and the picture.
+  - part `riscv-system`: The RISC-V application processor system (ultimate_sys) with caches, boot ROM package, debug master, console ring and UCI unit; the VHDL file list of Gideon's blocks.
+  - part `usb`: ULPI PHY interface and pins of the USB host.
+  - part `board-io`: Board pins and the user-facing I/O: buttons, case LEDs, Bling board, keyboard and joystick scan, app I2C, ESP32 control, the keys the app may inject.
+  - part `boot-and-machine-interface`: Flash write guard, the cartridge fill from the app, the packet port to the machine and the DFX leftovers the large-core top still instantiates.
+- [`menu-host`](host-platform/menu-host/block.toml): The flat menu bitstream since T284: the same host files without a machine (no layer2 instance), the menu identity block, the pins, the crypto and TRNG blocks, the boot ROM source and the build script.
+- [`vivado-build-lib`](host-platform/vivado-build-lib/block.toml): Tcl procedures every core build script sources (ip generation, static timing helpers).
+
+### trx-services (4)
+
+The TRX modules a large core carries beside its machine: register window, DMA/freeze window, time-warp ring, drive debug.
+
+- [`dma-window`](trx-services/dma-window/block.toml): The DMA / freeze window: the application reads and writes machine memory through it. Per-machine copies are variants.
+- [`drive-debug`](trx-services/drive-debug/block.toml): Debug tap of the drive CPU (PC, status) for the monitor.
+- [`timewarp-ring`](trx-services/timewarp-ring/block.toml): The time-warp ring engine: records machine state into DDR2 and replays it (TRX64's ring, F4 scrub).
+- [`trx-register-io`](trx-services/trx-register-io/block.toml): The TRX register window and system block every large core carries: application-visible registers, machine control, status.
+
+### cpus (12)
+
+Processors: 6502 family, 65816, Z80 family, 68000 family, 6809, SPC700.
+
+- [`cpu-6502-skibo`](cpus/cpu-6502-skibo/block.toml): Thomas Skibo's 6502 in Verilog (Pet2001_Arty), the PET's CPU.
+- [`cpu-6502n-gideon`](cpus/cpu-6502n-gideon/block.toml): Gideon's cycle-exact 6502 (6502n): the drive CPU of the 1541; entities carry the prefix drv_ in the host build.
+- [`cpu-6510-icepi`](cpus/cpu-6510-icepi/block.toml): The 6510 (6502 with I/O port) in Verilog of the icepi-zero C64; the C128 core has a fork.
+- [`cpu-65816-s816`](cpus/cpu-65816-s816/block.toml): A 65816 CPU in VHDL with its Verilog wrapper (SuperCPU core).
+- [`cpu-65816-snes`](cpus/cpu-65816-snes/block.toml): The 65C816 of SNES_MiSTer (srg320): the S-CPU core.
+- [`cpu-68000-fx68k`](cpus/cpu-68000-fx68k/block.toml): FX68K: cycle-exact 68000 in SystemVerilog (Jorge Cwik), with its microcode tables; Amiga and Neo Geo copies.
+- [`cpu-68020-tg68k`](cpus/cpu-68020-tg68k/block.toml): TG68K kernel (VHDL) with its 68020 Verilog wrapper (Tobias Gubener), the Amiga 1200 CPU.
+- [`cpu-6809-mc6809is`](cpus/cpu-6809-mc6809is/block.toml): MC6809 (Greg Miller, mc6809is) used for the SuperPET.
+- [`cpu-spc700`](cpus/cpu-spc700/block.toml): The SPC700 sound CPU of SNES_MiSTer.
+- [`cpu-t65`](cpus/cpu-t65/block.toml): T65: 6502 / 65C02 CPU in VHDL (Daniel Wallner and others). Four copies from different MiSTer cores; variants differ in small fixes.
+- [`cpu-z80-t80`](cpus/cpu-z80-t80/block.toml): T80: Z80 in VHDL (Daniel Wallner, MikeJ, Sorgelig). Copies of the Spectrum, C128 and Neo Geo cores; the Spectrum also has a GHDL-converted Verilog form (zx machine).
+- [`cpu-z80n-t80n`](cpus/cpu-z80n-t80n/block.toml): T80N: the Z80N (Z80 with Next extensions) of the ZX Spectrum Next.
+
+### video-chips (10)
+
+Video chips and video units of the machines.
+
+- [`video-ga40010`](video-chips/video-ga40010/block.toml): Amstrad CPC Gate Array (GA40010): video, sync and CAS generation, colour mix.
+- [`video-neogeo-lspc`](video-chips/video-neogeo-lspc/block.toml): Neo Geo video chips: LSPC2, line buffer, fix layer, shrink, timers, the sync generator; with the three fixed copies (irq, lspc2_a2).
+- [`video-nes-ppu`](video-chips/video-nes-ppu/block.toml): The NES PPU of NES_MiSTer (SystemVerilog) and its generated form with a clock enable on every process.
+- [`video-snes-ppu`](video-chips/video-snes-ppu/block.toml): The S-PPU of SNES_MiSTer (VHDL).
+- [`video-ted`](video-chips/video-ted/block.toml): MOS 8360 TED (FPGATED, Istvan Hegedus): video and sound of the Commodore 16 / 116 / Plus4 plus the colour table.
+- [`video-vdc8563`](video-chips/video-vdc8563/block.toml): The 8563 VDC (80 column chip) of the C128: top, signals, RAM interface, video.
+- [`video-vic20-m6561`](video-chips/video-vic20-m6561/block.toml): The VIC 6561 of the VIC-20 (VIC20_MiSTer).
+- [`video-vicii-kawari`](video-chips/video-vicii-kawari/block.toml): VIC-II Kawari: a VIC-II 6567/6569 compatible video chip with hires extensions (Kawari, Thomas Kawari/Mark Spaeth). The C128 and SuperCPU cores carry forks of vicii.v.
+- [`video-zx-ula`](video-chips/video-zx-ula/block.toml): The ZX Spectrum ULA (Sorgelig): timing, Timex, ULA+, Pentagon.
+- [`video-zxnext`](video-chips/video-zxnext/block.toml): The video of the ZX Spectrum Next: ULA, Layer 2, lores, sprites, tilemap.
+
+### sound-chips (8)
+
+Sound chips and audio units.
+
+- [`sound-jt12`](sound-chips/sound-jt12/block.toml): JT12/JT10 (Jose Tejada): YM2612/YM2610 FM and ADPCM; the Neo Geo copy with the fixed jt12_div.
+- [`sound-jt49`](sound-chips/sound-jt49/block.toml): JT49 (Jose Tejada): YM2149 / AY-3-8910.
+- [`sound-nes-apu`](sound-chips/sound-nes-apu/block.toml): The NES APU of NES_MiSTer and its generated form.
+- [`sound-redip-sid`](sound-chips/sound-redip-sid/block.toml): reDIP-SID (Dag Lem): 6581/8580 SID with waveform, filter and DAC models, up to eight chips; our per-core wrappers and the POT port.
+- [`sound-snes-dsp`](sound-chips/sound-snes-dsp/block.toml): The S-DSP of SNES_MiSTer.
+- [`sound-trx-sid`](sound-chips/sound-trx-sid/block.toml): TRX SID engine of the C64U core: SID with sampler (Ultimate Audio Cartridge), audio path and the lookup tables for the decimation filters.
+- [`sound-ym2149`](sound-chips/sound-ym2149/block.toml): YM2149 / AY-3-8910 in SystemVerilog (MikeJ, Sorgelig).
+- [`sound-zxnext-audio`](sound-chips/sound-zxnext-audio/block.toml): Audio of the ZX Spectrum Next: TurboSound (3 AY), SoundDrive, mixer, DAC, PWM, I2S.
+
+### io-chips (11)
+
+I/O chips: CIA, VIA, PIA, CRTC, PPI, floppy controllers, USB HID, peripherals.
+
+- [`io-i8255`](io-chips/io-i8255/block.toml): i8255 PPI (Sorgelig) of the CPC.
+- [`io-neogeo-system-chips`](io-chips/io-neogeo-system-chips/block.toml): Neo Geo system ASICs and glue: NEO-C1/D0/E0/F0/G0, PVC, SMA, ZMC, UPD4990 RTC, PCM, watchdog, system latch, plus the standard cells.
+- [`io-pia6520`](io-chips/io-pia6520/block.toml): Thomas Skibo's 6520 PIA (PET).
+- [`io-redip-cia-via`](io-chips/io-redip-cia-via/block.toml): reDIP-CIA (Dag Lem): 6526/8521 CIA and 6522 VIA cores with wrappers.
+- [`io-snes-coprocessors`](io-chips/io-snes-coprocessors/block.toml): SNES cartridge chips: DSP-n family, OBC1, S-RTC, RTC4513.
+- [`io-u765-fdc`](io-chips/io-u765-fdc/block.toml): u765: NEC 765 floppy controller (Gyorgy Szombathelyi), source and GHDL/Verilator form.
+- [`io-um6845-crtc`](io-chips/io-um6845-crtc/block.toml): UM6845R CRTC (Sorgelig) of the CPC.
+- [`io-usb-hid-host`](io-chips/io-usb-hid-host/block.toml): USB HID host (keyboard, mouse, gamepad) on a tiny soft CPU with its program memory file.
+- [`io-via6522`](io-chips/io-via6522/block.toml): Several independent 6522 VIA implementations (Skibo, Gideon, the VIC-20 core's, icepi's, the IEEE drive's): different code under the same chip name.
+- [`io-wd177x`](io-chips/io-wd177x/block.toml): WD177x floppy controller (Gideon).
+- [`io-zxnext-peripherals`](io-chips/io-zxnext-peripherals/block.toml): ZX Spectrum Next devices: Copper, CTC, DMA, DivMMC, Multiface, IM2, UART, SPI master, debouncers.
+
+### drives-and-buses (5)
+
+Disk drives and the buses they sit on.
+
+- [`bus-iec`](drives-and-buses/bus-iec/block.toml): The IEC serial bus arbiter shared by machine and drive; per-machine copies.
+- [`drive-1541-gideon`](drives-and-buses/drive-1541-gideon/block.toml): 1541 drive of 1541ultimate (Gideon): GCR codec, floppy, drive registers, the TRX wrappers and memory; the C128 core's 1571-style variants.
+- [`drive-1541-icepi`](drives-and-buses/drive-1541-icepi/block.toml): The Verilog 1541 of the icepi-zero C64 (Mateusz Nalewajski): CPU logic, GCR, track buffer, RAM/ROM modules, lookup tables.
+- [`drive-ieee-pet`](drives-and-buses/drive-ieee-pet/block.toml): IEEE-488 floppy drive of the PET (2031/4040 style) with its M6532 RIOT, GCR track generator and stepper (htt).
+- [`drive-leds-map`](drives-and-buses/drive-leds-map/block.toml): Maps drive activity to the case LEDs.
+
+### memory-and-mappers (5)
+
+Memory expansion, cartridge ports and mappers, memory managers.
+
+- [`c64-cartridge-port`](memory-and-mappers/c64-cartridge-port/block.toml): The C64 expansion port: cartridge types, flash/EEPROM emulation, Action Replay PLA, the slot port and the cartridge fill from the application; per-core copies.
+- [`c64-reu`](memory-and-mappers/c64-reu/block.toml): RAM Expansion Unit (1700/1764/1750 style, up to 16 MB in DDR2).
+- [`mapper-amstrad-mmu`](memory-and-mappers/mapper-amstrad-mmu/block.toml): The CPC memory mapper (Sorgelig).
+- [`mapper-c128-mmu8722`](memory-and-mappers/mapper-c128-mmu8722/block.toml): The C128 MMU (8722) in VHDL.
+- [`mapper-nes`](memory-and-mappers/mapper-nes/block.toml): NES cartridge boards (mappers) of NES_MiSTer: MMC1/2/3/5, VRC, Namco, Sunsoft, Sachen, JY, FDS and others, the cartridge multiplexer cart.sv; the generated subset the build uses.
+
+### chipsets (2)
+
+Whole chipsets that are more than one chip: the Amiga chipset, the C64 skeleton.
+
+- [`chipset-amiga-minimig`](chipsets/chipset-amiga-minimig/block.toml): The Amiga chipset of Minimig-AGA / NanoMig: Agnus (blitter, copper, DMA), Denise, Paula (audio, floppy, UART), Gary, Gayle, CIAs, the bridges. The A1200 copy differs in several files (variants), the A500 adds three floppy files.
+- [`chipset-c64`](chipsets/chipset-c64/block.toml): The TRX C64 machine skeleton on the icepi-zero base: top, core, memory glue, PLA, RAM, bus arbiter, turbo, tape, keyboard; the C64U core is the unmodified form, the C128 and SuperCPU cores carry forks.
+
+### reference-machines (16)
+
+One block per core of TRX64U MultiCore: the machine's own glue and build scripts, with the list of component blocks it is made of.
+
+- [`amiga-a1200`](reference-machines/amiga-a1200/block.toml): Amiga 1200 (AGA, 68020): NanoMig with a TG68K 68020, layer2 glue (the amiga_*.v are forks of the A500 glue, with .diff files against it), SD controller VHDL, build scripts.
+- [`amiga-a500`](reference-machines/amiga-a500/block.toml): Amiga 500 (OCS/ECS, 68000) from NanoMig/Minimig-AGA: layer2_amiga.v, the TRX glue (memory in DDR2, frame buffer, audio, SD, RTC, input), build scripts and the core descriptor.
+- [`c128`](reference-machines/c128/block.toml): Commodore 128: C64 skeleton forks, MMU, VDC and Z80 side, own large-core top (mono/top.v fork of the host top with its diff), analogue A/V path (c128_avout.v), stubs.
+- [`c264`](reference-machines/c264/block.toml): Commodore 16/116/Plus4 (TED) from C16Nano: layer2, the TRX glue (cpu, memory, audio, keys, pixel writer), build scripts.
+- [`c64scpu`](reference-machines/c64scpu/block.toml): C64 with SuperCPU (65816): C64 skeleton forks, SuperCPU register block, cache, memory and config table, own large-core top fork, analogue A/V path, a trial build (trial/, build scripts only).
+- [`c64u`](reference-machines/c64u/block.toml): The C64 of the Ultimate family on the icepi base (a "vanilla" C64U core, T103): layer2, sockets, UDP stream and audio, UCI, tape and drive wrappers over Gideon's VHDL, pins. Has no mono/ descriptor: not part of the pipeline.
+- [`cpc`](reference-machines/cpc/block.toml): Amstrad CPC 464/6128 from Amstrad_MiSTer: layer2, the TRX glue (board, DDR2 mux, FDC, keys, memory), build scripts.
+- [`ddt-mandelbrot`](reference-machines/ddt-mandelbrot/block.toml): DDT's Mandelbrot demo as a core: his engines (CC BY 4.0), our glue and own host top (it has no layer2 instance; mono/top.v).
+- [`diag`](reference-machines/diag/block.toml): Port Diagnostics core: pin bank, capture, probes, A/V and pin ROM, own host top fork (mono/top.v) with the diag layer2 beside it.
+- [`neogeo`](reference-machines/neogeo/block.toml): SNK Neo Geo (MVS/AES): layer2, TRX glue (clocks, cores, memory, memory card, pads, audio), fixed upstream copies (fix/ with patches), synthesis helper scripts.
+- [`nes`](reference-machines/nes/block.toml): Nintendo NES/Famicom from NES_MiSTer: the upstream machine (nes.v), its generated Verilog form (gen/), layer2 and TRX glue.
+- [`pet`](reference-machines/pet/block.toml): Commodore PET (2001..8096, SuperPET) from Pet2001_Arty and own glue: layer2, video, memory, keys, tape, IEEE port, SuperPET registers.
+- [`snes`](reference-machines/snes/block.toml): Super Nintendo from SNES_MiSTer: the upstream machine, its GHDL-generated Verilog form (gen/), Altera IP stand-ins, layer2 and TRX glue.
+- [`vc20`](reference-machines/vc20/block.toml): Commodore VIC-20 from VIC20_MiSTer: layer2, the VHDL machine, TRX glue.
+- [`zx-spectrum`](reference-machines/zx-spectrum/block.toml): ZX Spectrum 48/128/Pentagon from ZX-Spectrum_MiSTer: layer2, GHDL-generated Z80, TRX glue, parts shared with the CPC core (shared/).
+- [`zx-spectrum-next`](reference-machines/zx-spectrum-next/block.toml): ZX Spectrum Next from the official FPGA sources: the machine top, GHDL-generated Verilog form, layer2, TRX glue (clock, I2C, SD, memory, keys).
