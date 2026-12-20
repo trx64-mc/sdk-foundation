@@ -1,0 +1,47 @@
+name = "sound-jt49"
+group = "sound-chips"
+summary = "JT49 (Jose Tejada): YM2149 / AY-3-8910."
+licence = "GPL-3.0 (Jose Tejada)"
+licence_files = [
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+    "LICENSE",
+]
+provides = [
+    "sound:ym2149",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "neogeo",
+]
+files = [
+    "LICENSE",
+    "hdl/jt49.v",
+    "hdl/jt49_bus.v",
+    "hdl/jt49_cen.v",
+    "hdl/jt49_div.v",
+    "hdl/jt49_eg.v",
+    "hdl/jt49_exp.v",
+    "hdl/jt49_noise.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/neogeo/rtl/jt49",
+    "cores/neogeo/rtl/jt49/hdl",
+]
+
+[sha256]
+"LICENSE" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+"hdl/jt49.v" = "85889ff6faf4eb8ccf1e005507e6112124828bd811aa6cbcaf7b169899819567"
+"hdl/jt49_bus.v" = "037cea5b1562b8da936513b77e603707fb3492968a2cbdfc72c3aede5d930e06"
+"hdl/jt49_cen.v" = "66cc36c3adad00a542ad9afe4b58d8d61f412c82102fdfe7f13f68a437b8db31"
+"hdl/jt49_div.v" = "29016ab9648ae14a04d16cf367e04ee479a68b974c1f85a0db476886920774e5"
+"hdl/jt49_eg.v" = "ac0f253bddf2d378260b8c0678506034e5326b5a27a8b7c22949ffc0c956fdaf"
+"hdl/jt49_exp.v" = "1d9d8ba79ac31f72ae9c2c8f1c05194252ac4eac3c654b16f74c15fd21203587"
+"hdl/jt49_noise.v" = "f3ef937c4634c924e2b21c6aa0cc69f76bdd1d97a18c9447fafd562f0b49bc08"

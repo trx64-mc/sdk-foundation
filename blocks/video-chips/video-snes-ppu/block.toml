@@ -1,0 +1,33 @@
+name = "video-snes-ppu"
+group = "video-chips"
+summary = "The S-PPU of SNES_MiSTer (VHDL)."
+licence = "GPL-3.0 (SNES_MiSTer)"
+licence_files = [
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+]
+provides = [
+    "video:snes-ppu",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "snes",
+]
+files = [
+    "PPU.vhd",
+    "PPU_PKG.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/snes/rtl",
+]
+
+[sha256]
+"PPU.vhd" = "03d0a9583fa87c35a19e10dadc0f8bf92eb3649ccdf5a605294e024455388725"
+"PPU_PKG.vhd" = "bf8ba2b9ef86a61a56b76d62bf6dfe29d37f6d7f75f04b324f340317a436c18b"

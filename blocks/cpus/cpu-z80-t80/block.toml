@@ -1,0 +1,93 @@
+name = "cpu-z80-t80"
+group = "cpus"
+summary = "T80: Z80 in VHDL (Daniel Wallner, MikeJ, Sorgelig). Copies of the Spectrum, C128 and Neo Geo cores; the Spectrum also has a GHDL-converted Verilog form (zx machine)."
+licence = "BSD-style (T80), GPL-compatible"
+licence_files = [
+    "licence/cores__zx__rtl__NOTICE",
+    "licence/cores__zx__rtl__COPYING",
+    "licence/cores__zx__rtl__SHA256SUMS",
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+]
+provides = [
+    "cpu:z80",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "c128",
+    "cpc",
+    "neogeo",
+    "zx",
+]
+files = [
+    "T80.vhd",
+    "T80_ALU.vhd",
+    "T80_MCode.vhd",
+    "T80_Pack.vhd",
+    "T80_Reg.vhd",
+    "T80pa.vhd",
+    "cpu_z80.vhd",
+    "T80s.vhd",
+    "cpu_z80.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128/z80",
+    "cores/neogeo/rtl/cpu",
+    "cores/neogeo/rtl/cpu/T80",
+    "cores/zx/rtl/T80",
+]
+
+[[variant]]
+file = "variants/c128/T80.vhd"
+of = "T80.vhd"
+used_by = [
+    "c128",
+]
+differs = "+37 -51 lines"
+origin = "cores/c128/z80/T80.vhd"
+
+[[variant]]
+file = "variants/neogeo/T80.vhd"
+of = "T80.vhd"
+used_by = [
+    "neogeo",
+]
+differs = "+27 -81 lines"
+origin = "cores/neogeo/rtl/cpu/T80/T80.vhd"
+
+[[variant]]
+file = "variants/c128/T80pa.vhd"
+of = "T80pa.vhd"
+used_by = [
+    "c128",
+]
+differs = "+20 -17 lines"
+origin = "cores/c128/z80/T80pa.vhd"
+
+[[variant]]
+file = "variants/neogeo/T80pa.vhd"
+of = "T80pa.vhd"
+used_by = [
+    "neogeo",
+]
+differs = "+20 -17 lines"
+origin = "cores/neogeo/rtl/cpu/T80/T80pa.vhd"
+
+[sha256]
+"T80.vhd" = "8e880dce21b9c961960f06144f35ac01f59c3fb32d7906a45466cc1f1dd3fd76"
+"T80_ALU.vhd" = "823a062b8be873505ac16e627351a5105101243a11483bf8f2446214893b739e"
+"T80_MCode.vhd" = "78454892dea4cb2ea7ded844329d590160435d340b58e3bd39452645c513f45d"
+"T80_Pack.vhd" = "646954fa24baa028c3b349cc20ed87e79aee3fcc0f82de3426df59d7c0cd268c"
+"T80_Reg.vhd" = "b40f92eb96fc55fa0adc8ca1bbb20d99133ae1dfe3728b146e37ee00ef588783"
+"T80pa.vhd" = "e67354e5fed26f92730cfd2f6842bcb795aa384db8f796f28610e2bd7251098b"
+"T80s.vhd" = "4c1f72fcf5133d0638da9bcc740ca609b5b7bf7daad69eb2450cd9957084433d"
+"cpu_z80.v" = "ccf4f575ea5691cdab1279482448fe2488e7e6e8b92796c2f3a228caa2506d2d"
+"cpu_z80.vhd" = "87925d9507ca16c35c801ae080f60e26acef663bbca7c5f358aeb422d8ca569a"

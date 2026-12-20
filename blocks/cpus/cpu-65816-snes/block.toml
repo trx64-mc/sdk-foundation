@@ -1,0 +1,43 @@
+name = "cpu-65816-snes"
+group = "cpus"
+summary = "The 65C816 of SNES_MiSTer (srg320): the S-CPU core."
+licence = "GPL-3.0 (SNES_MiSTer)"
+licence_files = [
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+]
+provides = [
+    "cpu:65816",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "snes",
+]
+files = [
+    "ALU.vhd",
+    "AddSubBCD.vhd",
+    "AddrGen.vhd",
+    "BCDAdder.vhd",
+    "MCode.vhd",
+    "P65816_pkg.vhd",
+    "P65C816.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/snes/rtl/65C816",
+]
+
+[sha256]
+"ALU.vhd" = "1cb9406be019a02bc96be2bdab6c2eb297771ee4c39446288f4be1487c7bb379"
+"AddSubBCD.vhd" = "0a6fb52fe4f927129359b814083de78b376305b702d93965d8bc6d7d1d2e4676"
+"AddrGen.vhd" = "db4ecaee3f642a17c04a2989f1706b6c9b6c29acb6ab2f1e41500053015d9ecb"
+"BCDAdder.vhd" = "17883b5ac6a1befadc066598007916fc4852f3db66016e65b18065804be454f6"
+"MCode.vhd" = "340db3511e2ca9486a22c38cfef6b2357b19e43a84016408fad3f32c6710302d"
+"P65816_pkg.vhd" = "f92db0e4662207a9269b63e32542c608ea254fa5627eeb62905af9ceb03ec90b"
+"P65C816.vhd" = "1485b14e330acc8ca1525925ed72e3bd563954941ba0da4c02c504c32fd08455"

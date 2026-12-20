@@ -1,0 +1,54 @@
+name = "io-usb-hid-host"
+group = "io-chips"
+summary = "USB HID host (keyboard, mouse, gamepad) on a tiny soft CPU with its program memory file."
+licence = "Apache-2.0"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "LICENSE",
+]
+provides = [
+    "io:usb-hid",
+]
+needs = [
+    "pins:USB D+/D-",
+    "clock:12MHz",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "LICENSE",
+    "rom/asukp.py",
+    "rom/ukp.lst",
+    "rom/ukp.s",
+    "rom/usb_hid_host_rom.mem",
+    "rtl/usb_hid_host.v",
+    "rtl/usb_hid_host_dual_rom.v",
+    "rtl/usb_hid_host_rom.v",
+    "usb_hid_host_dual.v",
+]
+note = "usb_hid_host_rom.mem is the soft CPU's program (assembled from rom/ukp.s), not a system ROM."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/icepi",
+    "vendor/icepi/usb_hid_host",
+    "vendor/icepi/usb_hid_host/rom",
+    "vendor/icepi/usb_hid_host/rtl",
+]
+
+[sha256]
+"LICENSE" = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+"rom/asukp.py" = "e7d7e5ba347a4896ab22562825c74f6f06253112d0030b64aee7ea7584e9e46c"
+"rom/ukp.lst" = "7feddbb502113f48d704dae5df0d6eaab1d5f06701df2abe5fac9ff8a4ad7846"
+"rom/ukp.s" = "5d46d74dc6a7feb9a7d39b253945ae039d07972a315bb2b2863ec33bbf42f25d"
+"rom/usb_hid_host_rom.mem" = "7a8328e854fb5e308229c2fc991c211a69a4392c5518943f2b75cbcb771f9546"
+"rtl/usb_hid_host.v" = "e5b862c5139df33d8a1e173cb74365debbfb07a26db8fd305733e60913e8db27"
+"rtl/usb_hid_host_dual_rom.v" = "1319ea2c09d14938d7a24b850ec4702991d2cd0f4272cc306fc4f0617d6c4c52"
+"rtl/usb_hid_host_rom.v" = "05b535a0f9e67961f29a5b5951d4188c5bc4d182d7c1bb8b4dc4cc27fd4a1734"
+"usb_hid_host_dual.v" = "c05a55e20b7474f56264721fce026457aa1b621aa73bd3e7141b4c3a47c88830"

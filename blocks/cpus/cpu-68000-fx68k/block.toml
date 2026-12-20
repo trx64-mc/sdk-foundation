@@ -1,0 +1,80 @@
+name = "cpu-68000-fx68k"
+group = "cpus"
+summary = "FX68K: cycle-exact 68000 in SystemVerilog (Jorge Cwik), with its microcode tables; Amiga and Neo Geo copies."
+licence = "GPL-3.0 (Jorge Cwik)"
+licence_files = [
+    "licence/cores__amiga__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+    "LICENSE",
+]
+provides = [
+    "cpu:68000",
+]
+needs = [
+    "clock:phi1+phi2 enables",
+]
+used_by = [
+    "amiga",
+    "neogeo",
+]
+files = [
+    "LICENSE",
+    "README.md",
+    "fx68k.sv",
+    "fx68k.txt",
+    "fx68kAlu.sv",
+    "microrom.mem",
+    "nanorom.mem",
+    "uaddrPla.sv",
+    "cpu_68k.v",
+]
+note = "microrom.mem and nanorom.mem are the 68000 core's own microcode tables (not a system ROM)."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/amiga/rtl/src/fx68k",
+    "cores/neogeo/rtl/cpu",
+    "cores/neogeo/rtl/cpu/FX68K",
+]
+
+[[variant]]
+file = "variants/neogeo/fx68k.sv"
+of = "fx68k.sv"
+used_by = [
+    "neogeo",
+]
+differs = "+73 -96 lines"
+origin = "cores/neogeo/rtl/cpu/FX68K/fx68k.sv"
+
+[[variant]]
+file = "variants/neogeo/fx68kAlu.sv"
+of = "fx68kAlu.sv"
+used_by = [
+    "neogeo",
+]
+differs = "+18 -16 lines"
+origin = "cores/neogeo/rtl/cpu/FX68K/fx68kAlu.sv"
+
+[[variant]]
+file = "variants/neogeo/uaddrPla.sv"
+of = "uaddrPla.sv"
+used_by = [
+    "neogeo",
+]
+differs = "+3 -0 lines"
+origin = "cores/neogeo/rtl/cpu/FX68K/uaddrPla.sv"
+
+[sha256]
+"LICENSE" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+"README.md" = "c96263ece59f55f759c046ca8027b67a6805e9cb31995f0a1bc175a826e15f96"
+"cpu_68k.v" = "a28a2d070ce254bf570c46634275cd7b284b8c2d071e8ddc3a0bb38b23a5967b"
+"fx68k.sv" = "39f5d0b849c3bf626041277d1e95c37ce994e9c0761be2a6579f423742c5a69d"
+"fx68k.txt" = "2a7d451e8f7ae8683e4ec4f40a9b3adf91fb5c8b5d569c0f4cdb2b5de090811d"
+"fx68kAlu.sv" = "9c95018115b426523ddd9f02031ea9a7ec93deb7d9fd9cc65971b547b2b92d11"
+"microrom.mem" = "9d13082be0cf4b04bff887e6da23de84f9f2ee4321f3a2576b4f9540615dece6"
+"nanorom.mem" = "b3998009fb10605e8468cddf22fdd799a9792ba86f449de2e30615cfcefbeece"
+"uaddrPla.sv" = "07ceb3b1fbbd74f255c2a909151fe5efd38a575ba4f6aa47c6208050d2e27326"

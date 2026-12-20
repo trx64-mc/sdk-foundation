@@ -1,0 +1,44 @@
+name = "cpu-6510-icepi"
+group = "cpus"
+summary = "The 6510 (6502 with I/O port) in Verilog of the icepi-zero C64; the C128 core has a fork."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c128__PROVENANCE.md",
+]
+provides = [
+    "cpu:6510",
+]
+needs = [
+    "clock:enable",
+    "bus:8-bit data, 16-bit address",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "cpu6510.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "vendor/icepi",
+]
+
+[[variant]]
+file = "variants/c128/cpu6510.v"
+of = "cpu6510.v"
+used_by = [
+    "c128",
+]
+differs = "+11 -4 lines"
+origin = "cores/c128/cpu6510_c128.v"
+
+[sha256]
+"cpu6510.v" = "7f8c7c863c3cb9d205bcb8479ab6b14b98571987aa3fe535111de495ca5326ce"

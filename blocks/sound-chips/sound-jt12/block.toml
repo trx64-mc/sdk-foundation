@@ -1,0 +1,158 @@
+name = "sound-jt12"
+group = "sound-chips"
+summary = "JT12/JT10 (Jose Tejada): YM2612/YM2610 FM and ADPCM; the Neo Geo copy with the fixed jt12_div."
+licence = "GPL-3.0 (Jose Tejada)"
+licence_files = [
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+    "LICENSE",
+]
+provides = [
+    "sound:ym2610",
+    "sound:ym2612",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "neogeo",
+]
+files = [
+    "LICENSE",
+    "hdl/adpcm/jt10_adpcm.v",
+    "hdl/adpcm/jt10_adpcm_acc.v",
+    "hdl/adpcm/jt10_adpcm_cnt.v",
+    "hdl/adpcm/jt10_adpcm_dbrom.v",
+    "hdl/adpcm/jt10_adpcm_div.v",
+    "hdl/adpcm/jt10_adpcm_drvA.v",
+    "hdl/adpcm/jt10_adpcm_drvB.v",
+    "hdl/adpcm/jt10_adpcm_gain.v",
+    "hdl/adpcm/jt10_adpcma_lut.v",
+    "hdl/adpcm/jt10_adpcmb.v",
+    "hdl/adpcm/jt10_adpcmb_cnt.v",
+    "hdl/adpcm/jt10_adpcmb_gain.v",
+    "hdl/adpcm/jt10_adpcmb_interpol.v",
+    "hdl/adpcm/jt10_cen_burst.v",
+    "hdl/jt10.v",
+    "hdl/jt10_acc.v",
+    "hdl/jt12_acc.v",
+    "hdl/jt12_csr.v",
+    "hdl/jt12_div.v",
+    "hdl/jt12_dout.v",
+    "hdl/jt12_eg.v",
+    "hdl/jt12_eg_cnt.v",
+    "hdl/jt12_eg_comb.v",
+    "hdl/jt12_eg_ctrl.v",
+    "hdl/jt12_eg_final.v",
+    "hdl/jt12_eg_pure.v",
+    "hdl/jt12_eg_step.v",
+    "hdl/jt12_exprom.v",
+    "hdl/jt12_kon.v",
+    "hdl/jt12_lfo.v",
+    "hdl/jt12_logsin.v",
+    "hdl/jt12_mmr.v",
+    "hdl/jt12_mod.v",
+    "hdl/jt12_op.v",
+    "hdl/jt12_pcm.v",
+    "hdl/jt12_pg.v",
+    "hdl/jt12_pg_comb.v",
+    "hdl/jt12_pg_dt.v",
+    "hdl/jt12_pg_inc.v",
+    "hdl/jt12_pg_sum.v",
+    "hdl/jt12_pm.v",
+    "hdl/jt12_reg.v",
+    "hdl/jt12_reg_ch.v",
+    "hdl/jt12_rst.v",
+    "hdl/jt12_sh.v",
+    "hdl/jt12_sh24.v",
+    "hdl/jt12_sh_rst.v",
+    "hdl/jt12_single_acc.v",
+    "hdl/jt12_sumch.v",
+    "hdl/jt12_timers.v",
+    "hdl/jt12_top.v",
+    "hdl/mixer/jt12_comb.v",
+    "hdl/mixer/jt12_decim.v",
+    "hdl/mixer/jt12_fm_uprate.v",
+    "hdl/mixer/jt12_genmix.v",
+    "hdl/mixer/jt12_interpol.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/neogeo/fix",
+    "cores/neogeo/rtl/jt12",
+    "cores/neogeo/rtl/jt12/hdl",
+    "cores/neogeo/rtl/jt12/hdl/adpcm",
+    "cores/neogeo/rtl/jt12/hdl/mixer",
+]
+
+[[variant]]
+file = "variants/neogeo-fix/hdl/jt12_div.v"
+of = "hdl/jt12_div.v"
+used_by = [
+    "neogeo",
+]
+differs = "+6 -2 lines"
+origin = "cores/neogeo/fix/jt12_div.v"
+
+[sha256]
+"LICENSE" = "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2"
+"hdl/adpcm/jt10_adpcm.v" = "bde15367241204f6f7f444f7dd2979f3cb7e3c837df40cd74699f7814650210d"
+"hdl/adpcm/jt10_adpcm_acc.v" = "a0c5f404dc28ab4dada70b3feea61476714df84b70f555d3d8dc850efbc0891c"
+"hdl/adpcm/jt10_adpcm_cnt.v" = "b1f32808d71576799b520ab99e0e4175193ca2e546f9a18188699a78b6d3637d"
+"hdl/adpcm/jt10_adpcm_dbrom.v" = "9ec98f60d31c4a6a928db993c967ee80a659d9d77c5658515778c878c735af28"
+"hdl/adpcm/jt10_adpcm_div.v" = "cbaaad79fff16df5c9d5f34e9be6d6811cff85121798139be34b19b36d791c07"
+"hdl/adpcm/jt10_adpcm_drvA.v" = "ebdafe62c58f1627108789475699c0ec5696f284e0dc4bfdae9101b3297fcbf9"
+"hdl/adpcm/jt10_adpcm_drvB.v" = "bb1010421e7565f51215bb5e411ca8229000ec0f1ecf858ba2cc5e4d4ea02181"
+"hdl/adpcm/jt10_adpcm_gain.v" = "94e454f3cec16f24932adbeece10c0c02afc8faf1b3625e8687d779f6f3919db"
+"hdl/adpcm/jt10_adpcma_lut.v" = "0aa5eb92479cc7753f038f9c1715bbe7fa78ba9d413cbd4e987273a753223baf"
+"hdl/adpcm/jt10_adpcmb.v" = "dd257407b107792437bab7f70479a56b7233afd5bf33b7118420800d93f37980"
+"hdl/adpcm/jt10_adpcmb_cnt.v" = "48697a0aa124b5a18b39b727d6fad91bc63c68e2c4ce126911d3fa4597344875"
+"hdl/adpcm/jt10_adpcmb_gain.v" = "e8ce4953be4ef31cb7929d5d3d12a9d16cc97c7212a0ca09093c4d24a5b653a5"
+"hdl/adpcm/jt10_adpcmb_interpol.v" = "b91016dc06f8fc9dd48169fa0c6538873c34dae9d8c2fecde2b04815e420422f"
+"hdl/adpcm/jt10_cen_burst.v" = "720550af9699db08c17d77707557fd08c031e44ad0310a5befea14772c0ac553"
+"hdl/jt10.v" = "59412610079336061bd3b45b3d7594b670b1b32633e9cbfedac215a7ec2d38c9"
+"hdl/jt10_acc.v" = "e849cdffbdbd62a1b012186c1be570da986ae5f96531e5bdfc2a27e9ca0ece20"
+"hdl/jt12_acc.v" = "a80895c07a4024af1ae9cfd4baf92bf1dfbc85e9d15e782ce1b96927b5340760"
+"hdl/jt12_csr.v" = "4aaabf1cdaeaa1e7af133ebd48874c9619738b9f8ff579ed5ef24b7a11e8790d"
+"hdl/jt12_div.v" = "c0e834ce45468fecc975699bcb82224af5dca60a7ce2c9ba559a1b6d6f997c64"
+"hdl/jt12_dout.v" = "cfc26791f2cc21d2f39d600fa5776c2887ffe641071ca7f231a6a8aa92a3dde0"
+"hdl/jt12_eg.v" = "a6d21dbd10c4203153bd923e16bc4aeaeee97bad5d442e3fcbfed4c85a86d58a"
+"hdl/jt12_eg_cnt.v" = "f659140c6881fc5222da3bb4cc9a532935529b66c624cd3ddd38611b7ec08aec"
+"hdl/jt12_eg_comb.v" = "1ca6e221ef0e222d2ea4d6aecff5426901d17b7863bcfa147a9630847b85a76f"
+"hdl/jt12_eg_ctrl.v" = "f570518cdd0b653bff9e9c03d4fb0c45e74b898a6de0db0420750328dc7dee29"
+"hdl/jt12_eg_final.v" = "100cd049e409adfb47e4fd4f648c16e63d5222f5c8d7baec1e894a22e076f151"
+"hdl/jt12_eg_pure.v" = "23a12e8fcc946ae8d967f52566e60c1da1b5d68245d9a80ecae548c9de461cef"
+"hdl/jt12_eg_step.v" = "77af630259cee627739e5bfd2f31fb37d421cf2342323baf109a4d0f8f546569"
+"hdl/jt12_exprom.v" = "53ca640b882ad1e485f84896f88a20bc9d572f0771f34d1771a1a3e6a9a06e22"
+"hdl/jt12_kon.v" = "278906bed31509c70d31643a458ed6d4633cf10bf8d7833283594a0e63377245"
+"hdl/jt12_lfo.v" = "67839ad9271072b535be20e5a7b3fcd5b8b71472897a19e49f8868f27f0d3e27"
+"hdl/jt12_logsin.v" = "372d99205ac743b16bbafe937a8c3b5b4dbed104c336f44f74a45800e52c74e0"
+"hdl/jt12_mmr.v" = "7fb3e34239ad189919b81966a8746514fad28aa58bfcb018334472c7ddf922e8"
+"hdl/jt12_mod.v" = "74d9ccf472bd9ea4d21829caa8a5545cada9200e80a69db7216a22f1cda90079"
+"hdl/jt12_op.v" = "9e3cc26a78e981dbe1d71cee83415da04729cb38e9b3a25a84cc90ba0d61b954"
+"hdl/jt12_pcm.v" = "3b68b1dc76cad3df9a87b1328fb39cff6095433c8e9ce2189898979080a1a45d"
+"hdl/jt12_pg.v" = "45adc7c30419cdfd39c2377b12f0822dacc0cca3bbacb33f70a42f0e840a41ac"
+"hdl/jt12_pg_comb.v" = "5aac7ff07533fd1764c6f23efeea653c4c2a0019b177aa6f7fca5676f12000bd"
+"hdl/jt12_pg_dt.v" = "ea54be76a10628d35263a75140e4f028cbaf54abb9d0721f2d3f18bece90f6e3"
+"hdl/jt12_pg_inc.v" = "5c766037c4138062ce2e2b5a6c9442d6fc9b4c9338739ac9e8ae2ee8be0ded9c"
+"hdl/jt12_pg_sum.v" = "928128558cf56ecdc35d3b7c2de8509ed32ca25e577f001f7aea0d72212fe424"
+"hdl/jt12_pm.v" = "1365093deeea115f3ff2c684d94c28a738b446c0223bb95c5b32b6a8f2b7edbc"
+"hdl/jt12_reg.v" = "d8f43102281ab4a37d784510e33743c55c313e6aef0e26bc4db2c3b63d42bab3"
+"hdl/jt12_reg_ch.v" = "24b615009a818fee7919c67b91ea9e4122f0dd37a83c63f47dea5d2940aa6357"
+"hdl/jt12_rst.v" = "5aadf3d18c8e52f046c89f675b202f5f0571ef715f2a120ca4cb91fcbd86b678"
+"hdl/jt12_sh.v" = "a698c891f13593b273d6120dd31eb05bc45119998e4baa4bcc8ea0b8d17432e4"
+"hdl/jt12_sh24.v" = "d15232653c91ecf7ad20f89259b083cd59ee343ed6d909b94d08e509ac98feae"
+"hdl/jt12_sh_rst.v" = "0d427495887c559af139b029492d42c38a672437b8f7604e8346dc9d4b0ee6b6"
+"hdl/jt12_single_acc.v" = "f989b34f1947c158a767702a433855d03b13dbe5ff3391c7e28db206008d2f42"
+"hdl/jt12_sumch.v" = "f6b274620e265af8785503d47e4b2035ac253a45677d12976c63bda04efd83ef"
+"hdl/jt12_timers.v" = "56627912f918db6b5f53a034d9e551182fc7cffe70bfd9d9d68ac7909eb8597f"
+"hdl/jt12_top.v" = "a02dc6451c6ae5a7d9dc87d651b88d4276319b64e1e0fc1ea5522b742a7d60cb"
+"hdl/mixer/jt12_comb.v" = "9fe2041147fbc379a9a0dc189e284ff660bdb67c4d146de41fb559fde88848b8"
+"hdl/mixer/jt12_decim.v" = "6a00bae9ab9fe2921c23bb18965d60bc450dc1e6d63b0421e42bf0b39a0af662"
+"hdl/mixer/jt12_fm_uprate.v" = "3248669e622fa111c122838395db1ef71795b6abc6974802869ab2fd9f21e7de"
+"hdl/mixer/jt12_genmix.v" = "0a72ab15e644e7de6351442391d1f4147b74521252052a29594c16b841dc4206"
+"hdl/mixer/jt12_interpol.v" = "cf735da30db48cb22f1753dcdb344a35fc60a011597da9e514ec1dc69998882a"

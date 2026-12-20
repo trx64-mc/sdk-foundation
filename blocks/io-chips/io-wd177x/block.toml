@@ -1,0 +1,29 @@
+name = "io-wd177x"
+group = "io-chips"
+summary = "WD177x floppy controller (Gideon)."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+]
+provides = [
+    "io:fdc-wd177x",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "c64u",
+]
+files = [
+    "wd177x.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/gideon",
+]
+
+[sha256]
+"wd177x.vhd" = "c29db4a793bcca7e7c1da82a11fe3658a1a7803749228f146ca71ffafcdb71f2"

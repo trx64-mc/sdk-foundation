@@ -1,0 +1,72 @@
+name = "io-zxnext-peripherals"
+group = "io-chips"
+summary = "ZX Spectrum Next devices: Copper, CTC, DMA, DivMMC, Multiface, IM2, UART, SPI master, debouncers."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__zxnext__rtl__NOTICE",
+    "licence/cores__zxnext__rtl__COPYING",
+    "licence/cores__zxnext__rtl__SHA256SUMS",
+]
+provides = [
+    "io:next-peripherals",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "zxnext",
+]
+files = [
+    "copper.vhd",
+    "ctc.vhd",
+    "ctc_chan.vhd",
+    "divmmc.vhd",
+    "dma.vhd",
+    "im2_control.vhd",
+    "im2_device.vhd",
+    "im2_peripheral.vhd",
+    "multiface.vhd",
+    "peripherals.vhd",
+    "fifop.vhd",
+    "spi_master.vhd",
+    "uart.vhd",
+    "uart_rx.vhd",
+    "uart_tx.vhd",
+    "asymmetrical_debounce.vhd",
+    "debounce.vhd",
+    "relaxation.vhd",
+    "symmetric_relaxation.vhd",
+    "synchronize.vhd",
+]
+note = "device/copper.vhd is the ZX Spectrum Next's own Copper (GPL), not Gideon's."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zxnext/rtl/device",
+    "cores/zxnext/rtl/misc",
+    "cores/zxnext/rtl/serial",
+]
+
+[sha256]
+"asymmetrical_debounce.vhd" = "d1dfd8acc0acdb57c2a4e6f09665ebbee19ffe519400e461623ffb54488d2856"
+"copper.vhd" = "09c76d9d197024a73448133b4b26ce21f786bdf8aebaced73bdf4e6ea4993b3b"
+"ctc.vhd" = "d84fca891e9c55ead4a9c81c16dd4fb80e94dc9342ed0d3f42306e9ba6b4c1da"
+"ctc_chan.vhd" = "d7bcbab16de988c5bb65bdfdc9ff4efc3de4009bc497fafeebd40dfd15012195"
+"debounce.vhd" = "d1175b9f3839fe54ba92ca04f3ccc5642361e1a0ec543e752292addb4d607bfb"
+"divmmc.vhd" = "155b296f2fd49d1cd58bae3677e27f8b96868d72787798a70293ad1d07147552"
+"dma.vhd" = "effe46bf9b31094b9ce9dc6a34958b770e4ad83c53aa5e3c26dd96abd57386c7"
+"fifop.vhd" = "edf264e08676a843c9a3dc1c56ca5fa4b7c39e4d3731dc10c79c4a5d1f9f1f29"
+"im2_control.vhd" = "b0e0dcbf23b9680c4080f6b7d917a5d9adc674f767876c0aae433e795a69e7fd"
+"im2_device.vhd" = "61dd77eb5f7e82142da58511fe65262d73e09adcdf3cb4ac95e3af7e6be521bc"
+"im2_peripheral.vhd" = "95000cd9980a4b6de5947d252602d7d6f82763a5b39340d179755e54bd55488e"
+"multiface.vhd" = "8b95a6cf9a3463bbd5857718f5e1a652a8ebdbfb95c1e80a8656f5689060620c"
+"peripherals.vhd" = "0820ce26284a113e234908808db58ccbf70d7e397fa104cd2a51cce69b00b3de"
+"relaxation.vhd" = "72e4af5253a78e090474218e5aaaf4fd7965d294e2c9713b7e4087bd9bb19f34"
+"spi_master.vhd" = "4ed722b49b5a2afcc800dd9ecfac93d5266f648b7bb66e66bd7f62a894e09274"
+"symmetric_relaxation.vhd" = "ab277b416a042a2651b5f72ca15315adefe8b30029da86505655bb4d61052789"
+"synchronize.vhd" = "59e10efd2081d5ff236f2dc1d21aae0211d3a9705406b59429a255d148cd7328"
+"uart.vhd" = "0de734af0ddb4e546e96e632ce991430ab86d4c67014e150f4a7244e5f561141"
+"uart_rx.vhd" = "0f46f8f121eab9c408ebb878d6a1a30627e9bbc7de2e169a9ce835399afe07b5"
+"uart_tx.vhd" = "eb228cf33448099a26ff9a453896747e9194f2a948e2d1b911e0b19d43fdabce"

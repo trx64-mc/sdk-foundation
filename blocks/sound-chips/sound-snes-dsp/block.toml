@@ -1,0 +1,33 @@
+name = "sound-snes-dsp"
+group = "sound-chips"
+summary = "The S-DSP of SNES_MiSTer."
+licence = "GPL-3.0 (SNES_MiSTer)"
+licence_files = [
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+]
+provides = [
+    "sound:snes-dsp",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "snes",
+]
+files = [
+    "DSP.vhd",
+    "DSP_PKG.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/snes/rtl",
+]
+
+[sha256]
+"DSP.vhd" = "ff0c35228a636b8d8698005b071a5a1a28e52c0871d3cca6f3384f6c8082d922"
+"DSP_PKG.vhd" = "1377c8e4a1ff1c1dcb9bb673632fc83cf99be0bc7c851b7a45c0463188f6608a"

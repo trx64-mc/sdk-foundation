@@ -1,0 +1,33 @@
+name = "video-ted"
+group = "video-chips"
+summary = "MOS 8360 TED (FPGATED, Istvan Hegedus): video and sound of the Commodore 16 / 116 / Plus4 plus the colour table."
+licence = "GPL-3.0-or-later (Istvan Hegedus)"
+licence_files = [
+    "licence/cores__c264__rtl__NOTICE",
+    "licence/cores__c264__rtl__LICENSE",
+]
+provides = [
+    "video:ted",
+    "sound:ted",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "c264",
+]
+files = [
+    "ted.v",
+    "colors_to_rgb.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c264/rtl/src",
+]
+
+[sha256]
+"colors_to_rgb.v" = "3d387efd8c221852f22b24c9bf91417bbec28f5ca4530accf2e86541c2f405c7"
+"ted.v" = "d42b84a4befa1c135e6fa26fbf39e33938f14d0baef160cadd8e1abf9db6e7c8"

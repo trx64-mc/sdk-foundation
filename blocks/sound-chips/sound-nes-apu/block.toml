@@ -1,0 +1,41 @@
+name = "sound-nes-apu"
+group = "sound-chips"
+summary = "The NES APU of NES_MiSTer and its generated form."
+licence = "GPL-3.0 (NES_MiSTer)"
+licence_files = [
+    "licence/cores__nes__rtl__NOTICE",
+    "licence/cores__nes__rtl__COPYING",
+    "licence/cores__nes__rtl__SHA256SUMS",
+]
+provides = [
+    "sound:nes-apu",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "nes",
+]
+files = [
+    "apu.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/nes/gen",
+    "cores/nes/rtl",
+]
+
+[[variant]]
+file = "variants/nes-gen/apu.sv"
+of = "apu.sv"
+used_by = [
+    "nes",
+]
+differs = "+38 -12 lines"
+origin = "cores/nes/gen/apu.sv"
+
+[sha256]
+"apu.sv" = "cfacee5f9491821e14600dd503ed97a0f3ac0d7a9602ebf0c61d597b8cc9bdf9"

@@ -1,0 +1,49 @@
+name = "sound-trx-sid"
+group = "sound-chips"
+summary = "TRX SID engine of the C64U core: SID with sampler (Ultimate Audio Cartridge), audio path and the lookup tables for the decimation filters."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "sound:sid-engine",
+    "sound:sampler",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "c64u",
+]
+files = [
+    "mem/decim_fir.mem",
+    "mem/decim_hb1.mem",
+    "mem/decim_hb2.mem",
+    "mem/sid_curve_init.mem",
+    "mem/sid_wf_data.mem",
+    "mem/sid_wf_dir.mem",
+    "rtl/c64_trx_sid_c64u.v",
+    "rtl/trx_audio_c64u.v",
+    "rtl/trx_sampler_c64u.v",
+    "rtl/trx_sid_c64u.v",
+    "rtl/trx_sid_engine_c64u.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/trx_sid/mem",
+    "cores/c64u/trx_sid/rtl",
+]
+
+[sha256]
+"mem/decim_fir.mem" = "08e1b7beea0d9f30b2d6082c77938112d6cfca46d0a0c33db74b6237cc9c42c3"
+"mem/decim_hb1.mem" = "91c5b15d0227be2e5d549803489171e118c9164f1914a438bc42d6dd574bbe6d"
+"mem/decim_hb2.mem" = "3ccf878c577068593d6c180ed17c1e699eaead534dc97e972740ea590920f09d"
+"mem/sid_curve_init.mem" = "0d1485787c3e638660b3ff9723961087b0dfde0f93e7f258b2528492dddaa68c"
+"mem/sid_wf_data.mem" = "f9fb04f9dd70521b72b25038139f5b0dd28157d5f14523c5892e24bb1caa6d22"
+"mem/sid_wf_dir.mem" = "b549321e821c1c77e6b1e7b76338b7650fa85f3b6edaf863355a1627821e1c0c"
+"rtl/c64_trx_sid_c64u.v" = "2c45c5ba65f6fe9446f3ba04bc0666094d8847417bb0dfdcde288c6e600bbd7f"
+"rtl/trx_audio_c64u.v" = "67c4d9b23f034a1d3966f4799086de4d5d3a648a60a2dce3edcffba7d94b1b42"
+"rtl/trx_sampler_c64u.v" = "b9b528a8ce7ef41534ef0183b8470e155616a4ea850767340c59f08954235b9b"
+"rtl/trx_sid_c64u.v" = "b8a29f3c4bda964a653dda8a4c1f15ae8555316b392f46b9666a823fca555d10"
+"rtl/trx_sid_engine_c64u.v" = "95340e10185a65b2c3c9ae0c9447b68e934a175e24977898dfe06137982ab729"

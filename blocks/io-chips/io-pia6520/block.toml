@@ -1,0 +1,29 @@
+name = "io-pia6520"
+group = "io-chips"
+summary = "Thomas Skibo's 6520 PIA (PET)."
+licence = "BSD-2-clause (Thomas Skibo)"
+licence_files = [
+    "licence/cores__pet__rtl__NOTICE",
+]
+provides = [
+    "io:pia-6520",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "pet",
+]
+files = [
+    "pia6520.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/pet/rtl/src",
+]
+
+[sha256]
+"pia6520.v" = "86808b6bf16ecbd30717463efac95f34f7487c3e4cac37f8658f0e7e6e7453e5"

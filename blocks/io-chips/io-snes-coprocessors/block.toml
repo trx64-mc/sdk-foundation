@@ -1,0 +1,40 @@
+name = "io-snes-coprocessors"
+group = "io-chips"
+summary = "SNES cartridge chips: DSP-n family, OBC1, S-RTC, RTC4513."
+licence = "GPL-3.0 (SNES_MiSTer)"
+licence_files = [
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+]
+provides = [
+    "io:snes-coprocessors",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "snes",
+]
+files = [
+    "DSP/DSP_LHRomMap.vhd",
+    "DSP/DSPn.vhd",
+    "DSP/OBC1.vhd",
+    "RTC4513.vhd",
+    "SRTC.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/snes/rtl/chip",
+    "cores/snes/rtl/chip/DSP",
+]
+
+[sha256]
+"DSP/DSP_LHRomMap.vhd" = "3e1d769897feb561c4022de383c4979823e3068cdcfe661860738509d8150851"
+"DSP/DSPn.vhd" = "933e05cc0c902a35982a3c4a32b287af0622b21a52c252aae0f6835084089b8d"
+"DSP/OBC1.vhd" = "bb432d1954470bef78e29ae3e54233d988eb1dda9bc1847d65d8e8de0e46680d"
+"RTC4513.vhd" = "15a60a6d73fca16373e72597354b1a9a395988db6a4eed5043be9c95d3e2e1a7"
+"SRTC.vhd" = "bfb0571a438dcd8f1b2b26a76ca1563a6eb0357f50b37e50caf6e645b16eb636"

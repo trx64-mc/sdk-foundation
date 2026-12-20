@@ -1,0 +1,32 @@
+name = "cpu-6809-mc6809is"
+group = "cpus"
+summary = "MC6809 (Greg Miller, mc6809is) used for the SuperPET."
+licence = "see LICENSE.md (Greg Miller)"
+licence_files = [
+    "licence/cores__pet__rtl__NOTICE",
+    "LICENSE.md",
+]
+provides = [
+    "cpu:6809",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "pet",
+]
+files = [
+    "LICENSE.md",
+    "mc6809is.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/pet/rtl/src/mc6809",
+]
+
+[sha256]
+"LICENSE.md" = "11d10d396eb75ce78dd49eccc4f575379106f2c5291e863eb653842532694d0a"
+"mc6809is.v" = "1850890db59461344a4ad1b56dc3084c54a6dcbd4b8f5dc55badffaded8e4b48"

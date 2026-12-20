@@ -1,0 +1,31 @@
+name = "io-um6845-crtc"
+group = "io-chips"
+summary = "UM6845R CRTC (Sorgelig) of the CPC."
+licence = "GPL-2.0-or-later (Sorgelig)"
+licence_files = [
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+]
+provides = [
+    "io:crtc-6845",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "cpc",
+]
+files = [
+    "UM6845R.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/cpc/rtl",
+]
+
+[sha256]
+"UM6845R.v" = "0b1feee5e356ee3eafa6b32c15a2200ab2632e6d24ff93acb0b143715d24d573"

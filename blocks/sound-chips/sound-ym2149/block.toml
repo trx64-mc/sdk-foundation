@@ -1,0 +1,32 @@
+name = "sound-ym2149"
+group = "sound-chips"
+summary = "YM2149 / AY-3-8910 in SystemVerilog (MikeJ, Sorgelig)."
+licence = "BSD wording (MikeJ, Sorgelig)"
+licence_files = [
+    "licence/cores__zx__rtl__NOTICE",
+    "licence/cores__zx__rtl__COPYING",
+    "licence/cores__zx__rtl__SHA256SUMS",
+]
+provides = [
+    "sound:ym2149",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "cpc",
+    "zx",
+]
+files = [
+    "ym2149.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zx/rtl",
+]
+
+[sha256]
+"ym2149.sv" = "f69262ea22c5dfbb9e144664b5425b63d0059222952324ee1ba8fe9f8ee498ae"

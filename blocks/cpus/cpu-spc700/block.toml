@@ -1,0 +1,45 @@
+name = "cpu-spc700"
+group = "cpus"
+summary = "The SPC700 sound CPU of SNES_MiSTer."
+licence = "GPL-3.0 (SNES_MiSTer)"
+licence_files = [
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+]
+provides = [
+    "cpu:spc700",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "snes",
+]
+files = [
+    "ALU.vhd",
+    "AddSub.vhd",
+    "AddrGen.vhd",
+    "BCDAdj.vhd",
+    "MCode.vhd",
+    "MulDiv.vhd",
+    "SPC700.vhd",
+    "SPC700_pkg.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/snes/rtl/SPC700",
+]
+
+[sha256]
+"ALU.vhd" = "a15e10a301b338de968c75c81c1f7d7ae7cc3d7c6d37f187a9612445119c7ddd"
+"AddSub.vhd" = "c57b541e66d5f1ab7d3239d90ba344091deddead8a834a39d38c56ccb6ab3901"
+"AddrGen.vhd" = "26c79926cfd5a89b74d6115264cd06d0662f8bb65aa6d3e98fe753387532567f"
+"BCDAdj.vhd" = "f568f5e55c507c1a2e0fb08569fce147526626cd884579eceae03a2b304bd204"
+"MCode.vhd" = "375b9e19f49d8af045f74c2ba415494e1c1753a1c84c839d3c1a7e1b84fa50c5"
+"MulDiv.vhd" = "072e1a0f952b67635c35655e62fcd5f37c4841306f82f2c00514d9fe02f51b4f"
+"SPC700.vhd" = "fb7a0c955ddaf22ad4a28a950ad14b3043a2c0e9a0b797ea63d97be70890968e"
+"SPC700_pkg.vhd" = "9f3746080ad6371287bd54eafc4d357e86d3817b3bb057313c2ac0ce9e9c3373"

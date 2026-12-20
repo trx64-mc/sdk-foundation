@@ -1,0 +1,82 @@
+name = "io-redip-cia-via"
+group = "io-chips"
+summary = "reDIP-CIA (Dag Lem): 6526/8521 CIA and 6522 VIA cores with wrappers."
+licence = "CERN-OHL-S-2.0 (Dag Lem); wrappers GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "reDIP-CIA/LICENSE",
+]
+provides = [
+    "io:cia-6526",
+    "io:cia-8521",
+    "io:via-6522",
+]
+needs = [
+    "clock:enable",
+    "bus:8-bit registers",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "cia_core.sv",
+    "reDIP-CIA/LICENSE",
+    "reDIP-CIA/gateware/CIA/bcd_add.sv",
+    "reDIP-CIA/gateware/CIA/bcd_update.sv",
+    "reDIP-CIA/gateware/CIA/cia_control.sv",
+    "reDIP-CIA/gateware/CIA/cia_edgedet.sv",
+    "reDIP-CIA/gateware/CIA/cia_interrupt.sv",
+    "reDIP-CIA/gateware/CIA/cia_pkg.sv",
+    "reDIP-CIA/gateware/CIA/cia_ports.sv",
+    "reDIP-CIA/gateware/CIA/cia_serial.sv",
+    "reDIP-CIA/gateware/CIA/cia_timer.sv",
+    "reDIP-CIA/gateware/CIA/cia_tod.sv",
+    "reDIP-CIA/gateware/VIA/via_control.sv",
+    "reDIP-CIA/gateware/VIA/via_edgedet.sv",
+    "reDIP-CIA/gateware/VIA/via_interrupt.sv",
+    "reDIP-CIA/gateware/VIA/via_pkg.sv",
+    "reDIP-CIA/gateware/VIA/via_ports.sv",
+    "reDIP-CIA/gateware/VIA/via_serial.sv",
+    "reDIP-CIA/gateware/VIA/via_timers.sv",
+    "via_core.sv",
+    "c64_redip_cia.v",
+    "c64_redip_via.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/icepi",
+    "vendor/icepi/c64_redip_cia",
+    "vendor/icepi/c64_redip_cia/reDIP-CIA",
+    "vendor/icepi/c64_redip_cia/reDIP-CIA/gateware/CIA",
+    "vendor/icepi/c64_redip_cia/reDIP-CIA/gateware/VIA",
+]
+
+[sha256]
+"c64_redip_cia.v" = "57792c21986d2a43096f2d159a73deb6e13e5fd455cceb0369da8e6ef5d1229e"
+"c64_redip_via.v" = "e54d78e64faa86aa0f32903da621395a32e525cdbdf0e829428f3e982dd64af1"
+"cia_core.sv" = "76c808c63e4a9e6469e0b1af76efe0edd542f49c4d4d4cf853533e47192cfb1f"
+"reDIP-CIA/LICENSE" = "253ad3f89603e728abfa60c36fbcaf8225cf55c1eab12725f19fb3d74d647f3a"
+"reDIP-CIA/gateware/CIA/bcd_add.sv" = "f9a9fad7cc2043ad57a0b6b58a9a46fefb1a044d4f5f09dee8d636e051c144af"
+"reDIP-CIA/gateware/CIA/bcd_update.sv" = "27980225b55634d0d5a7ab69e1008b31abaffc5ef9f613cea1ec5f1d854e55ea"
+"reDIP-CIA/gateware/CIA/cia_control.sv" = "a17d4b374ce86a95181c6d6694bd04e29b4595cab4aeb77155bd6e5bb9394691"
+"reDIP-CIA/gateware/CIA/cia_edgedet.sv" = "00a0e9c7ad8d6b3b7bae75c8866db217ec58f396d89de4ca106f0053e33c911d"
+"reDIP-CIA/gateware/CIA/cia_interrupt.sv" = "2cfe3b195399121451d48f8fef7a6329125be5e3f7384add2a83f4cd2bbd8755"
+"reDIP-CIA/gateware/CIA/cia_pkg.sv" = "80a064be421ea91722c68437a56783074cfa01403735394b41ce0919735ea61c"
+"reDIP-CIA/gateware/CIA/cia_ports.sv" = "2a83079ab2e091cfe58ce93eb628aa4583b710eca24430e414d38559e97fcbc9"
+"reDIP-CIA/gateware/CIA/cia_serial.sv" = "60d51c2d1a851f78eaa9ddac56a21b1a95a65c61e875a28e2faf0bf42aa56b61"
+"reDIP-CIA/gateware/CIA/cia_timer.sv" = "1c1f5aaa4870c49114c5bd424d417c4afb498bcab46c5ff00c8c3101760e0a30"
+"reDIP-CIA/gateware/CIA/cia_tod.sv" = "cd8bd3b318f9d0b7f9f8cc7ca10251d4cfdd81a8f8609e0c03e6b13b727d98af"
+"reDIP-CIA/gateware/VIA/via_control.sv" = "0938ee4e7ead6ec868b561bb62f97a8649c2a7a1bb69def3db2b45c3489933e6"
+"reDIP-CIA/gateware/VIA/via_edgedet.sv" = "15c4196e3cdeb08d28a65e1966287318ce08a71af2e440cffec4e010717915dc"
+"reDIP-CIA/gateware/VIA/via_interrupt.sv" = "82e9839e9fa4930b8aa97ef6ef8c35fd3b5c6aec7437e67b333c7e00d3798567"
+"reDIP-CIA/gateware/VIA/via_pkg.sv" = "fa89eed93c0b8fbb3078049bc1b77da7263714188bffc45fdaeaaf4c4c688de9"
+"reDIP-CIA/gateware/VIA/via_ports.sv" = "5a1888647de7949c9f72862e044bdf025cb05385b658fd485392dc71809dd76d"
+"reDIP-CIA/gateware/VIA/via_serial.sv" = "c9f341409c19b39ef90af526458390ecfa84ed904e40b72effb6e6376b49107e"
+"reDIP-CIA/gateware/VIA/via_timers.sv" = "24e64d68cb6edeedc159e91eb4e0e68b677126386de291466b11cd061c56b08f"
+"via_core.sv" = "042e1056dcf6eaf7269bb150aa2b3b79c7c06cbed63281e6e0da19cceecbaec6"
