@@ -6,3 +6,6 @@ __pycache__/
 vendor/gideon/tools/hex2bin
 vendor/gideon/tools/checksum
 vendor/gideon/tools/swap
+tests/ui/work/
+tests/ui/build/
+tests/ui/out/

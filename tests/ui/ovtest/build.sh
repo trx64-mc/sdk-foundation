@@ -24,6 +24,10 @@ mkdir -p "$W/app" "$W/gateware"
 cp "$P/example/gateware/"* "$W/gateware/"
 { echo; cat "$HERE/video_gateware.toml"; } >> "$W/gateware/example.toml"
 { echo 'toml_a = "../gateware/example.toml"'; cat "$P/example/app/desc.toml"; echo; cat "$HERE/video_desc.toml"; } > "$W/app/desc.toml"
+# T335: the .cor of the emulator profile (vc20, ID VC20) carries this very description, so the app starts the core it is given: the example's identity becomes the profile's, and the test element is in it
+sed -i.bak -e 's/^id = "EXMP"/id = "VC20"/' -e 's/^name = "Example"/name = "VIC-20"/' -e 's/^title = "Example core"/title = "VIC-20"/' -e 's/^short_title = "EXMP"/short_title = "VC20"/' -e 's/^folder = "example"/folder = "vc20"/' "$W/app/desc.toml" && rm -f "$W/app/desc.toml.bak"
+grep -q '^id = "VC20"' "$W/app/desc.toml" || fail "the example's description has no identity line to change"
+{ echo; cat "$HERE/ovtest.toml"; } >> "$W/app/desc.toml"
 cp "$P/example/app/toml_b.toml" "$W/app/toml_b.toml"
 cp "$P/example/menu.toml" "$W/menu.toml"
 { echo; cat "$HERE/library.toml"; } >> "$W/app/toml_b.toml"
@@ -42,5 +46,12 @@ env -i PATH="$PATH" HOME="$W" LANG=C RV_PREFIX="$RV" nice -n 15 python3 -I "$P/t
 grep -q 'ovtest\.o' "$W/out/app.map" || fail "the link map holds no ovtest.o"
 dst="${2:-$HERE/../build/example_ovtest.app}"
 mkdir -p "$(dirname "$dst")"
-cp "$W/out/app.bin" "$dst"
+cp "$W/desc.bin" "${dst%.app}.desc"                # the compiled description: tests/ui/fixtures.py packs it into the .cor of the test core
+# the emulator loads an ELF or an .app record file (dest, length, start; ue2emu loader.rs), not the raw image app_build.py makes (linked to 0x30000, crt0 first): one record, started at its first byte
+python3 -I - "$W/out/app.bin" "$dst" <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+d += b"\0" * (-len(d) % 4)
+open(sys.argv[2], "wb").write(struct.pack("<III", 0x30000, len(d), 0x30000) + d)
+PY
 ls -l "$dst"

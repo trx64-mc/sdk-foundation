@@ -168,7 +168,11 @@ def make_ovtest_cor(stick, core):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
     import cor_pack
     import descrec
-    desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
+    sibling = os.path.splitext(ovtest_app(core))[0] + ".desc"          # the description build.sh compiled for the app (T335): identity of the profile and the test element in one record
+    if os.path.exists(sibling):
+        desc = open(sibling, "rb").read()
+    else:
+        desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
     blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc)
     os.makedirs(os.path.join(stick, "cores"), exist_ok=True)
     with open(os.path.join(stick, "cores", core + ".cor"), "wb") as f:
