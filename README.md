@@ -4,7 +4,25 @@ The one source of the SDK and of the gateware building blocks for TRX64U MultiCo
 [core example](https://github.com/trx64-mc/core-example) and every core repository take a released version of it; none of them keeps its own
 copy of the building blocks (T334 D2).
 
-State: being set up. The SDK and the gateware building blocks are being moved here from
-[TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore); until then the SDK releases come from there.
+State: being set up. The SDK is here (branch `sdk-import`, below); the gateware building blocks are being moved here from
+[TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore). Until the first release here, the SDK releases come from there.
+
+## How the SDK is built and released here
+
+The SDK sources keep the paths they have in TRX64U-MultiCore (`coreapp/`, `uicore/`, `app/`, `host-app/`, `tools/`, `ci/`, `tests/`, and the
+part of `vendor/gideon/software` the base links), so the scripts run unchanged. The version is in `app/sdkpkg/SDK_VERSION`.
+
+`.github/workflows/sdk.yml` runs on every push and pull request, in the build container of TRX64U-MultiCore (pinned by digest). Four steps:
+
+1. `ci/lane.sh sdk unit`: the native unit tests of the base and the shared libraries (`ci/apptests.sh --tier fast coreapp`).
+2. `ci/lane.sh sdk build`: the base, lwIP, LVGL, the sub-apps and the package `trx64-sdk-<version>.tar.gz` (`ci/trxapps.sh`, `tools/sdk_pack.sh`).
+3. `ci/lane.sh sdk test`: the package checks itself (`tools/sdk_check.sh`) and builds the overlay test app (`tests/ui/ovtest/build.sh`).
+4. `ci/lane.sh sdk package`: the files of the release, with `SHA256SUMS` and `archives.sha256`. They are the artifact `sdk`.
+
+To release: raise `app/sdkpkg/SDK_VERSION`, merge to `main`, and tag the commit `sdk-<version>`. The tag starts the same run; its last job
+publishes the release `sdk-<version>` in this repository with `trx64-sdk-<version>.tar.gz`, `unzip.u2a` and `SHA256SUMS`. The job refuses a tag
+that does not match `SDK_VERSION`, and leaves an existing release alone. It needs no secret beyond the run's own token.
+
+This repository has no cores, no host gateware and no bitstream build. `cores/` is empty on purpose: the tools that list cores read it.
 
 Licence: GPL-3.0 (`LICENSE`), as TRX64U-MultiCore; third-party parts keep their own licence texts.

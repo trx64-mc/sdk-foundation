@@ -1,0 +1,117 @@
+name: SDK
+
+# The SDK lane of TRX64U MultiCore, moved here: the same four steps (ci/lane.sh sdk unit | build | test | package) in the same container image.
+# A push builds, tests and packages; the package is the artifact `sdk`. A tag sdk-X.Y.Z publishes the release of that package in this repository.
+on:
+  push:
+    branches: ['**']
+    tags: ['sdk-*']
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    name: "SDK: unit tests, build, test, package"
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 120
+    env:
+      CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+      CI_REF_TYPE: ${{ github.ref_type }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Container paths and git
+        run: |
+          git config --system --add safe.directory '*'
+          echo "CI_TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "CI_WS=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Environment
+        run: |
+          {
+            echo "CI_HANDOFF=$RUNNER_TEMP/handoff"
+            echo "CI_RUN_ID=$GITHUB_RUN_ID"
+            echo "CI_APPTESTS_OK=$RUNNER_TEMP/ci-cache/apptests-ok"
+            echo "CI_TRXAPPS_CACHE=$RUNNER_TEMP/ci-cache/trxapps"
+            echo "CONTROLS_CACHE=$RUNNER_TEMP/ci-cache/controls-ok"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/handoff"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ${{ env.CI_TEMP }}/ci-cache
+          key: ci-cache-sdk-${{ github.sha }}
+          restore-keys: |
+            ci-cache-sdk-
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ${{ env.CI_TEMP }}/ccache
+          key: ccache-sdk-${{ github.sha }}
+          restore-keys: |
+            ccache-sdk-
+      - name: 2 Unit tests (the base and the shared libraries)
+        run: ci/lane.sh sdk unit
+      - name: 6 Build (the base, the shared libraries, the sub-apps, the package)
+        run: ci/lane.sh sdk build
+      - name: 7 Test (the package checks itself)
+        run: ci/lane.sh sdk test
+      - name: 7 Test (the overlay test app)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ovtest-app
+          path: ${{ env.CI_TEMP }}/handoff/ovtest
+          retention-days: 7
+          if-no-files-found: error
+      - name: 11 Package (what the lane deploys)
+        run: ci/lane.sh sdk package
+      - name: 13 Deploy (the artifact sdk)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: sdk
+          path: ${{ env.CI_TEMP }}/handoff/sdk
+          retention-days: 90
+          if-no-files-found: error
+
+  release:
+    name: SDK release
+    needs: sdk
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'sdk-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: sdk
+          path: ${{ runner.temp }}/sdk-in
+      - name: Release sdk-X.Y.Z
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ver="$(tr -d ' \n' < app/sdkpkg/SDK_VERSION)"
+          [ "$TAG" = "sdk-$ver" ] || { echo "the tag $TAG is not sdk-$ver (app/sdkpkg/SDK_VERSION)" >&2; exit 1; }
+          in="$RUNNER_TEMP/sdk-in"; out="$RUNNER_TEMP/sdk-out"; rm -rf "$out"; mkdir -p "$out"
+          [ -f "$in/trx64-sdk-$ver.tar.gz" ] || { echo "the package holds no trx64-sdk-$ver.tar.gz" >&2; exit 1; }
+          [ "$(ls "$in"/trx64-sdk-*.tar.gz | wc -l)" = 1 ] || { echo "the package holds another SDK tarball than trx64-sdk-$ver.tar.gz" >&2; exit 1; }
+          cp "$in/trx64-sdk-$ver.tar.gz" "$in"/*.u2a "$out/"
+          (cd "$out" && sha256sum trx64-sdk-"$ver".tar.gz ./*.u2a | sed 's| \./| |' > SHA256SUMS && cat SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already released: nothing published"; exit 0; fi
+          gh release create "$TAG" "$out"/* --target "$SHA" --title "SDK $ver" --latest=false \
+            --notes "SDK $ver, made from commit \`$SHA\` of this repository: the package, the sub-apps (.u2a) and SHA256SUMS. One release per SDK version."

@@ -1,0 +1,8 @@
+.DS_Store
+.ci/
+__pycache__/
+*.log
+# build products inside the copy of Gideon's software (tools): not sources
+vendor/gideon/tools/hex2bin
+vendor/gideon/tools/checksum
+vendor/gideon/tools/swap
