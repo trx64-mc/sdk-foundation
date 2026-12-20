@@ -991,3 +991,154 @@ def log_has_no(c, text):
     lines = [l.rstrip() for l in open(c.emu.logpath, errors="replace") if text in l]
     if lines:
         raise AssertionFailed("the emulator log says: %s" % lines[0][:200])
+
+
+# ---- T335: the screen service (tests/ui/ovtest, the group api->screen) ----------------------------------------------------------------------------------------------------------------------------------------------
+# The library's picture is 320 x 180 pixels of pattern A (blue, a yellow box in the middle) or pattern B (green, a magenta box); it is shown in the middle of the output at half its size. The pictures are the
+# emulator's screenshots of the output: a place is a fraction of the picture's width and height.
+@step(r'the test library takes the picture')
+def lib_takes(c):
+    _lib_op(c, "scr_take")
+    c.emu.wait(600)
+
+
+@step(r'the test library shows its picture')
+def lib_shows_picture(c):
+    _lib_op(c, "scr_show")
+    c.emu.wait(600)
+
+
+@step(r'the test library flips its picture')
+def lib_flips(c):
+    _lib_op(c, "scr_flip")
+    c.emu.wait(300)
+
+
+@step(r'the test library gives the picture back')
+def lib_gives(c):
+    _lib_op(c, "scr_give")
+    c.emu.wait(900)
+
+
+@step(r'the test library starts a freeze')
+def lib_freezes(c):
+    _lib_op(c, "scr_freeze")
+    c.emu.wait(1500)
+
+
+@step(r'the test library starts a freeze and takes the picture')
+def lib_freezes_takes(c):
+    _lib_op(c, "scr_freeze_take")
+    c.emu.wait(1500)
+
+
+@step(r'I press the menu button')
+def press_menu_button(c):
+    c.emu.cmd("button")
+    c.emu.wait(900)
+
+
+def _lib_answer(c, name):
+    import re
+    return dict(re.findall(r'(\w+)=(\d+)', _lib_op(c, name)))
+
+
+@step(r'the test library holds the picture')
+def lib_holds(c):
+    st = _lib_answer(c, "scr_state")
+    if st.get("held") != "1":
+        raise AssertionFailed("the library does not hold the picture: %s" % st)
+
+
+@step(r'the test library does not hold the picture')
+def lib_holds_not(c):
+    st = _lib_answer(c, "scr_state")
+    if st.get("held") != "0":
+        raise AssertionFailed("the library holds the picture: %s" % st)
+
+
+@step(r'the test library was told (\d+) times? that the base took the picture back')
+def lib_told(c, n):
+    st = _lib_answer(c, "scr_state")
+    if st.get("lost") != n:
+        raise AssertionFailed("the library was told %s time(s), expected %s" % (st.get("lost"), n))
+
+
+@step(r'I note what the core\'s hooks counted')
+def hooks_note(c):
+    st = _lib_answer(c, "hooks")
+    c.hooks0 = (int(st["start"]), int(st["closed"]))
+
+
+@step(r'since then the hook freeze_start ran (\d+) times? and menu_closed (\d+) times?')
+def hooks_counted(c, s, m):
+    st = _lib_answer(c, "hooks")
+    got = ((int(st["start"]) - c.hooks0[0]) % 10, (int(st["closed"]) - c.hooks0[1]) % 10)
+    if got != (int(s), int(m)):
+        raise AssertionFailed("the hooks ran freeze_start %d times and menu_closed %d times since the note, expected %s and %s" % (got[0], got[1], s, m))
+
+
+def _frac(path, fx0, fy0, fx1, fy1, pred):
+    w, h = struct.unpack(">II", open(path, "rb").read()[16:24])
+    return _png_rect(path, int(fx0 * w), int(fy0 * h), int(fx1 * w), int(fy1 * h), pred)
+
+
+def _is_blue(r, g, b): return b >= 200 and r <= 60 and g <= 60
+def _is_green(r, g, b): return g >= 200 and r <= 60 and b <= 60
+def _is_black(r, g, b): return max(r, g, b) <= 24
+def _is_white(r, g, b): return min(r, g, b) >= 235
+
+
+def _pattern(path, is_bg, name):
+    """The library's picture lies in the middle of the output at half its size: its background fills the rectangle (inset from the box in the middle and from the edge), and outside it the output is black."""
+    n, _, allp, _w = _frac(path, 0.30, 0.30, 0.70, 0.44, is_bg)
+    if allp == 0 or n * 100 < allp * 95:
+        raise AssertionFailed("%s: only %d of %d pixels of the library's picture are its background: it is not on the screen at its place" % (name, n, allp))
+    for box in ((0.02, 0.02, 0.2, 0.98), (0.8, 0.02, 0.98, 0.98), (0.2, 0.02, 0.8, 0.2), (0.2, 0.8, 0.8, 0.98)):
+        n, _, allp, _w = _frac(path, box[0], box[1], box[2], box[3], _is_black)
+        if allp == 0 or n * 100 < allp * 99:
+            raise AssertionFailed("%s: %d of %d pixels around the library's picture are not black" % (name, allp - n, allp))
+
+
+@step(r'the picture "([^"]+)" shows the library\'s picture A in the middle and black around it')
+def picture_is_a(c, name):
+    _pattern(os.path.join(emu_mod.OUT, name + ".png"), _is_blue, name)
+
+
+@step(r'the picture "([^"]+)" shows the library\'s picture B in the middle and black around it')
+def picture_is_b(c, name):
+    _pattern(os.path.join(emu_mod.OUT, name + ".png"), _is_green, name)
+
+
+@step(r'the picture "([^"]+)" has no white pixel')
+def picture_no_white(c, name):
+    n, _, allp, _w = _frac(os.path.join(emu_mod.OUT, name + ".png"), 0, 0, 1, 1, _is_white)
+    if n:
+        raise AssertionFailed("%s has %d white pixel(s) of %d" % (name, n, allp))
+
+
+@step(r'the picture "([^"]+)" shows no picture of the library')
+def picture_no_lib(c, name):
+    n, _, allp, _w = _frac(os.path.join(emu_mod.OUT, name + ".png"), 0.30, 0.30, 0.70, 0.44, lambda r, g, b: _is_blue(r, g, b) or _is_green(r, g, b))
+    if n * 20 > allp:
+        raise AssertionFailed("%d of %d pixels where the library's picture lies are its colours: it is on the screen" % (n, allp))
+
+
+@step(r'the picture "([^"]+)" is the picture "([^"]+)"')
+def picture_equals(c, a, b):
+    """The menu as it was: the blocks of the canvas agree (the same comparison as the still's, a block mean with a tolerance)."""
+    pa, pb = _blocks(os.path.join(emu_mod.OUT, a + ".png")), _blocks(os.path.join(emu_mod.OUT, b + ".png"))
+    bad = [k for k in pa if sum(abs(x - y) for x, y in zip(pa[k], pb[k])) > 90]
+    if len(bad) * 20 > len(pa):
+        raise AssertionFailed("%d of %d blocks of %s differ from %s (first at block %s)" % (len(bad), len(pa), a, b, bad[0]))
+
+
+@step(r'the picture "([^"]+)" has black beside the still')
+def picture_black_beside(c, name):
+    """S5: the machine stands (Pause), the still is smaller than the canvas, and the canvas beside it is black, never white: the strips at the left and right edge."""
+    path = os.path.join(emu_mod.OUT, name + ".png")
+    for box in ((0.0, 0.1, 0.04, 0.9), (0.96, 0.1, 1.0, 0.9)):
+        n, _, allp, _w = _frac(path, box[0], box[1], box[2], box[3], _is_black)
+        w_n, _, _, _ = _frac(path, box[0], box[1], box[2], box[3], _is_white)
+        if w_n or n * 100 < allp * 98:
+            raise AssertionFailed("%s: beside the still %d of %d pixels are not black (%d white)" % (name, allp - n, allp, w_n))
