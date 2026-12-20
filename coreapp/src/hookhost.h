@@ -43,7 +43,7 @@ int hooks_start(CoreCtx *c, char *msg, int msglen);
 bool hooks_has_menu_closed(void);
 bool hooks_menu_closed(void);
 
-// `freeze_start` (core_hooks.h, base 4.4, T335): called by the one path every freeze takes (run.cc, after the machine stopped). Nothing without the member (false).
+// `freeze_start` (core_hooks.h, base 4.5, T335): called by the one path every freeze takes (run.cc, after the machine stopped). Nothing without the member (false).
 bool hooks_freeze_start(void);
 
 // `menu_video` (core_hooks.h): the machine's picture behind the menu is now shown (behind) or covered. Nothing without the member. Called by the UI on each change only.

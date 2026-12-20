@@ -39,8 +39,8 @@ public:
     // The machine is held for the menu (the core has started, the menu is open): the state take() needs.
     virtual bool frozen() = 0;
     virtual bool started() = 0;
-    // The layer is the caller's (on) / the base's again (off): OverlaySvc::app. Returns when the UI task has done it (or after its 200 ms).
-    virtual void layer_app(bool on) = 0;
+    // The layer is the caller's (on) / the base's again (off): OverlaySvc::app. true when the UI task has done it before the call returns; false when it did not within its 200 ms (or the overlay is not up).
+    virtual bool layer_app(bool on) = 0;
     // The text calls made before are drawn (OverlaySvc::flush_text).
     virtual void flush_text() { }
     virtual void out_info(ScreenOut *o) = 0;

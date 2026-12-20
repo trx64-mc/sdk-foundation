@@ -56,7 +56,7 @@ bool volume_is_generic(const Setting &s)
 
 static int op_volume(CoreCtx *c, const OpArgs &a, OpOut &)
 {
-    c->io->master_volume(volume_byte(a.i(0)));
+    c->io->master_volume(volume_muted() ? 0 : volume_byte(a.i(0)));   // T335 D3: a freeze's silence stays when the person turns Volume in the open menu; the unfreeze writes the new value
     return OPE_OK;
 }
 static const ArgSpec volume_args[] = { ARG_INT("value", 0, VOLUME_STEPS - 1) };
@@ -101,6 +101,11 @@ void volume_register(OpRegistry &r)
 // the core binds (the byte of the register is the OR of every setting bound to it: the item's part is the one that goes to its lowest value), and a core's own operation (its first value).
 static bool g_muted;
 
+void volume_reset()
+{
+    g_muted = false;
+}
+
 bool volume_muted()
 {
     return g_muted;
@@ -120,25 +125,8 @@ void volume_freeze(CoreCtx *c, bool mute)
     if (volume_is_generic(s)) {
         c->io->master_volume(mute ? 0 : volume_byte(c->settings->value(i)));
     } else if (s.bind) {
-        if (!mute) {
-            regset_commit(c, s.bind->reg);
-            return;
-        }
-        uint8_t v = 0;
-        for (int k = 0; k < c->desc->nsettings; k++) {
-            const Setting &o = c->desc->settings[k];
-            if (k != i && o.bind && o.bind->reg == s.bind->reg) {
-                v |= regset_part(c, k);
-            }
-        }
-        const unsigned lowest = s.bind->bytes ? s.bind->bytes[0] : 0u;
-        v |= (uint8_t)((lowest & s.bind->mask) << s.bind->shift);
-        c->io->wr(s.bind->reg, v);
+        regset_commit(c, s.bind->reg);                     // regset_part carries the Volume item at its lowest value while muted: the other items' bits stay as they were
     } else if (s.apply) {
-        if (mute) {
-            ops_set(c, s.apply, s.base);
-        } else {
-            regset_apply_setting(c, i);
-        }
+        regset_apply_setting(c, i);                        // the mute is in regset_apply_setting: the item's first value while muted
     }
 }

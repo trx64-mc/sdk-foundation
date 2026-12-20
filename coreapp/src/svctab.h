@@ -20,7 +20,7 @@
 #include "svc_board.h"
 #include "svc_overlay.h"   // base 3.3: api->overlay, the overlay service (T256)
 #include "svc_wb.h"        // base 3.4: api->wb, the write-back service (T239.3 D51)
-#include "svc_screen.h"    // base 4.4: api->screen, the screen service (T335)
+#include "svc_screen.h"    // base 4.5: api->screen, the screen service (T335)
 
 #ifdef __cplusplus
 extern "C" {

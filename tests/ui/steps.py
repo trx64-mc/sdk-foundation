@@ -1114,6 +1114,8 @@ def picture_is_b(c, name):
 @step(r'the picture "([^"]+)" has no white pixel')
 def picture_no_white(c, name):
     n, _, allp, _w = _frac(os.path.join(emu_mod.OUT, name + ".png"), 0, 0, 1, 1, _is_white)
+    if allp == 0:
+        raise AssertionFailed("%s: the picture has no pixels to look at" % name)
     if n:
         raise AssertionFailed("%s has %d white pixel(s) of %d" % (name, n, allp))
 
@@ -1169,8 +1171,13 @@ def picture_equals(c, a, b):
 def picture_black_beside(c, name):
     """S5: the machine stands (Pause), the still is smaller than the canvas, and the canvas beside it is black, never white: the strips at the left and right edge."""
     path = os.path.join(emu_mod.OUT, name + ".png")
+    n, _, allp, _w = _frac(path, 0.35, 0.35, 0.65, 0.65, lambda r, g, b: not _is_black(r, g, b))   # a screen with nothing on it is black beside nothing: the still has to be there, in the same picture
+    if allp == 0 or n * 100 < allp * 5:
+        raise AssertionFailed("%s: the still is not there: only %d of %d pixels in the middle are not black" % (name, n, allp))
     for box in ((0.0, 0.1, 0.04, 0.9), (0.96, 0.1, 1.0, 0.9)):
         n, _, allp, _w = _frac(path, box[0], box[1], box[2], box[3], _is_black)
+        if allp == 0:
+            raise AssertionFailed("%s: no pixels beside the still to look at" % name)
         w_n, _, _, _ = _frac(path, box[0], box[1], box[2], box[3], _is_white)
         if w_n or n * 100 < allp * 98:
             raise AssertionFailed("%s: beside the still %d of %d pixels are not black (%d white)" % (name, allp - n, allp, w_n))

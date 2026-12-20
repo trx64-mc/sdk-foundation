@@ -356,7 +356,7 @@ private:
     class OverlaySvc *overlay_svc_;
     SvcWb wb_;                            // base 3.4, D51: api->wb; the service behind it is the base's (set_wb)
     class WbLibSvc *wb_svc_;
-    SvcScreen screen_;                    // base 4.4, T335: api->screen; the service behind it is the base's (set_screen)
+    SvcScreen screen_;                    // base 4.5, T335: api->screen; the service behind it is the base's (set_screen)
     class ScreenSvc *screen_svc_;
     SvcMutex *mus_[LIB_MAX + 1];          // the mutexes of api->sync, one list per slot as acct_
     void (*apply_)(CoreCtx *, int);

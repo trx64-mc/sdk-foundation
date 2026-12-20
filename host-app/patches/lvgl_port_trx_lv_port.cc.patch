@@ -316,7 +316,7 @@
 +    xSemaphoreGive(lock);
 +}
 +
-+// T335: the flip of a caller of the screen service (coreapp/src/screen.cc), made the way flush_cb makes LVGL's: the stale give is dropped, the cause is cleared, the buffer is named, and the wait is
++// T335: the flip of a caller of the screen service (coreapp/src/screensvc.cc), made the way flush_cb makes LVGL's: the stale give is dropped, the cause is cleared, the buffer is named, and the wait is
 +// for the flip-done interrupt. Any task, while LVGL is suspended or closed (the layer's registers are then the caller's).
 +void trx_lv_flip_begin(uint32_t addr)
 +{

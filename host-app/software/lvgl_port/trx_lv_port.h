@@ -24,11 +24,6 @@
 // pix_layer.v takes W <= 960 (its line buffer is 2 x 1024 pixels), so a canvas wider than 960 does not exist at scale 1.
 #ifndef UI_RES
 #define UI_RES 0
-// T335: the flip of a caller of the screen service. begin: the buffer at addr is shown from the next frame start (PX_BACK), the flip-done interrupt is armed; wait: returns true when it came
-// (or when there is no interrupt to wait for), false after timeout_ms. Any task; only while the layer is not LVGL's (trx_lv_suspend()).
-void trx_lv_flip_begin(uint32_t addr);
-bool trx_lv_flip_wait(uint32_t timeout_ms);
-
 #endif
 #define TRX_LV_W 960
 #define TRX_LV_H 540
@@ -38,11 +33,6 @@ bool trx_lv_flip_wait(uint32_t timeout_ms);
 #define TRX_LV_SCALE 1
 #else
 #error "UI_RES: 0 = 960x540 at scale 2, 1 = 960x540 at scale 1"
-// T335: the flip of a caller of the screen service. begin: the buffer at addr is shown from the next frame start (PX_BACK), the flip-done interrupt is armed; wait: returns true when it came
-// (or when there is no interrupt to wait for), false after timeout_ms. Any task; only while the layer is not LVGL's (trx_lv_suspend()).
-void trx_lv_flip_begin(uint32_t addr);
-bool trx_lv_flip_wait(uint32_t timeout_ms);
-
 #endif
 // the top left of the layer in the 1920 x 1080 output (PX_POS): centred
 #define TRX_LV_X0 ((1920 - TRX_LV_W * TRX_LV_SCALE) / 2)

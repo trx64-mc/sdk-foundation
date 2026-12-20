@@ -31,6 +31,7 @@ const char *ScreenSvc::error(int code)
     case SCR_E_ARG: return "a buffer, a size or a flag the service does not take";
     case SCR_E_NOFRAME: return "the machine has no complete frame";
     case SCR_E_FLIP: return "the flip did not come in time";
+    case SCR_E_LAYER: return "the base did not hand the layer over in time";
     }
     return "unknown code";
 }
@@ -68,8 +69,15 @@ int ScreenSvc::take(int owner, void (*lost)(void *), void *user)
         }
     }
     host_->unlock();
-    if (first) {
-        host_->layer_app(true);
+    if (first && !host_->layer_app(true)) {
+        host_->lock();
+        owner_ = SCR_OWNER_NONE;                         // LVGL still owns the layer: nothing is held, show() would write over it
+        lost_ = 0;
+        lost_user_ = 0;
+        host_->unlock();
+        host_->layer_app(false);                         // the wish to hold is withdrawn, best effort
+        host_->log("[screen] the UI task did not hand the layer over: not taken");
+        return SCR_E_LAYER;
     }
     return rc;
 }
@@ -218,13 +226,18 @@ int ScreenSvc::wait_flip(int owner, uint32_t timeout_ms)
     if (rc != SCR_OK) {
         return rc;
     }
-    if (!flip_pending_) {
+    host_->lock();
+    const bool pending = flip_pending_;
+    host_->unlock();
+    if (!pending) {
         return SCR_OK;
     }
     if (!px_->flip_wait(timeout_ms)) {
         return SCR_E_FLIP;
     }
+    host_->lock();
     flip_pending_ = false;
+    host_->unlock();
     return SCR_OK;
 }
 

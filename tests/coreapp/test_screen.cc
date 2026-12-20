@@ -11,6 +11,7 @@
 #include "screensvc.h"
 #include "volume.h"
 #include "regset.h"
+#include "ops_glue.h"
 #include "hookhost.h"
 #include "core_hooks.h"
 #include "settings.h"
@@ -33,12 +34,13 @@ struct RecPx : PxPort {
 struct RecHost : ScreenHost {
     bool is_frozen = false, is_started = true;
     int app_on = 0, app_off = 0, opens = 0, flushes = 0;
+    bool fail_app = false;
     uint32_t t = 0;
     ScreenOut out = {};
     std::vector<std::string> logs;
     bool frozen() { return is_frozen; }
     bool started() { return is_started; }
-    void layer_app(bool on) { (on ? app_on : app_off)++; }
+    bool layer_app(bool on) { (on ? app_on : app_off)++; return !(on && fail_app); }
     void flush_text() { flushes++; }
     void out_info(ScreenOut *o) { *o = out; }
     void open_menu() { opens++; }
@@ -256,6 +258,23 @@ int main()
         s.info(1, &i);
         CHECK_EQ(i.pic_w, 0);                                                      // the base does not know where the picture lies
     }
+    // ---- the layer's hand-over fails: take() answers SCR_E_LAYER, nothing is held, show() writes no register
+    {
+        RecPx px; RecHost h; ScreenSvc s(&px, &h);
+        s.set_enabled(true);
+        h.is_frozen = true;
+        h.fail_app = true;
+        Buf a(480, 270);
+        CHECK_EQ(s.take(1, lost_cb, &g_lost), SCR_E_LAYER);
+        CHECK(!s.held());
+        CHECK_EQ(h.app_off, 1);                                                    // the wish to hold is withdrawn
+        CHECK_EQ(s.show(1, &a.sf, 0, 0, 960, 540), SCR_E_NOTHELD);
+        CHECK_EQ(px.w.size(), 0u);
+        CHECK_EQ(s.take(2, 0, 0), SCR_E_LAYER);                                    // another caller is not blocked by the failed one
+        h.fail_app = false;
+        CHECK_EQ(s.take(2, 0, 0), SCR_OK);
+        CHECK(s.held());
+    }
     // ---- S6 (D3): a freeze mutes the core's Volume register, the stored setting is never touched
     {
         // the base's own item: the host's master volume
@@ -282,6 +301,18 @@ int main()
         CHECK_EQ(io.vol_log.back().v, volume_byte(30));
         volume_freeze(&c, false);
         CHECK_EQ(io.vol_log.size(), 2u);
+        // frozen, the person turns Volume in the open menu: the register stays muted, the unfreeze writes the new value
+        volume_freeze(&c, true);
+        st->set(vi, 10);
+        OpIn vin[1] = { in_int("value", 10) };
+        OpResult vr;
+        CHECK_EQ(ops_call(&c, VOLUME_OP, vin, 1, &vr), 0);
+        CHECK_EQ(io.vol_log.back().v, 0);                                          // still silent after the write
+        CHECK_EQ(st->value(vi), 10);
+        volume_freeze(&c, false);
+        CHECK_EQ(io.vol_log.back().v, volume_byte(10));
+        CHECK_EQ(st->value(vi), 10);
+        st->set(vi, 30);
         // a crash during the freeze: the next start reads the stored value, which is the person's
         volume_freeze(&c, true);
         Settings *again = new Settings(out.settings, out.nsettings, out.store, &fs, "/sd/cores/mute.cfg", 0);
@@ -321,6 +352,16 @@ int main()
         volume_freeze(&c, false);
         CHECK_EQ(io.log.size(), 2u);
         CHECK_EQ(io.log.back().v, expect_full);
+        // frozen, a commit of the register (any write bound to it) keeps the Volume bits at their lowest; the unfreeze writes the new value
+        volume_freeze(&c, true);
+        st->set(0, 2);
+        regset_commit(&c, 0x40);
+        CHECK_EQ(io.log.back().v, 0x20);
+        volume_freeze(&c, false);
+        CHECK_EQ(io.log.back().v, 0x28);
+        CHECK_EQ(st->value(0), 2);
+        volume_reset();
+        CHECK(!volume_muted());
         delete st;
     }
     {

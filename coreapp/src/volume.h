@@ -27,6 +27,8 @@ bool volume_is_generic(const Setting &s);
 // changed. A core with no Volume item has nothing to mute.
 void volume_freeze(CoreCtx *c, bool mute);
 bool volume_muted();
+// The core starts: no freeze is on, whatever the last core left.
+void volume_reset();
 
 // The operation behind the item: writes the host's register through CoreIo::master_volume.
 void volume_register(OpRegistry &r);

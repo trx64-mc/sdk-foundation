@@ -254,7 +254,7 @@ public:
     void unlock() { if (mx_) xSemaphoreGive(mx_); }
     bool frozen() { return ctx.started && ctx.frozen && ctx.menu_open; }
     bool started() { return ctx.started; }
-    void layer_app(bool on) { if (OverlaySvc *o = ui_overlay()) o->app(on); }
+    bool layer_app(bool on) { OverlaySvc *o = ui_overlay(); return o && o->app(on); }
     void flush_text() { if (OverlaySvc *o = ui_overlay()) o->flush_text(); }
     void out_info(ScreenOut *o)
     {
@@ -1159,6 +1159,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         video->still_start();
         ui_overlay_start(&ov_host, merge.has_elem ? &merge.elem_store : menu_elem_base(), video->own_picture());
         scr_host.bind();
+        volume_reset();                           // T335 D3: no freeze mutes at the start of a core
         scr_svc.set_enabled(true);
         if (lib_board_loader()) {
             lib_board_loader()->set_overlay(ui_overlay());

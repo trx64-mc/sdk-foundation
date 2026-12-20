@@ -207,7 +207,7 @@ public:
     void paused(bool on);
     // T335: a caller of the screen group holds the layer (screensvc.h): the plan's holder is OVH_APP, whatever the menu or the machine do, until app(false). Takes effect by the UI task's next settle;
     // from another task the call waits for it (200 ms at most), as remove() does.
-    void app(bool on);
+    bool app(bool on);                     // true: the UI task has settled and the plan is the wanted one (holder OVH_APP, or not); false: it did not within 200 ms
     bool app_held() const { return app_; }
     void live_key(bool on);
     void look(uint8_t alpha);              // the menu's alpha (ui.cc)
@@ -269,7 +269,7 @@ private:
     };
     void settle();
     void drop_text_of(const uint16_t *px);
-    void sync_ui();                        // a surface was taken away: the UI task has settled before this returns (or after 200 ms, with a line in the log)
+    bool sync_ui();                        // a surface was taken away: the UI task has settled before this returns (true), or did not within 200 ms (false, with a line in the log)
     void place_slots();                    // every element's rectangle on the canvas of now (the lock is held)
     void build_scene(OvScene *sc, bool *elems, bool *lib_still) const;
     void take_still();

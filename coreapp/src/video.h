@@ -119,9 +119,9 @@ public:
     // T256 D10: where the running picture of a frame-buffer core stands on the menu's canvas (the canvas video_place_menu names for the mode), in canvas pixels, the rectangle of the whole shown
     // picture: it may reach beyond the canvas (a Fit picture on a mode whose canvas is smaller than its active area). A C64-type core (its picture is the host's scaler's) has one when the gateware has the VIC scaler and set_vic_scale told the Scale in force: the 400 x 270 (400 x 240 at 60 Hz) window laid out by that Scale in the mode's active area. False otherwise, and for any other core before init().
     bool picture_rect(int *x, int *y, int *w, int *h) const;
-    // T335: the same picture in output pixels of the mode's active area (the space PX_POS and PX_OSIZE count in) and the size aw x ah of that area; false as picture_rect.
     // T335: the active area of the mode the picture is in (what picture_out's rectangle lies in); 0 x 0 when no mode is set yet.
     void active_size(int *w, int *h) const;
+    // T335: the same picture in output pixels of the mode's active area (the space PX_POS and PX_OSIZE count in) and the size aw x ah of that area; false as picture_rect.
     bool picture_out(int *x, int *y, int *w, int *h, int *aw, int *ah) const;
     // T113: a core with two pictures (the C128: VIC-IIe through the host's scaler, VDC on this layer) keeps the layer off while the other one is
     // shown. show() then writes the layer set with the layer off, so every caller that gives the layer back (menu close, Freeze) keeps it dark.

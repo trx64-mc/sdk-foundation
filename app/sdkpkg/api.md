@@ -1477,7 +1477,7 @@ Since base 4.4.
 | `SvcScreenInfo.canvas_w`, `SvcScreenInfo.canvas_h` | The canvas of the base's menu (the space of `text` and of the overlay group). |
 | `SvcScreenInfo.pic_x`, `SvcScreenInfo.pic_y`, `SvcScreenInfo.pic_w`, `SvcScreenInfo.pic_h` | Where the live picture of the machine lies in the output, as far as the base knows it: the base's own model, not what a core's own scaler shows (trx64u lays its picture out otherwise). `pic_w` 0: the base does not know. |
 
-#### 4.19.8 `SCR_OK`, `SCR_E_NOSERVICE`, `SCR_E_NOTFROZEN`, `SCR_E_TAKEN`, `SCR_E_NOTHELD`, `SCR_E_ARG`, `SCR_E_NOFRAME`, `SCR_E_FLIP`, `SCR_CAP_FREE_SIZE`, `SCR_CAP_FLIP`, `SCR_CAP_KEY`, `SCR_CAP_ALPHA`, `SCR_ST_FROZEN`, `SCR_ST_HELD`, `SCR_ST_OTHER`, `SCR_FREEZE_TAKE`
+#### 4.19.8 `SCR_OK`, `SCR_E_NOSERVICE`, `SCR_E_NOTFROZEN`, `SCR_E_TAKEN`, `SCR_E_NOTHELD`, `SCR_E_ARG`, `SCR_E_NOFRAME`, `SCR_E_FLIP`, `SCR_E_LAYER`, `SCR_CAP_FREE_SIZE`, `SCR_CAP_FLIP`, `SCR_CAP_KEY`, `SCR_CAP_ALPHA`, `SCR_ST_FROZEN`, `SCR_ST_HELD`, `SCR_ST_OTHER`, `SCR_FREEZE_TAKE`
 
 Since base 4.4.
 
@@ -1491,6 +1491,7 @@ Since base 4.4.
 | `SCR_E_ARG` | -5: a buffer that is not valid (no pixels, `bytes` is not `w * h * 2`, not 16-byte aligned, `w` or `h` 0, `w` above 960), a size or a place outside the output, or a flag the service does not take. |
 | `SCR_E_NOFRAME` | -6: `grab`: the machine has no complete frame. The buffer is unchanged. |
 | `SCR_E_FLIP` | -7: `wait_flip`: the flip did not come in time. |
+| `SCR_E_LAYER` | -8: `take`: the base's UI task did not hand the layer over within its 200 ms. Nothing is held, the base keeps the picture; the caller may try again. |
 | `SCR_CAP_FREE_SIZE` | 1: `show` scales to any `out_w` x `out_h` (4.19.4). |
 | `SCR_CAP_FLIP` | 2: `show` flips at the next frame start and `wait_flip` waits for it. |
 | `SCR_CAP_KEY` | 4: `key` works. |

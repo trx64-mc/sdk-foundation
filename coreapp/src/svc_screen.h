@@ -41,7 +41,8 @@ enum {
     SCR_E_NOTHELD = -4,                  // the caller does not hold the picture (never took it, or the base took it back)
     SCR_E_ARG = -5,                      // a buffer that is not valid (no pixels, `bytes` is not w * h * 2, not 16-byte aligned, w or h 0), a size or a flag the service does not take
     SCR_E_NOFRAME = -6,                  // grab(): the machine has no complete frame
-    SCR_E_FLIP = -7                      // wait_flip(): the flip did not come in time
+    SCR_E_FLIP = -7,                     // wait_flip(): the flip did not come in time
+    SCR_E_LAYER = -8                     // take(): the UI task did not hand the layer over within 200 ms; nothing is held, the base keeps the picture
 };
 
 // What the layer can do (SvcScreenInfo::caps).

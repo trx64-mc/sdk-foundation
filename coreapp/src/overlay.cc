@@ -485,23 +485,24 @@ void OverlaySvc::drop_text_of(const uint16_t *px)
     ntext_ = k;
 }
 
-void OverlaySvc::sync_ui()
+bool OverlaySvc::sync_ui()
 {
     if (!enabled_) {
-        return;
+        return false;
     }
     if (host_->ui_task()) {
         settle();
-        return;
+        return true;
     }
     const uint32_t f0 = frames_, t0 = host_->now_ms();
     while (frames_ == f0) {
         if ((uint32_t)(host_->now_ms() - t0) > 200) {
             host_->log("[overlay] the UI task did not take a surface away within 200 ms");
-            return;
+            return false;
         }
         host_->wait_ms(2);
     }
+    return true;
 }
 
 void OverlaySvc::closing()
@@ -522,13 +523,13 @@ void OverlaySvc::frozen(bool on)
     settle();
 }
 
-void OverlaySvc::app(bool on)
+bool OverlaySvc::app(bool on)
 {
     if (app_ == on) {
-        return;
+        return enabled_;
     }
     app_ = on;
-    sync_ui();
+    return sync_ui();
 }
 
 void OverlaySvc::paused(bool on)

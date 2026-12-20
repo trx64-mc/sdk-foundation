@@ -438,8 +438,6 @@ static int floor_div(int a, int b)
     return a >= 0 ? a / b : -((-a + b - 1) / b);
 }
 
-// The whole shown picture as write_set puts it on the output (the position and the output size it writes), in output pixels of the active area; the menu's canvas lies in the same area
-// (menu_canvas_of), so the rectangle on the canvas is the output rectangle minus the canvas's corner, over the whole factor the canvas is shown with.
 // The mode's active area as menu_canvas_of takes it (the row the gateware really shows, or 1080p); the same area the canvas and the picture are placed in.
 static void active_of(int hdmi, int sys, int *fw, int *fh)
 {
@@ -461,7 +459,8 @@ void Video::active_size(int *w, int *h) const
     }
 }
 
-// T335: the whole shown picture in output pixels of the active area (what write_set / the host's scaler put there), and the size of that area.
+// T335: the whole shown picture as write_set puts it on the output (the position and the output size it writes), in output pixels of the active area; the menu's canvas lies in the same area
+// (menu_canvas_of), so the rectangle on the canvas is the output rectangle minus the canvas's corner, over the whole factor the canvas is shown with. With the size of that area.
 bool Video::picture_out(int *x, int *y, int *w, int *h, int *aw, int *ah) const
 {
     int ox, oy, ow, oh;
