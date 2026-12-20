@@ -4,8 +4,9 @@ The one source of the SDK and of the gateware building blocks for TRX64U MultiCo
 [core example](https://github.com/trx64-mc/core-example) and every core repository take a released version of it; none of them keeps its own
 copy of the building blocks (T334 D2).
 
-State: being set up. The SDK is here (branch `sdk-import`, below); the gateware building blocks are being moved here from
-[TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore). Until the first release here, the SDK releases come from there.
+State: being set up. The SDK sources are here (below) and the gateware building blocks are in `blocks/` (`blocks/INDEX.md`: every group and
+block, and how a block is described). Both were copied from [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) on 2026-12-20; until the
+first SDK release here, the SDK releases come from there.
 
 ## How the SDK is built and released here
 
