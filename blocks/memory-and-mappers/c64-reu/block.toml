@@ -1,0 +1,32 @@
+name = "c64-reu"
+group = "memory-and-mappers"
+summary = "RAM Expansion Unit (1700/1764/1750 style, up to 16 MB in DDR2)."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+]
+provides = [
+    "mem:reu",
+]
+needs = [
+    "bus:ddr2-port",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "c64_reu.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/icepi",
+]
+
+[sha256]
+"c64_reu.v" = "aa716ccbf829e946272ea4f97e000d0aeaf111a395e89b3fb1beae292ae4482f"

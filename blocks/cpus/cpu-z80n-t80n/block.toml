@@ -1,0 +1,39 @@
+name = "cpu-z80n-t80n"
+group = "cpus"
+summary = "T80N: the Z80N (Z80 with Next extensions) of the ZX Spectrum Next."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__zxnext__rtl__NOTICE",
+    "licence/cores__zxnext__rtl__COPYING",
+    "licence/cores__zxnext__rtl__SHA256SUMS",
+]
+provides = [
+    "cpu:z80n",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "zxnext",
+]
+files = [
+    "t80n.vhd",
+    "t80n_alu.vhd",
+    "t80n_mcode.vhd",
+    "t80n_pack.vhd",
+    "t80na.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zxnext/rtl/cpu",
+]
+
+[sha256]
+"t80n.vhd" = "cef85be9d95f8f61c88a6b5b589d3f493a7aa6884f8d0f2691e862b566bb7e5a"
+"t80n_alu.vhd" = "489b5621408852f4fb1cd0dea9fd65dcf8e1c1c9d5d9d3ff65f450912fad55c5"
+"t80n_mcode.vhd" = "a6022aa3e2e73dd65a64cca63ff150bb72f4a6e2b85b181c91a3a8aab4e2e463"
+"t80n_pack.vhd" = "b181a1556dd86f8dc5bdfa7049b5caa4d96d1a09bb9b3f84f437d8bcbd362ebe"
+"t80na.vhd" = "7813bacfb2c5a194be2614cc55b57b2cd9a1f55731f9fb8b1e4c8f6ebf594826"

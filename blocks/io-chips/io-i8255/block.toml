@@ -1,0 +1,31 @@
+name = "io-i8255"
+group = "io-chips"
+summary = "i8255 PPI (Sorgelig) of the CPC."
+licence = "GPL-2.0-or-later (Sorgelig)"
+licence_files = [
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+]
+provides = [
+    "io:ppi-8255",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "cpc",
+]
+files = [
+    "i8255.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/cpc/rtl",
+]
+
+[sha256]
+"i8255.v" = "3e7a4901119e3b7900bc860bd17a1fc2b8355b133882b1335442928ecdc9bba9"

@@ -1,0 +1,42 @@
+name = "video-ga40010"
+group = "video-chips"
+summary = "Amstrad CPC Gate Array (GA40010): video, sync and CAS generation, colour mix."
+licence = "GPL-2.0-or-later (Amstrad_MiSTer)"
+licence_files = [
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+]
+provides = [
+    "video:cpc-gate-array",
+]
+needs = [
+    "clock:16MHz",
+]
+used_by = [
+    "cpc",
+]
+files = [
+    "casgen_sync.v",
+    "ga40010.sv",
+    "rslatch.v",
+    "syncgen_sync.v",
+    "video.sv",
+    "color_mix.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/cpc/rtl",
+    "cores/cpc/rtl/GA40010",
+]
+
+[sha256]
+"casgen_sync.v" = "ac254ad3d4f86d4c71a18c892b359656e88e9a6f3b25ee8face6515957483499"
+"color_mix.sv" = "99f558d9dfb2fb9eb2ed03abe11c9b508ba1c6085127b6e535aa859d20700a36"
+"ga40010.sv" = "ac446dd6d585acea153f4b491513debc30b86c4b10030456492b4c4705afbbc1"
+"rslatch.v" = "7fe725d4ae5320d864858fa86ff672060cb54b68862754ffc3d01d78e4ad7025"
+"syncgen_sync.v" = "c644fe7474f7b144e6b59cf61b47ac0bec37f4e7bc47671240a5e82a1b04c796"
+"video.sv" = "bf3a9923adaa9241058434dde2ee5b49b21f92490460555820f2014b0ee778f6"

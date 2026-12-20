@@ -1,0 +1,264 @@
+33,34d32
+< //   1D0-1D1 PAD2_WORD (W: T225, the USB pad on game port 2: bit 0 up, 1 down, 2 left, 3 right, 4 fire/red, 5 blue (2nd button), 6 green, 7 yellow, 8 play, 9 reverse, 10 forward; 1D1 commits)   1D2 PAD2_MODE (W b1:0, 0 off, 1 joy 1 button, 2 joy 2 buttons, 3 CD32)
+< //   1C4 RAWKEY (W: {release, raw code} of one Amiga key event, queued in amiga_input; R b0 = room for 8 more events -- write only while it is 1)  (T141, FEATURES b4)
+36a35,42
+> //   1D0-1D1 PAD2_WORD (W: T225, the USB pad on game port 2: bit 0 up, 1 down, 2 left, 3 right, 4 fire/red, 5 blue (2nd button), 6 green, 7 yellow, 8 play, 9 reverse, 10 forward; 1D1 commits)   1D2 PAD2_MODE (W b1:0, 0 off, 1 joy 1 button, 2 joy 2 buttons, 3 CD32)
+> //   1C4 RAWKEY (W: {release, raw code} of one Amiga key event, queued in amiga_input; R b0 = room for 8 more events -- write only while it is 1)  (T141, FEATURES b4)
+> //   T97 5.10 (this file is the A1200's own copy, cores/amiga1200/rtl/amiga_regs.diff):
+> //   0C0-0C3 DIW_H (R)  {7'd0, HDIWSTOP[8:0], 7'd0, HDIWSTRT[8:0]}   0C4-0C7 DIW_V (R)  {5'd0, VDIWSTOP[10:0], 5'd0, VDIWSTRT[10:0]}
+> //         the decoded display window (DIWSTRT/DIWSTOP/DIWHIGH as Agnus holds them: lores pixels, lines), live
+> //   0D0-0D1 FB_SKIP_X (W only, 9 bit, hires pixels after hblank)  0D2 FB_SKIP_Y (W, 8 bit, lines after vblank)
+> //   0D4 FB_COLS_W (W, 7 bit, words of 8 hires pixels, <= 90)  0D6-0D7 FB_LINES (W, 9 bit, <= 270)
+> //         the cropped window (it lands at the top left of the 720 x 540 buffer; the application positions the pixel layer); defaults 36, 10, 90, 270
+110a117,118
+>     input  wire [39:0] diw,                          // {vdiwstop[10:0], vdiwstrt[10:0], hdiwstop[8:0], hdiwstrt[8:0]} (sys_clk, live)
+>     output wire [32:0] fbwin,                        // {lines[8:0], cols_w[6:0], skip_y[7:0], skip_x[8:0]}
+114c122
+<     // >>> generated from cores/amiga/app/gateware.toml (T264 S2): do not edit, `tools/toml_a_gen.py gen` rewrites it
+---
+>     // >>> generated from cores/amiga1200/app/gateware.toml (T264 S2): do not edit, `tools/toml_a_gen.py gen` rewrites it
+120,162c128,176
+<     localparam [11:0] R_AM_FEAT_FEATURES = 12'h00C;
+<     localparam [11:0] R_AM_IRQ_IRQ_EN = 12'h010;
+<     localparam [11:0] R_AM_IRQ_IRQ_CAUSE = 12'h014;
+<     localparam [11:0] R_AM_DDR_CAL_DDR_CAL0 = 12'h020;
+<     localparam [11:0] R_AM_DDR_CAL_DDR_CAL1 = 12'h024;
+<     localparam [11:0] R_AM_MACHINE_CTRL = 12'h0A0;
+<     localparam [11:0] R_AM_MACHINE_MEM_CFG = 12'h0A1;
+<     localparam [11:0] R_AM_MACHINE_FAST_CFG = 12'h0A2;
+<     localparam [11:0] R_AM_MACHINE_CPU_CFG = 12'h0A3;
+<     localparam [11:0] R_AM_MACHINE_CHIPSET_CFG = 12'h0A4;
+<     localparam [11:0] R_AM_MACHINE_FLOPPY_CFG = 12'h0A5;
+<     localparam [11:0] R_AM_MACHINE_IDE_CFG = 12'h0A6;
+<     localparam [11:0] R_AM_MACHINE_JOY_CFG = 12'h0A7;
+<     localparam [11:0] R_AM_MACHINE_STATUS = 12'h0A8;
+<     localparam [11:0] R_AM_MACHINE_FRAMES = 12'h0AA;
+<     localparam [11:0] R_AM_VIDEO_FB_LATEST = 12'h0AC;
+<     localparam [11:0] R_AM_VIDEO_FB_SHOWN = 12'h0AD;
+<     localparam [11:0] R_AM_VIDEO_FB_WRITING = 12'h0AE;
+<     localparam [11:0] R_AM_VIDEO_FRAME_SEQ = 12'h0AF;
+<     localparam [11:0] R_AM_VIDEO_FB_OVERRUNS = 12'h0B0;
+<     localparam [11:0] R_AM_VIDEO_LACE_CFG = 12'h0B2;
+<     localparam [11:0] R_AM_STAT_STAT_SEL = 12'h0B8;
+<     localparam [11:0] R_AM_STAT_STAT_VAL = 12'h0BC;
+<     localparam [11:0] R_AM_RTC_RTC_EN = 12'h0E0;
+<     localparam [11:0] R_AM_RTC_RTC_VAL = 12'h0E1;
+<     localparam [11:0] R_AM_RTC_RTC_IDX = 12'h0E2;
+<     localparam [11:0] R_AM_RTC_RTC_STAT = 12'h0E3;
+<     localparam [11:0] R_AM_FLOPPY_MOUNT = 12'h100;
+<     localparam [11:0] R_AM_HDF_MOUNT = 12'h180;
+<     localparam [11:0] R_AM_HDF_SIZE = 12'h184;
+<     localparam [11:0] R_AM_MBOX_STATUS = 12'h1A0;
+<     localparam [11:0] R_AM_MBOX_LBA = 12'h1A4;
+<     localparam [11:0] R_AM_MBOX_DONE = 12'h1A8;
+<     localparam [11:0] R_AM_MOUSE_DX = 12'h1C0;
+<     localparam [11:0] R_AM_MOUSE_DY = 12'h1C1;
+<     localparam [11:0] R_AM_MOUSE_BTN = 12'h1C2;
+<     localparam [11:0] R_AM_RAWKEY_RAWKEY = 12'h1C4;
+<     localparam [11:0] R_AM_PAD2_WORD = 12'h1D0;
+<     localparam [11:0] R_AM_PAD2_MODE = 12'h1D2;
+<     localparam [11:0] R_AM_DLOG_STATUS = 12'h1F0;
+<     localparam [11:0] R_AM_DLOG_TRACK = 12'h1F1;
+<     localparam [11:0] R_AM_DLOG_DRIVE = 12'h1F2;
+<     localparam [11:0] R_AM_DLOG_POP = 12'h1F3;
+---
+>     localparam [11:0] R_IDENT_FEATURES = 12'h00C;
+>     localparam [11:0] R_IRQ_IRQ_EN = 12'h010;
+>     localparam [11:0] R_IRQ_IRQ_CAUSE = 12'h014;
+>     localparam [11:0] R_DDR_CAL_DDR_CAL0 = 12'h020;
+>     localparam [11:0] R_DDR_CAL_DDR_CAL1 = 12'h024;
+>     localparam [11:0] R_MACHINE_CTRL = 12'h0A0;
+>     localparam [11:0] R_MACHINE_MEM_CFG = 12'h0A1;
+>     localparam [11:0] R_MACHINE_FAST_CFG = 12'h0A2;
+>     localparam [11:0] R_MACHINE_CPU_CFG = 12'h0A3;
+>     localparam [11:0] R_MACHINE_CHIPSET_CFG = 12'h0A4;
+>     localparam [11:0] R_MACHINE_FLOPPY_CFG = 12'h0A5;
+>     localparam [11:0] R_MACHINE_IDE_CFG = 12'h0A6;
+>     localparam [11:0] R_MACHINE_JOY_CFG = 12'h0A7;
+>     localparam [11:0] R_MACHINE_STATUS = 12'h0A8;
+>     localparam [11:0] R_MACHINE_FRAMES = 12'h0AA;
+>     localparam [11:0] R_VIDEO_FB_LATEST = 12'h0AC;
+>     localparam [11:0] R_VIDEO_FB_SHOWN = 12'h0AD;
+>     localparam [11:0] R_VIDEO_FB_WRITING = 12'h0AE;
+>     localparam [11:0] R_VIDEO_FRAME_SEQ = 12'h0AF;
+>     localparam [11:0] R_VIDEO_FB_OVERRUNS = 12'h0B0;
+>     localparam [11:0] R_VIDEO_LACE_CFG = 12'h0B2;
+>     localparam [11:0] R_STAT_STAT_SEL = 12'h0B8;
+>     localparam [11:0] R_STAT_STAT_VAL = 12'h0BC;
+>     localparam [11:0] R_DIW_DIW_H = 12'h0C0;
+>     localparam [11:0] R_DIW_DIW_V = 12'h0C4;
+>     localparam [11:0] R_CROP_SKIP_X = 12'h0D0;
+>     localparam [11:0] R_CROP_SKIP_Y = 12'h0D2;
+>     localparam [11:0] R_CROP_COLS = 12'h0D4;
+>     localparam [11:0] R_CROP_LINES = 12'h0D6;
+>     localparam [11:0] R_RTC_RTC_EN = 12'h0E0;
+>     localparam [11:0] R_RTC_RTC_VAL = 12'h0E1;
+>     localparam [11:0] R_RTC_RTC_IDX = 12'h0E2;
+>     localparam [11:0] R_RTC_RTC_STAT = 12'h0E3;
+>     localparam [11:0] R_FLOPPY_MOUNT = 12'h100;
+>     localparam [11:0] R_HDF_MOUNT = 12'h180;
+>     localparam [11:0] R_HDF_SIZE = 12'h184;
+>     localparam [11:0] R_MBOX_STATUS = 12'h1A0;
+>     localparam [11:0] R_MBOX_LBA = 12'h1A4;
+>     localparam [11:0] R_MBOX_DONE = 12'h1A8;
+>     localparam [11:0] R_MOUSE_DX = 12'h1C0;
+>     localparam [11:0] R_MOUSE_DY = 12'h1C1;
+>     localparam [11:0] R_MOUSE_BTN = 12'h1C2;
+>     localparam [11:0] R_RAWKEY_RAWKEY = 12'h1C4;
+>     localparam [11:0] R_PAD2_WORD = 12'h1D0;
+>     localparam [11:0] R_PAD2_MODE = 12'h1D2;
+>     localparam [11:0] R_DLOG_STATUS = 12'h1F0;
+>     localparam [11:0] R_DLOG_TRACK = 12'h1F1;
+>     localparam [11:0] R_DLOG_DRIVE = 12'h1F2;
+>     localparam [11:0] R_DLOG_POP = 12'h1F3;
+174d187
+<     (* ASYNC_REG = "TRUE" *) reg [1:0] rr_s = 2'b00;
+180d192
+<         rr_s <= {rr_s[0], rk_room};
+190a203
+>     reg [39:0] d_a, d_q;                            // the display window, two flops deep (it changes on a register write; the application reads it twice)
+191a205
+>     (* ASYNC_REG = "TRUE" *) reg [1:0] rr_s = 2'b00;
+197a212,213
+>         d_a <= diw; d_q <= d_a;
+>         rr_s <= {rr_s[0], rk_room};
+227a244,248
+>     reg [8:0] w_skx = 9'd36;
+>     reg [7:0] w_sky = 8'd10;
+>     reg [6:0] w_cols = 7'd90;
+>     reg [8:0] w_lines = 9'd270;
+>     assign fbwin = {w_lines, w_cols, w_sky, w_skx};
+259,274c280,295
+<             R_AM_IRQ_IRQ_EN: irq_en <= wdata;
+<             R_AM_IRQ_IRQ_CAUSE: cause <= (cause & ~wdata) | {ev_flip, ev_vsync, 3'b000, mb_ev, (dne_d & ~de_s[1]), fd_ev};
+<             R_AM_MACHINE_CTRL: begin ctrl <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_MEM_CFG: begin mem_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_FAST_CFG: begin fast_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_CPU_CFG: begin cpu_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_CHIPSET_CFG: begin chipset_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_FLOPPY_CFG: begin floppy_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_IDE_CFG: begin ide_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_MACHINE_JOY_CFG: joy_cfg <= wdata;
+<             R_AM_VIDEO_LACE_CFG: lace_cfg <= wdata;
+<             R_AM_RTC_RTC_EN: rtc_en <= wdata[0];
+<             R_AM_RTC_RTC_VAL: rtc_ld[3:0] <= wdata[3:0];
+<             R_AM_RTC_RTC_IDX: begin rtc_ld[7:4] <= wdata[3:0]; rtc_ld[8] <= ~rtc_ld[8]; end
+<             R_AM_STAT_STAT_SEL: stat_sel <= wdata[3:0];
+<             R_AM_FLOPPY_MOUNT, R_AM_FLOPPY_MOUNT + 12'd16, R_AM_FLOPPY_MOUNT + 12'd32, R_AM_FLOPPY_MOUNT + 12'd48: begin
+---
+>             R_IRQ_IRQ_EN: irq_en <= wdata;
+>             R_IRQ_IRQ_CAUSE: cause <= (cause & ~wdata) | {ev_flip, ev_vsync, 3'b000, mb_ev, (dne_d & ~de_s[1]), fd_ev};
+>             R_MACHINE_CTRL: begin ctrl <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_MEM_CFG: begin mem_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_FAST_CFG: begin fast_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_CPU_CFG: begin cpu_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_CHIPSET_CFG: begin chipset_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_FLOPPY_CFG: begin floppy_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_IDE_CFG: begin ide_cfg <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_MACHINE_JOY_CFG: joy_cfg <= wdata;
+>             R_VIDEO_LACE_CFG: lace_cfg <= wdata;
+>             R_RTC_RTC_EN: rtc_en <= wdata[0];
+>             R_RTC_RTC_VAL: rtc_ld[3:0] <= wdata[3:0];
+>             R_RTC_RTC_IDX: begin rtc_ld[7:4] <= wdata[3:0]; rtc_ld[8] <= ~rtc_ld[8]; end
+>             R_STAT_STAT_SEL: stat_sel <= wdata[3:0];
+>             R_FLOPPY_MOUNT, R_FLOPPY_MOUNT + 12'd16, R_FLOPPY_MOUNT + 12'd32, R_FLOPPY_MOUNT + 12'd48: begin
+277,295c298,322
+<             R_AM_HDF_MOUNT: begin hdf_present[0] <= wdata[0]; hdf_mount_tgl[0] <= ~hdf_mount_tgl[0]; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_HDF_MOUNT + 12'd8: begin hdf_present[1] <= wdata[0]; hdf_mount_tgl[1] <= ~hdf_mount_tgl[1]; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_HDF_MOUNT + 12'd16: begin hdf_present[2] <= wdata[0]; hdf_mount_tgl[2] <= ~hdf_mount_tgl[2]; cfg_tgl <= ~cfg_tgl; end
+<             R_AM_HDF_SIZE: hdf_size0[7:0] <= wdata;   R_AM_HDF_SIZE + 12'd1: hdf_size0[15:8] <= wdata;
+<             R_AM_HDF_SIZE + 12'd2: hdf_size0[23:16] <= wdata; R_AM_HDF_SIZE + 12'd3: hdf_size0[31:24] <= wdata;
+<             R_AM_HDF_SIZE + 12'd8: hdf_size1[7:0] <= wdata;   R_AM_HDF_SIZE + 12'd9: hdf_size1[15:8] <= wdata;
+<             R_AM_HDF_SIZE + 12'd10: hdf_size1[23:16] <= wdata; R_AM_HDF_SIZE + 12'd11: hdf_size1[31:24] <= wdata;
+<             R_AM_HDF_SIZE + 12'd16: hdf_size2[7:0] <= wdata;   R_AM_HDF_SIZE + 12'd17: hdf_size2[15:8] <= wdata;
+<             R_AM_HDF_SIZE + 12'd18: hdf_size2[23:16] <= wdata; R_AM_HDF_SIZE + 12'd19: hdf_size2[31:24] <= wdata;
+<             R_AM_MBOX_DONE: if (mb_pend && wdata[7:4] == tg_q) begin mb_done_tag <= wdata[7:4]; mb_done_tgl <= ~mb_done_tgl; end
+<             R_AM_MOUSE_DX: mouse_dx <= wdata;
+<             R_AM_MOUSE_DY: begin mouse_dy <= wdata; mouse_tgl <= ~mouse_tgl; end
+<             R_AM_MOUSE_BTN: mouse_btn <= wdata[2:0];
+<             R_AM_RAWKEY_RAWKEY: begin rk_data <= wdata; rk_tgl <= ~rk_tgl; end
+<             R_AM_PAD2_WORD: pad_stage <= wdata;
+<             R_AM_PAD2_WORD + 12'd1: pad_word <= {wdata[2:0], pad_stage};
+<             R_AM_PAD2_MODE: pad_mode <= wdata[1:0];
+<             R_AM_DLOG_STATUS: if (wdata[1]) dlog_ovf_clr_tgl <= ~dlog_ovf_clr_tgl;
+<             R_AM_DLOG_POP: dlog_pop <= 1'b1;
+---
+>             R_HDF_MOUNT: begin hdf_present[0] <= wdata[0]; hdf_mount_tgl[0] <= ~hdf_mount_tgl[0]; cfg_tgl <= ~cfg_tgl; end
+>             R_HDF_MOUNT + 12'd8: begin hdf_present[1] <= wdata[0]; hdf_mount_tgl[1] <= ~hdf_mount_tgl[1]; cfg_tgl <= ~cfg_tgl; end
+>             R_HDF_MOUNT + 12'd16: begin hdf_present[2] <= wdata[0]; hdf_mount_tgl[2] <= ~hdf_mount_tgl[2]; cfg_tgl <= ~cfg_tgl; end
+>             R_HDF_SIZE: hdf_size0[7:0] <= wdata;   R_HDF_SIZE + 12'd1: hdf_size0[15:8] <= wdata;
+>             R_HDF_SIZE + 12'd2: hdf_size0[23:16] <= wdata; R_HDF_SIZE + 12'd3: hdf_size0[31:24] <= wdata;
+>             R_HDF_SIZE + 12'd8: hdf_size1[7:0] <= wdata;   R_HDF_SIZE + 12'd9: hdf_size1[15:8] <= wdata;
+>             R_HDF_SIZE + 12'd10: hdf_size1[23:16] <= wdata; R_HDF_SIZE + 12'd11: hdf_size1[31:24] <= wdata;
+>             R_HDF_SIZE + 12'd16: hdf_size2[7:0] <= wdata;   R_HDF_SIZE + 12'd17: hdf_size2[15:8] <= wdata;
+>             R_HDF_SIZE + 12'd18: hdf_size2[23:16] <= wdata; R_HDF_SIZE + 12'd19: hdf_size2[31:24] <= wdata;
+>             R_CROP_SKIP_X: begin w_skx[7:0] <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_CROP_SKIP_X + 12'd1: begin w_skx[8] <= wdata[0]; cfg_tgl <= ~cfg_tgl; end
+>             R_CROP_SKIP_Y: begin w_sky <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_CROP_COLS: begin w_cols <= wdata[6:0]; cfg_tgl <= ~cfg_tgl; end
+>             R_CROP_LINES: begin w_lines[7:0] <= wdata; cfg_tgl <= ~cfg_tgl; end
+>             R_CROP_LINES + 12'd1: begin w_lines[8] <= wdata[0]; cfg_tgl <= ~cfg_tgl; end
+>             R_MBOX_DONE: if (mb_pend && wdata[7:4] == tg_q) begin mb_done_tag <= wdata[7:4]; mb_done_tgl <= ~mb_done_tgl; end
+>             R_MOUSE_DX: mouse_dx <= wdata;
+>             R_MOUSE_DY: begin mouse_dy <= wdata; mouse_tgl <= ~mouse_tgl; end
+>             R_MOUSE_BTN: mouse_btn <= wdata[2:0];
+>             R_RAWKEY_RAWKEY: begin rk_data <= wdata; rk_tgl <= ~rk_tgl; end
+>             R_PAD2_WORD: pad_stage <= wdata;
+>             R_PAD2_WORD + 12'd1: pad_word <= {wdata[2:0], pad_stage};
+>             R_PAD2_MODE: pad_mode <= wdata[1:0];
+>             R_DLOG_STATUS: if (wdata[1]) dlog_ovf_clr_tgl <= ~dlog_ovf_clr_tgl;
+>             R_DLOG_POP: dlog_pop <= 1'b1;
+311,335c338,364
+<             R_AM_FEAT_FEATURES >> 2: wq <= {26'd0, 1'b1, 1'b1, 1'b0, 1'b1, 1'b1, HDF_SECT != 0};   // b5: PAD2 (1D0, T225), b4: RAWKEY (1C4)
+<             R_AM_IRQ_IRQ_EN >> 2: wq <= {24'd0, irq_en};
+<             R_AM_IRQ_IRQ_CAUSE >> 2: wq <= {24'd0, cause};
+<             R_AM_DDR_CAL_DDR_CAL0 >> 2: wq <= ddr_cal[31:0];
+<             R_AM_DDR_CAL_DDR_CAL1 >> 2: wq <= ddr_cal[63:32];
+<             R_AM_MACHINE_CTRL >> 2: wq <= {cpu_cfg, fast_cfg, mem_cfg, ctrl};
+<             R_AM_MACHINE_CHIPSET_CFG >> 2: wq <= {joy_cfg, ide_cfg, floppy_cfg, chipset_cfg};
+<             R_AM_MACHINE_STATUS >> 2: wq <= {fr_q[15:8], fr_q[7:0], 8'h00, st_q};
+<             R_AM_VIDEO_FB_LATEST >> 2: wq <= {seq, 6'd0, writing, 6'd0, shown, latest_valid, 5'd0, latest};
+<             R_AM_VIDEO_FB_OVERRUNS >> 2: wq <= {8'd0, lace_cfg, ov_q[15:8], ov_q[7:0]};
+<             R_AM_STAT_STAT_SEL >> 2: wq <= {28'd0, stat_sel};
+<             R_AM_RTC_RTC_EN >> 2: wq <= {7'd0, rtc_loaded, 4'd0, rtc_ld[7:4], 4'd0, rtc_ld[3:0], 7'd0, rtc_en};
+<             R_AM_STAT_STAT_VAL >> 2: wq <= sv_q;
+<             R_AM_FLOPPY_MOUNT >> 2: wq <= {24'd0, 7'd0, adf_present[0]};
+<             (R_AM_FLOPPY_MOUNT + 16) >> 2: wq <= {24'd0, 7'd0, adf_present[1]};
+<             (R_AM_FLOPPY_MOUNT + 32) >> 2: wq <= {24'd0, 7'd0, adf_present[2]};
+<             (R_AM_FLOPPY_MOUNT + 48) >> 2: wq <= {24'd0, 7'd0, adf_present[3]};
+<             R_AM_HDF_MOUNT >> 2: wq <= {24'd0, 7'd0, hdf_present[0]};
+<             (R_AM_HDF_MOUNT + 8) >> 2: wq <= {24'd0, 7'd0, hdf_present[1]};
+<             (R_AM_HDF_MOUNT + 16) >> 2: wq <= {24'd0, 7'd0, hdf_present[2]};
+<             R_AM_MBOX_STATUS >> 2: wq <= {24'd0, tg_q, dr_q, wr_q, mb_pend};
+<             R_AM_MBOX_LBA >> 2: wq <= l_q;
+<             R_AM_RAWKEY_RAWKEY >> 2: wq <= {31'd0, rr_s[1]};
+<             R_AM_MOUSE_DX >> 2: wq <= {8'd0, 5'd0, mouse_btn, 16'd0};
+<             R_AM_DLOG_STATUS >> 2: wq <= {8'd0, 6'd0, d_hd[9:8], d_hd[7:0], 6'd0, o_q, ~de_s[1]};
+---
+>             R_IDENT_FEATURES >> 2: wq <= {26'd0, 1'b1, 1'b1, 1'b1, 1'b1, 1'b1, HDF_SECT != 0};   // b3: the display window (0C0) and crop window (0D0) registers, b5: PAD2 (1D0, T225), b4: RAWKEY (1C4)
+>             R_IRQ_IRQ_EN >> 2: wq <= {24'd0, irq_en};
+>             R_IRQ_IRQ_CAUSE >> 2: wq <= {24'd0, cause};
+>             R_DDR_CAL_DDR_CAL0 >> 2: wq <= ddr_cal[31:0];
+>             R_DDR_CAL_DDR_CAL1 >> 2: wq <= ddr_cal[63:32];
+>             R_MACHINE_CTRL >> 2: wq <= {cpu_cfg, fast_cfg, mem_cfg, ctrl};
+>             R_MACHINE_CHIPSET_CFG >> 2: wq <= {joy_cfg, ide_cfg, floppy_cfg, chipset_cfg};
+>             R_MACHINE_STATUS >> 2: wq <= {fr_q[15:8], fr_q[7:0], 8'h00, st_q};
+>             R_VIDEO_FB_LATEST >> 2: wq <= {seq, 6'd0, writing, 6'd0, shown, latest_valid, 5'd0, latest};
+>             R_VIDEO_FB_OVERRUNS >> 2: wq <= {8'd0, lace_cfg, ov_q[15:8], ov_q[7:0]};
+>             R_STAT_STAT_SEL >> 2: wq <= {28'd0, stat_sel};
+>             R_RTC_RTC_EN >> 2: wq <= {7'd0, rtc_loaded, 4'd0, rtc_ld[7:4], 4'd0, rtc_ld[3:0], 7'd0, rtc_en};
+>             R_STAT_STAT_VAL >> 2: wq <= sv_q;
+>             R_DIW_DIW_H >> 2: wq <= {7'd0, d_q[17:9], 7'd0, d_q[8:0]};
+>             R_DIW_DIW_V >> 2: wq <= {5'd0, d_q[39:29], 5'd0, d_q[28:18]};
+>             R_FLOPPY_MOUNT >> 2: wq <= {24'd0, 7'd0, adf_present[0]};
+>             (R_FLOPPY_MOUNT + 16) >> 2: wq <= {24'd0, 7'd0, adf_present[1]};
+>             (R_FLOPPY_MOUNT + 32) >> 2: wq <= {24'd0, 7'd0, adf_present[2]};
+>             (R_FLOPPY_MOUNT + 48) >> 2: wq <= {24'd0, 7'd0, adf_present[3]};
+>             R_HDF_MOUNT >> 2: wq <= {24'd0, 7'd0, hdf_present[0]};
+>             (R_HDF_MOUNT + 8) >> 2: wq <= {24'd0, 7'd0, hdf_present[1]};
+>             (R_HDF_MOUNT + 16) >> 2: wq <= {24'd0, 7'd0, hdf_present[2]};
+>             R_MBOX_STATUS >> 2: wq <= {24'd0, tg_q, dr_q, wr_q, mb_pend};
+>             R_MBOX_LBA >> 2: wq <= l_q;
+>             R_MOUSE_DX >> 2: wq <= {8'd0, 5'd0, mouse_btn, 16'd0};
+>             R_RAWKEY_RAWKEY >> 2: wq <= {31'd0, rr_s[1]};
+>             R_DLOG_STATUS >> 2: wq <= {8'd0, 6'd0, d_hd[9:8], d_hd[7:0], 6'd0, o_q, ~de_s[1]};

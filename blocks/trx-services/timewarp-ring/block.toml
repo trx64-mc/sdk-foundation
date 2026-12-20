@@ -1,0 +1,42 @@
+name = "timewarp-ring"
+group = "trx-services"
+summary = "The time-warp ring engine: records machine state into DDR2 and replays it (TRX64's ring, F4 scrub)."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "ring:record+replay",
+]
+needs = [
+    "bus:ddr2-port",
+    "machine:state tap",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "host",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "trx_engine.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/common",
+]
+
+[sha256]
+"trx_engine.v" = "f54ed380f0c7f0df10fbc8c51dda3c1e52e6f7862df1ee5a80f5e520d04e1d00"

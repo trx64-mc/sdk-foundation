@@ -1,0 +1,143 @@
+name = "video-vicii-kawari"
+group = "video-chips"
+summary = "VIC-II Kawari: a VIC-II 6567/6569 compatible video chip with hires extensions (Kawari, Thomas Kawari/Mark Spaeth). The C128 and SuperCPU cores carry forks of vicii.v."
+licence = "GPL-3.0 (VIC-II Kawari)"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__c64scpu__PROVENANCE.md",
+    "LICENSE",
+]
+provides = [
+    "video:vic-ii",
+    "video:vic-ii-hires",
+    "output:pixel stream + raw syncs",
+]
+needs = [
+    "clock:dot4x",
+    "bus:vic address/data",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "LICENSE",
+    "hdl/addressgen_spartan.v",
+    "hdl/border.v",
+    "hdl/bus_access.v",
+    "hdl/colorreg.v",
+    "hdl/colors.bin",
+    "hdl/common.vh",
+    "hdl/comp_sync.v",
+    "hdl/cycles.v",
+    "hdl/divide.v",
+    "hdl/equalization.v",
+    "hdl/hires_addressgen.v",
+    "hdl/hires_dvi_sync_scaled.v",
+    "hdl/hires_matrix.v",
+    "hdl/hires_pixel_sequencer.v",
+    "hdl/lightpen.v",
+    "hdl/luma_rev3.bin",
+    "hdl/luma_rev4.bin",
+    "hdl/lumareg.v",
+    "hdl/matrix.v",
+    "hdl/pixel_sequencer.v",
+    "hdl/raster.v",
+    "hdl/registers_eeprom.vh",
+    "hdl/registers_eeprom.vi",
+    "hdl/registers_flash.vh",
+    "hdl/registers_flash.vi",
+    "hdl/registers_no_eeprom.vh",
+    "hdl/registers_no_eeprom.vi",
+    "hdl/registers_ram.vi",
+    "hdl/registers_scaled.v",
+    "hdl/serration.v",
+    "hdl/sine.bin",
+    "hdl/sprites.v",
+    "hdl/testpattern.bin",
+    "hdl/vicii.v",
+    "hdl/videoram.v",
+    "vicii_kawari.v",
+    "vicii_kawari.vh",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c64scpu",
+    "vendor/icepi",
+    "vendor/icepi/vicii-kawari",
+    "vendor/icepi/vicii-kawari/hdl",
+]
+
+[[variant]]
+file = "variants/c128/hdl/vicii.v"
+of = "hdl/vicii.v"
+used_by = [
+    "c128",
+]
+differs = "+21 -10 lines"
+origin = "cores/c128/vicii_c128.v"
+
+[[variant]]
+file = "variants/c64scpu/hdl/vicii.v"
+of = "hdl/vicii.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+11 -4 lines"
+origin = "cores/c64scpu/vicii_c64scpu.v"
+
+[[variant]]
+file = "variants/c128/vicii_kawari.v"
+of = "vicii_kawari.v"
+used_by = [
+    "c128",
+]
+differs = "+6 -1 lines"
+origin = "cores/c128/vicii_kawari_c128.v"
+
+[sha256]
+"LICENSE" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+"hdl/addressgen_spartan.v" = "121645f7eab85c5b6d88cfe39426869c6e67143d8689a63da2e07bc61d349f29"
+"hdl/border.v" = "da2b218ca82f93606446a6c9518ac9fb49493f8166c93788baab0bfeaa81d40e"
+"hdl/bus_access.v" = "6c2fee7eaa837893d53f0d28e57651d1c832e19dbee075afc963f5b7c635ad63"
+"hdl/colorreg.v" = "b9ac7a94153d3d4661457256c7b5ac903d7a201e67b4832be3e87b4f6cd5d95e"
+"hdl/colors.bin" = "68eb984bd372eaa5dddc1dbf519aea6704aab5cb2690853cd9f332ebedeef921"
+"hdl/common.vh" = "47587e98aa989b1eb100a9d24504fa8141da750505f5cd3f1ac6209043a67d99"
+"hdl/comp_sync.v" = "633a512f0c9e6c20670bed5328b9fe1c4d6f0a13ea41284fdd99371b90aa22ee"
+"hdl/cycles.v" = "13c36316a39fdfa3e89790cb53904f4cc9d2df8ab6da88696eb521026f68ade7"
+"hdl/divide.v" = "d12961e9ff8685756191f773f7b2c0564eccdef9a7c4a2f8ec1429f73af42236"
+"hdl/equalization.v" = "2f6cd363b17250556efa4e931a9ba9e4ab4a4a89f2b97b3b4ffe731fd1f2324c"
+"hdl/hires_addressgen.v" = "06b2c8cf6b4d61937d4712b59659fcfe29935a1f3c95250b95b721b1b50b1031"
+"hdl/hires_dvi_sync_scaled.v" = "ded9822fa0d2f08644b23a8b3ad2bf18dc5a08df39d4e852fb13c8a2951e389c"
+"hdl/hires_matrix.v" = "cdbd27fe2171b6af0161e0b2374342c647834f6b9588b71e51a7ebedd1f40b5f"
+"hdl/hires_pixel_sequencer.v" = "b219df8db737c932c4ec4e184741a686c33665cc36b3aebe3de081f8f7c4cf66"
+"hdl/lightpen.v" = "cb1b3e6d745cb5e4a5ebc803f44d2b3b7f8e5df784cffecea7c30db617180ae3"
+"hdl/luma_rev3.bin" = "389057d06c41d5de4bdbbbadd8608afa10c9d3df53b742eb086e672babccde8d"
+"hdl/luma_rev4.bin" = "279ea64cc7c7d3f0af59adf59ca65cc57be7c9da857b22bffa42d21427310f0e"
+"hdl/lumareg.v" = "f10f16a9be8bc2097a4706fcbb3d55b45f6c3964a24546e911afa9ecc80eb718"
+"hdl/matrix.v" = "47d3cbd0a0b82c1356205393784ba6e117c9d2f899ef996a3669b32b0f265ed6"
+"hdl/pixel_sequencer.v" = "8ae8adc8a6356378d8af8ceca49e93478ae66fc0b7eaf4ed6b3f49233e219053"
+"hdl/raster.v" = "75f6386905b80255f9736502a46d037816e7a8be661adda1735f62aa994ac910"
+"hdl/registers_eeprom.vh" = "949af261eec35d53777dd6d6a3c5c28a0355e5e00758b668629e1480de074e13"
+"hdl/registers_eeprom.vi" = "f7fff01e82d89f018ce059159b8493b4c44ff88f4156b985dd973c59fb4cdff3"
+"hdl/registers_flash.vh" = "a41d890f749b35e287df94a664406c9d56d28da5145db8dc2ddf18ea313174f9"
+"hdl/registers_flash.vi" = "76c69bbb3e49a7a93d03b9b3f235bc2fda773acdae6e5a282c2f72cf9383dfa4"
+"hdl/registers_no_eeprom.vh" = "841f27c7ad7af27389796ed0848d7b7ed4f3eec3843953019a3b9332c2080b07"
+"hdl/registers_no_eeprom.vi" = "31740cb7b4bd7e7d6c9fb86d287ae25aac65343c64ba1a1f4df28cb29026876e"
+"hdl/registers_ram.vi" = "c54a4c0874b700d3c9d7a9c89bea368b1ae6015dd977dffb482d72df1c9e936f"
+"hdl/registers_scaled.v" = "d1c81523ebdbbb846f56d206f62f05b403a092148ad9a69ad31330255c752992"
+"hdl/serration.v" = "8883f98ad25dbb6807e4294ccce29226ef7c8073882536907df11ef1b14bc21c"
+"hdl/sine.bin" = "2e1a9288f66c0cf2e217e134b6d768fe0d523ee6ed5f79c50aee054eff06e659"
+"hdl/sprites.v" = "12119b695b6ea54375a1990400a43fa74b4e3a8d2f587139288291e8d197ea3f"
+"hdl/testpattern.bin" = "fd9b3702a59d05ffff2f6b3f31c7c3466aa110503202c96f6cc232c0e1e18c58"
+"hdl/vicii.v" = "69f6395f7b77182febe294d69f91a6ad335dfbb8412edc7e5d3415a13c3e1bc6"
+"hdl/videoram.v" = "f96459dcc3ff931b63c586b40a9aafa298d457123f779c818e093ea37f0fbdb6"
+"vicii_kawari.v" = "1dae3d59345ef82aa49402f2de19792afb28ad26a5496ec13223d75fb890cfd6"
+"vicii_kawari.vh" = "fc2262200b5f268a9ec26e4bed67adef064165d13692ff9c5215277cb0ac883b"

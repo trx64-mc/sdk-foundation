@@ -1,0 +1,79 @@
+name = "video-neogeo-lspc"
+group = "video-chips"
+summary = "Neo Geo video chips: LSPC2, line buffer, fix layer, shrink, timers, the sync generator; with the three fixed copies (irq, lspc2_a2)."
+licence = "GPL-2.0-or-later (NeoGeo_MiSTer)"
+licence_files = [
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+]
+provides = [
+    "video:neogeo-lspc",
+]
+needs = [
+    "clock:24MHz enables",
+]
+used_by = [
+    "neogeo",
+]
+files = [
+    "autoanim.v",
+    "fast_cycle.v",
+    "hshrink.v",
+    "irq.v",
+    "linebuffer.v",
+    "lspc2_a2.v",
+    "lspc2_clk.v",
+    "lspc_regs.v",
+    "lspc_timer.v",
+    "neo_273.v",
+    "neo_b1.v",
+    "neo_cmc.v",
+    "slow_cycle.v",
+    "videosync.v",
+    "zmc2_dot.v",
+]
+note = "cores/neogeo/fix/*.diff (the patch against upstream) are kept in the neogeo machine block."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/neogeo/fix",
+    "cores/neogeo/rtl/video",
+]
+
+[[variant]]
+file = "variants/neogeo-fix/irq.v"
+of = "irq.v"
+used_by = [
+    "neogeo",
+]
+differs = "+3 -1 lines"
+origin = "cores/neogeo/fix/irq.v"
+
+[[variant]]
+file = "variants/neogeo-fix/lspc2_a2.v"
+of = "lspc2_a2.v"
+used_by = [
+    "neogeo",
+]
+differs = "+7 -1 lines"
+origin = "cores/neogeo/fix/lspc2_a2.v"
+
+[sha256]
+"autoanim.v" = "cf961da3bb0edfea459d4bbd29bcdb7b2fd9df6acd7ea9efb855c63b87495600"
+"fast_cycle.v" = "03356b71579b96f9738e731480fd24b8343d99ea7be91374fd10e2dc408bce9e"
+"hshrink.v" = "8b1142ef74b76828dd7750a9988e91241a7bf471041919b72231a01aa6d4f0d4"
+"irq.v" = "c8b89ecc2eece05257b2f1eb3b919f981eb73de9f331b7e8ca5e56299600b2bc"
+"linebuffer.v" = "83930d468bd88efdba3dfab8cb6ec9002315e093646c79630158345abe0c625b"
+"lspc2_a2.v" = "513ec0d102aebab2ff5e03275358925b6e89e3180ec9247a020f87bf6f0a328b"
+"lspc2_clk.v" = "4a455d67b8ed73545360d42f1fd575801d799f29e27c140f1ade59b3ff2a05f2"
+"lspc_regs.v" = "f3e03157edc54271c4c4532ac937cec531049cb361082ed4e819b6fd24b95aad"
+"lspc_timer.v" = "1add8b4286bfbd797dab3b1f2b097650554360ed9182a822059860e2e58ea2ad"
+"neo_273.v" = "646196ddbf037740833a0ab6eb6bbdceb143c4ec780f211c0e1b4e980389e7e8"
+"neo_b1.v" = "eb1dc3f24782a10c57c0d7bc970806a7c3a7c73ec3aa568cd8a930f52ca01965"
+"neo_cmc.v" = "64c0f8786b6875666098d16e12ddce59f26be7b673cecc1b6a29df3ddc8f1427"
+"slow_cycle.v" = "9a66019d33485055ca774e1ca424316fb7d889e801116df1e6f55a312a9451a8"
+"videosync.v" = "d06a1a2ca24571d6e3ab2a4a7280459b9c56e503bea0018f452f857a91b6f276"
+"zmc2_dot.v" = "38064482c1904bd73188dc83bae51bd74eb5ec848bb070af9784d543ae593999"

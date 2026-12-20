@@ -1,0 +1,126 @@
+name = "drive-1541-gideon"
+group = "drives-and-buses"
+summary = "1541 drive of 1541ultimate (Gideon): GCR codec, floppy, drive registers, the TRX wrappers and memory; the C128 core's 1571-style variants."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+    "licence/cores__c128__PROVENANCE.md",
+]
+provides = [
+    "drive:1541",
+    "drive:gcr-stream",
+    "port:drv_io+gcr_io",
+]
+needs = [
+    "block:cpu-6502n-gideon",
+    "block:io-via6522",
+    "bus:iec",
+    "ram:DDR2 disk image window",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "bin2gcr.vhd",
+    "c1541_drive.vhd",
+    "c1541_pkg.vhd",
+    "c1541_timing.vhd",
+    "cpu_part_1541.vhd",
+    "drive_registers.vhd",
+    "floppy.vhd",
+    "floppy_mem.vhd",
+    "floppy_param_mem.vhd",
+    "floppy_sound.vhd",
+    "floppy_stream.vhd",
+    "gcr2bin.vhd",
+    "gcr_codec.vhd",
+    "drive_l2.vhd",
+    "drive_l2_empty.v",
+    "drive_mem.vhd",
+    "drive_unit.vhd",
+    "c64u_drive_mem.vhd",
+    "mm_drive.vhd",
+    "mm_drive_cpu.vhd",
+    "spike_filter.vhd",
+    "stepper.vhd",
+    "c128_drive_l2.vhd",
+]
+note = "Patches 0001, 0002, 0004 of MultiCore tools/patches/gideon are applied."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128/drive",
+    "cores/c64u/gideon",
+    "cores/common",
+    "vendor/gideon/fpga/1541/vhdl_source",
+]
+
+[[variant]]
+file = "variants/c64u/drive_registers.vhd"
+of = "drive_registers.vhd"
+used_by = [
+    "c64u",
+]
+differs = "+3 -1 lines"
+origin = "cores/c64u/gideon/drive_registers.vhd"
+
+[[variant]]
+file = "variants/c128/mm_drive.vhd"
+of = "mm_drive.vhd"
+used_by = [
+    "c128",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/drive/mm_drive.vhd"
+
+[[variant]]
+file = "variants/c128/mm_drive_cpu.vhd"
+of = "mm_drive_cpu.vhd"
+used_by = [
+    "c128",
+]
+differs = "+107 -58 lines"
+origin = "cores/c128/drive/mm_drive_cpu.vhd"
+
+[sha256]
+"bin2gcr.vhd" = "5f0197954f27c9f493e143eeeb3095a3eb31a02e0a134620f4dbe3f74d5c961a"
+"c128_drive_l2.vhd" = "cf7af1953c4b4eb23dd47d108c52522d56d9a8230e3d7872524cdc1f6c58345b"
+"c1541_drive.vhd" = "3edb4c6815681de071995884ed3c69be3879ea7340b41ad05fba796f909c75e5"
+"c1541_pkg.vhd" = "3c967d2f2bb77e481675357b47e2d1352977f35bb013a790f3c522e2ca6373d6"
+"c1541_timing.vhd" = "bd7d19e56c22e9f06cf0c5050e05e619dea67913153f00ec8e1331a3c05f28e4"
+"c64u_drive_mem.vhd" = "9ee6e03d26de3f511a864c0d8f62219c92807e7f98345a5defb81db0e9dfb040"
+"cpu_part_1541.vhd" = "0644321c9cf1841a019bdc8cec332fac11e1ee428806845fdd0a647259579b1e"
+"drive_l2.vhd" = "dfbbb03c14e67913690fb48ed596ee4a6553bd5e00d23f1036aba2ffa66c736e"
+"drive_l2_empty.v" = "a53f4b9c771b5058fdf0e0244017ca5e543e5d3041c7582f646795f86fb101dd"
+"drive_mem.vhd" = "38fe8f158cf22f11ced1b80c548282eab6328debc49c784bcc0e5a1c46695bb9"
+"drive_registers.vhd" = "c760db490e866e6919038596cfb2defa54e1fb80c7595e8b5fd3f97aace54a63"
+"drive_unit.vhd" = "6ea05d49a55db8e9e2d5ef63ba50132e7758f4438fe65971a50af9851bc9c825"
+"floppy.vhd" = "ea150194af6721b28f13f4a304ec2780d8a2a7c804673be5f9e241c3a63a497a"
+"floppy_mem.vhd" = "494711f64c07a96b676d947710cfe9b3d9c745917e376477fc7a12e36c3f08d3"
+"floppy_param_mem.vhd" = "e38ca8fcf135af6e8c116ccf20c2ae7c342401664cd488f7ac312bf27d5a5ded"
+"floppy_sound.vhd" = "d246202274fce9077e2a0daae39f4ed33483130c0ec2aab4ffb6b10a9506bd1c"
+"floppy_stream.vhd" = "76c102153e3489e1b93c6c2284eada7056b672685176bed7c058a1ad0cd472e3"
+"gcr2bin.vhd" = "2caf3ed16522a220120be7cb87eac1a84f86ba4e717c27545243a6a20de381eb"
+"gcr_codec.vhd" = "5ce6afd8e62ac723d88f28f938813d3307da6575112d2d3a3465d57051d4b250"
+"mm_drive.vhd" = "5ada4716e3de60c9812c293a01e69b2c999e425f3a749750b4ccbac0292685ec"
+"mm_drive_cpu.vhd" = "0c2c1c18560a281ff4e93caa0b876c8ac7e18812a9b53b6fed4d5c0014c97688"
+"spike_filter.vhd" = "ab86ade5411c571a0105441f6994bf24d325bb5c4ce6b304001748dc2c9b1977"
+"stepper.vhd" = "22c44d711f90513b97393c48e1615968cd6ea043e4048499b530d68c6d7a9c4d"

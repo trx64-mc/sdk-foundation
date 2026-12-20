@@ -1,0 +1,159 @@
+name = "sound-redip-sid"
+group = "sound-chips"
+summary = "reDIP-SID (Dag Lem): 6581/8580 SID with waveform, filter and DAC models, up to eight chips; our per-core wrappers and the POT port."
+licence = "CERN-OHL-S-2.0 (Dag Lem); wrappers GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__c64scpu__PROVENANCE.md",
+    "licence/cores__vc20__rtl__NOTICE",
+    "reDIP-SID/LICENSE",
+]
+provides = [
+    "sound:sid-6581",
+    "sound:sid-8580",
+    "sound:sid-multi",
+]
+needs = [
+    "clock:1MHz enable",
+    "bus:sid registers",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+    "vc20",
+]
+files = [
+    "dc_blocker.v",
+    "muladd.sv",
+    "reDIP-SID/LICENSE",
+    "reDIP-SID/gateware/dac_6581_cutoff.mem",
+    "reDIP-SID/gateware/dac_6581_envelope.mem",
+    "reDIP-SID/gateware/dac_6581_waveform.mem",
+    "reDIP-SID/gateware/sid_control.sv",
+    "reDIP-SID/gateware/sid_core.sv",
+    "reDIP-SID/gateware/sid_dac.sv",
+    "reDIP-SID/gateware/sid_envelope.sv",
+    "reDIP-SID/gateware/sid_filter.sv",
+    "reDIP-SID/gateware/sid_pkg.sv",
+    "reDIP-SID/gateware/sid_pot.sv",
+    "reDIP-SID/gateware/sid_voice.sv",
+    "reDIP-SID/gateware/sid_waveform.sv",
+    "reDIP-SID/gateware/sid_waveform_PST.svh",
+    "reDIP-SID/gateware/sid_waveform_PS__6581.mem",
+    "reDIP-SID/gateware/sid_waveform_PS__6581_1.mem",
+    "reDIP-SID/gateware/sid_waveform_PS__8580.mem",
+    "reDIP-SID/gateware/sid_waveform_PS__8580_1.mem",
+    "reDIP-SID/gateware/sid_waveform_P_T_6581.mem",
+    "reDIP-SID/gateware/sid_waveform_P_T_6581_1.mem",
+    "reDIP-SID/gateware/sid_waveform_P_T_8580.mem",
+    "reDIP-SID/gateware/sid_waveform_P_T_8580_1.mem",
+    "reDIP-SID/gateware/sid_waveform__ST.svh",
+    "sid_api.sv",
+    "sid_multi.sv",
+    "c64_redip_sid.v",
+    "c64_redip_sid_pot.v",
+    "pot_port.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c64scpu",
+    "cores/c64u",
+    "cores/vc20",
+    "vendor/icepi",
+    "vendor/icepi/c64_redip_sid",
+    "vendor/icepi/c64_redip_sid/reDIP-SID",
+    "vendor/icepi/c64_redip_sid/reDIP-SID/gateware",
+]
+
+[[variant]]
+file = "variants/c128/sid_api.sv"
+of = "sid_api.sv"
+used_by = [
+    "c128",
+]
+differs = "+18 -8 lines"
+origin = "cores/c128/sid_api_c128.sv"
+
+[[variant]]
+file = "variants/c64scpu/sid_api.sv"
+of = "sid_api.sv"
+used_by = [
+    "c64scpu",
+]
+differs = "+22 -9 lines"
+origin = "cores/c64scpu/c64scpu_sid_api.sv"
+
+[[variant]]
+file = "variants/c64scpu/c64_redip_sid.v"
+of = "c64_redip_sid.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+34 -11 lines"
+origin = "cores/c64scpu/c64scpu_redip_sid.v"
+
+[[variant]]
+file = "variants/c64u/c64_redip_sid_pot.v"
+of = "c64_redip_sid_pot.v"
+used_by = [
+    "c64u",
+]
+differs = "+4 -17 lines"
+origin = "cores/c64u/c64_redip_sid_pot.v"
+
+[[variant]]
+file = "variants/c64u/pot_port.v"
+of = "pot_port.v"
+used_by = [
+    "c64u",
+]
+differs = "+2 -2 lines"
+origin = "cores/c64u/pot_port.v"
+
+[[variant]]
+file = "variants/vc20/pot_port.v"
+of = "pot_port.v"
+used_by = [
+    "vc20",
+]
+differs = "+13 -46 lines"
+origin = "cores/vc20/pot_port.v"
+
+[sha256]
+"c64_redip_sid.v" = "70fe3f6c13cff741fe6208f8fd55a480954a403dec680058c746ac5c0f364568"
+"c64_redip_sid_pot.v" = "93c6c2b42ac4e72d584b8bee8d600d6148313de1c53e8001eca7b3bd7954ed27"
+"dc_blocker.v" = "c4e5404ba61ad40a93490c6dee7da6f4fc01d7f6f3a7d3648686147846204aa7"
+"muladd.sv" = "5880e4b1e5c529dde4bdddd8b23251928d4449b1804a844565deae63da7857a5"
+"pot_port.v" = "cd84513487babce88a3d1da8a925e82dd66ca14d920093a95a78018b82a09778"
+"reDIP-SID/LICENSE" = "253ad3f89603e728abfa60c36fbcaf8225cf55c1eab12725f19fb3d74d647f3a"
+"reDIP-SID/gateware/dac_6581_cutoff.mem" = "c2a7d814c1a2b0282fb9c071a5451ce59bb4c70fec3f04617bc6d38d7e2de273"
+"reDIP-SID/gateware/dac_6581_envelope.mem" = "e71e6982c14f84f8277dd7423c0eec60d45ce4cbe3807c4dcb145ca82f0e1f34"
+"reDIP-SID/gateware/dac_6581_waveform.mem" = "f9e3fddb2271d50528c22932448dd6fda17bcddb62e7e21ae3a86b8ab60a383c"
+"reDIP-SID/gateware/sid_control.sv" = "be963e2739c042295207632d59b1ac3632d1bfa83941a961c50f6e8dceaeee36"
+"reDIP-SID/gateware/sid_core.sv" = "558907cb21ec0bd73683a515924e61de6a5379b2ceef913b112be5370a09af57"
+"reDIP-SID/gateware/sid_dac.sv" = "abce28eeceeefec4789497a77956ac11f4a62f065cf7b9451979bcbdfd0d539f"
+"reDIP-SID/gateware/sid_envelope.sv" = "d1f3826a52f9a4f0d9d2d3d0822898a5cb0c7b143d8d8680cb0c9f01c6bd47dc"
+"reDIP-SID/gateware/sid_filter.sv" = "53db8525e34c1b39502339bd8c8ffcfd6ef8c1556a6538cf48765eee94da2ce7"
+"reDIP-SID/gateware/sid_pkg.sv" = "9558d11486ad5ba5d4a35ff8b3001a00bd06bc9e5f4b5a038e051e8c0e3ec083"
+"reDIP-SID/gateware/sid_pot.sv" = "8eeac0c0a63620bb964a60c971b7a140c062267d631f10c4b75cd8b00e2625c9"
+"reDIP-SID/gateware/sid_voice.sv" = "90054d3f3250b0f61451ed65fac74566af931ad116a33a8575d56361321f0290"
+"reDIP-SID/gateware/sid_waveform.sv" = "a44b675ccc960c0c57c552701869c002618718d62a6a157e4be7e265ba432f39"
+"reDIP-SID/gateware/sid_waveform_PST.svh" = "3415f0d2cf020c7b45dc90d55568ff8e90197121801514ae4a477e77c9df944e"
+"reDIP-SID/gateware/sid_waveform_PS__6581.mem" = "68715c889105881391fdd1cddb98f06d7b14594dc4f6f66040501a37a248a417"
+"reDIP-SID/gateware/sid_waveform_PS__6581_1.mem" = "5cf2f5af8fb438079a8cf96dbb01a12bc639e2f68dd62e40375076363151258f"
+"reDIP-SID/gateware/sid_waveform_PS__8580.mem" = "54fbdab8f178df642c7a79efa185b5e2c0b7bb772100c8c8a2755ce948030203"
+"reDIP-SID/gateware/sid_waveform_PS__8580_1.mem" = "a5687e612da6b11aeb27b82e31efcc7a4706f81e18a93475469eb9337c23adea"
+"reDIP-SID/gateware/sid_waveform_P_T_6581.mem" = "d77beef3d61209ee3e60ae888c126c22cfa2ac71246c0b341d9a2f93827031cc"
+"reDIP-SID/gateware/sid_waveform_P_T_6581_1.mem" = "81371e909434b511724267ee859e2c7bdb761662538c20d27019c83a91bdefda"
+"reDIP-SID/gateware/sid_waveform_P_T_8580.mem" = "f7a5523aa40665d21bc08c358ab21485a1a0d9ee6ccfeda41086c9e60a5fa2e7"
+"reDIP-SID/gateware/sid_waveform_P_T_8580_1.mem" = "83dd083a2464b9ec4ea8e109772ff990e4e72e63fc2ab3c072117b925ff71e28"
+"reDIP-SID/gateware/sid_waveform__ST.svh" = "cfa6079970963f7bc2a8c9bc075a1bd1c839d9af0a2a23d4f3fab70111dd0ff5"
+"sid_api.sv" = "c2108d1a8ee68b78d78401fc9c5afd6ad13b6fe1dd4d66e181de7218d41b743d"
+"sid_multi.sv" = "a5e0487efe121111aceaa29bc632191072ac10030583fba0be97fe2c961b1734"

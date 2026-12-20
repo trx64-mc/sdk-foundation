@@ -1,0 +1,41 @@
+name = "video-zxnext"
+group = "video-chips"
+summary = "The video of the ZX Spectrum Next: ULA, Layer 2, lores, sprites, tilemap."
+licence = "GPL-3.0-or-later (ZX Spectrum Next)"
+licence_files = [
+    "licence/cores__zxnext__rtl__NOTICE",
+    "licence/cores__zxnext__rtl__COPYING",
+    "licence/cores__zxnext__rtl__SHA256SUMS",
+]
+provides = [
+    "video:zxnext",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "zxnext",
+]
+files = [
+    "layer2.vhd",
+    "lores.vhd",
+    "sprites.vhd",
+    "tilemap.vhd",
+    "zxula.vhd",
+    "zxula_timing.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zxnext/rtl/video",
+]
+
+[sha256]
+"layer2.vhd" = "94dd54df28b84d86cd97a850775196c377af47ee46e81f7fb99a00587d60b214"
+"lores.vhd" = "a0382d77e35de66188289a9e8834feb77382f0cf9a1ef2cd155f1cd3c4e9f7dd"
+"sprites.vhd" = "65527f74ce59ce2cb4c3cb5dd844500380e37b20d79ac73d8b2c6aa901fbaa52"
+"tilemap.vhd" = "c5e5d25f4a3c852cb4b283a14a011d9e8aa3c1fe5cd563e66b5e4ba7eeeadf63"
+"zxula.vhd" = "f36ec9716a18999660a554550b6d56a10d2d486fc0e7372ba34e6e2e9f466a06"
+"zxula_timing.vhd" = "30a5f62d6e42bdcd2fbc28370f164020e6f61d1dd602316a0dec2b8b66e0a1fc"

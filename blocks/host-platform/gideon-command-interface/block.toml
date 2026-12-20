@@ -1,0 +1,52 @@
+name = "gideon-command-interface"
+group = "host-platform"
+summary = "The Ultimate Command Interface (UCI): command protocol and interface."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+]
+provides = [
+    "uci:command-interface",
+]
+needs = [
+    "block:gideon-ip-library",
+    "machine:UCI window ($DF1C..)",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "command_if_pkg.vhd",
+    "command_interface.vhd",
+    "command_protocol.vhd",
+]
+note = "Large cores build it only with TRX_FEATURES=uci (default off)."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/gideon",
+    "vendor/gideon/fpga/io/command_interface/vhdl_source",
+]
+
+[sha256]
+"command_if_pkg.vhd" = "cda3814335e04666d693d48780d09bac1a82cb5ca9e07a8e837e703c54f6881b"
+"command_interface.vhd" = "5d8272db81b817169a8ebe1d0e101df0bc93a0576a618f07cf504f669aed01e5"
+"command_protocol.vhd" = "9ca991ffe32ce1887552bcefb5c347baa075555b80c69e778ba4bc57288499f9"

@@ -1,0 +1,62 @@
+name = "io-via6522"
+group = "io-chips"
+summary = "Several independent 6522 VIA implementations (Skibo, Gideon, the VIC-20 core's, icepi's, the IEEE drive's): different code under the same chip name."
+licence = "mixed: BSD-2-clause (Skibo), GPL-3.0 (Gideon, icepi)"
+licence_files = [
+    "licence/cores__pet__rtl__NOTICE",
+    "licence/cores__vc20__rtl__NOTICE",
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+]
+provides = [
+    "io:via-6522",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "skibo/via6522.v",
+    "ieee_drive/ieeedrv_via6522.v",
+    "vc20_via6522.vhd",
+    "iecdrv_via6522.vhd",
+    "gideon/via6522.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/gideon",
+    "cores/pet/rtl/ieee_drive",
+    "cores/pet/rtl/src",
+    "cores/vc20/rtl/src",
+    "vendor/gideon/fpga/1541/vhdl_source",
+    "vendor/icepi/c64_c1541",
+]
+
+[sha256]
+"gideon/via6522.vhd" = "6c024a6e428016779020d9fdc64562595cd0ed507f43c5db7aa1934f89eea93d"
+"iecdrv_via6522.vhd" = "d1fc34143f1348580c67b8c9174ab5b94e5187a00e028f1acb74b875827dc97d"
+"ieee_drive/ieeedrv_via6522.v" = "3c05223006347b1bde2e518c34d3f3352961f8726758ed52f77cf3b3ad43c0bf"
+"skibo/via6522.v" = "1e002e7e48890db3f23567cd6b1fb8eaf27121e74957e8acbe52667f2e458e3d"
+"vc20_via6522.vhd" = "0f0f8b52d69a46e7ee89c20c83ea2fa233c2fc75bf71bb5593b2521967c7e213"

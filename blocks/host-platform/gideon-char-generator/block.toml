@@ -1,0 +1,55 @@
+name = "gideon-char-generator"
+group = "host-platform"
+summary = "Character generator of the host menu overlay (registers, slave, font package). The 2 KiB character ROM package is not here."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+]
+provides = [
+    "overlay:char-generator",
+]
+needs = [
+    "block:gideon-ip-library",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "font_pkg.vhd",
+    "char_generator_pkg.vhd",
+    "char_generator_regs.vhd",
+    "char_generator_slave12.vhd",
+]
+note = "The host overlay (large-core-host overlay.v) reads fonts from mem/ovl_font8.mem and ovl_font12.mem, derived from font_pkg.vhd (our tools/font2mem.py)."
+omitted = [
+    "vendor/gideon/fpga/ip/video/vhdl_source/char_generator_rom_pkg.vhd (a 2048-byte character ROM table: looks like a ROM image)",
+    "vendor/gideon/roms/chars.bin (character ROM image)",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/gideon/fpga/ip/video/vhdl_gen",
+    "vendor/gideon/fpga/ip/video/vhdl_source",
+]
+
+[sha256]
+"char_generator_pkg.vhd" = "cf2936b8c3948611b7bb0ef192a46c1fc2c13f4cd22a45236813afb399cf6316"
+"char_generator_regs.vhd" = "928970206e6c8e084bbd6cb5d4e5053b874491bc5f4079541e1e63554a642aba"
+"char_generator_slave12.vhd" = "8d04a845fca1c1bc5754b68bdcf65b957ab583d1b72110794e1aa6cb011ab341"
+"font_pkg.vhd" = "c05fded0eea7869f37253f549188c214acebaf2ec434952f274a29200579663b"

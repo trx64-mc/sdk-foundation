@@ -1,0 +1,54 @@
+name = "gideon-ethernet-rmii"
+group = "host-platform"
+summary = "Ethernet MAC over RMII: transceiver, filter, transmit (store and forward, patch 0003), CRC."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+]
+provides = [
+    "ethernet:rmii",
+]
+needs = [
+    "block:gideon-ip-library",
+    "pins:RMII+MDIO",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "crc32.vhd",
+    "eth_filter.vhd",
+    "eth_transmit.vhd",
+    "ethernet_interface.vhd",
+    "ethernet_rmii.vhd",
+    "rmii_transceiver.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/gideon/fpga/io/rmii/vhdl_source",
+]
+
+[sha256]
+"crc32.vhd" = "f1baeaf270d47fd0d62755b71e4308dcf73e23aff56514ea04525ef74ff374ff"
+"eth_filter.vhd" = "19e6a4554d66703db3ea4624bddc4c590a9b47f1577b0734b2123695819ca95e"
+"eth_transmit.vhd" = "8bb886336f5391cb3578065d995d9dfb0c5c6e1f4fba9391bc9e9e8b4ad58b02"
+"ethernet_interface.vhd" = "bf06b54e290a16b469f13aee3409994211e7ed08fa72ad92805ad4c8ec0fc09a"
+"ethernet_rmii.vhd" = "e16efa0e7f19782487869852b5e6b01f4663ea5ac1e744515007deb3dde6116f"
+"rmii_transceiver.vhd" = "906a51b80963393081cb3c921ab3698b130fab4b2d5f5bb35317a3f159b575e8"

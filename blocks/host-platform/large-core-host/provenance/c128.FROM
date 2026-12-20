@@ -1,0 +1,96 @@
+Copy of the host files cores/c128/mono/build_mono.tcl reads, taken from host/ at commit aa45528c2 (branch t164, T164 hdmi_timing fix included).
+T164 3a Q1 (Alex, 2026-11-01): "Copies instead." A change in host/ does not move this core's cache key or its build; a host fix reaches
+this core only by copying it in here on purpose, then update this line. The files need not equal host/ (no lint compares them).
+Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by build_mono.tcl); overlay.v: the two $readmemh paths point into this folder (mem/). hdmi_enc/* and hdmi_out.v (2026-11-01, run 1134): the six forked encoder modules are renamed trx_* (hdmi -> trx_hdmi ...), because the C128 core's vicii_kawari.v instantiates the unforked vendor hdmi and both live in one flat design.
+hdmi_timing.v (2026-11-02, T164 5 'C128 vtot_m1'): vtot_m1 is computed from the registered yact0 / vact (one clock after them) instead of the four-term sum of the row; run 1142 failed timing only here (WNS -0.095 ns, pix_mmcm, hout/mtim/row_reg[13] -> vtot_m1_reg[8]). The behaviour is the same: vtot_m1 is first read a frame line after running starts.
+T194 (2026-11-09): pix_layer.v (format 3, the VIC's capture with 13-word rows and three slots, a two-port palette, new ports pal_*) and hdmi_out.v (NO_VIC_SCALER: no vic_scaler in the build, pal_* to the pixel layer) are this core's own; vic_scaler.v stays in the folder for the other branch of hdmi_out.v and is not elaborated.
+top.v is the base of this core's fork mono/top.v (mono/top.v.diff); the build reads mono/top.v. ultimate_sys.vhd is read with g_net = 0 (define NO_NET, T140 Q2b); the C128 fork of it is gone.
+T195 (2026-11-09): ui_buttons.v added (copied from host/); top.v, ultimate_sys.vhd and pins.xdc carry the same UI_BUTTON change as host/ (Menu: left and middle, Reset: right, ITU bit 5/7 move).
+
+T189 (2026-11-15): trx_tone.v added (copied from host/); trx_gain.v (25-bit input), top.v and ultimate_sys.vhd carry the same tone-preset change as host/ (register 0x51), and the core's own mono/top.v too.
+
+T253 (2026-11-21): top.v (and the core's own mono/top.v where there is one): after i2c_done the P7 keyboard scan drives and reads the 1.8 V bus
+only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same change (Alex approved the host change, T253 D3; the pin, T94 D13). app_i2c.v: its comment says so.
+
+T259 P5 (2026-11-28): mode_req.v is host/mode_req.v of that day (the A/V register 0x4F0A, version 2; its comment says what this copy does with it), hdmi_out.v
+hands mode_req's av_mode out to top.v (new port av_mode) for the core's own analogue output (mono/c128_avout.v).
+
+T259 P7 (2026-11-29, D21): the menu on the analogue picture. av_rgb.v added: host/av_rgb.v as it is (D22 state; parameter PORT 0 here: no av_port inside, its inputs leave on
+x_hs / x_cs / x_de / x_v60 / x_rgb for the core's own av_port). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out,
+av_rmode / av_rstd / vmode_sys in, avx_* out. mode_req.v: 0x4F0A b4 = av_menu (write and read back with the register; reset 0). pix_layer.v: this core's own copy (T194, format 3 and the VIC capture, see the T194 entry) with the A/V requester of host/pix_layer.v added (the av_* exports,
+the a_* request and answer ports, the requester in the fetcher; the patch of host/pix_layer.v without the requester onto host/pix_layer.v, applied without change to this copy);
+the other differences to host/pix_layer.v are the T194 ones only (the VIC's capture with 13-word rows padded to 416 pixels, three slots, STILL_STATUS, st_* ports, the two-port palette
+and pal_* ports, format 3). mono/top.v and mono/c128_avout.v (the same file as the C64SCPU's but for the module name and its header) switch the one av_port between the VIC's raster
+and the scan-out (av_menu_c, avx_*; the scan-out's mode is av_mode while the menu is shown, else 0; its standard is the System Mode's, vmode_sys 1 or 2 = 60 Hz).
+
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
+
+T259 D30 (2026-12-01): av_rgb.v renewed from host/av_rgb.v (format 2, parameter AW, a_wa 9 bit); pix_layer.v and hdmi_out.v carry the same a_wa change (9 bit {pair, word}, no 128 word limit).
+
+T259 D32 (2026-12-01): av_rgb.v has the input r_col (the colour system of PORT 1); this core's av_rgb is PORT 0 (its own av_port in top.v) and hdmi_out.v ties r_col to 0: the C128 and the C64SCPU keep their own A/V path. mode_req.v is not changed (no colour bits, status bit 5 stays 0).
+
+Files:
+app_i2c.v
+app_input.v
+av_rgb.v
+bling_io.v
+bling_keyboard.v
+bootrom_pkg.vhd
+c64_text.v
+c64u_keyboard.v
+cache_cfg_pkg.vhd
+cal_seq.v
+cart_fill.v
+case_leds.v
+cdce_mode.v
+con_ring.v
+ddr2_ctrl.v
+ddr2_lean.v
+ddr2_pins.xdc
+ddr2_port.v
+dfx_decouple.v
+esp_ctl.v
+flash_gate.vhd
+gideon_vhdl.tcl
+gtp_pins.xdc
+hdmi_enc/LICENSE-APACHE
+hdmi_enc/LICENSE-MIT
+hdmi_enc/audio_clock_regeneration_packet.sv
+hdmi_enc/auxiliary_video_information_info_frame.sv
+hdmi_enc/hdmi.v
+hdmi_enc/packet_assembler.sv
+hdmi_enc/packet_picker.sv
+hdmi_enc/tmds_channel.sv
+hdmi_gtp.v
+hdmi_modes.vh
+hdmi_out.v
+hdmi_timing.v
+i2s_out.v
+jtag_dbg.v
+mem/ovl_font12.mem
+mem/ovl_font8.mem
+mode_ctl.v
+mode_req.v
+overlay.v
+pal_ram.v
+pins.xdc
+pix_layer.v
+pktport_host.v
+portlock_clk.v
+pseudo_dpram_8x32_x7.vhd
+reu_ddr_map.v
+rv_dbg.v
+rv_dcache.vhd
+rv_icache.vhd
+rvlite_wrapper_dc.vhd
+tmds_rep.v
+top.v
+trx_gain.v
+trx_tone.v
+uci_unit.vhd
+ui_buttons.v
+ultimate_sys.vhd
+usb_dpram.vhd
+usb_phy.v
+usb_pins.xdc
+vic_scaler.v

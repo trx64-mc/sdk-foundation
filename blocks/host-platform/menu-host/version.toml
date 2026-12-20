@@ -1,0 +1,2 @@
+# The host gateware, T221 D5/D7: the version the host chip shows (ci/version.sh host). Under host/ but no input of the host key (host/layers.txt ignore:), so a version bump moves no key.
+version = "0.3.6"

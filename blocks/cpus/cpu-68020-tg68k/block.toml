@@ -1,0 +1,36 @@
+name = "cpu-68020-tg68k"
+group = "cpus"
+summary = "TG68K kernel (VHDL) with its 68020 Verilog wrapper (Tobias Gubener), the Amiga 1200 CPU."
+licence = "LGPL-3.0-or-later (Tobias Gubener)"
+licence_files = [
+    "licence/cores__amiga1200__rtl__NOTICE",
+]
+provides = [
+    "cpu:68020",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "amiga1200",
+]
+files = [
+    "TG68K_ALU.vhd",
+    "TG68K_Pack.vhd",
+    "TG68KdotC_Kernel.vhd",
+    "tg68k_020.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/amiga1200/rtl",
+    "cores/amiga1200/rtl/tg68k",
+]
+
+[sha256]
+"TG68K_ALU.vhd" = "a697cdd468700d9979f2aaca8a9cbeb613e7ec33ebc67698083acf353b948036"
+"TG68K_Pack.vhd" = "b91516d3e0ce53366b26485e56d227025ea93fd4a39ac283d5667c905900ff63"
+"TG68KdotC_Kernel.vhd" = "0727d15ff83e84ca8cdd1274b2059c028f9b4d785d703677fc4bf0ea5be897a3"
+"tg68k_020.v" = "8b52e4f9deb4bf44954c87e53fe739426c91e2ece73854491bc94282920739d1"

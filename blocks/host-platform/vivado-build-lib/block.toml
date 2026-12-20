@@ -1,0 +1,40 @@
+name = "vivado-build-lib"
+group = "host-platform"
+summary = "Tcl procedures every core build script sources (ip generation, static timing helpers)."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "build:vivado_lib.tcl",
+]
+needs = [
+    "tool:vivado 2024.1",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "tools/vivado_lib.tcl",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "tools",
+]
+
+[sha256]
+"tools/vivado_lib.tcl" = "c263cc324a490d5a09269064db2c88344a1a56dce2ec063293158f97eae7a555"

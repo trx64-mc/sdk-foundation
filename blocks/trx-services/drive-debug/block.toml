@@ -1,0 +1,41 @@
+name = "drive-debug"
+group = "trx-services"
+summary = "Debug tap of the drive CPU (PC, status) for the monitor."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "debug:drive-cpu",
+]
+needs = [
+    "block:drive-1541-gideon",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "host",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "drv_dbg.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/common",
+]
+
+[sha256]
+"drv_dbg.v" = "c1cb73d556b2cf1d17f7e261f6de108be4a3debf6f60156ffb36d3aade7ae4b6"

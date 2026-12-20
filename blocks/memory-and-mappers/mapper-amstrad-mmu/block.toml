@@ -1,0 +1,31 @@
+name = "mapper-amstrad-mmu"
+group = "memory-and-mappers"
+summary = "The CPC memory mapper (Sorgelig)."
+licence = "unstated header (Sorgelig, CoreAmstrad r004)"
+licence_files = [
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+]
+provides = [
+    "mapper:cpc-mmu",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "cpc",
+]
+files = [
+    "Amstrad_MMU.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/cpc/rtl",
+]
+
+[sha256]
+"Amstrad_MMU.v" = "6c969df7409ebb8476c5309fc1bb2e3b316f5c45b46ca954a4d08ea20de0bb43"

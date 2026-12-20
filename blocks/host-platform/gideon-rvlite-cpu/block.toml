@@ -1,0 +1,80 @@
+name = "gideon-rvlite-cpu"
+group = "host-platform"
+summary = "The RISC-V soft CPU (rvlite) with its caches wrapper source and boot ROM entity, the application processor of the host."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+]
+provides = [
+    "cpu:riscv32 rvlite",
+    "bus:mem_bus master",
+]
+needs = [
+    "block:gideon-ip-library",
+    "block:large-core-host (rv_icache, rv_dcache, rvlite_wrapper_dc, bootrom_pkg)",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "alu_branch.vhd",
+    "alu_logical.vhd",
+    "alu_pkg.vhd",
+    "bootrom_8k.vhd",
+    "bus_converter.vhd",
+    "core.vhd",
+    "core_pkg.vhd",
+    "csr.vhd",
+    "decode.vhd",
+    "decode_comb.vhd",
+    "dsram.vhd",
+    "execute.vhd",
+    "fetch.vhd",
+    "gprf.vhd",
+    "icache.vhd",
+    "multiply.vhd",
+    "rvlite_wrapper.vhd",
+    "writeback.vhd",
+]
+note = "Patches 0005-0007 of MultiCore tools/patches/gideon are applied in this copy (VENDOR.md)."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/gideon/fpga/cpu_unit/rvlite/vhdl_source",
+]
+
+[sha256]
+"alu_branch.vhd" = "0ec024b5e017775f2db96e669062c6769beb00b2ce984471829c090c21a1a0a0"
+"alu_logical.vhd" = "50cbf6f9a4c7292bce6149e4fb560b8c5d8221fda0103b0ffcb4db56b1f13b34"
+"alu_pkg.vhd" = "5cb638b9fa00abd1f65b9166b71c341757f069b6d9877fa999146049864c021c"
+"bootrom_8k.vhd" = "a4cce0350d93304b72213afde6998200000049662c68b430304362f3a03f3f4b"
+"bus_converter.vhd" = "53b97d21e6d18995d0bc18a482d593f276d0f475738a290cfd7efcf8448182e4"
+"core.vhd" = "a632508b990fd3a4e0a0df7217b496ac6d5e0349ae3f8eb66ab917bc3c3e022f"
+"core_pkg.vhd" = "fcc262a5bc17a49941d97e814e6079cd6a5ae48c3db93425a674fdfc063b7ee4"
+"csr.vhd" = "9d0b54fe421d5130ccda99abc4c541a11d86293906b2769fe975bf1b7659c5f5"
+"decode.vhd" = "0b9c22fcef9fe12af83c038387b0b6a2b107213b95e83c59398e46adc7d33360"
+"decode_comb.vhd" = "c857579c9c22e4dde08b74566e5e9e08cd44f2ec02de1e2d39e628aa701c2661"
+"dsram.vhd" = "0bd8f9206ad92228ba098c565ce9ad0a7cdc82252a0bb5029f3978bdc4e54d3a"
+"execute.vhd" = "3f65ec2e51ba8d589b2a76642ea21b796aec2a04aee525ffc417944e2000f749"
+"fetch.vhd" = "4b3cc9efac812ea5f39c12b0b93472ef0da7c18d19c2590bedaa46e015e9ac1a"
+"gprf.vhd" = "fbca0b4a4035200227640dd3e1e9bc5248f7169fc77dad93975666d2e98279c1"
+"icache.vhd" = "e819d47551c45949a8c40f3f31f67ae3a75c5a91eec43fd44f386c8fa8c11a40"
+"multiply.vhd" = "1f2b0c8da9c1e02c7576c6dbea632cc6be7101721bd581a90aae11bc7d98e1d6"
+"rvlite_wrapper.vhd" = "37c7393308adcb6d3dfc1b5728ac27354c4ec1a478e624452bfcff6990168d29"
+"writeback.vhd" = "a5798d44022afa48626b290557b53ea6764509e464cfe39fea3cc32c573d111e"

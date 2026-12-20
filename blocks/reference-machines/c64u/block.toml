@@ -1,0 +1,111 @@
+name = "c64u"
+group = "reference-machines"
+summary = "The C64 of the Ultimate family on the icepi base (a \"vanilla\" C64U core, T103): layer2, sockets, UDP stream and audio, UCI, tape and drive wrappers over Gideon's VHDL, pins. Has no mono/ descriptor: not part of the pipeline."
+licence = "GPL-3.0-or-later (ours); Gideon files GPL-3.0"
+licence_files = []
+provides = [
+    "machine:c64",
+    "layer2:c64u",
+]
+needs = [
+    "rom:C64 ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:menu-host (own top)",
+    "block:bus-iec",
+    "block:c64-cartridge-port",
+    "block:c64-reu",
+    "block:chipset-c64",
+    "block:cpu-6502n-gideon",
+    "block:cpu-6510-icepi",
+    "block:cpu-t65",
+    "block:drive-1541-gideon",
+    "block:drive-1541-icepi",
+    "block:io-redip-cia-via",
+    "block:io-usb-hid-host",
+    "block:io-via6522",
+    "block:io-wd177x",
+    "block:sound-redip-sid",
+    "block:sound-trx-sid",
+    "block:video-vicii-kawari",
+]
+used_by = [
+    "c64u",
+]
+files = [
+    "c64_core_ooc.xdc",
+    "c64u_cw.vh",
+    "c64u_io.v",
+    "c64u_sys.v",
+    "core_sources.tcl",
+    "gideon/PROVENANCE.md",
+    "gideon/c2n_playback_io.vhd",
+    "gideon/c2n_record.vhd",
+    "gideon/c64u_l2.vhd",
+    "gideon/c64u_pseudo_dpram_8x32_x7.vhd",
+    "gideon/cia_pkg.vhd",
+    "gideon/cia_registers.vhd",
+    "gideon/cia_timer.vhd",
+    "gideon/tape_speed_control.vhd",
+    "gideon/tl_string_util_pkg.vhd",
+    "gideon/uci_unit_c64u.vhd",
+    "layer2_c64u.v",
+    "pktport_core_c64u.v",
+    "sid_sock_audio_c64u.v",
+    "stream_mux_c64u.v",
+    "udp_audio_c64u.v",
+    "udp_stream_c64u.v",
+]
+note = "Not built by the MultiCore pipeline (no core.toml). Kept as the base the C128 and SuperCPU cores fork."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u",
+    "cores/c64u/gideon",
+]
+
+[machine]
+core = "c64u"
+components = [
+    "bus-iec",
+    "c64-cartridge-port",
+    "c64-reu",
+    "chipset-c64",
+    "cpu-6502n-gideon",
+    "cpu-6510-icepi",
+    "cpu-t65",
+    "drive-1541-gideon",
+    "drive-1541-icepi",
+    "io-redip-cia-via",
+    "io-usb-hid-host",
+    "io-via6522",
+    "io-wd177x",
+    "sound-redip-sid",
+    "sound-trx-sid",
+    "video-vicii-kawari",
+]
+
+[sha256]
+"c64_core_ooc.xdc" = "2a9074f49c76abe2af671fe8103e5475ead2c0182ff8b5c9426551cd43ccf005"
+"c64u_cw.vh" = "b5a7cb3078c628b83719d6b26a1a69823d54f85a5dcee9da948e6f1b5e4e7165"
+"c64u_io.v" = "414b9a19cb8dd33fd67ce5d0ba993a7291f571ed323919cf321147915f243623"
+"c64u_sys.v" = "aaa6244e19b5cc6db6e52e30df7a52907af063c8dfa16c37f45948e9ae2b4ef4"
+"core_sources.tcl" = "a0777b3bde9fca08c763629726418b66dc41108f72113221b9db77ad53a6fe3f"
+"gideon/PROVENANCE.md" = "b8b5fff3cd218c243dc98f632edf7ac9a159310c042f94772581619d78a1ccfa"
+"gideon/c2n_playback_io.vhd" = "ee7d4f71c08c265718fe82f3933cf069246c098a8e56a8a1e26a8366ecafa13a"
+"gideon/c2n_record.vhd" = "f9a86ae750750cd3033932bf57395010170b105f994ffde7d2fde5cf430cd7e4"
+"gideon/c64u_l2.vhd" = "6fbc462044f4aa254abb9e10860ef441f1d1bca17b83969605fc2782cb653811"
+"gideon/c64u_pseudo_dpram_8x32_x7.vhd" = "dcd5b331c2c0928a24750e90a370a973f9d7a52410693286ca9da3c61b7201c1"
+"gideon/cia_pkg.vhd" = "faf4601a2fc9a7ae8effab4f0ff7d57c8a67648106b531e38feffcda8b7457e0"
+"gideon/cia_registers.vhd" = "895df24eb7371f4f659fbfd77ba72942b8c1d715d25a0fdea3759683636bb5af"
+"gideon/cia_timer.vhd" = "614e756c61c6e81ab66d97a732c6b2852c3be735789b90b630d2e75b7eaad32d"
+"gideon/tape_speed_control.vhd" = "eff730df153a64ed03f916d15a8d3ddd2c98b286dabb3c540348a31254bcbe95"
+"gideon/tl_string_util_pkg.vhd" = "ee86d6f7b6acb0fefc4b16d487a4fdd81d4062f0c32218bd79483a3ac3a7f3e5"
+"gideon/uci_unit_c64u.vhd" = "e9c94c566faeca03c2e1c8025ee4ee7b7f939ac0a36848627166974fc2694e50"
+"layer2_c64u.v" = "dfce1e814fd6d3373293d4b90945e57d17e30e9912dd460dfd4ce56b6b3b21d0"
+"pktport_core_c64u.v" = "b4a6fad1a6f3e2c19aee89e7fa0a364f40911d643e9c77554f67be52bd6dc1bd"
+"sid_sock_audio_c64u.v" = "a63aa8ccf33b0d05f9d1b17370f8ea5bf6d26dd5b99e2dfbb4eedba42613aa01"
+"stream_mux_c64u.v" = "75ea134647d7014e548054ede68f7bcaf0fb4b48be88dff05546b23378cafffb"
+"udp_audio_c64u.v" = "afc77f06636366a5ee638d89e9cfb331f44b539ba364b9975786dc7631649281"
+"udp_stream_c64u.v" = "c7ec2874ed7a1e30fe69af9bde5b4b62334d570afcda785434a37bbeca75ae88"

@@ -1,0 +1,81 @@
+name = "vc20"
+group = "reference-machines"
+summary = "Commodore VIC-20 from VIC20_MiSTer: layer2, the VHDL machine, TRX glue."
+licence = "GPL-3.0-or-later (ours); upstream per licence_files"
+licence_files = [
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:vic20",
+    "layer2:vc20",
+]
+needs = [
+    "rom:VIC-20 ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-t65",
+    "block:drive-1541-gideon",
+    "block:drive-1541-icepi",
+    "block:io-via6522",
+    "block:sound-redip-sid",
+    "block:video-vic20-m6561",
+]
+used_by = [
+    "vc20",
+]
+files = [
+    "layer2_vc20.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/NOTICE",
+    "rtl/src/vic20.vhd",
+    "rtl/src/vic20_clocks.vhd",
+    "rtl/src/vic20_keyboard.vhd",
+    "rtl/trx/vc20_core.vhd",
+    "rtl/trx/vc20_glue.vhd",
+    "rtl/trx/vc20_pixw.vhd",
+    "rtl/trx/vc20_ram.vhd",
+    "rtl/trx/vc20_regs.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/vc20",
+    "cores/vc20/mono",
+    "cores/vc20/rtl",
+    "cores/vc20/rtl/src",
+    "cores/vc20/rtl/trx",
+]
+
+[machine]
+core = "vc20"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-t65",
+    "drive-1541-gideon",
+    "drive-1541-icepi",
+    "io-via6522",
+    "sound-redip-sid",
+    "video-vic20-m6561",
+]
+
+[sha256]
+"layer2_vc20.v" = "d8670912888c8b8018819c3ec20a0f7f0d1174de7c98150f532e0068dafa19a8"
+"mono/build.sh" = "75b9f6ba40e64dfda1bc03c634633045c45058cc10278708886d2fdf4ae365d9"
+"mono/build_mono.tcl" = "db58f6da40397d8cbf6eb5dd45d3b2c97589bbfa089b4ef2640b9619ca0e15ba"
+"mono/core.toml" = "e9c60b4deb9174f5c200fe70ff467b7eb4b365066a1587fcd77691ccf4c3b41d"
+"rtl/NOTICE" = "b583595673b3a44be08c64909142abcfe2bb4290e94fa58e08be231aa0d2c6f9"
+"rtl/src/vic20.vhd" = "6e467b5da551779ebbaaf32e1c4c152db72225045bd82b5765b225fc65a840fe"
+"rtl/src/vic20_clocks.vhd" = "12d00302d9e3aaf005682520fdd738a742521c626abb32db93386d0b79a8bb22"
+"rtl/src/vic20_keyboard.vhd" = "7ca180b92d1bbaf363853c32e3296dcc31221dccdad8791f20c5d9746bacc571"
+"rtl/trx/vc20_core.vhd" = "2580b24e6e6507b0fb6b378ce03934d113a9c93495a3f2d2ae3a72984d9e1c55"
+"rtl/trx/vc20_glue.vhd" = "53f2d03e4e84ae022a4dddb4a6417b051bd1f10e55b389d45f1c30fcf3a4213b"
+"rtl/trx/vc20_pixw.vhd" = "ee49ed2caf867aa139eaad4226addf7406c835439095569bfd03ecf2f9c99d83"
+"rtl/trx/vc20_ram.vhd" = "b873fc2d91edf5f1b2dc25e577a980550ae11a9e2a2a28efbb6eb8104a6084ea"
+"rtl/trx/vc20_regs.vhd" = "e4f80599cb3828a8a98c6b1131636b3a33f41c199ca5a2ce855d5b1c719963df"

@@ -1,0 +1,72 @@
+name = "diag"
+group = "reference-machines"
+summary = "Port Diagnostics core: pin bank, capture, probes, A/V and pin ROM, own host top fork (mono/top.v) with the diag layer2 beside it."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "machine:port-diagnostics",
+]
+needs = [
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:drive-1541-gideon",
+    "block:io-via6522",
+]
+used_by = [
+    "diag",
+]
+files = [
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "mono/diag_dgin.vh",
+    "mono/layer2_diag.v",
+    "mono/top.v.diff",
+    "rtl/diag_avout.v",
+    "rtl/diag_cap.v",
+    "rtl/diag_pads.v",
+    "rtl/diag_pinrom.v",
+    "rtl/diag_pintab.vh",
+    "rtl/diag_regs.v",
+    "rtl/diag_yc.v",
+    "rtl/pins.toml",
+    "rtl/pot_meas.v",
+    "rtl/probe.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/diag/mono",
+    "cores/diag/rtl",
+]
+
+[machine]
+core = "diag"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "drive-1541-gideon",
+    "io-via6522",
+]
+
+[sha256]
+"mono/build.sh" = "ce2c97efc99bca11727e76a44fb112e4080ade82a4093b52c59f1cb39288df36"
+"mono/build_mono.tcl" = "2a104e0000dc836ddfc79bc37aae561c3862fc40e0f2ba774f91cebb356ce732"
+"mono/core.toml" = "363d5ef35309d00cdc2d70e633286d7923b2ca92cbc4f1274f8c5ea7c4f7e669"
+"mono/diag_dgin.vh" = "504927567f955cf9f7914811dfcaef0d7e111399fbc6eae558ee6f5dc28b9bdf"
+"mono/layer2_diag.v" = "af34d9b713207bbb490cdd1f27b95756ff5b477a3347dac2f981124d08be22f5"
+"mono/top.v.diff" = "7c080a0f988fdae07d058e75020821aae2f4f13055ab391b2b94de07dc8418ac"
+"rtl/diag_avout.v" = "53858ddb11ab3502d63cb5477688783a14dabceb7ee7a94172b2747501ddf4a0"
+"rtl/diag_cap.v" = "c247370f3859e299dd08c2a3da63f8f6b44cbc3039f8aa7ce5bc13c0cbce679c"
+"rtl/diag_pads.v" = "4e197aff2b09f8315a973363e96795f626e81e5bc663694c0f0da41fa8d6046b"
+"rtl/diag_pinrom.v" = "9164386db3e6e4e3cf43762bc8a1616e0684ecd47d5c8c812359a357d559741e"
+"rtl/diag_pintab.vh" = "fef2dc4be47c9fe6640c1d6dd07620467d1a4fca53742db84a9bd6ff15050c27"
+"rtl/diag_regs.v" = "1cbbc3e7c67962608e83469adcc443281777045c32783e1a3be706b251532cf9"
+"rtl/diag_yc.v" = "7e66b74b249ab245ed210b942f9ded2c330a5986d1ed9e14d17ff4e423af0508"
+"rtl/pins.toml" = "b08c82da7d638b02e1113c0bb31f5a0b53d77f6b117b730a010f25c82d2940d0"
+"rtl/pot_meas.v" = "4164138d507e89f0f13caedb1c61401076f7e907186287b93f19f50bd888cfdf"
+"rtl/probe.v" = "23e322cda7cbe6ee74d0cce391a9755871104ac5a7db91294130218fd4323d85"

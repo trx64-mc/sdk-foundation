@@ -1,0 +1,49 @@
+name = "gideon-nano-cpu"
+group = "host-platform"
+summary = "Gideon's tiny 16-bit \"nano\" CPU (the USB host sequencer runs on it)."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+]
+provides = [
+    "cpu:nano",
+]
+needs = [
+    "block:gideon-ip-library",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "nano.vhd",
+    "nano_alu.vhd",
+    "nano_cpu.vhd",
+    "nano_cpu_pkg.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/gideon/fpga/ip/nano_cpu/vhdl_source",
+]
+
+[sha256]
+"nano.vhd" = "87018a91c24acd5320a332bfc35e468eb97bc6ecf1db54c44f5298a71050446d"
+"nano_alu.vhd" = "e06f2dfae07bdb2f1bb559ab24a63a75a89aaf5655ed17f5ab2feb8a103111af"
+"nano_cpu.vhd" = "c82f460dabe9e61482f93eeb588b097df5385b4afc148a69164d538a4c6c0143"
+"nano_cpu_pkg.vhd" = "ff415a4152d31101fdfd78810d103272b0e3c0377886fc50a9515e9a70da9af7"

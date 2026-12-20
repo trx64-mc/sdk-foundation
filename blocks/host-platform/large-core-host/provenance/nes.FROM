@@ -1,0 +1,90 @@
+Copy of the host files cores/nes/mono/build_mono.tcl reads, taken from host/ at commit aa45528c2 (branch t164, T164 hdmi_timing fix included).
+T164 3a Q1 (Alex, 2026-11-01): "Copies instead." A change in host/ does not move this core's cache key or its build; a host fix reaches
+this core only by copying it in here on purpose, then update this line. The files need not equal host/ (no lint compares them).
+Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by build_mono.tcl); overlay.v: the two $readmemh paths point into this folder (mem/).
+T195 (2026-11-09): ui_buttons.v added (copied from host/); top.v, ultimate_sys.vhd and pins.xdc carry the same UI_BUTTON change as host/ (Menu: left and middle, Reset: right, ITU bit 5/7 move).
+
+T189 (2026-11-15): trx_tone.v added (copied from host/); trx_gain.v (25-bit input), top.v and ultimate_sys.vhd carry the same tone-preset change as host/ (register 0x51).
+
+T253 (2026-11-21): top.v (and the core's own mono/top.v where there is one): after i2c_done the P7 keyboard scan drives and reads the 1.8 V bus
+only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same change (Alex approved the host change, T253 D3; the pin, T94 D13). app_i2c.v: its comment says so.
+
+T259 D30 (2026-12-01): the A/V port is the scan-out of the frame buffer at all times, the machine's raster path is gone. av_rgb.v: a copy of host/av_rgb.v, unchanged
+(PORT 1: av_port inside, format 2, parameter AW, 6 / 3 broad vsync lines, the nominal line and the centred window). pix_layer.v: host/pix_layer.v (a_wa 9 bit {pair, word},
+no 128 word limit). hdmi_out.v: the host's, with av_rgb on pix_layer's requester (mode = mode_req's 0x4F0A b1:0, standard = the machine's rate av_v60) and the words av_r / av_g / av_b /
+av_syn_n / av_fb out, as cores/pet/mono/host/hdmi_out.v wires it. mode_req.v: the 0x4F0A register as host/mode_req.v has it (b1:0 mode, b3:2 held, reset 0x01 = RGB), status 0x4F06
+bit 6 set (A/V port present), reads version 2; b4 is not kept. top.v: the AVID_* ports (balls: ../avid_pins.xdc) driven by hdmi_out, AVID_CLK forwarded from sys_clk, av_v60 counted
+from layer 2's raw PPU syncs (mono/core.toml layer2_extra).
+
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
+T275 (2026-12-02, #189): hdmi_enc/packet_picker.sv wraps the IEC 60958 frame counter on the new value (192-frame channel status blocks); host/ not yet.
+
+T259 D34 (2026-12-05): av_rate.v added. Not a host/ file: it exists in cores/nes/mono/host only (a shared file would move every large core's key); the bench cores/nes/sim/run_rate.sh reads the NES one.
+
+Files:
+app_i2c.v
+app_input.v
+av_rate.v
+av_rgb.v
+bling_io.v
+bling_keyboard.v
+bootrom_pkg.vhd
+c64_text.v
+c64u_keyboard.v
+cache_cfg_pkg.vhd
+cal_seq.v
+cart_fill.v
+case_leds.v
+cdce_mode.v
+con_ring.v
+ddr2_ctrl.v
+ddr2_lean.v
+ddr2_pins.xdc
+ddr2_port.v
+dfx_decouple.v
+esp_ctl.v
+flash_gate.vhd
+gideon_vhdl.tcl
+gtp_pins.xdc
+hdmi_enc/LICENSE-APACHE
+hdmi_enc/LICENSE-MIT
+hdmi_enc/audio_clock_regeneration_packet.sv
+hdmi_enc/auxiliary_video_information_info_frame.sv
+hdmi_enc/hdmi.v
+hdmi_enc/packet_assembler.sv
+hdmi_enc/packet_picker.sv
+hdmi_enc/tmds_channel.sv
+hdmi_gtp.v
+hdmi_modes.vh
+hdmi_out.v
+hdmi_timing.v
+i2s_out.v
+jtag_dbg.v
+mem/ovl_font12.mem
+mem/ovl_font8.mem
+mode_ctl.v
+mode_req.v
+overlay.v
+pal_ram.v
+pins.xdc
+pix_layer.v
+pktport_host.v
+portlock_clk.v
+pseudo_dpram_8x32_x7.vhd
+reu_ddr_map.v
+rv_dbg.v
+rv_dcache.vhd
+rv_icache.vhd
+rvlite_wrapper_dc.vhd
+tmds_rep.v
+top.v
+trx_gain.v
+trx_tone.v
+uci_unit.vhd
+ui_buttons.v
+ultimate_sys.vhd
+usb_dpram.vhd
+usb_phy.v
+usb_pins.xdc
+vic_scaler.v

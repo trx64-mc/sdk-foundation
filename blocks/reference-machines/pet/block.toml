@@ -1,0 +1,95 @@
+name = "pet"
+group = "reference-machines"
+summary = "Commodore PET (2001..8096, SuperPET) from Pet2001_Arty and own glue: layer2, video, memory, keys, tape, IEEE port, SuperPET registers."
+licence = "GPL-3.0-or-later (ours); upstream BSD-2-clause"
+licence_files = [
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:pet",
+    "layer2:pet",
+]
+needs = [
+    "rom:PET ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502-skibo",
+    "block:cpu-6502n-gideon",
+    "block:cpu-6809-mc6809is",
+    "block:cpu-t65",
+    "block:drive-1541-gideon",
+    "block:drive-ieee-pet",
+    "block:io-pia6520",
+    "block:io-via6522",
+]
+used_by = [
+    "pet",
+]
+files = [
+    "layer2_pet.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/NOTICE",
+    "rtl/src/pet2001io.v",
+    "rtl/trx/pet_audio.v",
+    "rtl/trx/pet_core.v",
+    "rtl/trx/pet_dblk.v",
+    "rtl/trx/pet_ieee.sv",
+    "rtl/trx/pet_keys.v",
+    "rtl/trx/pet_mem.v",
+    "rtl/trx/pet_padkeys.v",
+    "rtl/trx/pet_pixw.v",
+    "rtl/trx/pet_regs.v",
+    "rtl/trx/pet_spet.v",
+    "rtl/trx/pet_tape.v",
+    "rtl/trx/pet_vid.v",
+    "rtl/trx/pet_win.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/pet",
+    "cores/pet/mono",
+    "cores/pet/rtl",
+    "cores/pet/rtl/src",
+    "cores/pet/rtl/trx",
+]
+
+[machine]
+core = "pet"
+components = [
+    "bus-iec",
+    "cpu-6502-skibo",
+    "cpu-6502n-gideon",
+    "cpu-6809-mc6809is",
+    "cpu-t65",
+    "drive-1541-gideon",
+    "drive-ieee-pet",
+    "io-pia6520",
+    "io-via6522",
+]
+
+[sha256]
+"layer2_pet.v" = "54833614d34918fa625ef20306f9f3d5a2b4cc0509c8c07155a41afcd1f03708"
+"mono/build.sh" = "706b305324157715637f0f0b6753fab823c86eeb025c48a8215b3ba03cf32248"
+"mono/build_mono.tcl" = "094cb4235acb8bd45b121487a9d55cb74741f5bdda7f9b98059fc7cf87ad657d"
+"mono/core.toml" = "1deb2e55400893590cf3b5ec00c6fbb56c2b05dfe17a83887858025264b4bcf4"
+"rtl/NOTICE" = "355b57b716e720ba05830654ee1fb7dd9fa4b19acfd3392554c4aeaf9c123f8c"
+"rtl/src/pet2001io.v" = "20ece663fc85f3d5804f12db732c266c78ba2f5d6e6a5ed25c81ea173ae55157"
+"rtl/trx/pet_audio.v" = "acd86fef0ba137f99c0007bcaa1592189d95fa71aaf37f6dffac05c120eadb0c"
+"rtl/trx/pet_core.v" = "4d11a1ec5ebcc2311cce0dc6a12923f6ebca4ca77a5e41ca5fb0c2f8402e23d3"
+"rtl/trx/pet_dblk.v" = "b8bf224bd6ade45a5ddc4bf496f9c7dbe8f79380e0bc44b78a56898c436bdd9f"
+"rtl/trx/pet_ieee.sv" = "c66b68804e3fac8cc392d5d4d32245441956ac6c783a259a4928b301e01fdaab"
+"rtl/trx/pet_keys.v" = "e88858006f366b5cf5bb6554685e8cdebaba007e1300f66afb4e820d79495c75"
+"rtl/trx/pet_mem.v" = "bd2ea2c91fcc0de355bad70bf91bb261bf282541970fcbc04570539fbd6b68bb"
+"rtl/trx/pet_padkeys.v" = "01a57a233c4738af306ab495e7053318987e787204bad85cac8294ac929f7fca"
+"rtl/trx/pet_pixw.v" = "f6457a8aa0cc650122829e2df49945f327388a35726f058b0b6577a0e8c6c5a4"
+"rtl/trx/pet_regs.v" = "351996d6235c207a8b42643c6f4b7ba26c1bcfe221d92782762f7054293bc3f3"
+"rtl/trx/pet_spet.v" = "088246205cf0a44dca566d5166ed29582b1813d4e5c588c49a77614802142a16"
+"rtl/trx/pet_tape.v" = "b6916f4cf9dbf103b278feb687904f79886e7bd24757fdcf221a8e34adc99de7"
+"rtl/trx/pet_vid.v" = "7e7d6ce63f82c6acb91321ad9cc08e61bd39c83b57d704cc538b7d9fb0204d34"
+"rtl/trx/pet_win.v" = "d70c7b2ef18d488c2923505e7ece26cf3c127c25a23e4b434b002594644ad2ca"

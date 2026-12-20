@@ -1,0 +1,81 @@
+name = "c64-cartridge-port"
+group = "memory-and-mappers"
+summary = "The C64 expansion port: cartridge types, flash/EEPROM emulation, Action Replay PLA, the slot port and the cartridge fill from the application; per-core copies."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c128__PROVENANCE.md",
+]
+provides = [
+    "cart:c64 expansion port",
+    "cart:flash-amd",
+    "cart:eeprom-93c86",
+    "cart:fill from app",
+]
+needs = [
+    "bus:ddr2-port",
+    "bus:c64 expansion",
+]
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "c64_cartridge.v",
+    "c64_flash_amd.v",
+    "c64_eeprom_93c86.v",
+    "c64_action_replay_pla.txt",
+    "c64_action_replay_pla.v",
+    "cart_slot.v",
+    "slot_port.v",
+    "cart_fill.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c64u",
+    "vendor/icepi",
+    "vendor/icepi/c64_action_replay",
+]
+
+[[variant]]
+file = "variants/c128/cart_slot.v"
+of = "cart_slot.v"
+used_by = [
+    "c128",
+]
+differs = "+1 -0 lines"
+origin = "cores/c128/cart_slot_c64u.v"
+
+[[variant]]
+file = "variants/c128/slot_port.v"
+of = "slot_port.v"
+used_by = [
+    "c128",
+]
+differs = "+1 -0 lines"
+origin = "cores/c128/slot_port_c64u.v"
+
+[[variant]]
+file = "variants/c128/cart_fill.v"
+of = "cart_fill.v"
+used_by = [
+    "c128",
+]
+differs = "+1 -0 lines"
+origin = "cores/c128/cart_fill_c64u.v"
+
+[sha256]
+"c64_action_replay_pla.txt" = "ae775dddfacf169aea4020d01e62536609a10741059363f057bed725eda5cf0c"
+"c64_action_replay_pla.v" = "7638ff5d5350a60ce0d4311672d041a3edc98e15f93895e6b900fae49dc0de8b"
+"c64_cartridge.v" = "51377822b4bb38b2c703b79271704a44ca39df019dfb0744add7934c330e1f19"
+"c64_eeprom_93c86.v" = "de9ecb59d185b953f9ec6bed09c5dbd5240210aae2d6678d1100d92f3fcd045c"
+"c64_flash_amd.v" = "4a57108c6ca12a439270423ac86477711c52f659bfb17c7c931373cacadf9eff"
+"cart_fill.v" = "ec046979cfe55edad19f961be063b94d51b7e1a954199509aec200e8e728e124"
+"cart_slot.v" = "f45741993d3c1b9f94774c958b42602a7509a2ca461ee7e041dc5d7202f6cc43"
+"slot_port.v" = "50ebb299d0a1325a190a0913934c2f526e1683372a663af26b5f75f3b3deb983"

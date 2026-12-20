@@ -1,0 +1,29 @@
+name = "video-vic20-m6561"
+group = "video-chips"
+summary = "The VIC 6561 of the VIC-20 (VIC20_MiSTer)."
+licence = "GPL-3.0 (VIC20_MiSTer)"
+licence_files = [
+    "licence/cores__vc20__rtl__NOTICE",
+]
+provides = [
+    "video:vic-i",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "vc20",
+]
+files = [
+    "m6561.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/vc20/rtl/src",
+]
+
+[sha256]
+"m6561.vhd" = "e669dd2ae31043f90430a99225ca219d879c50ace469827d985bbe9b431a3b46"

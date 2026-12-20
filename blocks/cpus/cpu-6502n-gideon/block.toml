@@ -1,0 +1,183 @@
+name = "cpu-6502n-gideon"
+group = "cpus"
+summary = "Gideon's cycle-exact 6502 (6502n): the drive CPU of the 1541; entities carry the prefix drv_ in the host build."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+]
+provides = [
+    "cpu:6502 (1541 CPU)",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "alu.vhd",
+    "bit_cpx_cpy.vhd",
+    "cpu6502.vhd",
+    "data_oper.vhd",
+    "implied.vhd",
+    "pkg_6502_decode.vhd",
+    "pkg_6502_defs.vhd",
+    "pkg_6502_opcodes.vhd",
+    "proc_control.vhd",
+    "proc_core.vhd",
+    "proc_interrupt.vhd",
+    "proc_registers.vhd",
+    "shifter.vhd",
+    "README.md",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/gideon",
+    "vendor/gideon/fpga/6502n/vhdl_source",
+    "vendor/icepi/6502n",
+]
+
+[[variant]]
+file = "variants/icepi/alu.vhd"
+of = "alu.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+3 -3 lines"
+origin = "vendor/icepi/6502n/alu.vhd"
+
+[[variant]]
+file = "variants/icepi/bit_cpx_cpy.vhd"
+of = "bit_cpx_cpy.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+3 -3 lines"
+origin = "vendor/icepi/6502n/bit_cpx_cpy.vhd"
+
+[[variant]]
+file = "variants/icepi/data_oper.vhd"
+of = "data_oper.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+11 -10 lines"
+origin = "vendor/icepi/6502n/data_oper.vhd"
+
+[[variant]]
+file = "variants/icepi/implied.vhd"
+of = "implied.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+5 -5 lines"
+origin = "vendor/icepi/6502n/implied.vhd"
+
+[[variant]]
+file = "variants/icepi/pkg_6502_decode.vhd"
+of = "pkg_6502_decode.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+7 -7 lines"
+origin = "vendor/icepi/6502n/pkg_6502_decode.vhd"
+
+[[variant]]
+file = "variants/icepi/pkg_6502_defs.vhd"
+of = "pkg_6502_defs.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+0 -0 lines"
+origin = "vendor/icepi/6502n/pkg_6502_defs.vhd"
+
+[[variant]]
+file = "variants/icepi/pkg_6502_opcodes.vhd"
+of = "pkg_6502_opcodes.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+0 -0 lines"
+origin = "vendor/icepi/6502n/pkg_6502_opcodes.vhd"
+
+[[variant]]
+file = "variants/icepi/proc_control.vhd"
+of = "proc_control.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+67 -25 lines"
+origin = "vendor/icepi/6502n/proc_control.vhd"
+
+[[variant]]
+file = "variants/icepi/proc_core.vhd"
+of = "proc_core.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+86 -41 lines"
+origin = "vendor/icepi/6502n/proc_core.vhd"
+
+[[variant]]
+file = "variants/icepi/proc_interrupt.vhd"
+of = "proc_interrupt.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+21 -4 lines"
+origin = "vendor/icepi/6502n/proc_interrupt.vhd"
+
+[[variant]]
+file = "variants/icepi/proc_registers.vhd"
+of = "proc_registers.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+115 -8 lines"
+origin = "vendor/icepi/6502n/proc_registers.vhd"
+
+[[variant]]
+file = "variants/icepi/shifter.vhd"
+of = "shifter.vhd"
+used_by = [
+    "icepi",
+]
+differs = "+3 -3 lines"
+origin = "vendor/icepi/6502n/shifter.vhd"
+
+[sha256]
+"README.md" = "29fd75a948166ede2ea8bf819cd9d91fe6f271f6ca949e1a4fb3c013f97027ef"
+"alu.vhd" = "d2ce3685b3fe07656bbe06c14f1f630955e73a8f19c1daa8c6230220a776377c"
+"bit_cpx_cpy.vhd" = "a4300310e725e9ba86498983458c93de9362f9a975250d2fc6eacc28f637c85b"
+"cpu6502.vhd" = "b5a8aae334e04e2805013e07bc0d31881a4501036db8e72b85ccf71addf52dc0"
+"data_oper.vhd" = "0740700e1c9d3fa00b28353e980c7fa79b9068c60925e87c6520202cb7a86234"
+"implied.vhd" = "002c21bb82ee10959da9fca059ac5946ae0d40139931e2defcb212def8ee709f"
+"pkg_6502_decode.vhd" = "d24d4c39b70f7e0f520e3e2fc2b0f16a104046dd132c9ba4bfe6328e124220c9"
+"pkg_6502_defs.vhd" = "03b21bc332040ad3e8fc73ba70c2d33ac90f19575efbff39624b5e53a5bf56a6"
+"pkg_6502_opcodes.vhd" = "a1f0fd20d64797ef15c4f2ad3e2ad57a487efc552bdeaa2e205fc2ee6ca7ecd4"
+"proc_control.vhd" = "56e0c098bc56b6dc9cc842c7c90290deb520b54c726aa0d3df44ed726a80c01a"
+"proc_core.vhd" = "f96d3ee709c27b9db6f2f6ab1836534834239f7723e593d86850cdd0bab2ec8f"
+"proc_interrupt.vhd" = "8a8a59805d74ddf007557fb08616d3d21a0a8f950b5270aabd0890942f43092b"
+"proc_registers.vhd" = "759e3acd3aad3cf94d23fd7642c1f879865cd7b545bd82e1f44d80b2c10e3136"
+"shifter.vhd" = "8dc7db7ea82e158dc8dc09537cb59869d1bafde615fbd50cc45bf7ce772739de"

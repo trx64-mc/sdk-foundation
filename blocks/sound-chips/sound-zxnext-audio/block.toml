@@ -1,0 +1,54 @@
+name = "sound-zxnext-audio"
+group = "sound-chips"
+summary = "Audio of the ZX Spectrum Next: TurboSound (3 AY), SoundDrive, mixer, DAC, PWM, I2S."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__zxnext__rtl__NOTICE",
+    "licence/cores__zxnext__rtl__COPYING",
+    "licence/cores__zxnext__rtl__SHA256SUMS",
+]
+provides = [
+    "sound:turbosound",
+    "sound:soundrive",
+    "audio:i2s",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "zxnext",
+]
+files = [
+    "audio_mixer.vhd",
+    "dac.vhd",
+    "i2s.vhd",
+    "i2s/i2s_master.vhd",
+    "i2s/i2s_receive.vhd",
+    "i2s/i2s_slave.vhd",
+    "i2s/i2s_transmit.vhd",
+    "pwm.vhd",
+    "soundrive.vhd",
+    "turbosound.vhd",
+    "ym2149.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zxnext/rtl/audio",
+    "cores/zxnext/rtl/audio/i2s",
+]
+
+[sha256]
+"audio_mixer.vhd" = "cbfef63ef75539188d831e38fb5d1d9f0f68af44e234068a3260ee6f0c61942e"
+"dac.vhd" = "9bef96119508463eb4c8e0fa60d3a64be7b87f847f6fc5d30eb2d11014a844ca"
+"i2s.vhd" = "d1e8228d462e27efbb708d35c36eb10a413aecf8efb9647eb5b3b65a732d5cd0"
+"i2s/i2s_master.vhd" = "97ffa8b9aa64abb8b5bda008ffe5bc1d98f387cbaa53a2ec3c1a66ee85ba76b2"
+"i2s/i2s_receive.vhd" = "53521a78e51d92bfb249bb91d76ec2ddebb35744438ce8f13138f422fa1b2929"
+"i2s/i2s_slave.vhd" = "baa7c274d559effc3ae228d68c76ad5f3f1bb7f44cd6263efcdca2b0ce1e4167"
+"i2s/i2s_transmit.vhd" = "af4bd4e81559ecaf7dbb9b478870f1040c6209b524341c3212991d28fb2ed554"
+"pwm.vhd" = "113aaf10024300b8c71e7e580f032318f149c6dc95441a4f19afcf392593a633"
+"soundrive.vhd" = "8307ba863862f094616b696515940cdadbdc6db675213c76cee09be19a61176f"
+"turbosound.vhd" = "90a7592134d4f79b6a7be18b08776f36db5fe1070eb84f2cc23f8efd277b0b86"
+"ym2149.vhd" = "f08734b72d5c8f450afb1fc17c9dba80b59b1321958aa078e42f4d6fc4cce422"

@@ -1,0 +1,125 @@
+name = "c64scpu"
+group = "reference-machines"
+summary = "C64 with SuperCPU (65816): C64 skeleton forks, SuperCPU register block, cache, memory and config table, own large-core top fork, analogue A/V path, a trial build (trial/, build scripts only)."
+licence = "GPL-3.0-or-later (ours); upstream per licence_files"
+licence_files = []
+provides = [
+    "machine:c64-supercpu",
+    "layer2:c64scpu",
+]
+needs = [
+    "rom:C64 + SuperCPU ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:c64-cartridge-port",
+    "block:c64-reu",
+    "block:chipset-c64",
+    "block:cpu-6502n-gideon",
+    "block:cpu-6510-icepi",
+    "block:cpu-65816-s816",
+    "block:cpu-t65",
+    "block:drive-1541-gideon",
+    "block:drive-1541-icepi",
+    "block:io-redip-cia-via",
+    "block:io-usb-hid-host",
+    "block:io-via6522",
+    "block:sound-redip-sid",
+    "block:video-vicii-kawari",
+]
+used_by = [
+    "c64scpu",
+]
+files = [
+    "PROVENANCE.md",
+    "c64_core_ooc.xdc",
+    "c64scpu_chr.v",
+    "c64scpu_ddrx.v",
+    "c64scpu_joyswap.v",
+    "c64scpu_ramd.v",
+    "c64scpu_regs.v",
+    "c64scpu_romc.v",
+    "core_sources.tcl",
+    "layer2_c64scpu.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/c64scpu_avout.v",
+    "mono/core.toml",
+    "mono/stubs/con_ring_stub.v",
+    "mono/stubs/overlay_stub.v",
+    "mono/top.v.diff",
+    "scpu_cache.v",
+    "scpu_cfgtab.txt",
+    "scpu_cfgtab.v",
+    "scpu_mem.v",
+    "scpu_pport.v",
+    "trial/build_trial.tcl",
+    "trial/build_trial_lib.tcl",
+    "trial/cells.tcl",
+    "trial/ooc.tcl",
+    "trial/run_trial.sh",
+    "trial/scpu_cpu816.vhd",
+    "trial/scpu_trial.v",
+]
+note = "trial/reports (Vivado reports) are not copied."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64scpu",
+    "cores/c64scpu/mono",
+    "cores/c64scpu/mono/stubs",
+    "cores/c64scpu/trial",
+]
+
+[machine]
+core = "c64scpu"
+components = [
+    "bus-iec",
+    "c64-cartridge-port",
+    "c64-reu",
+    "chipset-c64",
+    "cpu-6502n-gideon",
+    "cpu-6510-icepi",
+    "cpu-65816-s816",
+    "cpu-t65",
+    "drive-1541-gideon",
+    "drive-1541-icepi",
+    "io-redip-cia-via",
+    "io-usb-hid-host",
+    "io-via6522",
+    "sound-redip-sid",
+    "video-vicii-kawari",
+]
+
+[sha256]
+"PROVENANCE.md" = "bfd666897f0a3ebd9fc64627dc85928ae5a8a37c46987a35c18d67f73ae54775"
+"c64_core_ooc.xdc" = "2a9074f49c76abe2af671fe8103e5475ead2c0182ff8b5c9426551cd43ccf005"
+"c64scpu_chr.v" = "f898aa21c43ceb63577ef6541f9fe6dfe8fe6c6fa627e41cda1c543bc987cfc0"
+"c64scpu_ddrx.v" = "4c5a7540950d453c7469baf9b59fb6a190713070dcef76d512524b1708750499"
+"c64scpu_joyswap.v" = "ba2e0f61d43ed1161ffc8f8a12fd877e2cab58cc5cfdd30001141f64f6196bab"
+"c64scpu_ramd.v" = "97036e3437b3888f29c1ee15623b08da7a140be4475a4555c78b09bd02e02f8e"
+"c64scpu_regs.v" = "1b0bf08a845095e086652b08ee09f61f1f70717b5674b23de147b79bc315a0e8"
+"c64scpu_romc.v" = "e045d12a736af87bfae96287458b3c5cfb3bedf0e6cad47f572af6206a4468a3"
+"core_sources.tcl" = "6dd47deab839e51b3b2c4829c012ac586a72da81a95b4a688edd89cf98f9d87c"
+"layer2_c64scpu.v" = "d5ebb176c3424d18f79d78eada66dd5dedd168c19432534ba9abc6e60b05c111"
+"mono/build.sh" = "b10156f792b22c74051638bad043dfa47301039c485eac512e0a3529121a6447"
+"mono/build_mono.tcl" = "016d49225d7fcbe871441496abacd3169b29163aeba3ed87153b66c50d676689"
+"mono/c64scpu_avout.v" = "1cb82e600c979272655728bcdb5b7aab034fb1bf55a4d04e50476f8ef02c8d45"
+"mono/core.toml" = "0f88fa7941122ef335f2fff5accf7271b1dfcd293a9b452d1a8000ce76857021"
+"mono/stubs/con_ring_stub.v" = "99783b3ad477e7950f7245fccc54e9e660832e6bafd5e7bc74b2bae66691141d"
+"mono/stubs/overlay_stub.v" = "2adb11d98742f48e4920ba3911ef3473eb6f00a9b5a50a43b3d8f84ad2f8d8d3"
+"mono/top.v.diff" = "1cdf995f9162c6a289e1ac9832fd420148d221d851547da8a079083ef48a5216"
+"scpu_cache.v" = "f01b58fa99b44c35331c886ff4581e41aeff3a99b718bfe9d8cbd595758c6d29"
+"scpu_cfgtab.txt" = "f568013f66664fe5ce392a8e663ceb700c6599c6e0f6df3064b9ada60120a2cb"
+"scpu_cfgtab.v" = "5ff28ad82bf4bcc9e27dcbc4cebb35c7d2022e707d363c31d955402535e321e7"
+"scpu_mem.v" = "f96640fe1fe9674ec30ec79b23910d6b0a72b0e4980da7a509c6a0fb336c5b77"
+"scpu_pport.v" = "1bc05f5c35bc5367c6180ae2e6d51b21d74a97f95ac7d145d605fa8ce9b6b823"
+"trial/build_trial.tcl" = "59422ab669bbbb13242996394c75e0c1466aafaa4d6a9951d2da993f53b5895d"
+"trial/build_trial_lib.tcl" = "6dcd2242ad3266e1b59a8eae6e7b86874b21baf0a5ba9031faee14b414ead38d"
+"trial/cells.tcl" = "3f26a09c502ff5d8ed85fa997709eaa6ea1d980af0aa335264ee38d45c7a1ce1"
+"trial/ooc.tcl" = "a2995df53d15347a17bd3c2c962ed7af6349315d42b79723ce9aeada58f87b09"
+"trial/run_trial.sh" = "019f9b7376036ab234f3405b5793f537a61024cb5eddb6799b2af1bb524a367a"
+"trial/scpu_cpu816.vhd" = "c2b42649ef9a45c7ab53b14513196faaa13dcefcd37e1684d0479fe783d03260"
+"trial/scpu_trial.v" = "1970bf19a99e76315c08afb9f2dbc4cc2f233f36dffb68b2294ecd765eebe72c"

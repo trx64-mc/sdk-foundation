@@ -1,0 +1,1459 @@
+name = "large-core-host"
+group = "host-platform"
+summary = "The host half of every large core: board pins, clocks, DDR2, HDMI and A/V out, audio out, USB, network, buttons, the RISC-V system with the menu app interface, and top.v that instantiates the machine as layer2."
+licence = "GPL-3.0-or-later (hdmi_enc: MIT or Apache-2.0)"
+licence_files = [
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+    "licence/cores__amiga__rtl__NOTICE",
+    "licence/cores__amiga1200__rtl__NOTICE",
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__c264__rtl__NOTICE",
+    "licence/cores__c264__rtl__LICENSE",
+    "licence/cores__c64scpu__PROVENANCE.md",
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+    "licence/cores__nes__rtl__NOTICE",
+    "licence/cores__nes__rtl__COPYING",
+    "licence/cores__nes__rtl__SHA256SUMS",
+    "licence/cores__pet__rtl__NOTICE",
+    "licence/cores__vc20__rtl__NOTICE",
+    "licence/cores__zx__rtl__NOTICE",
+    "licence/cores__zx__rtl__COPYING",
+    "licence/cores__zx__rtl__SHA256SUMS",
+    "licence/cores__zxnext__rtl__NOTICE",
+    "licence/cores__zxnext__rtl__COPYING",
+    "licence/cores__zxnext__rtl__SHA256SUMS",
+    "hdmi_enc/LICENSE-APACHE",
+    "hdmi_enc/LICENSE-MIT",
+]
+provides = [
+    "top:large-core",
+    "port:layer2-instance",
+    "hdmi-out",
+    "av-port-out",
+    "audio-out:i2s+hdmi",
+    "ddr2:mig-less",
+    "riscv:rvlite+ultimate_sys",
+    "usb-host:ulpi",
+    "ethernet:rmii",
+    "overlay:menu",
+    "board:c64u-pins",
+]
+needs = [
+    "machine:layer2 (ports of contract/layer2_ports.txt)",
+    "block:gideon-* (VHDL list: gideon_vhdl.tcl)",
+    "block:trx-* (cart_fill, iec_bus, trx_io, trx_sys, dma_win, trx_engine, drv_dbg are read from cores/common)",
+    "block:av-port (av_port.v)",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "app_i2c.v",
+    "app_input.v",
+    "av_rgb.v",
+    "bling_io.v",
+    "bling_keyboard.v",
+    "bootrom_pkg.vhd",
+    "c64_text.v",
+    "c64u_keyboard.v",
+    "cache_cfg_pkg.vhd",
+    "cal_seq.v",
+    "cart_fill.v",
+    "case_leds.v",
+    "cdce_mode.v",
+    "con_ring.v",
+    "ddr2_ctrl.v",
+    "ddr2_lean.v",
+    "ddr2_pins.xdc",
+    "ddr2_port.v",
+    "dfx_decouple.v",
+    "esp_ctl.v",
+    "flash_gate.vhd",
+    "gideon_vhdl.tcl",
+    "gtp_pins.xdc",
+    "hdmi_enc/LICENSE-APACHE",
+    "hdmi_enc/LICENSE-MIT",
+    "hdmi_enc/audio_clock_regeneration_packet.sv",
+    "hdmi_enc/auxiliary_video_information_info_frame.sv",
+    "hdmi_enc/hdmi.v",
+    "hdmi_enc/packet_assembler.sv",
+    "hdmi_enc/packet_picker.sv",
+    "hdmi_enc/tmds_channel.sv",
+    "hdmi_gtp.v",
+    "hdmi_modes.vh",
+    "hdmi_out.v",
+    "hdmi_timing.v",
+    "i2s_out.v",
+    "jtag_dbg.v",
+    "mem/ovl_font12.mem",
+    "mem/ovl_font8.mem",
+    "mode_ctl.v",
+    "mode_req.v",
+    "overlay.v",
+    "pal_ram.v",
+    "pins.xdc",
+    "pix_layer.v",
+    "pktport_host.v",
+    "portlock_clk.v",
+    "pseudo_dpram_8x32_x7.vhd",
+    "reu_ddr_map.v",
+    "rv_dbg.v",
+    "rv_dcache.vhd",
+    "rv_icache.vhd",
+    "rvlite_wrapper_dc.vhd",
+    "tmds_rep.v",
+    "top.v",
+    "trx_gain.v",
+    "trx_tone.v",
+    "uci_unit.vhd",
+    "ui_buttons.v",
+    "ultimate_sys.vhd",
+    "usb_dpram.vhd",
+    "usb_phy.v",
+    "usb_pins.xdc",
+    "vic_scaler.v",
+    "hdmi_modes_amiga.vh",
+    "scpu_hdmi_modes.vh",
+    "aud_mon.v",
+    "hdmi_enc/audio_sample_packet.sv",
+    "hdmi_enc/cts_fix_calc.sv",
+    "av_rate.v",
+    "contract/layer2_ports.txt",
+    "contract/VERSION",
+]
+note = "The reference copy is the SNES copy (most files shared with other copies, measured: DEVIATIONS.md). Each other copy deviates in the files listed in DEVIATIONS.md; those files are kept as variants/<core>/<file>. contract/layer2_ports.txt and VERSION are the core-example copy (as of MultiCore 2fa7d7f0)."
+provenance = [
+    "provenance/amiga.FROM",
+    "provenance/amiga1200.FROM",
+    "provenance/c128.FROM",
+    "provenance/c264.FROM",
+    "provenance/c64scpu.FROM",
+    "provenance/cpc.FROM",
+    "provenance/diag.FROM",
+    "provenance/neogeo.FROM",
+    "provenance/nes.FROM",
+    "provenance/pet.FROM",
+    "provenance/snes.FROM",
+    "provenance/vc20.FROM",
+    "provenance/zx.FROM",
+    "provenance/zxnext.FROM",
+    "provenance/core-example.FROM",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/amiga/mono/host",
+    "cores/amiga/mono/host/hdmi_enc",
+    "cores/amiga/mono/host/mem",
+    "cores/amiga1200/mono/host",
+    "cores/amiga1200/mono/host/hdmi_enc",
+    "cores/amiga1200/mono/host/mem",
+    "cores/c128/mono",
+    "cores/c128/mono/host",
+    "cores/c128/mono/host/hdmi_enc",
+    "cores/c128/mono/host/mem",
+    "cores/c264/mono/host",
+    "cores/c264/mono/host/hdmi_enc",
+    "cores/c264/mono/host/mem",
+    "cores/c64scpu/mono",
+    "cores/c64scpu/mono/host",
+    "cores/c64scpu/mono/host/hdmi_enc",
+    "cores/c64scpu/mono/host/mem",
+    "cores/cpc/mono/host",
+    "cores/cpc/mono/host/hdmi_enc",
+    "cores/cpc/mono/host/mem",
+    "cores/diag/mono",
+    "cores/diag/mono/host",
+    "cores/diag/mono/host/hdmi_enc",
+    "cores/diag/mono/host/mem",
+    "cores/neogeo/mono",
+    "cores/neogeo/mono/host",
+    "cores/neogeo/mono/host/hdmi_enc",
+    "cores/neogeo/mono/host/mem",
+    "cores/nes/mono/host",
+    "cores/nes/mono/host/hdmi_enc",
+    "cores/nes/mono/host/mem",
+    "cores/pet/mono/host",
+    "cores/pet/mono/host/hdmi_enc",
+    "cores/pet/mono/host/mem",
+    "cores/snes/mono/host",
+    "cores/snes/mono/host/hdmi_enc",
+    "cores/snes/mono/host/mem",
+    "cores/vc20/mono/host",
+    "cores/vc20/mono/host/hdmi_enc",
+    "cores/vc20/mono/host/mem",
+    "cores/zx/mono/host",
+    "cores/zx/mono/host/hdmi_enc",
+    "cores/zx/mono/host/mem",
+    "cores/zxnext/mono/host",
+    "cores/zxnext/mono/host/hdmi_enc",
+    "cores/zxnext/mono/host/mem",
+    "host",
+    "host/hdmi_enc",
+    "host/mem",
+]
+
+[[part]]
+name = "top-and-contract"
+summary = "top.v instantiates the machine as layer2 and ties every other part together; the port list it offers the machine."
+files = [
+    "top.v",
+    "contract/layer2_ports.txt",
+    "contract/VERSION",
+]
+provides = [
+    "top:large-core",
+    "port:layer2-instance (247 ports)",
+]
+needs = [
+    "machine:layer2",
+]
+
+[[part]]
+name = "clocks-and-modes"
+summary = "PLL programming for the HDMI mode (CDCE I2C), the mode tables, the locked pixel clock."
+files = [
+    "cdce_mode.v",
+    "hdmi_modes.vh",
+    "portlock_clk.v",
+    "hdmi_modes_amiga.vh",
+    "scpu_hdmi_modes.vh",
+]
+provides = [
+    "clock:pix per mode",
+    "pll:cdce913",
+]
+needs = [
+    "pins:CDCE I2C",
+]
+
+[[part]]
+name = "hdmi-out"
+summary = "HDMI transmitter path: timing, mode control and request, picture scaler, TMDS repeat, GTP serialisers, the forked hdl-util encoder."
+files = [
+    "gtp_pins.xdc",
+    "hdmi_enc/LICENSE-APACHE",
+    "hdmi_enc/LICENSE-MIT",
+    "hdmi_enc/audio_clock_regeneration_packet.sv",
+    "hdmi_enc/auxiliary_video_information_info_frame.sv",
+    "hdmi_enc/hdmi.v",
+    "hdmi_enc/packet_assembler.sv",
+    "hdmi_enc/packet_picker.sv",
+    "hdmi_enc/tmds_channel.sv",
+    "hdmi_gtp.v",
+    "hdmi_out.v",
+    "hdmi_timing.v",
+    "mode_ctl.v",
+    "mode_req.v",
+    "pal_ram.v",
+    "tmds_rep.v",
+    "vic_scaler.v",
+    "hdmi_enc/audio_sample_packet.sv",
+    "hdmi_enc/cts_fix_calc.sv",
+]
+provides = [
+    "hdmi-out:480p..1080p",
+    "hdmi-audio",
+    "scaler:vic-frame-locked",
+]
+needs = [
+    "machine:video pixel stream or frame buffer",
+    "pins:GTP",
+]
+
+[[part]]
+name = "frame-buffer-and-overlay"
+summary = "Pixel layer (frame buffer in DDR2, the app's picture), menu overlay with fonts, C64 text layer, and the scan-out used by the A/V port."
+files = [
+    "av_rgb.v",
+    "c64_text.v",
+    "mem/ovl_font12.mem",
+    "mem/ovl_font8.mem",
+    "overlay.v",
+    "pix_layer.v",
+    "av_rate.v",
+]
+provides = [
+    "overlay:menu",
+    "framebuffer:ddr2 scan-out",
+    "av-scanout:15kHz",
+]
+needs = [
+    "bus:ddr2-port",
+    "block:av-port",
+]
+
+[[part]]
+name = "audio-out"
+summary = "Audio to the codec (I2S) and to HDMI: volume, tone presets, monitor."
+files = [
+    "i2s_out.v",
+    "trx_gain.v",
+    "trx_tone.v",
+    "aud_mon.v",
+]
+provides = [
+    "audio-out:i2s",
+    "audio:volume",
+    "audio:tone",
+]
+needs = [
+    "machine:audio samples",
+    "pins:AUDIO_*",
+]
+
+[[part]]
+name = "ddr2-memory"
+summary = "DDR2 controller without MIG (calibration, PHY, ports) and the arbiter that shares it between the RISC-V, the machine and the picture."
+files = [
+    "cal_seq.v",
+    "ddr2_ctrl.v",
+    "ddr2_lean.v",
+    "ddr2_pins.xdc",
+    "ddr2_port.v",
+    "reu_ddr_map.v",
+]
+provides = [
+    "ddr2:port",
+    "ddr2:mig-less",
+]
+needs = [
+    "pins:DDR2",
+]
+
+[[part]]
+name = "riscv-system"
+summary = "The RISC-V application processor system (ultimate_sys) with caches, boot ROM package, debug master, console ring and UCI unit; the VHDL file list of Gideon's blocks."
+files = [
+    "bootrom_pkg.vhd",
+    "cache_cfg_pkg.vhd",
+    "con_ring.v",
+    "gideon_vhdl.tcl",
+    "jtag_dbg.v",
+    "pseudo_dpram_8x32_x7.vhd",
+    "rv_dbg.v",
+    "rv_dcache.vhd",
+    "rv_icache.vhd",
+    "rvlite_wrapper_dc.vhd",
+    "uci_unit.vhd",
+    "ultimate_sys.vhd",
+    "usb_dpram.vhd",
+]
+provides = [
+    "riscv:app cpu",
+    "app-registers:0x4Fxx",
+    "jtag:debug master",
+]
+needs = [
+    "block:gideon-rvlite-cpu",
+    "block:gideon-ip-library",
+    "block:gideon-usb2-host",
+    "block:gideon-ethernet-rmii",
+]
+
+[[part]]
+name = "usb"
+summary = "ULPI PHY interface and pins of the USB host."
+files = [
+    "usb_phy.v",
+    "usb_pins.xdc",
+]
+provides = [
+    "usb-host:ulpi",
+]
+needs = [
+    "pins:ULPI",
+    "block:gideon-usb2-host",
+]
+
+[[part]]
+name = "board-io"
+summary = "Board pins and the user-facing I/O: buttons, case LEDs, Bling board, keyboard and joystick scan, app I2C, ESP32 control, the keys the app may inject."
+files = [
+    "app_i2c.v",
+    "app_input.v",
+    "bling_io.v",
+    "bling_keyboard.v",
+    "c64u_keyboard.v",
+    "case_leds.v",
+    "esp_ctl.v",
+    "pins.xdc",
+    "ui_buttons.v",
+]
+provides = [
+    "board:c64u pins",
+    "keyboard:c64 matrix",
+    "led:case+bling",
+    "buttons:menu+reset",
+]
+needs = [
+    "pins:KBJOY_*, BLING_*, LED_*",
+]
+
+[[part]]
+name = "boot-and-machine-interface"
+summary = "Flash write guard, the cartridge fill from the app, the packet port to the machine and the DFX leftovers the large-core top still instantiates."
+files = [
+    "cart_fill.v",
+    "dfx_decouple.v",
+    "flash_gate.vhd",
+    "pktport_host.v",
+]
+provides = [
+    "flash:guard",
+    "cart:fill from app",
+]
+needs = [
+    "pins:flash SPI",
+    "machine:cart ports",
+]
+
+[consumers]
+core_example = "blocks/host of trx64-mc/core-example, as of MultiCore 2fa7d7f08322ed428bc1f88fb678381a4316213a"
+deviations = "DEVIATIONS.md"
+
+[[variant]]
+file = "variants/vc20/app_input.v"
+of = "app_input.v"
+used_by = [
+    "core-example",
+    "vc20",
+]
+differs = "+27 -2 lines"
+origin = "cores/vc20/mono/host/app_input.v"
+
+[[variant]]
+file = "variants/neogeo/av_rgb.v"
+of = "av_rgb.v"
+used_by = [
+    "neogeo",
+]
+differs = "+3 -2 lines"
+origin = "cores/neogeo/mono/host/av_rgb.v"
+
+[[variant]]
+file = "variants/pet/av_rgb.v"
+of = "av_rgb.v"
+used_by = [
+    "pet",
+]
+differs = "+3 -2 lines"
+origin = "cores/pet/mono/host/av_rgb.v"
+
+[[variant]]
+file = "variants/host/av_rgb.v"
+of = "av_rgb.v"
+used_by = [
+    "host",
+]
+differs = "+1 -1 lines"
+origin = "host/av_rgb.v"
+
+[[variant]]
+file = "variants/core-example/bling_keyboard.v"
+of = "bling_keyboard.v"
+used_by = [
+    "core-example",
+    "host",
+]
+differs = "+2 -1 lines"
+origin = "core-example blocks/host"
+
+[[variant]]
+file = "variants/vc20/bootrom_pkg.vhd"
+of = "bootrom_pkg.vhd"
+used_by = [
+    "core-example",
+    "host",
+    "vc20",
+]
+differs = "+116 -116 lines"
+origin = "cores/vc20/mono/host/bootrom_pkg.vhd"
+
+[[variant]]
+file = "variants/host/bootrom_pkg.vhd"
+of = "bootrom_pkg.vhd"
+used_by = [
+    "host",
+]
+differs = "+175 -175 lines"
+origin = "host/bootrom_pkg.vhd"
+
+[[variant]]
+file = "variants/c64scpu/c64_text.v"
+of = "c64_text.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+32 -33 lines"
+origin = "cores/c64scpu/mono/host/c64_text.v"
+
+[[variant]]
+file = "variants/c128-fork/cache_cfg_pkg.vhd"
+of = "cache_cfg_pkg.vhd"
+used_by = [
+    "c128",
+]
+differs = "+5 -3 lines"
+origin = "cores/c128/mono/cache_cfg_pkg.vhd"
+
+[[variant]]
+file = "variants/c64scpu-fork/cache_cfg_pkg.vhd"
+of = "cache_cfg_pkg.vhd"
+used_by = [
+    "c64scpu",
+]
+differs = "+5 -3 lines"
+origin = "cores/c64scpu/mono/cache_cfg_pkg.vhd"
+
+[[variant]]
+file = "variants/neogeo-fork/cache_cfg_pkg.vhd"
+of = "cache_cfg_pkg.vhd"
+used_by = [
+    "neogeo",
+]
+differs = "+5 -3 lines"
+origin = "cores/neogeo/mono/cache_cfg_pkg.vhd"
+
+[[variant]]
+file = "variants/amiga/cdce_mode.v"
+of = "cdce_mode.v"
+used_by = [
+    "amiga",
+    "amiga1200",
+]
+differs = "+2 -2 lines"
+origin = "cores/amiga/mono/host/cdce_mode.v"
+
+[[variant]]
+file = "variants/c64scpu/cdce_mode.v"
+of = "cdce_mode.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+22 -17 lines"
+origin = "cores/c64scpu/mono/host/cdce_mode.v"
+
+[[variant]]
+file = "variants/c128/ddr2_port.v"
+of = "ddr2_port.v"
+used_by = [
+    "c128",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/mono/host/ddr2_port.v"
+
+[[variant]]
+file = "variants/core-example/gideon_vhdl.tcl"
+of = "gideon_vhdl.tcl"
+used_by = [
+    "core-example",
+]
+differs = "+6 -6 lines"
+origin = "core-example blocks/host"
+
+[[variant]]
+file = "variants/host/gideon_vhdl.tcl"
+of = "gideon_vhdl.tcl"
+used_by = [
+    "host",
+]
+differs = "+7 -29 lines"
+origin = "host/gideon_vhdl.tcl"
+
+[[variant]]
+file = "variants/c128/hdmi_enc/audio_clock_regeneration_packet.sv"
+of = "hdmi_enc/audio_clock_regeneration_packet.sv"
+used_by = [
+    "c128",
+    "c64scpu",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/mono/host/hdmi_enc/audio_clock_regeneration_packet.sv"
+
+[[variant]]
+file = "variants/diag/hdmi_enc/audio_clock_regeneration_packet.sv"
+of = "hdmi_enc/audio_clock_regeneration_packet.sv"
+used_by = [
+    "diag",
+]
+differs = "+31 -14 lines"
+origin = "cores/diag/mono/host/hdmi_enc/audio_clock_regeneration_packet.sv"
+
+[[variant]]
+file = "variants/c128/hdmi_enc/auxiliary_video_information_info_frame.sv"
+of = "hdmi_enc/auxiliary_video_information_info_frame.sv"
+used_by = [
+    "c128",
+    "c64scpu",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/mono/host/hdmi_enc/auxiliary_video_information_info_frame.sv"
+
+[[variant]]
+file = "variants/c128/hdmi_enc/hdmi.v"
+of = "hdmi_enc/hdmi.v"
+used_by = [
+    "c128",
+]
+differs = "+6 -6 lines"
+origin = "cores/c128/mono/host/hdmi_enc/hdmi.v"
+
+[[variant]]
+file = "variants/c64scpu/hdmi_enc/hdmi.v"
+of = "hdmi_enc/hdmi.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+11 -7 lines"
+origin = "cores/c64scpu/mono/host/hdmi_enc/hdmi.v"
+
+[[variant]]
+file = "variants/diag/hdmi_enc/hdmi.v"
+of = "hdmi_enc/hdmi.v"
+used_by = [
+    "diag",
+]
+differs = "+27 -5 lines"
+origin = "cores/diag/mono/host/hdmi_enc/hdmi.v"
+
+[[variant]]
+file = "variants/vc20/hdmi_enc/hdmi.v"
+of = "hdmi_enc/hdmi.v"
+used_by = [
+    "core-example",
+    "host",
+    "vc20",
+]
+differs = "+5 -1 lines"
+origin = "cores/vc20/mono/host/hdmi_enc/hdmi.v"
+
+[[variant]]
+file = "variants/c128/hdmi_enc/packet_assembler.sv"
+of = "hdmi_enc/packet_assembler.sv"
+used_by = [
+    "c128",
+    "c64scpu",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/mono/host/hdmi_enc/packet_assembler.sv"
+
+[[variant]]
+file = "variants/c128/hdmi_enc/packet_picker.sv"
+of = "hdmi_enc/packet_picker.sv"
+used_by = [
+    "c128",
+    "c64scpu",
+]
+differs = "+3 -3 lines"
+origin = "cores/c128/mono/host/hdmi_enc/packet_picker.sv"
+
+[[variant]]
+file = "variants/diag/hdmi_enc/packet_picker.sv"
+of = "hdmi_enc/packet_picker.sv"
+used_by = [
+    "diag",
+]
+differs = "+16 -15 lines"
+origin = "cores/diag/mono/host/hdmi_enc/packet_picker.sv"
+
+[[variant]]
+file = "variants/nes/hdmi_enc/packet_picker.sv"
+of = "hdmi_enc/packet_picker.sv"
+used_by = [
+    "nes",
+]
+differs = "+3 -3 lines"
+origin = "cores/nes/mono/host/hdmi_enc/packet_picker.sv"
+
+[[variant]]
+file = "variants/c128/hdmi_enc/tmds_channel.sv"
+of = "hdmi_enc/tmds_channel.sv"
+used_by = [
+    "c128",
+    "c64scpu",
+]
+differs = "+1 -1 lines"
+origin = "cores/c128/mono/host/hdmi_enc/tmds_channel.sv"
+
+[[variant]]
+file = "variants/amiga/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "amiga",
+]
+differs = "+18 -22 lines"
+origin = "cores/amiga/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/amiga1200/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+13 -21 lines"
+origin = "cores/amiga1200/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/c128/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "c128",
+]
+differs = "+32 -28 lines"
+origin = "cores/c128/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/c264/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "c264",
+]
+differs = "+13 -18 lines"
+origin = "cores/c264/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/c64scpu/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+75 -96 lines"
+origin = "cores/c64scpu/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/cpc/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "cpc",
+]
+differs = "+20 -24 lines"
+origin = "cores/cpc/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/diag/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "diag",
+]
+differs = "+31 -48 lines"
+origin = "cores/diag/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/neogeo/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "neogeo",
+]
+differs = "+2 -2 lines"
+origin = "cores/neogeo/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/nes/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "nes",
+]
+differs = "+9 -18 lines"
+origin = "cores/nes/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/pet/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "pet",
+]
+differs = "+20 -24 lines"
+origin = "cores/pet/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/vc20/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "core-example",
+    "vc20",
+]
+differs = "+25 -27 lines"
+origin = "cores/vc20/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/zx/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "zx",
+]
+differs = "+20 -24 lines"
+origin = "cores/zx/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/zxnext/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "zxnext",
+]
+differs = "+10 -18 lines"
+origin = "cores/zxnext/mono/host/hdmi_out.v"
+
+[[variant]]
+file = "variants/host/hdmi_out.v"
+of = "hdmi_out.v"
+used_by = [
+    "host",
+]
+differs = "+43 -92 lines"
+origin = "host/hdmi_out.v"
+
+[[variant]]
+file = "variants/amiga/hdmi_timing.v"
+of = "hdmi_timing.v"
+used_by = [
+    "amiga",
+    "amiga1200",
+]
+differs = "+74 -8 lines"
+origin = "cores/amiga/mono/host/hdmi_timing.v"
+
+[[variant]]
+file = "variants/c128/hdmi_timing.v"
+of = "hdmi_timing.v"
+used_by = [
+    "c128",
+]
+differs = "+2 -2 lines"
+origin = "cores/c128/mono/host/hdmi_timing.v"
+
+[[variant]]
+file = "variants/c64scpu/hdmi_timing.v"
+of = "hdmi_timing.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+22 -17 lines"
+origin = "cores/c64scpu/mono/host/hdmi_timing.v"
+
+[[variant]]
+file = "variants/neogeo/hdmi_timing.v"
+of = "hdmi_timing.v"
+used_by = [
+    "neogeo",
+]
+differs = "+4 -3 lines"
+origin = "cores/neogeo/mono/host/hdmi_timing.v"
+
+[[variant]]
+file = "variants/amiga/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "amiga",
+    "amiga1200",
+]
+differs = "+31 -19 lines"
+origin = "cores/amiga/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/c128/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "c128",
+]
+differs = "+12 -12 lines"
+origin = "cores/c128/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/c264/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "c264",
+]
+differs = "+3 -3 lines"
+origin = "cores/c264/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/c64scpu/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+76 -39 lines"
+origin = "cores/c64scpu/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/cpc/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "cpc",
+]
+differs = "+2 -2 lines"
+origin = "cores/cpc/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/diag/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "diag",
+]
+differs = "+6 -21 lines"
+origin = "cores/diag/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/nes/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "nes",
+]
+differs = "+7 -8 lines"
+origin = "cores/nes/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/vc20/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "core-example",
+    "host",
+    "vc20",
+]
+differs = "+2 -4 lines"
+origin = "cores/vc20/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/zx/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "zx",
+]
+differs = "+2 -2 lines"
+origin = "cores/zx/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/zxnext/mode_req.v"
+of = "mode_req.v"
+used_by = [
+    "zxnext",
+]
+differs = "+2 -2 lines"
+origin = "cores/zxnext/mono/host/mode_req.v"
+
+[[variant]]
+file = "variants/amiga/overlay.v"
+of = "overlay.v"
+used_by = [
+    "amiga",
+    "amiga1200",
+]
+differs = "+2 -2 lines"
+origin = "cores/amiga/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/c128/overlay.v"
+of = "overlay.v"
+used_by = [
+    "c128",
+]
+differs = "+2 -2 lines"
+origin = "cores/c128/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/c264/overlay.v"
+of = "overlay.v"
+used_by = [
+    "c264",
+]
+differs = "+2 -2 lines"
+origin = "cores/c264/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/c64scpu/overlay.v"
+of = "overlay.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+2 -2 lines"
+origin = "cores/c64scpu/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/cpc/overlay.v"
+of = "overlay.v"
+used_by = [
+    "cpc",
+]
+differs = "+2 -2 lines"
+origin = "cores/cpc/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/diag/overlay.v"
+of = "overlay.v"
+used_by = [
+    "diag",
+]
+differs = "+2 -2 lines"
+origin = "cores/diag/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/neogeo/overlay.v"
+of = "overlay.v"
+used_by = [
+    "neogeo",
+]
+differs = "+2 -2 lines"
+origin = "cores/neogeo/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/nes/overlay.v"
+of = "overlay.v"
+used_by = [
+    "nes",
+]
+differs = "+2 -2 lines"
+origin = "cores/nes/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/pet/overlay.v"
+of = "overlay.v"
+used_by = [
+    "pet",
+]
+differs = "+2 -2 lines"
+origin = "cores/pet/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/vc20/overlay.v"
+of = "overlay.v"
+used_by = [
+    "vc20",
+]
+differs = "+2 -2 lines"
+origin = "cores/vc20/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/zx/overlay.v"
+of = "overlay.v"
+used_by = [
+    "zx",
+]
+differs = "+2 -2 lines"
+origin = "cores/zx/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/zxnext/overlay.v"
+of = "overlay.v"
+used_by = [
+    "zxnext",
+]
+differs = "+2 -2 lines"
+origin = "cores/zxnext/mono/host/overlay.v"
+
+[[variant]]
+file = "variants/core-example/overlay.v"
+of = "overlay.v"
+used_by = [
+    "core-example",
+    "host",
+]
+differs = "+2 -2 lines"
+origin = "core-example blocks/host"
+
+[[variant]]
+file = "variants/diag/pins.xdc"
+of = "pins.xdc"
+used_by = [
+    "diag",
+]
+differs = "+3 -0 lines"
+origin = "cores/diag/mono/host/pins.xdc"
+
+[[variant]]
+file = "variants/vc20/pins.xdc"
+of = "pins.xdc"
+used_by = [
+    "vc20",
+]
+differs = "+32 -0 lines"
+origin = "cores/vc20/mono/host/pins.xdc"
+
+[[variant]]
+file = "variants/core-example/pins.xdc"
+of = "pins.xdc"
+used_by = [
+    "core-example",
+]
+differs = "+45 -4 lines"
+origin = "core-example blocks/host"
+
+[[variant]]
+file = "variants/host/pins.xdc"
+of = "pins.xdc"
+used_by = [
+    "host",
+]
+differs = "+50 -15 lines"
+origin = "host/pins.xdc"
+
+[[variant]]
+file = "variants/amiga/pix_layer.v"
+of = "pix_layer.v"
+used_by = [
+    "amiga",
+    "amiga1200",
+]
+differs = "+49 -21 lines"
+origin = "cores/amiga/mono/host/pix_layer.v"
+
+[[variant]]
+file = "variants/c128/pix_layer.v"
+of = "pix_layer.v"
+used_by = [
+    "c128",
+]
+differs = "+85 -56 lines"
+origin = "cores/c128/mono/host/pix_layer.v"
+
+[[variant]]
+file = "variants/diag/pix_layer.v"
+of = "pix_layer.v"
+used_by = [
+    "diag",
+]
+differs = "+8 -69 lines"
+origin = "cores/diag/mono/host/pix_layer.v"
+
+[[variant]]
+file = "variants/vc20/pix_layer.v"
+of = "pix_layer.v"
+used_by = [
+    "core-example",
+    "vc20",
+]
+differs = "+19 -7 lines"
+origin = "cores/vc20/mono/host/pix_layer.v"
+
+[[variant]]
+file = "variants/host/pix_layer.v"
+of = "pix_layer.v"
+used_by = [
+    "host",
+]
+differs = "+20 -8 lines"
+origin = "host/pix_layer.v"
+
+[[variant]]
+file = "variants/host/rv_dcache.vhd"
+of = "rv_dcache.vhd"
+used_by = [
+    "host",
+]
+differs = "+1 -1 lines"
+origin = "host/rv_dcache.vhd"
+
+[[variant]]
+file = "variants/host/rv_icache.vhd"
+of = "rv_icache.vhd"
+used_by = [
+    "host",
+]
+differs = "+1 -1 lines"
+origin = "host/rv_icache.vhd"
+
+[[variant]]
+file = "variants/amiga/top.v"
+of = "top.v"
+used_by = [
+    "amiga",
+]
+differs = "+19 -8 lines"
+origin = "cores/amiga/mono/host/top.v"
+
+[[variant]]
+file = "variants/amiga1200/top.v"
+of = "top.v"
+used_by = [
+    "amiga1200",
+]
+differs = "+22 -8 lines"
+origin = "cores/amiga1200/mono/host/top.v"
+
+[[variant]]
+file = "variants/c128/top.v"
+of = "top.v"
+used_by = [
+    "c128",
+    "diag",
+]
+differs = "+3 -16 lines"
+origin = "cores/c128/mono/host/top.v"
+
+[[variant]]
+file = "variants/c264/top.v"
+of = "top.v"
+used_by = [
+    "c264",
+]
+differs = "+6 -9 lines"
+origin = "cores/c264/mono/host/top.v"
+
+[[variant]]
+file = "variants/c64scpu/top.v"
+of = "top.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+4 -17 lines"
+origin = "cores/c64scpu/mono/host/top.v"
+
+[[variant]]
+file = "variants/cpc/top.v"
+of = "top.v"
+used_by = [
+    "cpc",
+]
+differs = "+6 -9 lines"
+origin = "cores/cpc/mono/host/top.v"
+
+[[variant]]
+file = "variants/neogeo/top.v"
+of = "top.v"
+used_by = [
+    "neogeo",
+]
+differs = "+8 -10 lines"
+origin = "cores/neogeo/mono/host/top.v"
+
+[[variant]]
+file = "variants/nes/top.v"
+of = "top.v"
+used_by = [
+    "nes",
+]
+differs = "+19 -6 lines"
+origin = "cores/nes/mono/host/top.v"
+
+[[variant]]
+file = "variants/pet/top.v"
+of = "top.v"
+used_by = [
+    "pet",
+]
+differs = "+8 -11 lines"
+origin = "cores/pet/mono/host/top.v"
+
+[[variant]]
+file = "variants/vc20/top.v"
+of = "top.v"
+used_by = [
+    "vc20",
+]
+differs = "+57 -22 lines"
+origin = "cores/vc20/mono/host/top.v"
+
+[[variant]]
+file = "variants/zx/top.v"
+of = "top.v"
+used_by = [
+    "zx",
+]
+differs = "+8 -11 lines"
+origin = "cores/zx/mono/host/top.v"
+
+[[variant]]
+file = "variants/zxnext/top.v"
+of = "top.v"
+used_by = [
+    "zxnext",
+]
+differs = "+11 -11 lines"
+origin = "cores/zxnext/mono/host/top.v"
+
+[[variant]]
+file = "variants/core-example/top.v"
+of = "top.v"
+used_by = [
+    "core-example",
+]
+differs = "+83 -50 lines"
+origin = "core-example blocks/host"
+
+[[variant]]
+file = "variants/host/top.v"
+of = "top.v"
+used_by = [
+    "host",
+]
+differs = "+181 -1112 lines"
+origin = "host/top.v"
+
+[[variant]]
+file = "variants/c128-fork/top.v"
+of = "top.v"
+used_by = [
+    "c128",
+]
+differs = "+30 -14 lines"
+origin = "cores/c128/mono/top.v"
+
+[[variant]]
+file = "variants/c64scpu-fork/top.v"
+of = "top.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+33 -20 lines"
+origin = "cores/c64scpu/mono/top.v"
+
+[[variant]]
+file = "variants/diag-fork/top.v"
+of = "top.v"
+used_by = [
+    "diag",
+]
+differs = "+91 -60 lines"
+origin = "cores/diag/mono/top.v"
+
+[[variant]]
+file = "variants/neogeo/trx_gain.v"
+of = "trx_gain.v"
+used_by = [
+    "neogeo",
+]
+differs = "+10 -10 lines"
+origin = "cores/neogeo/mono/host/trx_gain.v"
+
+[[variant]]
+file = "variants/c128/ultimate_sys.vhd"
+of = "ultimate_sys.vhd"
+used_by = [
+    "c128",
+]
+differs = "+4 -0 lines"
+origin = "cores/c128/mono/host/ultimate_sys.vhd"
+
+[[variant]]
+file = "variants/neogeo/ultimate_sys.vhd"
+of = "ultimate_sys.vhd"
+used_by = [
+    "neogeo",
+]
+differs = "+0 -6 lines"
+origin = "cores/neogeo/mono/host/ultimate_sys.vhd"
+
+[[variant]]
+file = "variants/vc20/ultimate_sys.vhd"
+of = "ultimate_sys.vhd"
+used_by = [
+    "core-example",
+    "vc20",
+]
+differs = "+26 -0 lines"
+origin = "cores/vc20/mono/host/ultimate_sys.vhd"
+
+[[variant]]
+file = "variants/host/ultimate_sys.vhd"
+of = "ultimate_sys.vhd"
+used_by = [
+    "host",
+]
+differs = "+62 -677 lines"
+origin = "host/ultimate_sys.vhd"
+
+[[variant]]
+file = "variants/c64scpu/vic_scaler.v"
+of = "vic_scaler.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+205 -167 lines"
+origin = "cores/c64scpu/mono/host/vic_scaler.v"
+
+[sha256]
+"app_i2c.v" = "505afb25cf9d0824d61dce57192dd38a3b24cbb1a1df09eb97749b20144ffb7e"
+"app_input.v" = "1a2728b74605c52ed1497f11707268b378c55dbcee03a90c9184b4e621c51d06"
+"aud_mon.v" = "36c646b9e25956724a53bef3360ac2378b8eb382c4d67b66f29da580034bc4ae"
+"av_rate.v" = "177ce0001a5956a688c55cec105281b271b68503dbe06552d8473e6c51e499bb"
+"av_rgb.v" = "429e46a4f436bad774273620fdd3ad4c56f2c1a007f8be433d015e90b2d6bd5a"
+"bling_io.v" = "eba3d176bdb815ed0e996c74f4ddc685ca8f55a5a3f5e472f0f26f081b3e5ead"
+"bling_keyboard.v" = "afe37d0ac7b18313cf40d1e3ec5c5889bd63b775f3410104f72d01379a472ee4"
+"bootrom_pkg.vhd" = "23af547c23e6bfdceda087c3f48fecf800be3b485dfb4701e706a3219a9ebd33"
+"c64_text.v" = "32d91c43e9d011f15c7e0fbe14bf07e7f5f841676f21398b2ce320584c63e9b2"
+"c64u_keyboard.v" = "1e8d852d2ba4bc78be537b87b064dbed0713047317397ecdbf9210d5f29e5a9c"
+"cache_cfg_pkg.vhd" = "67a1cf45d1d470533ffa3534d001c92142c36011919759d2c5cbbdbdcb3978e9"
+"cal_seq.v" = "c007f73250cd72b6850d894222d0891a62026883a5adead472fdb9026bc62236"
+"cart_fill.v" = "234c00a1e1e1e07312682477ab5afea643bc533e2ff6fcd97204d9aa645f201d"
+"case_leds.v" = "22b0d1a93de85f2e23c0b3e5617790cb25cb42dea46575e161fecc7cbcebccba"
+"cdce_mode.v" = "38c385347918ba079946873cb82d82e4cf99ab0ead4d08afc7ba58e51ba13512"
+"con_ring.v" = "64140e6e8d80a39f4bfaaaa767aa611987a495ccd8b8a5fa7559915269dcd4b3"
+"contract/VERSION" = "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
+"contract/layer2_ports.txt" = "aaf4073dbc784db4acd7e6cbf27fcf23f184121aff66c6d2c8eac4001d4083db"
+"ddr2_ctrl.v" = "96814a264252bbd07cf2dec49b0b75f520907af2634877ee090160d0af51acad"
+"ddr2_lean.v" = "c58e7384237ccb9176aa84f06a2bf86a0ed2bf34f8e3640b546bdad5a9a64b87"
+"ddr2_pins.xdc" = "fe8a80feaaf6349cfcfdbb7e83547a1f07ecf922d25d9af7916515525546a691"
+"ddr2_port.v" = "470bf676b4fe289cb9c4f7f651347d1f17b46a15b1a7ec6cd40a94f2289916fb"
+"dfx_decouple.v" = "a41ee63ac2564793e0a5ed4d0c358dc8c1b1745d37128f50b6b6759f3a4fbda9"
+"esp_ctl.v" = "e57b38bcf8c61a9c27fd2be1bd432cf0db8008218a737811c0bcc68ffe88b562"
+"flash_gate.vhd" = "8e116d2031628c6610f268394d8ac33541f0a8a1c3d2b791798072080c685490"
+"gideon_vhdl.tcl" = "1ca451ab716e70bf6e4eb12950078b73813c9c943f1ca4734cfebf3d3ea60134"
+"gtp_pins.xdc" = "15c16bfc09b3312791c94c1538b62c471a3f7958920dc3ebafd0925eaff7edba"
+"hdmi_enc/LICENSE-APACHE" = "7c6c1ea9fbe1f376e2fc1ff4b0e5fe3f9896dd41f9fff101b7e69994a55f0d56"
+"hdmi_enc/LICENSE-MIT" = "b39d2287911147fbe58a5a288aa0f2a38b4459575e168551c2a3e3853e01536d"
+"hdmi_enc/audio_clock_regeneration_packet.sv" = "c07e7b7b928792464d69f34d41b56fec380d2c4829f66bd864db383a2f326464"
+"hdmi_enc/audio_sample_packet.sv" = "9e8a7b610dc405b64ab6ded41048b73464e41e3b173843b7fc8cac17507a7685"
+"hdmi_enc/auxiliary_video_information_info_frame.sv" = "67a76d1f52e149306115f67180874bdfd63cd64def86ea3bc8124f83cedd412d"
+"hdmi_enc/cts_fix_calc.sv" = "6371e9cbadd221c39cabfad482bdfa0e96e0093893ac84832b75edfa303ce82a"
+"hdmi_enc/hdmi.v" = "ea73b4f3edd0c4c5aa3b92205620342ba4568ac509ddc66f00164051051e49a6"
+"hdmi_enc/packet_assembler.sv" = "9345b3f303b4fed881a06856d62e43b93ba64376f50ca93165d0111e600ee822"
+"hdmi_enc/packet_picker.sv" = "b73a96bc5dc89ad9df82d0757883edb5e70038d6638857d6459a65c69662d083"
+"hdmi_enc/tmds_channel.sv" = "24bc60b92e12b2b9b9ab1a5f52ef6785a3f582aa40f3771015c1ac46d1086d91"
+"hdmi_gtp.v" = "d651cc7d8c165b14bf7767b19e3eee942b180bddf01df0c9f2f090bf20bdda0c"
+"hdmi_modes.vh" = "adbd0161c4b2753a779de42a67280326e3544b04c493b7e6fed600593d45d768"
+"hdmi_modes_amiga.vh" = "52ddc8f2cf70eeeeef19250bd271fee0442cd309d49412753395a4675a9bc86f"
+"hdmi_out.v" = "2e305cd726aa5ddfc975459e10365425b956fa759168aae427f4aa5f6bda0e27"
+"hdmi_timing.v" = "7bdb192f5dec5bb8cb38058025882dc7401ad9b7c56e7805ee54a7b101ed190a"
+"i2s_out.v" = "a4e956a4c64ea7388944879b624320167744eb02ecb1fb7c8f69734a0e7f19bc"
+"jtag_dbg.v" = "5562d6d760c1db985049915cb1b43ba89b0fba37e2eef8da7f81860d7c0870e9"
+"mem/ovl_font12.mem" = "a2e0a48430d58b6cd9b1af6e2095c83a5a2406c4d0516027faecfca052a2e3d4"
+"mem/ovl_font8.mem" = "73dd4f5861066a09dbdb1c7dc80ce8e5667374aac1e38ed6712ce144fd537aa4"
+"mode_ctl.v" = "c4de6fd49be113c941fa5a3685f42e0dcc5cd307de557ba81b16daf0c0a3ca6d"
+"mode_req.v" = "166aa061a1bea60715486973268ccbc5ab1ba6ddfaba1c9cf726f3d85a31719d"
+"overlay.v" = "7d4febd5271b0efb6a341ba78cedc3837ee42092897d8ab0dd846e23c2bc621c"
+"pal_ram.v" = "edfad4b74fb88e9c122f74d2359b11e69ca56a50e6ad6c956744656b6e1a37bd"
+"pins.xdc" = "4285a41fb9db6ab860be263191ba739110a3cf20e22a16496595c2aa7957632f"
+"pix_layer.v" = "8a6bd970465bdac750580fda1e0e9229c6748e00569881c0d01fbf26e72c5ab9"
+"pktport_host.v" = "1992075a38a2f9641193fcfa67cc8d104e9df46955d24a6fe783d70312535809"
+"portlock_clk.v" = "9557a50c17396c6f9ae13413486ad33ff042e9ee558107f2d1e4e0e973ae7ba8"
+"pseudo_dpram_8x32_x7.vhd" = "dcd5b331c2c0928a24750e90a370a973f9d7a52410693286ca9da3c61b7201c1"
+"reu_ddr_map.v" = "79086cfb382b6cdb5242f674b4ad65ae072ebe446a5380cb4d32af68e0c029bf"
+"rv_dbg.v" = "32579aa9737ea91b8bee0b72004a25b5d157701ccf98895d435c65861d07e5f5"
+"rv_dcache.vhd" = "a1cdb64201875efe2f02c434002e6e0bf461706fb0fbf8d9cd49a488dc1b376d"
+"rv_icache.vhd" = "6bdb07d1de94fa277d5a9a814c0f8718075ff06b816a49a347e97c49170d631e"
+"rvlite_wrapper_dc.vhd" = "28012962994c96b5426fe792929eb64468cd8990b183573dd0d49f35f215f3d9"
+"scpu_hdmi_modes.vh" = "49f11c391d5c1b62c2d00e128b424a7d5b6a3cd07b290623c871fad6609baf73"
+"tmds_rep.v" = "e03eb52fc0bb63b5d80b1163e2ef1b9c6367ba2ce1dc3c3bec5cb70edfa12eed"
+"top.v" = "7983db46ccc672d25d2743ef99b6286d875d0796cb9b8fc88266bb6877d29c2c"
+"trx_gain.v" = "fcd5d2eb97271b07cd1f69459ac0d71cbfab026778e744644537b7e093fde497"
+"trx_tone.v" = "c705f7e9bf822a32804c871d649016b72d93aaab998b9aa980b423861b81121a"
+"uci_unit.vhd" = "705179702e4be82a2d0235d6c9cb1706f79dedadcdbab760fd7c1219e697fc2a"
+"ui_buttons.v" = "c275c19ecf8826bce31eb0a7e4cddd49ef3b7b4fc2124d188a1ef5055217bb03"
+"ultimate_sys.vhd" = "677c80f22174fa511322cb6657d806756ef0dd869930b0fef79963c00bd35a57"
+"usb_dpram.vhd" = "a82bd587f45786ffffdc016840d1b388e74f1d5ad663d0d91f5d1089b4c37af0"
+"usb_phy.v" = "edf86e3ce3ad9783da85f123a61ba31a3a3ba59403c67a730522e5c3bbf26a82"
+"usb_pins.xdc" = "a54bef36e0616d4a55b58e5838c1d909aca4e0110cead44879c516c1bd3a99e2"
+"vic_scaler.v" = "256ffaa8d4cd613d603e058316ab82eb42959f03ff75958f09a402f026e28e6e"

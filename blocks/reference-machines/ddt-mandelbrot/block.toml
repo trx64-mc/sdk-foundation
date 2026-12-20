@@ -1,0 +1,130 @@
+name = "ddt-mandelbrot"
+group = "reference-machines"
+summary = "DDT's Mandelbrot demo as a core: his engines (CC BY 4.0), our glue and own host top (it has no layer2 instance; mono/top.v)."
+licence = "GPL-3.0-or-later (ours); CC BY 4.0 (DDT engines)"
+licence_files = [
+    "NOTICE",
+    "mono/host/hdmi_enc/LICENSE-APACHE",
+    "mono/host/hdmi_enc/LICENSE-MIT",
+]
+provides = [
+    "machine:mandelbrot-demo",
+]
+needs = [
+    "block:cdce-pll via mono/host copy (cdce_mode.v, hdmi_enc, hdmi_timing)",
+    "block:menu-host (own top)",
+]
+used_by = [
+    "ddt_mandel",
+]
+files = [
+    "NOTICE",
+    "mem/palette_rgb565_256.hex",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "mono/ddt_hdmi.v",
+    "mono/ddt_mandel_hd.v",
+    "mono/host/cdce_mode.v",
+    "mono/host/ddt_hdmi_modes.vh",
+    "mono/host/gtp_pins.xdc",
+    "mono/host/hdmi_enc/LICENSE-APACHE",
+    "mono/host/hdmi_enc/LICENSE-MIT",
+    "mono/host/hdmi_enc/audio_clock_regeneration_packet.sv",
+    "mono/host/hdmi_enc/auxiliary_video_information_info_frame.sv",
+    "mono/host/hdmi_enc/hdmi.v",
+    "mono/host/hdmi_enc/packet_assembler.sv",
+    "mono/host/hdmi_enc/packet_picker.sv",
+    "mono/host/hdmi_enc/tmds_channel.sv",
+    "mono/host/hdmi_gtp.v",
+    "mono/host/hdmi_timing.v",
+    "mono/host/tmds_rep.v",
+    "mono/mem/ovl_font8.mem",
+    "mono/pins.xdc",
+    "mono/top.v",
+    "rtl/SHA256SUMS",
+    "rtl/fb_bram_dma.sv",
+    "rtl/fb_scanline_writer.sv",
+    "rtl/fb_scanline_writer.sv.diff",
+    "rtl/framebuffer_bram.sv",
+    "rtl/joystick_buttons.sv",
+    "rtl/linebuf_iter8.sv",
+    "rtl/palette_yuv_256.hex",
+    "rtl/pixel_gen_mandelbrot.sv",
+    "rtl/pixel_gen_mandelbrot.sv.diff",
+    "rtl/screen_matrix.v",
+    "rtl/screen_matrix.v.diff",
+    "trx/c64_font_rom.v",
+    "trx/ddt_clk_load.v",
+    "trx/ddt_dots.v",
+    "trx/ddt_pixw.v",
+    "trx/ddt_regs.v",
+    "trx/fb_scanline_writer.sv",
+    "trx/pixel_gen_mandelbrot.sv",
+    "trx/screen_matrix.v",
+]
+note = "Its mono/host holds only a reduced set of host files (7), not the large-core host; those are not part of large-core-host."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/ddt_mandel",
+    "cores/ddt_mandel/mem",
+    "cores/ddt_mandel/mono",
+    "cores/ddt_mandel/mono/host",
+    "cores/ddt_mandel/mono/host/hdmi_enc",
+    "cores/ddt_mandel/mono/mem",
+    "cores/ddt_mandel/rtl",
+    "cores/ddt_mandel/trx",
+]
+
+[machine]
+core = "ddt_mandel"
+components = []
+
+[sha256]
+"NOTICE" = "1f81a4d952ec3926c61b21effeb9b3f7048c24c2ba3355ce6f5a8a27cffaef12"
+"mem/palette_rgb565_256.hex" = "5ebab04244c950936591fe431a1072e5a1f8d7114c3aabed284dc7864406bf9a"
+"mono/build.sh" = "d9ed36796315e63ba5e68a2c55b52a4a659ac0fb74fa76bc01bf144d539d3483"
+"mono/build_mono.tcl" = "12ef270a3540f7d2c6c954c627ddeaa38d82490dc640d1ed3c8bb56c0625d11d"
+"mono/core.toml" = "bd253927349285020ceffd8f41b9eefe4abec1558a332888984dd2c90b8dd37e"
+"mono/ddt_hdmi.v" = "00424f3e615a7dedbe38337fbb56ceb2e1236f737346e0439253f2503afc4543"
+"mono/ddt_mandel_hd.v" = "9993dfec534475d1f3f250532d61ad6a094ca0e84b79f0b87026e8da0a4a650f"
+"mono/host/cdce_mode.v" = "970dada52e30f5f98f0ad61feb68bef171b95274cddab61e9e5b0b043c373ab2"
+"mono/host/ddt_hdmi_modes.vh" = "adbd0161c4b2753a779de42a67280326e3544b04c493b7e6fed600593d45d768"
+"mono/host/gtp_pins.xdc" = "15c16bfc09b3312791c94c1538b62c471a3f7958920dc3ebafd0925eaff7edba"
+"mono/host/hdmi_enc/LICENSE-APACHE" = "7c6c1ea9fbe1f376e2fc1ff4b0e5fe3f9896dd41f9fff101b7e69994a55f0d56"
+"mono/host/hdmi_enc/LICENSE-MIT" = "b39d2287911147fbe58a5a288aa0f2a38b4459575e168551c2a3e3853e01536d"
+"mono/host/hdmi_enc/audio_clock_regeneration_packet.sv" = "c07e7b7b928792464d69f34d41b56fec380d2c4829f66bd864db383a2f326464"
+"mono/host/hdmi_enc/auxiliary_video_information_info_frame.sv" = "67a76d1f52e149306115f67180874bdfd63cd64def86ea3bc8124f83cedd412d"
+"mono/host/hdmi_enc/hdmi.v" = "01c1a19750bd1e69f6c3bfe304d0ad366ebdfaf63ad526ce8a83b0d7d573fe25"
+"mono/host/hdmi_enc/packet_assembler.sv" = "9345b3f303b4fed881a06856d62e43b93ba64376f50ca93165d0111e600ee822"
+"mono/host/hdmi_enc/packet_picker.sv" = "b73a96bc5dc89ad9df82d0757883edb5e70038d6638857d6459a65c69662d083"
+"mono/host/hdmi_enc/tmds_channel.sv" = "24bc60b92e12b2b9b9ab1a5f52ef6785a3f582aa40f3771015c1ac46d1086d91"
+"mono/host/hdmi_gtp.v" = "d651cc7d8c165b14bf7767b19e3eee942b180bddf01df0c9f2f090bf20bdda0c"
+"mono/host/hdmi_timing.v" = "9992ccd20b30001b5dbca974a6b73ab46f6d8f0c16b0d3b7774f1dc9071c58a1"
+"mono/host/tmds_rep.v" = "e03eb52fc0bb63b5d80b1163e2ef1b9c6367ba2ce1dc3c3bec5cb70edfa12eed"
+"mono/mem/ovl_font8.mem" = "73dd4f5861066a09dbdb1c7dc80ce8e5667374aac1e38ed6712ce144fd537aa4"
+"mono/pins.xdc" = "c1d7d0fc85b68bfc3e969b91671377cb9b11c615c045d6ffd7b17e5475ffd1ae"
+"mono/top.v" = "cb48b48f3f5a039e44cca87fc7505156956d974d55e6c68844ad16e7cde70556"
+"rtl/SHA256SUMS" = "905bbd897dc8ad33c70205e08513fe4dc92f0146fa0224465f5f96fac9e341a2"
+"rtl/fb_bram_dma.sv" = "18be0055b1cabb1ae84b91d5ca5a84c9d161c903fb28de3905800c50647ffcd9"
+"rtl/fb_scanline_writer.sv" = "fb6488579a1f6631dd7e7754d230402d98cb9eeb2ab2b144bac21137af259a5a"
+"rtl/fb_scanline_writer.sv.diff" = "b17a777ebb9a322cf0eb3e8ca169f33781d8ddfd28a21af71475732d98ffc54d"
+"rtl/framebuffer_bram.sv" = "69479ad82ba519e30e37fa762770994fbd3b7d745dc650fa1d4d86514e78be83"
+"rtl/joystick_buttons.sv" = "91e277526e3e5f97d0185ba6e884091d2c3cd3fcb6387c553b60dc9ae0788cfe"
+"rtl/linebuf_iter8.sv" = "7d71ecd6089613fae5b346101e92916c22dc165af9f5d23ec709ef31725ae532"
+"rtl/palette_yuv_256.hex" = "6a1411f457f5cbeaf8c1e6e0ffaef3dcd6c3ec836d06acd5d02df2c3fc5542ce"
+"rtl/pixel_gen_mandelbrot.sv" = "bdab6ff280f39c3afa7d964836e0b722e6c211e1b6b1517edc15baf5ecca5636"
+"rtl/pixel_gen_mandelbrot.sv.diff" = "157775c03c60d518efc8b07987a71f528a165d8672f09a945c4b709cd18614d2"
+"rtl/screen_matrix.v" = "79043e975257c5a8d0eb2362328416e73c1e9884a6846ffb73bcf710ef5906ce"
+"rtl/screen_matrix.v.diff" = "d6bb44d34df97e2f55404a523cddc06e2728b0a6fbab050636bd1e18b015ec52"
+"trx/c64_font_rom.v" = "3c0df6d472f6fade62e651ec6a0f249e3b248c0e3fcd1d6648c3197caa486d00"
+"trx/ddt_clk_load.v" = "2a6b5382064a849baedc2963332702500b01afa19d6f3d94efe684a2656cf29e"
+"trx/ddt_dots.v" = "e61c4db9b171d01d71a4b9bc154adc68b31c00533fe0b96b9ee79d9076d05770"
+"trx/ddt_pixw.v" = "0b69b0548561b9b53a40f564d0185e7e9ecf3832e744c16a2c8208c4a21611a0"
+"trx/ddt_regs.v" = "b7083635a5368102db70ab4e2f10c4faf97fdac94c31218fd3f3cdb9fdbf7dcc"
+"trx/fb_scanline_writer.sv" = "8bbe60555d0d838779463777bd121bf3526c61ba2fd00bc5bd993adbf1fee3ac"
+"trx/pixel_gen_mandelbrot.sv" = "9a3f715257c69e8f1d7d188341d24001cbc3d3993244ec8145934f4e33a28f96"
+"trx/screen_matrix.v" = "a0443155930c59e15bdcba72b96a9fc4526865d331c5bea8fc46a23daa4c6279"

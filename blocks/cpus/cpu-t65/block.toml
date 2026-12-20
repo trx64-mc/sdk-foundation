@@ -1,0 +1,155 @@
+name = "cpu-t65"
+group = "cpus"
+summary = "T65: 6502 / 65C02 CPU in VHDL (Daniel Wallner and others). Four copies from different MiSTer cores; variants differ in small fixes."
+licence = "BSD-style (Daniel Wallner), GPL-compatible"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "licence/cores__c264__rtl__NOTICE",
+    "licence/cores__c264__rtl__LICENSE",
+    "licence/cores__pet__rtl__NOTICE",
+    "licence/cores__vc20__rtl__NOTICE",
+    "licence/cores__nes__rtl__NOTICE",
+    "licence/cores__nes__rtl__COPYING",
+    "licence/cores__nes__rtl__SHA256SUMS",
+]
+provides = [
+    "cpu:6502",
+    "cpu:65c02",
+    "cpu:6510 (with port wrapper)",
+]
+needs = [
+    "clock:enable",
+    "bus:8-bit data, 16-bit address",
+]
+used_by = [
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "nes",
+    "pet",
+    "vc20",
+]
+files = [
+    "T65.vhd",
+    "T65_ALU.vhd",
+    "T65_MCode.vhd",
+    "T65_Pack.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c264/rtl/src/t65",
+    "cores/nes/rtl/t65",
+    "cores/pet/rtl/src/t65",
+    "cores/vc20/rtl/src/t65",
+    "vendor/icepi/T65",
+]
+
+[[variant]]
+file = "variants/c264/T65.vhd"
+of = "T65.vhd"
+used_by = [
+    "c264",
+]
+differs = "+11 -1 lines"
+origin = "cores/c264/rtl/src/t65/T65.vhd"
+
+[[variant]]
+file = "variants/pet/T65.vhd"
+of = "T65.vhd"
+used_by = [
+    "pet",
+]
+differs = "+25 -39 lines"
+origin = "cores/pet/rtl/src/t65/T65.vhd"
+
+[[variant]]
+file = "variants/vc20/T65.vhd"
+of = "T65.vhd"
+used_by = [
+    "vc20",
+]
+differs = "+25 -39 lines"
+origin = "cores/vc20/rtl/src/t65/T65.vhd"
+
+[[variant]]
+file = "variants/nes/T65.vhd"
+of = "T65.vhd"
+used_by = [
+    "nes",
+]
+differs = "+178 -95 lines"
+origin = "cores/nes/rtl/t65/T65.vhd"
+
+[[variant]]
+file = "variants/c264/T65_ALU.vhd"
+of = "T65_ALU.vhd"
+used_by = [
+    "c264",
+]
+differs = "+6 -2 lines"
+origin = "cores/c264/rtl/src/t65/T65_ALU.vhd"
+
+[[variant]]
+file = "variants/vc20/T65_ALU.vhd"
+of = "T65_ALU.vhd"
+used_by = [
+    "vc20",
+]
+differs = "+0 -0 lines"
+origin = "cores/vc20/rtl/src/t65/T65_ALU.vhd"
+
+[[variant]]
+file = "variants/c264/T65_MCode.vhd"
+of = "T65_MCode.vhd"
+used_by = [
+    "c264",
+]
+differs = "+0 -1 lines"
+origin = "cores/c264/rtl/src/t65/T65_MCode.vhd"
+
+[[variant]]
+file = "variants/vc20/T65_MCode.vhd"
+of = "T65_MCode.vhd"
+used_by = [
+    "vc20",
+]
+differs = "+0 -0 lines"
+origin = "cores/vc20/rtl/src/t65/T65_MCode.vhd"
+
+[[variant]]
+file = "variants/nes/T65_MCode.vhd"
+of = "T65_MCode.vhd"
+used_by = [
+    "nes",
+]
+differs = "+8 -2 lines"
+origin = "cores/nes/rtl/t65/T65_MCode.vhd"
+
+[[variant]]
+file = "variants/vc20/T65_Pack.vhd"
+of = "T65_Pack.vhd"
+used_by = [
+    "vc20",
+]
+differs = "+0 -0 lines"
+origin = "cores/vc20/rtl/src/t65/T65_Pack.vhd"
+
+[[variant]]
+file = "variants/nes/T65_Pack.vhd"
+of = "T65_Pack.vhd"
+used_by = [
+    "nes",
+]
+differs = "+0 -1 lines"
+origin = "cores/nes/rtl/t65/T65_Pack.vhd"
+
+[sha256]
+"T65.vhd" = "2d0089eeceb22238ce494d019c9961603150bb8d7cba24b625523f6a0cbbe5dd"
+"T65_ALU.vhd" = "78981177465d777e54bc0fed6e71542503ef7ee1cf6ff2965bd980417000acf7"
+"T65_MCode.vhd" = "baae03802d2a8b7392996667334cdc94df4e733bab418b6e05fc31441ff6ef07"
+"T65_Pack.vhd" = "1d9b584832dba92d57e6510675791daa1ef737f349ebe145db1fe31c24675dfa"

@@ -1,0 +1,31 @@
+name = "video-zx-ula"
+group = "video-chips"
+summary = "The ZX Spectrum ULA (Sorgelig): timing, Timex, ULA+, Pentagon."
+licence = "GPL-3.0-or-later (Sorgelig)"
+licence_files = [
+    "licence/cores__zx__rtl__NOTICE",
+    "licence/cores__zx__rtl__COPYING",
+    "licence/cores__zx__rtl__SHA256SUMS",
+]
+provides = [
+    "video:zx-ula",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "zx",
+]
+files = [
+    "ula.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/zx/rtl",
+]
+
+[sha256]
+"ula.sv" = "f2180fc05c004a5745c06da654353828d0da63c2d2b00048954954cc42ea4714"

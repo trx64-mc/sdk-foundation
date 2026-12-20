@@ -1,0 +1,25 @@
+name = "drive-leds-map"
+group = "drives-and-buses"
+summary = "Maps drive activity to the case LEDs."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "led:drive-map",
+]
+needs = []
+used_by = [
+    "c1541",
+]
+files = [
+    "drive_leds_map.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c1541",
+]
+
+[sha256]
+"drive_leds_map.v" = "13b99bcd1b4bc562d48a5905d6d61af312c0ae4d366e233f793585700214f5f3"

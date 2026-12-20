@@ -1,0 +1,34 @@
+# Gateware building blocks
+
+Everything TRX64U MultiCore has built in gateware, sorted by what it does, so that a person or an LLM porting a core can say "my core needs these things and
+brings these things" and a tool assembles the blocks (T334). Copies only: no file here was edited; each block says where its files come from.
+
+## How a block is described
+
+A block is a directory `blocks/<group>/<block>/` with a `block.toml` and the files it names. The fields:
+
+| Field | Meaning |
+|---|---|
+| `name`, `group` | the block and its group; equal to the directory names |
+| `summary` | one sentence |
+| `licence` | the licence of the block's files in short form; `licence_files` lists the licence and NOTICE texts copied along (`licence/`, or inside the block) |
+| `provides` | what the block gives, in short words a tool can match: `cpu:6502`, `video:vic-ii`, `bus:iec`, `hdmi-out` |
+| `needs` | what it needs from outside: clocks (`clock:enable`), pins (`pins:ULPI`), buses, ports of the machine, other blocks (`block:<name>`) |
+| `used_by` | the MultiCore cores that build it, from where the files lie and from the core's build scripts (`host` = the menu bitstream, `core-example`); a vendor tree read by glob counts as used |
+| `files` | the block's files, relative to the block directory; a file keeps the path it has in the build that reads it (`hdmi_enc/hdmi.v`) |
+| `[origin]` | MultiCore repository, commit and source directories of the files |
+| `note`, `omitted` | free text; `omitted` names files left out on purpose and why |
+| `[[variant]]` | a file of the same name with different bytes: `file` (under `variants/<tag>/`), `of` (the main file), `used_by`, `differs` (line count against the main file), `origin` |
+| `[sha256]` | the sha256 of every file in `files` |
+
+Two more tables where they apply: `[[part]]` (a block that is one unit but has named functional parts, `large-core-host`) and `[machine]` (a `reference-machines` block: the core and the component blocks it is made of).
+
+Rules: one identical file used by several cores is in the block once and `used_by` names the cores. Copies of "the same" module that differ are kept as variants, named by the first core that has them;
+nothing is merged. Generated forms (GHDL output) stay with the machine that builds them. ROM images, disks and cartridges are never in a block; the `needs` of a reference machine names the ROM the user brings.
+
+`python3 tools/blocks.py check` verifies the tables against the files; `python3 tools/blocks.py index` rewrites this file's block list.
+
+## Not in the blocks
+
+The per-core application sources (`app/`), testbenches and sim media (`sim/`), Vivado reports, logos, the host's software (`host/app`, `vendor/gideon/software`), and the cores that moved to their own repositories
+(apple2, atari800, ddt_novic, coleco, defender, ti99). Left out as ROM-like: see `omitted` in `gideon-char-generator` and `zx-spectrum-next`.

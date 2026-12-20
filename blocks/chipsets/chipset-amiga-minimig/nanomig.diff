@@ -1,0 +1,28 @@
+27,29c27,29
+<    output [3:0]	 r,
+<    output [3:0]	 g,
+<    output [3:0]	 b,
+---
+>    output [7:0]	 r,              // T136 (A1200 copy, nanomig.diff): Lisa's 8 bits per channel, not the top 4
+>    output [7:0]	 g,
+>    output [7:0]	 b,
+30a31
+>    output [40-1:0] diw_o,         // T97 5.10 (A1200 copy, nanomig.diff)
+98c99
+<    output [23:1] fastram_addr,
+---
+>    output [25:1] fastram_addr,   // T138 (A1200 copy, nanomig.diff): [25] = the Zorro III board, [24:1] its word address
+563c564
+< assign fastram_addr = ram_addr[23:1];
+---
+> assign fastram_addr = {ram_addr[28], ram_addr[24:1]};
+1488,1490c1489,1491
+< wire [3:0] r_in = (hbl||vbl)?4'h0:red[7:4];
+< wire [3:0] g_in = (hbl||vbl)?4'h0:green[7:4];
+< wire [3:0] b_in = (hbl||vbl)?4'h0:blue[7:4];   
+---
+> wire [7:0] r_in = (hbl||vbl)?8'h0:red;
+> wire [7:0] g_in = (hbl||vbl)?8'h0:green;
+> wire [7:0] b_in = (hbl||vbl)?8'h0:blue;   
+1657a1659
+> 	.diw_o        (diw_o            ),

@@ -1,0 +1,45 @@
+name = "cpu-65816-s816"
+group = "cpus"
+summary = "A 65816 CPU in VHDL with its Verilog wrapper (SuperCPU core)."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__c64scpu__PROVENANCE.md",
+]
+provides = [
+    "cpu:65816",
+]
+needs = [
+    "clock:enable",
+    "bus:24-bit address",
+]
+used_by = [
+    "c64scpu",
+]
+files = [
+    "s816_addrgen.vhd",
+    "s816_addsubbcd.vhd",
+    "s816_alu.vhd",
+    "s816_bcdadder.vhd",
+    "s816_cpu.vhd",
+    "s816_mcode.vhd",
+    "s816_pkg.vhd",
+    "cpu65816_c64scpu.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64scpu",
+    "cores/c64scpu/cpu",
+]
+
+[sha256]
+"cpu65816_c64scpu.v" = "e1afb0dfd7e4f487ccbe37b7d124cdd5dc4c4cc3ebf7ee3a5f7a27959b26d5c3"
+"s816_addrgen.vhd" = "62baa5bd9194d0f9920d1cf64801dc03d4b908b7071c6bb250bcaed5596f5828"
+"s816_addsubbcd.vhd" = "2a3adf9d836f7ee42d3195427c22865d92db895165f96ccca5cba5c2c6d35451"
+"s816_alu.vhd" = "bd245fcd9ab434c1438c1a7c7696f173d4e2cc033a0c0beedf31d9fafc9af908"
+"s816_bcdadder.vhd" = "e0fae9e9f7a3f65040fa5d233cce659555427aff27df4c38ed6235c2bd5f1391"
+"s816_cpu.vhd" = "e7d98a7cc2f89c76f430aa70b9a5c53d4d095af6d8ec2f0f42e6fe371933da42"
+"s816_mcode.vhd" = "f8d65366dc8501655c83b3b46f39675495874894c1c31b8b22eae29c0c6662e8"
+"s816_pkg.vhd" = "f212dcaccfb56f0baf5c58ab14af9df607134b5fd271908ca5a9c9dfc9e53b98"

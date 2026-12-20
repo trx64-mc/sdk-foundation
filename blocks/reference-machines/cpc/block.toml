@@ -1,0 +1,93 @@
+name = "cpc"
+group = "reference-machines"
+summary = "Amstrad CPC 464/6128 from Amstrad_MiSTer: layer2, the TRX glue (board, DDR2 mux, FDC, keys, memory), build scripts."
+licence = "GPL-3.0-or-later (ours); upstream GPL-2.0-or-later"
+licence_files = [
+    "rtl/COPYING",
+    "rtl/NOTICE",
+]
+provides = [
+    "machine:cpc",
+    "layer2:cpc",
+]
+needs = [
+    "rom:CPC ROMs (user files)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "block:large-core-host",
+    "block:bus-iec",
+    "block:cpu-6502n-gideon",
+    "block:cpu-z80-t80",
+    "block:drive-1541-gideon",
+    "block:io-i8255",
+    "block:io-u765-fdc",
+    "block:io-um6845-crtc",
+    "block:io-via6522",
+    "block:mapper-amstrad-mmu",
+    "block:sound-ym2149",
+    "block:video-ga40010",
+]
+used_by = [
+    "cpc",
+]
+files = [
+    "layer2_cpc.v",
+    "mono/build.sh",
+    "mono/build_mono.tcl",
+    "mono/core.toml",
+    "rtl/COPYING",
+    "rtl/NOTICE",
+    "rtl/SHA256SUMS",
+    "trx/cpc_board.v",
+    "trx/cpc_core.v",
+    "trx/cpc_ddr_mux.v",
+    "trx/cpc_fdc.v",
+    "trx/cpc_keys.v",
+    "trx/cpc_mem.v",
+    "trx/cpc_pixw.v",
+    "trx/cpc_regs.v",
+    "trx/cpc_win.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/cpc",
+    "cores/cpc/mono",
+    "cores/cpc/rtl",
+    "cores/cpc/trx",
+]
+
+[machine]
+core = "cpc"
+components = [
+    "bus-iec",
+    "cpu-6502n-gideon",
+    "cpu-z80-t80",
+    "drive-1541-gideon",
+    "io-i8255",
+    "io-u765-fdc",
+    "io-um6845-crtc",
+    "io-via6522",
+    "mapper-amstrad-mmu",
+    "sound-ym2149",
+    "video-ga40010",
+]
+
+[sha256]
+"layer2_cpc.v" = "2f00354c73eb1c69cb0aeee4b394d60735883b8133bf61c5f38442720cc5ee54"
+"mono/build.sh" = "6ef2f2e727a69ebd795fe5d1fcc5e758df0c60ef480904ac04e9950536f898dd"
+"mono/build_mono.tcl" = "e510228f2d8312992dcf09d4866a3aa8814d42c90d099921771d5c739194fca6"
+"mono/core.toml" = "2b41d15ea590c7fdabe7cb02b80df7230e1f3855149df5d67afb48cf32b7fc76"
+"rtl/COPYING" = "c53a65c2fd561c87eaabf1072ef5dcab8653042bc15308465f52413585eb6271"
+"rtl/NOTICE" = "d3013f3590d9c0b23b3ae8fc555f0c253f21f00c5206059de05b126d175f799f"
+"rtl/SHA256SUMS" = "7177f2714e9752400d207a62ebdbfd0321630621bdf5300ce68bcdf91c683303"
+"trx/cpc_board.v" = "197bf3e1ba9a911745d653a8e8014a28d4433214b5759ff08354de8fdd61f3e1"
+"trx/cpc_core.v" = "457b11e0687ad73d03d1e021b6d2931920486a32561a65db972f638848436f29"
+"trx/cpc_ddr_mux.v" = "68fc2f73c66936485f107b650c678433ca58e32a7effd58f1a4388e25a2fa2d2"
+"trx/cpc_fdc.v" = "203c490a47aa14d3f67f62e4aa028154f93b5da713d873f6e8889f5ec4d442ca"
+"trx/cpc_keys.v" = "d01b1f7e607f320bb7b02c755bdc04e434ff10cebcad3bea207582b24e46323d"
+"trx/cpc_mem.v" = "e7ea1339a7eefb195f55947afb38be82fd37ed49997da60a2a5554751994045e"
+"trx/cpc_pixw.v" = "fa97dc53f7cfa79d1f642b0a74d104d27f3ae708138d312a6eb84d7e627ce5f4"
+"trx/cpc_regs.v" = "e0acab9611dd3a39006e2f6fc5170d2b21448c6addbd7a3f49f3aa43cb32c991"
+"trx/cpc_win.v" = "2d984d6286b8fe7b3cc446ecef212baefd20ab1391da9cfb90b25d94ed8eebac"

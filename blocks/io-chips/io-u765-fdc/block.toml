@@ -1,0 +1,42 @@
+name = "io-u765-fdc"
+group = "io-chips"
+summary = "u765: NEC 765 floppy controller (Gyorgy Szombathelyi), source and GHDL/Verilator form."
+licence = "GPL-2.0-or-later (Gyorgy Szombathelyi)"
+licence_files = [
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+]
+provides = [
+    "io:fdc-765",
+]
+needs = [
+    "clock:enable",
+    "bus:floppy image sector access",
+]
+used_by = [
+    "cpc",
+]
+files = [
+    "u765.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/cpc/gen",
+    "cores/cpc/rtl/u765",
+]
+
+[[variant]]
+file = "variants/cpc-gen/u765.sv"
+of = "u765.sv"
+used_by = [
+    "cpc",
+]
+differs = "+240 -81 lines"
+origin = "cores/cpc/gen/u765.sv"
+
+[sha256]
+"u765.sv" = "35f5b7a553a620a1aef789bc3557625b2fb8e6d6b16164497863d62335d652a9"

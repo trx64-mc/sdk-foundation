@@ -1,0 +1,29 @@
+name = "mapper-c128-mmu8722"
+group = "memory-and-mappers"
+summary = "The C128 MMU (8722) in VHDL."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__c128__PROVENANCE.md",
+]
+provides = [
+    "mapper:c128-mmu",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "c128",
+]
+files = [
+    "c128_mmu8722.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+]
+
+[sha256]
+"c128_mmu8722.vhd" = "d500a2379a926bac436de9132b553ecd07135537e8957a4c912071706e848db9"

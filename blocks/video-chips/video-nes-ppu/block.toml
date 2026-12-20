@@ -1,0 +1,41 @@
+name = "video-nes-ppu"
+group = "video-chips"
+summary = "The NES PPU of NES_MiSTer (SystemVerilog) and its generated form with a clock enable on every process."
+licence = "GPL-3.0 (NES_MiSTer)"
+licence_files = [
+    "licence/cores__nes__rtl__NOTICE",
+    "licence/cores__nes__rtl__COPYING",
+    "licence/cores__nes__rtl__SHA256SUMS",
+]
+provides = [
+    "video:nes-ppu",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "nes",
+]
+files = [
+    "ppu.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/nes/gen",
+    "cores/nes/rtl",
+]
+
+[[variant]]
+file = "variants/nes-gen/ppu.sv"
+of = "ppu.sv"
+used_by = [
+    "nes",
+]
+differs = "+146 -103 lines"
+origin = "cores/nes/gen/ppu.sv"
+
+[sha256]
+"ppu.sv" = "fe57d56e28ec1cc117a961589f003faf54c4a56518f35494dc9476043cffdf31"

@@ -1,0 +1,83 @@
+name = "gideon-usb2-host"
+group = "host-platform"
+summary = "USB 2.0 host controller over ULPI: sequencer, token and data CRC, memory controller, host interface."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+]
+provides = [
+    "usb-host:ulpi",
+]
+needs = [
+    "block:gideon-nano-cpu",
+    "block:gideon-ip-library",
+    "pins:ULPI",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "bridge_to_mem_ctrl.vhd",
+    "data_crc.vhd",
+    "host_sequencer.vhd",
+    "mem_addr_counter.vhd",
+    "mem_remain_counter.vhd",
+    "nano_minimal_io.vhd",
+    "timer.vhd",
+    "token_crc.vhd",
+    "token_crc_19.vhd",
+    "token_crc_check.vhd",
+    "ulpi_bus.vhd",
+    "ulpi_rx.vhd",
+    "ulpi_tx.vhd",
+    "usb_cmd_nano.vhd",
+    "usb_cmd_pkg.vhd",
+    "usb_debug.vhd",
+    "usb_host_interface.vhd",
+    "usb_host_nano.vhd",
+    "usb_memory_ctrl.vhd",
+    "usb_pkg.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/gideon/fpga/io/usb2/vhdl_source",
+]
+
+[sha256]
+"bridge_to_mem_ctrl.vhd" = "68bbaf21d4761c13039ff16c660842e4024f32fcd85809bbb32dd1903a1da6c3"
+"data_crc.vhd" = "9aaecd0614f8399b7c96778d60359a1cbb662553bcc8fa64e368801a9accdde6"
+"host_sequencer.vhd" = "e9b008f16eac885ad2ac2f13a12a4a55547eb0ea8f2280381b4ca1777fdb0ee9"
+"mem_addr_counter.vhd" = "6bcdf113375f9b76da32b0c4cd806f2a201b88ae6307ab9a902c40ab03f374a7"
+"mem_remain_counter.vhd" = "b39906d66b58bb982d75efe8f7c3e588eced8dcb41e6beee6de6d9144c627b88"
+"nano_minimal_io.vhd" = "6cb4ae85e4d8f61e386a8d03e5efa2204ae484b99995f60c3ce2c8e12f2565c8"
+"timer.vhd" = "30d54388b9f26d859b48a9473c62f849767129a82f545b53b1f3ecbf4d03d355"
+"token_crc.vhd" = "1fd4190cab6e61c03fc10155c2dcc34679c684a1aec91bda4bdfc53b43f058b8"
+"token_crc_19.vhd" = "94785eda20890fc1db5e1f32fcb4db8f6fa1dc37f2c371393d5e9e968150274a"
+"token_crc_check.vhd" = "5d37aa22ba2b2a53c45fce051d7aaf4ed3afff8d219919363a6be510b06fc732"
+"ulpi_bus.vhd" = "00c423be6a29d7345bcca2211bba4e9a2f6f7a372ae2c9a27d3f06b64691168d"
+"ulpi_rx.vhd" = "477b67c039c1615a4042c0809d7a9992bdd4fbe4847a500419f6266a1bb214e4"
+"ulpi_tx.vhd" = "cc5590cbf40b086f0eaaa3e734ca3ca3201a47c64f8fad2aba20283c99b17b7b"
+"usb_cmd_nano.vhd" = "c6dac5b7fbabb206f7bbd009a358bdf764cdd2a41efbe192dbadbf8e2721628a"
+"usb_cmd_pkg.vhd" = "1fb6140524f93719d93cad1ddf304413df1e21a0241a26acf417546cff721b51"
+"usb_debug.vhd" = "ce33e8dc07fe8c05f0dd3905edf3df919c1163bea9ce4ffcc76f6b9c6845fb26"
+"usb_host_interface.vhd" = "356429c4d4a7e7d45eef70cef0d84796a9094fff1423128989fd2a3024b607ea"
+"usb_host_nano.vhd" = "e6661e96565ef05464d3ac40f55941c4ba4e6eada4d6550734f68adc7cc02850"
+"usb_memory_ctrl.vhd" = "0c7dff81d6532a3596c9d93f0f86e21eeccc91181ccca0c83bd08abac24c92b7"
+"usb_pkg.vhd" = "8dcbfb565f9887768af26f3d8c3c431c3fdd103dec50d1bc6128b16d36f34398"

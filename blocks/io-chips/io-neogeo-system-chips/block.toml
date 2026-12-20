@@ -1,0 +1,82 @@
+name = "io-neogeo-system-chips"
+group = "io-chips"
+summary = "Neo Geo system ASICs and glue: NEO-C1/D0/E0/F0/G0, PVC, SMA, ZMC, UPD4990 RTC, PCM, watchdog, system latch, plus the standard cells."
+licence = "GPL-2.0-or-later (NeoGeo_MiSTer)"
+licence_files = [
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+]
+provides = [
+    "io:neogeo-asics",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "neogeo",
+]
+files = [
+    "c1_inputs.v",
+    "c1_regs.v",
+    "c1_wait.v",
+    "clocks.v",
+    "com.v",
+    "neo_c1.v",
+    "neo_d0.v",
+    "neo_e0.v",
+    "neo_f0.v",
+    "neo_g0.v",
+    "neo_pvc.v",
+    "neo_sma.sv",
+    "pcm.v",
+    "register.v",
+    "resetp.v",
+    "syslatch.v",
+    "upd4990.v",
+    "watchdog.v",
+    "z80ctrl.v",
+    "zmc.v",
+    "C43.v",
+    "bd3.v",
+    "fdm.v",
+    "fds.v",
+    "fds16bit.v",
+    "lt4.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/neogeo/rtl/cells",
+    "cores/neogeo/rtl/io",
+]
+
+[sha256]
+"C43.v" = "0b0326710aec76f532a8f761ef2edb21fb5d635933da66f5719c08e5d9dfb004"
+"bd3.v" = "74fb511d3364674849b1ebfdde3921b93dda506df1379819a5eeb51c925ab502"
+"c1_inputs.v" = "efffc77c1d32e187ed4ac0a27d8b0d66b1132452b9033a100dc84b880a2b3230"
+"c1_regs.v" = "fb75cf45e7bad1c6bffd979af0c182974129f7eaca8f390fb81637671aa250c7"
+"c1_wait.v" = "8a520405c9981f829d84cf09a5037687b4104d1478991991fb60b23e6aa3fb6b"
+"clocks.v" = "cf24e0e5ad044cf6f83d1dee6f0c5b8293544179f292b6c5d36d33d1da8407f5"
+"com.v" = "b5bb722334c95c479383507e54ddbd8181299ec46a3bd1aa98ab35f6f870829c"
+"fdm.v" = "e645d877b8b836fe97e30edceaa54cea6845530fa604c8ac931220461df2f324"
+"fds.v" = "35e7fb0c715c3a17f355c44d8be0018368858197423c427fcc2e1f610c44db68"
+"fds16bit.v" = "477f32689f30480ac9a885f11c8fdc23843620f559d396c4294debd31774c0bf"
+"lt4.v" = "4febfa8dd621bcda84f3ccdf6f3843cfeb2920895dfc69e1d76b4320c3f3c8a0"
+"neo_c1.v" = "fda4a96f61b9e62422ea0b6793c2a648e9be28e255fe5ab6a0f8f48d9f611bad"
+"neo_d0.v" = "82b2e3e375ec45b59348504462fd6a99680de7c553eb0e13da2bec0a024ff164"
+"neo_e0.v" = "de01642d802aeb9035949fcdb23a3f983f8b8d6b6602101f3679b6fda2af078e"
+"neo_f0.v" = "b3f63c802d1bf194ef3517e7ce5a75aa583347032570f4f5e69c4a0726389253"
+"neo_g0.v" = "c8e677d813c61c32d9a3e71e7ee8844b0da46cf4596101cd3a11955114afa7de"
+"neo_pvc.v" = "c405d9cdd5b7c70ccc46b5e77cac86ea0795fbe3cf622ce13bdf0dab43068758"
+"neo_sma.sv" = "3ea29678fc135c505d0b256e8f1e8b7e6bb47a2df504cba15d3c47bfa0e8b568"
+"pcm.v" = "07c7b01fb2b5cf25de35bd78668451002b3ea3e4bed456ca74a0ab98eeeec38b"
+"register.v" = "d72152a364270191b8b79ad6dfd66f510ec1e2d774d6399efb7b4203121b8163"
+"resetp.v" = "446df2fb5d3b03d7965ad5d7f6f36c16b9137277bd4367e00132e4c5e41ddfe2"
+"syslatch.v" = "5b4d0d19ae8650d2e5ff5cd92e7b0201f9790b337d3fc0bb5cd59c6920bcff2a"
+"upd4990.v" = "97d8aadd5d09ccfeb324d97ba466c18639c878f99af6f71e6caaff8dda9e64b0"
+"watchdog.v" = "ef1e530f6b5a13cbc64a18c278bca090aa8f7429502b56fd54439ad2f5d17181"
+"z80ctrl.v" = "74977dcedd1e94f94add9cb96d059320931f23ad814fa5015e4c98dc12415bbd"
+"zmc.v" = "c7b5f5c37c1f4cf4a96e8e73e2dc2877b35b6eae3133d1d467bee563f195d6e7"

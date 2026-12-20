@@ -1,0 +1,44 @@
+name = "video-vdc8563"
+group = "video-chips"
+summary = "The 8563 VDC (80 column chip) of the C128: top, signals, RAM interface, video."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__c128__PROVENANCE.md",
+]
+provides = [
+    "video:vdc",
+]
+needs = [
+    "clock:vdc dot",
+    "ram:16K/64K VDC RAM",
+]
+used_by = [
+    "c128",
+]
+files = [
+    "vdc_cpu.v",
+    "vdc_ramiface.sv",
+    "vdc_signals.sv",
+    "vdc_signals_h.sv",
+    "vdc_signals_v.sv",
+    "vdc_top.sv",
+    "vdc_video.sv",
+    "vdcram.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128/vdc",
+]
+
+[sha256]
+"vdc_cpu.v" = "50370211dd580b325aec36cd762c7f2745284ee83303887e43ff40af232bd62f"
+"vdc_ramiface.sv" = "a1a229c10875e3bb8d997ecfe0b0d3225acfcfd43d7ec4ec48085633a67c829e"
+"vdc_signals.sv" = "12d589e4353d87815e7377a4798c8abc689b91cd6f9c92accb183ef64f787427"
+"vdc_signals_h.sv" = "6f3ff2042098582473bb358064be49bc6c579f0732921c909a7d17196a857d59"
+"vdc_signals_v.sv" = "17fe5dd56ca0260d9ae8a4417da1a2126de0ba2c5e2e5aa6dd8e40df816b84ec"
+"vdc_top.sv" = "5d7a6da35edcc8dfc04015266a5544716847e5fe420f728a1578bb0fd23df245"
+"vdc_video.sv" = "8cd960aadb801ed8f67993834f610d6ccfeebfdb4603cd7f2d0dc5764a8b913d"
+"vdcram.v" = "18ea76f94271feeb817d4129c52757994334f6c7db752b82780a8cac19f0a93a"

@@ -1,0 +1,12 @@
+# The VIC-20 core (T83), VIC20Nano in cores/vc20/rtl. Licences: cores/vc20/rtl/NOTICE.
+id           = "vc20"
+name         = "VIC-20"
+version      = "0.5.0"
+app          = "blueprint"     # the generic core application; the core's own app is linked from cores/vc20/app/sdk.toml (cores/vc20/app/lib/vc20.cc, T239.3 V-4)
+order        = 2               # core order of docs/todo/T79.md
+delivery     = "cfw"           # a LARGE core since 2026-12-04 (T284 G7, Alex: "If it does not build, convert it into a large core please and hang it at the end of the pipeline", translated;
+                               # the partial did not route in the pb_l2 of T283 D4, 12,000 LUT): this file is the only descriptor, no DFX lane; cores/vc20/mono/build_mono.tcl, lane large-vc20
+mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
+experimental = true            # until it is in a release set (T94 D8); rel-1 holds it (Q4)
+sources      = ["cores/vc20", ":(exclude)cores/vc20/sim", "cores/c1541", ":(exclude)cores/c1541/sim"]
+roms         = ["vic20 kernal", "vic20 basic", "vic20 characters"]

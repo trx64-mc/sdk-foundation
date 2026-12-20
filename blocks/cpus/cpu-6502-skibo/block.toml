@@ -1,0 +1,29 @@
+name = "cpu-6502-skibo"
+group = "cpus"
+summary = "Thomas Skibo's 6502 in Verilog (Pet2001_Arty), the PET's CPU."
+licence = "BSD-2-clause (Thomas Skibo)"
+licence_files = [
+    "licence/cores__pet__rtl__NOTICE",
+]
+provides = [
+    "cpu:6502",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "pet",
+]
+files = [
+    "cpu6502.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/pet/rtl/src",
+]
+
+[sha256]
+"cpu6502.v" = "802b0990f386bc57be6af8b4054a85ebce6b0c6f0e5e567197a9c7166c44b938"
