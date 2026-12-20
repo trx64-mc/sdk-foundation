@@ -1,0 +1,125 @@
+--- a/keyboard_usb.cc
++++ b/keyboard_usb.cc
+@@ -153,6 +153,7 @@
+ 	rest_tap_head = 0;
+ 	rest_tap_tail = 0;
+ 	rest_tap_gap_ticks = 0;
++	rest_tap_cur_gap = REST_TAP_GAP_TICKS;
+ 	memset(rest_pending_tap_matrix, 0, sizeof(rest_pending_tap_matrix));
+ 	rest_pending_tap_hold = 0;
+ 	rest_pending_tap_delay = 0;
+@@ -212,6 +213,15 @@
+ 	key_head = next_head;
+ }
+ 
++void (*keyboard_usb_matrix_filter)(uint8_t m[8], uint8_t *restore) = 0;
++
++// T181: the matrix key a HID usage makes (0-63), 0xFF none; the shift bit of the table is the second map's business.
++uint8_t usb_usage_matrix_index(uint8_t usage)
++{
++	uint8_t v = usb_matrix_lookup(keymap_usb2matrix, sizeof(keymap_usb2matrix), usage);
++	return (v == 0xFF) ? 0xFF : (uint8_t)(v & 0x3F);
++}
++
+ void Keyboard_USB :: applyMatrixState(void)
+ {
+ 	applyRestWasdGuard();
+@@ -219,13 +229,20 @@
+ 		return;
+ 	}
+ 	bool rest_control = rest_matrix_control || restMatrixActive();
++	uint8_t local[8];
+ 	for (int i = 0; i < 8; i++) {
++		local[i] = (matrixEnabled && !rest_control) ? (matrix_state[i] | injected_matrix_state[i]) : 0;
++	}
++	uint8_t local_restore = matrixEnabled ? usb_restore : 0;
++	if (keyboard_usb_matrix_filter) {
++		keyboard_usb_matrix_filter(local, &local_restore);     // T181: the hotkey combination is the application's, the core does not see it
++	}
++	for (int i = 0; i < 8; i++) {
+ 		uint8_t rest_state = rest_matrix_state[i] | rest_matrix_overlay[i];
+-		uint8_t local_state = (matrixEnabled && !rest_control) ? (matrix_state[i] | injected_matrix_state[i]) : 0;
+-		matrix[i] = local_state | rest_state;
++		matrix[i] = local[i] | rest_state;
+ 	}
+ 	matrix[8] = matrixEnabled ? usb_reset : 0;
+-	matrix[9] = (matrixEnabled ? usb_restore : 0) | (rest_restore ? 1 : 0) | (rest_restore_overlay ? 1 : 0);
++	matrix[9] = local_restore | (rest_restore ? 1 : 0) | (rest_restore_overlay ? 1 : 0);
+ 	matrix[10] = matrixEnabled ? usb_freeze : 0;
+ }
+ 
+@@ -333,6 +350,7 @@
+ 		rest_restore_overlay = 1;
+ 		rest_restore_hold = entry.hold_ticks;
+ 	}
++	rest_tap_cur_gap = entry.gap_ticks;
+ }
+ 
+ void Keyboard_USB :: setInjectedMatrixKey(int key)
+@@ -475,7 +493,9 @@
+ 		    break;
+ 		}
+ 		if (!PresentInLastData(kbdata[i])) {
+-			if (kbdata[0] & 0x11) { // control
++			if ((kbdata[0] & 0x88) && !(kbdata[0] & 0x33) && kbdata[i] == 0x2C) { // T192.4: GUI (C=) + SPACE, no CTRL, no SHIFT
++				putch(KEY_CBM_SPACE);
++			} else if (kbdata[0] & 0x11) { // control
+ 				uint8_t mapped = usb_keymap_lookup(keymap_control, sizeof(keymap_control), kbdata[i]);
+ 				if ((mapped != 0) && (mapped != KEY_ERR)) {
+ 					putch(mapped);
+@@ -813,6 +833,11 @@
+ 
+ bool Keyboard_USB :: restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks)
+ {
++	return restQueueTap(matrix, setup_matrix, restore, hold_ticks, REST_TAP_GAP_TICKS);
++}
++
++bool Keyboard_USB :: restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks, uint8_t gap_ticks)
++{
+ 	if (hold_ticks == 0) {
+ 		return true;
+ 	}
+@@ -842,6 +867,7 @@
+ 	memcpy(rest_tap_queue[rest_tap_head].matrix, matrix, sizeof(rest_tap_queue[rest_tap_head].matrix));
+ 	memcpy(rest_tap_queue[rest_tap_head].setup_matrix, setup_matrix, sizeof(rest_tap_queue[rest_tap_head].setup_matrix));
+ 	rest_tap_queue[rest_tap_head].hold_ticks = hold_ticks;
++	rest_tap_queue[rest_tap_head].gap_ticks = gap_ticks ? gap_ticks : 1;
+ 	rest_tap_queue[rest_tap_head].restore = restore;
+ 	rest_tap_head = next_head;
+ 	portEXIT_CRITICAL();
+@@ -885,6 +911,7 @@
+ 	rest_tap_head = 0;
+ 	rest_tap_tail = 0;
+ 	rest_tap_gap_ticks = 0;
++	rest_tap_cur_gap = REST_TAP_GAP_TICKS;
+ 	memset(rest_pending_tap_matrix, 0, sizeof(rest_pending_tap_matrix));
+ 	rest_pending_tap_hold = 0;
+ 	rest_pending_tap_delay = 0;
+@@ -918,6 +945,9 @@
+ 
+ void Keyboard_USB :: tickRestOverlays(void)
+ {
++	// T333: an ended hold starts the gap of the tap that started last (rest_tap_cur_gap). In this tree only queued taps set a hold
++	// (restQueueTap and the pending tap below); restTap and restTapRestore have no caller. A caller added for them would end its
++	// overlay with the last queued tap's gap.
+ 	portENTER_CRITICAL();
+ 	bool changed = false;
+ 	for (int row = 0; row < 8; row++) {
+@@ -931,7 +961,7 @@
+ 				if (rest_matrix_overlay[row] & bit) {
+ 					rest_matrix_overlay[row] &= ~bit;
+ 				}
+-				rest_tap_gap_ticks = REST_TAP_GAP_TICKS;
++				rest_tap_gap_ticks = rest_tap_cur_gap;
+ 				changed = true;
+ 			}
+ 		}
+@@ -940,7 +970,7 @@
+ 		rest_restore_hold--;
+ 		if (rest_restore_hold == 0) {
+ 			rest_restore_overlay = 0;
+-			rest_tap_gap_ticks = REST_TAP_GAP_TICKS;
++			rest_tap_gap_ticks = rest_tap_cur_gap;
+ 			changed = true;
+ 		}
+ 	}

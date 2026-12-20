@@ -1,0 +1,87 @@
+# T316 (app package, video): a core whose machine's frame differs in the 60 Hz family. [video] carries the 60 Hz shape of its picture (w60, h60,
+# aspect_x60 : aspect_y60: the VIC-20's NTSC picture, 200 x 244 at 3 : 2, in its PAL buffers of 224 x 283 at 5 : 3) and [fbwin60] the picture window
+# of that family next to [fbwin] (the A1200's NTSC spec: origin 22, 241 stream lines, the largest window 231 lines). tests/coreapp/gen_bundle.py
+# compiles it to desc_fam60.bin, and without w60 and the 60 Hz pixel (h60 alone) to desc_h60.bin; tests/coreapp/test_fbwin_family.cc reads both with the
+# real reader.
+[core]
+id = "FAM6"
+name = "Family"
+title = "Family Test"
+short_title = "FAM6"
+folder = "fam6"
+store = "Family Settings"
+
+[video]
+w = 224
+h = 283
+scale = 3
+x0 = 400
+y0 = 115
+aspect_x = 5
+aspect_y = 3
+w60 = 200
+h60 = 244
+aspect_x60 = 3
+aspect_y60 = 2
+fb_base = 0x01D00000
+fb_stride = 0x00100000
+nbuf = 4
+reg_latest = 0x10
+reg_seq = 0x11
+reg_fb_base = 0
+reg_fb_stride = 0
+
+[freeze]
+reg_status = 0xA4
+mask = 2
+timeout_ms = 200
+
+[fbwin]
+reg_feat = 0xC
+feat_bit = 0x8
+reg_ctrl = 0xA0
+ctrl_video_off = 0x2
+reg_diw_h = 0xC0
+reg_diw_v = 0xC4
+reg_skip_x = 0xD0
+reg_skip_y = 0xD2
+reg_cols = 0xD4
+reg_lines = 0xD6
+x_per_unit = 2
+x_origin = 182
+y_origin = 27
+src_w = 753
+src_h = 286
+def_skip_x = 36
+def_skip_y = 10
+def_cols = 90
+def_lines = 270
+interval_ms = 100
+settle_ms = 60
+frames_ms = 1000
+min_apply_ms = 2000
+
+[fbwin60]
+reg_feat = 0xC
+feat_bit = 0x8
+reg_ctrl = 0xA0
+ctrl_video_off = 0x2
+reg_diw_h = 0xC0
+reg_diw_v = 0xC4
+reg_skip_x = 0xD0
+reg_skip_y = 0xD2
+reg_cols = 0xD4
+reg_lines = 0xD6
+x_per_unit = 2
+x_origin = 182
+y_origin = 22
+src_w = 753
+src_h = 241
+def_skip_x = 36
+def_skip_y = 10
+def_cols = 90
+def_lines = 231
+interval_ms = 100
+settle_ms = 60
+frames_ms = 1000
+min_apply_ms = 2000

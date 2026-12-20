@@ -1,0 +1,37 @@
+--- a/keyboard_usb.h
++++ b/keyboard_usb.h
+@@ -39,12 +39,17 @@
+ 
+ class GenericHost;
+ 
++// T181: the application's hotkey filter on the matrix this keyboard makes (null: none), and the matrix key of a HID usage.
++extern void (*keyboard_usb_matrix_filter)(uint8_t m[8], uint8_t *restore);
++uint8_t usb_usage_matrix_index(uint8_t usage);
++
+ class Keyboard_USB : public Keyboard
+ {
+ 	struct RestTapEntry {
+ 		uint8_t matrix[8];
+ 		uint8_t setup_matrix[8];
+ 		uint8_t hold_ticks;
++		uint8_t gap_ticks;      // T333: the ticks the keys stay up after this tap (REST: REST_TAP_GAP_TICKS)
+ 		bool restore;
+ 	};
+ 
+@@ -60,6 +65,7 @@
+ 	uint8_t rest_tap_head;
+ 	uint8_t rest_tap_tail;
+ 	uint8_t rest_tap_gap_ticks;
++	uint8_t rest_tap_cur_gap;   // T333: the gap of the tap that started last, taken when its hold ends
+ 	uint8_t rest_pending_tap_matrix[8];
+ 	uint8_t rest_pending_tap_hold;
+ 	uint8_t rest_pending_tap_delay;
+@@ -137,6 +143,8 @@
+ 		void restTap(uint8_t row, uint8_t col_bit, uint8_t hold_ticks);
+ 	bool restQueueTap(const uint8_t matrix[8], bool restore, uint8_t hold_ticks);
+ 	bool restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks);
++	// T333: a tap with its own gap (gap_ticks 0 counts as 1, so two taps of one key stay two); the two above pass REST_TAP_GAP_TICKS
++	bool restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks, uint8_t gap_ticks);
+ 	void restPressRestore(void);
+ 	void restReleaseRestore(void);
+     void restTapRestore(uint8_t hold_ticks);

@@ -1,0 +1,832 @@
+# Amiga CD32 pad in port 2, version 2: does any PADDLE_DIS / PADDLE_ADJ setting let the pad shift its buttons out?
+# Protocol (the CD32 pad's shift register): pin 5 low = shift mode, a rising edge on pin 6 shifts, the
+# data is on pin 9. Read order of that model: read 0 (no clock yet) blue, read 1 red, then yellow, green, forward, reverse, play, read 7 = 1,
+# then 0. Pins 5 and 9 are pot lines; the only levers are DIS and ADJ, so every setting is tried, once with nothing held, once with red held.
+# The reads are PADDLE_CMP bits: cmp2 = pin 5, cmp3 = pin 9 of port 2 (cmp3 measured with a stick, cmp2 is a hypothesis).
+# Waits: 5 ms after a lever change and 2 ms after every clock edge (the paddle test's discharge time), so the pot capacitors settle.
+kind = "test"
+
+[test]
+name = "CD32 pad read, port 2 (v2)"
+id = "cd32"
+version = 3
+menu_input = "keyboard"
+needs = ["CD32 pad"]
+requires = ["pins.drivable"]
+
+[[prompt]]
+id = "none"
+text = "Plug the CD32 pad into port 2 and touch NO button. Keep it untouched until the next question. Then press RETURN."
+timeout_s = 300
+
+[[prompt]]
+id = "red"
+text = "HOLD the red button down and keep holding it, also while you press RETURN. Do not let go until the next question."
+timeout_s = 300
+
+[[prompt]]
+id = "off"
+text = "Let go of the red button and touch nothing. Then press RETURN."
+timeout_s = 300
+
+
+[[step]]
+op = "wait_user"
+prompt = "none"
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_rel"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_rel"
+
+[[step]]
+op = "wait_user"
+prompt = "red"
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_rel"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_rel"
+
+[[step]]
+op = "padctl"
+dis = 0
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_d0"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_d0"
+
+[[step]]
+op = "padctl"
+dis = 1
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_d1"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_d1"
+
+[[step]]
+op = "padctl"
+dis = 0
+adj = 0
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_d0a0"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_d0a0"
+
+[[step]]
+op = "padctl"
+dis = 0
+adj = 1
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_d0a1"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_d0a1"
+
+[[step]]
+op = "padctl"
+dis = 1
+adj = 0
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_d1a0"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_d1a0"
+
+[[step]]
+op = "padctl"
+dis = 1
+adj = 1
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "r0_d1a1"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "r_d1a1"
+
+[[step]]
+op = "wait_user"
+prompt = "off"
+
+[[step]]
+op = "padctl"
+dis = 0
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_d0"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_d0"
+
+[[step]]
+op = "padctl"
+dis = 1
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_d1"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_d1"
+
+[[step]]
+op = "padctl"
+dis = 0
+adj = 0
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_d0a0"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_d0a0"
+
+[[step]]
+op = "padctl"
+dis = 0
+adj = 1
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_d0a1"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_d0a1"
+
+[[step]]
+op = "padctl"
+dis = 1
+adj = 0
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_d1a0"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_d1a0"
+
+[[step]]
+op = "padctl"
+dis = 1
+adj = 1
+
+[[step]]
+op = "wait"
+us = 5000
+
+[[step]]
+op = "sample"
+into = "n0_d1a1"
+
+[[step]]
+op = "loop"
+count = 9
+body = 5
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "low"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "drive"
+pins = ["p2_fire"]
+level = "release"
+
+[[step]]
+op = "wait"
+us = 2000
+
+[[step]]
+op = "sample"
+into = "n_d1a1"
+
+[[eval]]
+id = "d0_pin5"
+value = "n0_d0.cmp"
+mask = 4
+eq = 0
+verdict = "d0 (DIS low, ADJ released): pin 5 (cmp2) reads low"
+fail = "d0 (DIS low, ADJ released): pin 5 (cmp2) is not pulled low"
+
+[[eval]]
+id = "d0_idle"
+value = "n_d0.cmp"
+mask = 8
+eq = 8
+verdict = "d0: pin 9 reads high with no button (read 1)"
+fail = "d0: pin 9 reads low with no button (line held low, or no pad)"
+
+[[eval]]
+id = "d0_reads"
+value = "r_d0.cmp"
+mask = 8
+differs = "n_d0"
+verdict = "d0: red held changes the data (read 1)"
+fail = "d0: red held does not change the data (read 1)"
+
+[[eval]]
+id = "d0_ok"
+all = ["d0_idle", "d0_reads"]
+verdict = "WORKS: d0 (DIS low, ADJ released) reads the CD32 pad"
+fail = "no pad read with d0 (DIS low, ADJ released)"
+
+[[eval]]
+id = "d0_id"
+value = "n_d0.cmp"
+index = 7
+mask = 8
+eq = 0
+verdict = "d0: data low on read 8 after the ID bit, as the Minimig model shifts"
+fail = "d0: data not low on read 8 (the ID check only means something where the data moved)"
+
+
+[[eval]]
+id = "d1_pin5"
+value = "n0_d1.cmp"
+mask = 4
+eq = 0
+verdict = "d1 (DIS high, ADJ released): pin 5 (cmp2) reads low"
+fail = "d1 (DIS high, ADJ released): pin 5 (cmp2) is not pulled low"
+
+[[eval]]
+id = "d1_idle"
+value = "n_d1.cmp"
+mask = 8
+eq = 8
+verdict = "d1: pin 9 reads high with no button (read 1)"
+fail = "d1: pin 9 reads low with no button (line held low, or no pad)"
+
+[[eval]]
+id = "d1_reads"
+value = "r_d1.cmp"
+mask = 8
+differs = "n_d1"
+verdict = "d1: red held changes the data (read 1)"
+fail = "d1: red held does not change the data (read 1)"
+
+[[eval]]
+id = "d1_ok"
+all = ["d1_idle", "d1_reads"]
+verdict = "WORKS: d1 (DIS high, ADJ released) reads the CD32 pad"
+fail = "no pad read with d1 (DIS high, ADJ released)"
+
+[[eval]]
+id = "d1_id"
+value = "n_d1.cmp"
+index = 7
+mask = 8
+eq = 0
+verdict = "d1: data low on read 8 after the ID bit, as the Minimig model shifts"
+fail = "d1: data not low on read 8 (the ID check only means something where the data moved)"
+
+
+[[eval]]
+id = "d0a0_pin5"
+value = "n0_d0a0.cmp"
+mask = 4
+eq = 0
+verdict = "d0a0 (DIS low, ADJ low): pin 5 (cmp2) reads low"
+fail = "d0a0 (DIS low, ADJ low): pin 5 (cmp2) is not pulled low"
+
+[[eval]]
+id = "d0a0_idle"
+value = "n_d0a0.cmp"
+mask = 8
+eq = 8
+verdict = "d0a0: pin 9 reads high with no button (read 1)"
+fail = "d0a0: pin 9 reads low with no button (line held low, or no pad)"
+
+[[eval]]
+id = "d0a0_reads"
+value = "r_d0a0.cmp"
+mask = 8
+differs = "n_d0a0"
+verdict = "d0a0: red held changes the data (read 1)"
+fail = "d0a0: red held does not change the data (read 1)"
+
+[[eval]]
+id = "d0a0_ok"
+all = ["d0a0_idle", "d0a0_reads"]
+verdict = "WORKS: d0a0 (DIS low, ADJ low) reads the CD32 pad"
+fail = "no pad read with d0a0 (DIS low, ADJ low)"
+
+[[eval]]
+id = "d0a0_id"
+value = "n_d0a0.cmp"
+index = 7
+mask = 8
+eq = 0
+verdict = "d0a0: data low on read 8 after the ID bit, as the Minimig model shifts"
+fail = "d0a0: data not low on read 8 (the ID check only means something where the data moved)"
+
+
+[[eval]]
+id = "d0a1_pin5"
+value = "n0_d0a1.cmp"
+mask = 4
+eq = 0
+verdict = "d0a1 (DIS low, ADJ high): pin 5 (cmp2) reads low"
+fail = "d0a1 (DIS low, ADJ high): pin 5 (cmp2) is not pulled low"
+
+[[eval]]
+id = "d0a1_idle"
+value = "n_d0a1.cmp"
+mask = 8
+eq = 8
+verdict = "d0a1: pin 9 reads high with no button (read 1)"
+fail = "d0a1: pin 9 reads low with no button (line held low, or no pad)"
+
+[[eval]]
+id = "d0a1_reads"
+value = "r_d0a1.cmp"
+mask = 8
+differs = "n_d0a1"
+verdict = "d0a1: red held changes the data (read 1)"
+fail = "d0a1: red held does not change the data (read 1)"
+
+[[eval]]
+id = "d0a1_ok"
+all = ["d0a1_idle", "d0a1_reads"]
+verdict = "WORKS: d0a1 (DIS low, ADJ high) reads the CD32 pad"
+fail = "no pad read with d0a1 (DIS low, ADJ high)"
+
+[[eval]]
+id = "d0a1_id"
+value = "n_d0a1.cmp"
+index = 7
+mask = 8
+eq = 0
+verdict = "d0a1: data low on read 8 after the ID bit, as the Minimig model shifts"
+fail = "d0a1: data not low on read 8 (the ID check only means something where the data moved)"
+
+
+[[eval]]
+id = "d1a0_pin5"
+value = "n0_d1a0.cmp"
+mask = 4
+eq = 0
+verdict = "d1a0 (DIS high, ADJ low): pin 5 (cmp2) reads low"
+fail = "d1a0 (DIS high, ADJ low): pin 5 (cmp2) is not pulled low"
+
+[[eval]]
+id = "d1a0_idle"
+value = "n_d1a0.cmp"
+mask = 8
+eq = 8
+verdict = "d1a0: pin 9 reads high with no button (read 1)"
+fail = "d1a0: pin 9 reads low with no button (line held low, or no pad)"
+
+[[eval]]
+id = "d1a0_reads"
+value = "r_d1a0.cmp"
+mask = 8
+differs = "n_d1a0"
+verdict = "d1a0: red held changes the data (read 1)"
+fail = "d1a0: red held does not change the data (read 1)"
+
+[[eval]]
+id = "d1a0_ok"
+all = ["d1a0_idle", "d1a0_reads"]
+verdict = "WORKS: d1a0 (DIS high, ADJ low) reads the CD32 pad"
+fail = "no pad read with d1a0 (DIS high, ADJ low)"
+
+[[eval]]
+id = "d1a0_id"
+value = "n_d1a0.cmp"
+index = 7
+mask = 8
+eq = 0
+verdict = "d1a0: data low on read 8 after the ID bit, as the Minimig model shifts"
+fail = "d1a0: data not low on read 8 (the ID check only means something where the data moved)"
+
+
+[[eval]]
+id = "d1a1_pin5"
+value = "n0_d1a1.cmp"
+mask = 4
+eq = 0
+verdict = "d1a1 (DIS high, ADJ high): pin 5 (cmp2) reads low"
+fail = "d1a1 (DIS high, ADJ high): pin 5 (cmp2) is not pulled low"
+
+[[eval]]
+id = "d1a1_idle"
+value = "n_d1a1.cmp"
+mask = 8
+eq = 8
+verdict = "d1a1: pin 9 reads high with no button (read 1)"
+fail = "d1a1: pin 9 reads low with no button (line held low, or no pad)"
+
+[[eval]]
+id = "d1a1_reads"
+value = "r_d1a1.cmp"
+mask = 8
+differs = "n_d1a1"
+verdict = "d1a1: red held changes the data (read 1)"
+fail = "d1a1: red held does not change the data (read 1)"
+
+[[eval]]
+id = "d1a1_ok"
+all = ["d1a1_idle", "d1a1_reads"]
+verdict = "WORKS: d1a1 (DIS high, ADJ high) reads the CD32 pad"
+fail = "no pad read with d1a1 (DIS high, ADJ high)"
+
+[[eval]]
+id = "d1a1_id"
+value = "n_d1a1.cmp"
+index = 7
+mask = 8
+eq = 0
+verdict = "d1a1: data low on read 8 after the ID bit, as the Minimig model shifts"
+fail = "d1a1: data not low on read 8 (the ID check only means something where the data moved)"
+
+
+[result]
+format = "toml"

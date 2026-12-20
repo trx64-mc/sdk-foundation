@@ -1,0 +1,24 @@
+# T239.6 D17, same_host.sh: the network data (F8 tab 2, T328 D10), the colour test (key C of F8 tab 1), the search overlay (C= SPACE) and the setup wizard / update flow.
+net_page: F8,2,DOWN,UP,RETURN,ESC,1
+colours: F8,c,r,g,b,k,h,x,X,p,RETURN
+colours_esc: F8,C,ESC,F8,c,y,RETURN
+find_menu: CBMSPACE,'core',DOWN,DOWN,RETURN,DOWN
+find_menu_esc: CBMSPACE,'zz',BACK,BACK,ESC,DOWN
+find_browse: F3,DOWN*2,RETURN,CBMSPACE,'s',DOWN,RETURN
+find_edit: F7,CBMSPACE,'tiny',RETURN,DOWN
+find_settings: F8,CBMSPACE,'pic',RETURN,ESC
+find_net: F8,2,CBMSPACE,'f',DOWN,RETURN,ESC
+find_cores: F8,DOWN*7,RETURN,CBMSPACE,'r',RETURN,ESC
+find_wifi: F8,2,DOWN,RETURN,CBMSPACE,'d',RETURN,ESC
+find_none_in_overlay: RIGHT,CBMSPACE,LEFT
+wiz_new: tree=wiz first-start=new :: RETURN,DOWN,UP,RETURN,RETURN,DOWN*3,RETURN,RETURN,RETURN,RETURN,RETURN,RETURN,RETURN,RETURN
+wiz_new_back: tree=wiz first-start=new :: RETURN,RETURN,LEFT,LEFT,RETURN,RETURN,RETURN,LEFT,RETURN
+wiz_new_esc: tree=wiz first-start=new :: RETURN,ESC,DOWN
+wiz_new_edid60: tree=wiz first-start=new edid=%T_wiz/edid60.bin :: RETURN*12
+wiz_new_edid50: tree=wiz first-start=new edid=%T_wiz/edid50.bin :: RETURN*12
+wiz_wiznew: tree=wiznew first-start=new :: RETURN*16
+wiz_wizvc: tree=wizvc first-start=new :: RETURN*16
+wiz_rows: tree=wiz first-start=new :: RETURN,RETURN,RETURN,DOWN*30,+,-,RETURN,DOWN*12,RETURN
+wiz_update: tree=wiz first-start=update :: RETURN*12
+wiz_update_esc: tree=wiz first-start=update :: ESC,F1
+wiz_from_settings: tree=wiz :: F8,DOWN*6,RETURN,RETURN*12

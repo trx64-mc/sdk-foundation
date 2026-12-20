@@ -1,0 +1,11 @@
+--- a/filemanager.h
++++ b/filemanager.h
+@@ -254,6 +254,8 @@
+ 	bool is_temp_use_cache_subfolder_enabled(void) { return temp_use_cache_subfolder_enabled; }
+ 
+     void 	fclose(File *f);
++    // MultiCore T327: the files under `prefix` that are open for writing (an FTP upload into the flash drive); the flash drive's repairs wait for none
++    int     count_open_writes(const char *prefix);
+     FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);
+ 
+     FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);

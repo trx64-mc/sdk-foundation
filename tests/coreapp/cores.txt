@@ -1,0 +1,6 @@
+# T174 D3: which files of coreapp/cores belong to exactly one core. tests/coreapp/run.sh puts a unit (test program or control) into the group of the one
+# core whose files its sources name, into `cross` when it names files of several cores, into `shared` when it names none; ci/apptests.sh makes one suite
+# `coreapp:<core>` per line here (plus `coreapp` = shared and `coreapp:cross`), keyed over the core's files and the shared sources only.
+# Files not listed are shared sources (the C64 program and cartridge libraries, the CBM drive library, tape, hotkey defaults, the table): a change there runs every group that links them.
+# Format: <core>: <file name or glob>... (names inside coreapp/cores/). A file under two cores, or one that is listed and missing, fails the suite.
+# (no core is listed: since T239.3 D61 every core has an app of its own, and its units are the group <core> by their own app build, snesapp, c64scpuapp ...; the table is kept for a core that comes back to the shared app)

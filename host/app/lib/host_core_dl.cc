@@ -1,0 +1,999 @@
+// T328 D14-D22, T239.4.2 (UI-2): F5 Download and the sources of F8 tab 4 Registries (host_core_dl.h). The rules are the client's (regclient.cc); this file
+// keeps the page (the window, the question, the bar, the note) and says what an outcome means in one line. T239.4.2 D10: F5 shows the kept list at once
+// and reads the indexes behind it on a task of its own; while that task runs nothing here calls into the client (it would run in the app beside the
+// read): the page reads only the client's inline accessors, and hc_dl_poll takes the result on the screen's task.
+#include "host_core_dl.h"
+#include "host_core_fh.h"
+#include "host_core.h"
+#include "host_core_flow.h"
+#include "host_core_ui.h"
+#include "regaccess.h"
+#include "regsetup.h"
+#include "listwin.h"
+#include <stdio.h>
+#include <string.h>
+
+namespace {
+
+HcDlEnv g_e;
+// boot.cfg may have changed (a line added, refreshed or removed): the boot menu's per-entry state no longer lines up and is read again
+static void menu_changed(void)
+{
+    if (g_e.menu_changed) {
+        g_e.menu_changed(g_e.ctx);
+    }
+}
+RegClient *g_rc;                       // held while F5 is up (reg_open on entry, reg_close on leaving)
+int g_state = HDL_CLOSED;
+char g_why[160];
+HttpsGate g_gate;
+int g_sel, g_first, g_rows = 8;
+int g_ask, g_ask_row;                  // HDQ_* and the row it is about
+int g_home_act;                        // the action that waits for the home medium: 1 install, 2 download, 3 host update, 4 host download
+char g_home[6][12];
+int g_nhome, g_home_i;
+char g_note[200];
+uint8_t g_note_tone;
+bool g_busy;
+char g_ptitle[96];
+uint32_t g_pdone, g_ptotal, g_pdrawn;
+int g_pk, g_pn;
+bool g_cancelled;
+// T239.4.2 D10: the read of the indexes on its own task
+RcWatch g_w;                           // written by the read (or a download) through the client (regclient.h: seq odd while it is written)
+RcWatch g_wv;                          // the last whole copy of it
+volatile bool g_rd;                    // the read's task runs
+bool g_stop;                           // <- came while it runs
+bool g_app;                            // the registry app is being loaded (reg_open)
+bool g_read_start;                     // a read began in this start of the host: the first F5 of each start reads, the next ones show the kept list
+bool g_close_after;                    // F5 was left while the read ran: the client goes when it has ended
+HttpsGate g_rgate;                     // the read's four checks
+RcResult g_rr;
+uint32_t g_wdrawn, g_wseen;
+struct Failed {                        // T328 D21: a core the last U did not update, and why; its row's help says it while the row is marked update
+    char id[RC_ID_MAX];
+    char why[RC_WHY];
+};
+Failed g_failed[RC_FAILS];
+int g_nfailed;
+
+void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
+void note(const char *t, int tone) { copy(g_note, sizeof(g_note), t); g_note_tone = (uint8_t)tone; }
+void paint(void) { if (g_e.paint) g_e.paint(g_e.ctx); }
+uint32_t now(void) { return g_e.now ? g_e.now(g_e.ctx) : 0; }
+
+// "1,234,567": the small printf of the board knows no grouping
+void group(char *out, int n, uint32_t v)
+{
+    char d[16];
+    int k = snprintf(d, sizeof(d), "%u", (unsigned)v), o = 0;
+    for (int i = 0; i < k && o < n - 1; i++) {
+        if (i && (k - i) % 3 == 0 && o < n - 2) {
+            out[o++] = ',';
+        }
+        out[o++] = d[i];
+    }
+    out[o] = 0;
+}
+
+int prog_cb(void *, uint32_t done, uint32_t total)
+{
+    g_pdone = done;
+    g_ptotal = total;
+    const uint32_t t = now();
+    if (done == 0 || done >= total || t - g_pdrawn >= 150) {      // a frame costs more than a chunk: at most every 150 ms, the first and the last always
+        paint();
+        g_pdrawn = now();
+    }
+    if (g_e.abort_key && g_e.abort_key(g_e.ctx)) {
+        g_cancelled = true;
+        return 1;
+    }
+    return 0;
+}
+
+// T328 D19: a row without an entry is an installed core no index lists; its name and registry are its .cor's and its source record's
+const char *name_of(int row) { return g_rc->has_entry(row) ? g_rc->entry_of(row).name : g_rc->loose_of(row).name; }
+
+void bar_begin(const RcEntry &e, int k, int n)
+{
+    memset((void *)&g_w, 0, sizeof(g_w));
+    memset(&g_wv, 0, sizeof(g_wv));
+    snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
+    g_pdone = 0;
+    g_ptotal = e.size;
+    g_pk = k;
+    g_pn = n;
+    g_busy = true;
+    g_cancelled = false;
+    g_pdrawn = now();
+    paint();
+}
+
+int all_cb(void *, int k, int n, int row)                         // the client names the row: two sources may list one id (review A7)
+{
+    if (g_rc && row >= 0 && row < g_rc->count() && g_rc->has_entry(row)) {
+        bar_begin(g_rc->entry_of(row), k, n);
+    }
+    if (g_e.abort_key && g_e.abort_key(g_e.ctx)) {
+        g_cancelled = true;
+        return 1;
+    }
+    return 0;
+}
+
+const char *mark_text(int m)
+{
+    switch (m) {
+    case RCM_TEST: return "test";
+    case RCM_HOST: return "host";
+    case RCM_INSTALLED: return "installed";
+    case RCM_UPDATE: return "update";
+    case RCM_NOSOURCE: return "no source";
+    }
+    return "";
+}
+
+int mark_tone(int m)
+{
+    switch (m) {
+    case RCM_HOST: return HCT_HOST;
+    case RCM_INSTALLED: return HCT_OK;
+    case RCM_UPDATE: return HCT_WARN;
+    }
+    return HCT_MUTED;
+}
+
+void clamp(void)
+{
+    const int n = g_rc ? g_rc->count() : 0;
+    g_sel = g_sel >= n ? n - 1 : g_sel;
+    g_sel = g_sel < 0 ? 0 : g_sel;
+    if (g_sel < g_first) {
+        g_first = g_sel;
+    }
+    if (g_sel >= g_first + g_rows) {
+        g_first = g_sel - g_rows + 1;
+    }
+    if (g_first > n - g_rows) {
+        g_first = n - g_rows;
+    }
+    g_first = g_first < 0 ? 0 : g_first;
+}
+
+void fail_note(const char *name, int r, const RcOutcome &o)
+{
+    char m[200];
+    if (g_cancelled) {
+        snprintf(m, sizeof(m), "%s: cancelled, nothing was kept", name);
+        note(m, HCT_MUTED);
+        return;
+    }
+    snprintf(m, sizeof(m), "%s: %s", name, o.why[0] ? o.why : rc_result_str(r));
+    note(m, HCT_BAD);
+}
+
+// The watch as it was last whole (the read's task may be in the middle of writing it)
+void wsnap(void)
+{
+    for (int i = 0; i < 8; i++) {
+        const uint32_t s0 = g_w.seq;
+        __sync_synchronize();
+        if (s0 & 1) {
+            continue;
+        }
+        RcWatch c;
+        memcpy(&c, (const void *)&g_w, sizeof(c));
+        __sync_synchronize();
+        if (g_w.seq == s0) {
+            memcpy(&g_wv, &c, sizeof(c));
+            return;
+        }
+    }
+}
+
+void read_task(void *)
+{
+    g_rr = g_rc->index_read(&g_rgate);
+    __sync_synchronize();
+    g_w.over = true;
+}
+
+void read_end(void)
+{
+    g_rd = false;
+    const unsigned saves = hc_cfg_saves();
+    const RcResult r = g_rc->index_take();
+    if (hc_cfg_saves() != saves) {
+        menu_changed();                                            // index_take's clean_cut rescue wrote boot.cfg (a line added or refreshed)
+    }
+    if (g_close_after) {                                           // F5 was left meanwhile
+        g_close_after = false;
+        g_state = HDL_CLOSED;
+        g_rc = 0;
+        reg_close();
+        return;
+    }
+    char m[200];
+    if (r == RCR_GATE) {
+        g_gate = g_rgate;
+    }
+    if (g_rc->read_time()) {                                       // a list: the new one, or the kept one when this read got none
+        g_state = HDL_LIST;
+        clamp();
+        if (r == RCR_OK) {
+            for (int i = 0; i < g_rc->source_count(); i++) {     // a source that did not answer: the others are listed (T239.4.2 S21)
+                if (!g_rc->source(i).ok) {
+                    snprintf(m, sizeof(m), "%s was not read: %s", g_rc->source(i).name, g_rc->source(i).why);
+                    note(m, HCT_WARN);
+                    break;
+                }
+            }
+        } else if (r == RCR_GATE) {
+            snprintf(m, sizeof(m), "Not read anew. %s", g_gate.why[0] ? g_gate.why : "R reads again.");
+            note(m, HCT_WARN);
+        } else {
+            snprintf(m, sizeof(m), "Not read anew: %s. R reads again.", g_rc->index_why()[0] ? g_rc->index_why() : "no answer");
+            note(m, r == RCR_DOWNLOAD ? HCT_MUTED : HCT_WARN);
+        }
+        return;
+    }
+    if (r == RCR_GATE) {
+        g_state = HDL_GATE;
+        return;
+    }
+    g_state = HDL_NOINDEX;
+    if (r == RCR_DOWNLOAD) {
+        copy(g_why, sizeof(g_why), "Not read: cancelled. Press RETURN to read the registries.");
+        return;
+    }
+    const RcSource &s = g_rc->source(0);
+    // UX review 0.3.5: one short line for the problem, one for what to do (no brackets inside brackets). "No connection to <host>: <host> was not found" says the host once.
+    const char *why = s.why[0] ? s.why : "no answer";
+    const char *nf = strstr(why, " was not found");
+    const char *colon = strstr(why, ": ");
+    if (!strncmp(why, "No connection to ", 17) && nf && colon && colon < nf) {
+        why = colon + 2;
+    }
+    snprintf(g_why, sizeof(g_why), "%s: %s.\nCheck the network, then press RETURN.", s.name, why);
+}
+
+// D10: the read on its own task; the overlay names its step, <- stops it (hc_dl_key), hc_dl_poll takes its result
+void read_start(void)
+{
+    memset((void *)&g_w, 0, sizeof(g_w));
+    memset(&g_wv, 0, sizeof(g_wv));
+    g_rc->set_watch(&g_w);
+    g_rd = true;
+    g_stop = false;
+    g_read_start = true;
+    g_note[0] = 0;
+    g_wdrawn = now();
+    g_wseen = 0;
+    paint();                                                       // the gate may ask NTP (up to 25 s) and each source is read over TLS: the overlay is up first
+    if (!g_e.spawn || !g_e.spawn(g_e.ctx, read_task, 0)) {
+        read_task(0);                                              // no task could be had: on this one, as before D10
+    }
+    if (g_w.over) {
+        read_end();
+    }
+}
+
+// F5 opens (again false), or RETURN on the box of the checks / R reads anew (again true)
+void load(bool again)
+{
+    g_ask = HDQ_NONE;
+    g_note[0] = 0;
+    g_why[0] = 0;
+    g_nfailed = 0;
+    memset(&g_gate, 0, sizeof(g_gate));
+    if (!g_rc) {
+        g_state = HDL_LOADING;
+        g_app = true;
+        paint();                                                   // loading the app from the flash drive takes a moment: the overlay says so
+        g_rc = reg_open(g_why, sizeof(g_why));
+        g_app = false;
+    }
+    if (!g_rc) {
+        g_state = HDL_NOCLIENT;
+        if (!g_why[0]) {
+            copy(g_why, sizeof(g_why), "The registry client could not be loaded.");
+        }
+        return;
+    }
+    g_rc->set_watch(&g_w);
+    if (!again && g_rc->index_kept()) {                            // D10: the kept list at once, with the time it was read
+        g_state = HDL_LIST;
+        clamp();
+        if (g_read_start) {
+            return;                                                // read in this start already: R reads anew
+        }
+    } else if (!again || g_state != HDL_LIST) {
+        g_state = HDL_LOADING;
+    }
+    read_start();
+}
+
+void home_ask(int act, int row)
+{
+    g_nhome = g_e.media ? g_e.media(g_e.ctx, g_home, 6) : 0;
+    if (!g_nhome) {
+        note("No SD card or USB stick is in: a core has nowhere to go.", HCT_BAD);
+        return;
+    }
+    g_home_act = act;
+    g_ask = HDQ_HOME;
+    g_ask_row = row;
+    g_home_i = 0;
+}
+
+void act(int row, int what);
+
+void act(int row, int what)                                       // what: 1 install (RETURN, I), 2 download (D)
+{
+    if (!g_rc || row < 0 || row >= g_rc->count()) {
+        return;
+    }
+    if (!g_rc->has_entry(row)) {                                   // T328 D19: no registry lists it: I, D and U do nothing on it; RETURN (and I, D15) says why
+        if (what == 1) {
+            note("No registry lists this core - add its registry in F8, tab 4", HCT_WARN);
+        }
+        return;
+    }
+    const RcEntry e = g_rc->entry_of(row);
+    RcOutcome o;
+    memset(&o, 0, sizeof(o));
+    char m[200];
+    g_rc->set_progress(prog_cb, 0);
+    bar_begin(e, 0, 0);
+    const unsigned saves = hc_cfg_saves();
+    RcResult r;
+    if (e.kind == RCK_HOST) {
+        r = g_rc->install_host(row, &o);                           // T239.4.2 S24: downloaded to <home>/txu/ and checked; the flow of the .txu asks before it writes
+    } else {
+        r = what == 1 ? g_rc->install(row, &o) : g_rc->download(row, &o);
+    }
+    g_busy = false;
+    g_rc->set_progress(0, 0);
+    if (e.kind != RCK_HOST && (what == 1 || hc_cfg_saves() != saves)) {
+        menu_changed();                                            // I and RETURN also after a failure (a replace can fail after its line moved); D when it refreshed the line of an installed core
+    }
+    clamp();
+    if (r == RCR_HOME_ASK) {
+        home_ask(e.kind == RCK_HOST ? (what == 1 ? 3 : 4) : what, row);
+        return;
+    }
+    if (r != RCR_OK) {
+        fail_note(e.name, r, o);
+        return;
+    }
+    if (e.kind == RCK_HOST) {
+        if (what == 1 && g_e.update) {
+            snprintf(m, sizeof(m), "Host update %s checked: %s", e.version, o.path);
+            note(m, HCT_OK);
+            g_e.update(g_e.ctx, o.path);
+        } else {
+            snprintf(m, sizeof(m), "Downloaded and checked: %s", o.path);
+            note(m, HCT_OK);
+        }
+        return;
+    }
+    if (o.bound) {
+        snprintf(m, sizeof(m), "%s bound to %s: its updates come from there", e.name, g_rc->source(e.src).name);
+    } else if (o.replaced) {
+        snprintf(m, sizeof(m), "%s updated to %s", e.name, e.version);
+    } else if (what == 1) {
+        snprintf(m, sizeof(m), "Installed: %s%s", o.path, o.added ? ", in the boot menu" : "");
+    } else {
+        snprintf(m, sizeof(m), "Downloaded: %s (not in the boot menu)", o.path);
+    }
+    note(m, HCT_OK);
+}
+
+void update_all(void)
+{
+    RcAllOutcome o;
+    memset(&o, 0, sizeof(o));
+    g_nfailed = 0;
+    g_rc->set_progress(prog_cb, 0);
+    g_rc->set_all_progress(all_cb, 0);
+    g_cancelled = false;
+    g_rc->update_all(&o);
+    g_busy = false;
+    g_rc->set_progress(0, 0);
+    g_rc->set_all_progress(0, 0);
+    menu_changed();
+    clamp();
+    char m[200];
+    if (o.cancelled) {
+        snprintf(m, sizeof(m), "Stopped: %d of %d core%s updated", o.updated, o.total, o.total == 1 ? "" : "s");
+        note(m, HCT_MUTED);
+        return;
+    }
+    if (!o.failed) {
+        snprintf(m, sizeof(m), "Updated %d of %d core%s", o.updated, o.total, o.total == 1 ? "" : "s");
+        note(m, HCT_OK);
+        return;
+    }
+    // T328 D21: the others went on; one line that fits at 480p, and each core that failed says why in its row's help (D6's info line) when selected
+    for (int i = 0; i < o.nfail; i++) {
+        copy(g_failed[i].id, sizeof(g_failed[i].id), o.fail[i].id);
+        copy(g_failed[i].why, sizeof(g_failed[i].why), o.fail[i].why[0] ? o.fail[i].why : rc_result_str(o.fail[i].result));
+    }
+    g_nfailed = o.nfail;
+    snprintf(m, sizeof(m), "Updated %d of %d core%s - %d not updated", o.updated, o.total, o.total == 1 ? "" : "s", o.failed);
+    note(m, HCT_BAD);
+}
+
+void help_of(int row, char *h, int n)
+{
+    h[0] = 0;
+    if (!g_rc || row < 0 || row >= g_rc->count()) {
+        return;
+    }
+    const RcRow &r = g_rc->row(row);
+    if (!g_rc->has_entry(row)) {                                   // T328 D19
+        snprintf(h, (size_t)n, "Installed %s on %s from %s; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.",
+                 r.installed[0] ? r.installed : "?", r.medium, g_rc->loose_of(row).source);
+        return;
+    }
+    const RcEntry &e = g_rc->entry_of(row);
+    const char *reg = g_rc->source(e.src).name;
+    for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
+        if (!strcmp(g_failed[i].id, e.id)) {
+            snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            return;
+        }
+    }
+    if (r.mark == RCM_HOST) {
+        if (r.flags & RCF_HOST_NEWER) {
+            snprintf(h, (size_t)n, "Host update %s. RETURN or I downloads and checks it, then the update asks before it writes. D only downloads it.", e.version);
+        } else {
+            snprintf(h, (size_t)n, "The host of %s, %s: not newer than the host that runs. D downloads it.", reg, e.version);
+        }
+    } else if (r.mark == RCM_UPDATE) {
+        snprintf(h, (size_t)n, "Installed %s on %s; %s has %s. RETURN or I updates it; its folder (ROMs, saves, configs) stays.", r.installed, r.medium, reg, e.version);
+    } else if (r.mark == RCM_INSTALLED) {
+        snprintf(h, (size_t)n, "Installed %s on %s from %s. DEL removes it; its folder (ROMs, saves, configs) stays.", r.installed[0] ? r.installed : e.version, r.medium, reg);
+    } else if (r.mark == RCM_NOSOURCE) {
+        snprintf(h, (size_t)n, "On %s without a source. RETURN or I binds it to %s: the .cor is replaced by %s, its folder stays.", r.medium, reg, e.version);
+    } else if (r.flags & RCF_OTHER_SOURCE) {
+        snprintf(h, (size_t)n, "Installed on %s from another registry: %s does not replace it.", r.medium, reg);
+    } else {
+        snprintf(h, (size_t)n, "%s%s. RETURN or I installs it and adds it to the boot menu; D only downloads it to the core folder.", r.mark == RCM_TEST ? "A test entry from " : "From ", reg);
+    }
+}
+
+}  // namespace
+
+void hc_dl_init(const HcDlEnv *e)
+{
+    if (e) {
+        g_e = *e;
+    }
+    hc_dl_leave();                                                // a new start holds no client and no question of the last one
+    g_sel = g_first = 0;
+    g_read_start = false;                                         // D10: the first F5 of this start reads
+}
+
+void hc_dl_geometry(int rows)
+{
+    g_rows = rows < 1 ? 1 : rows > HC_DL_ROWS ? HC_DL_ROWS : rows;
+    clamp();
+}
+
+void hc_dl_enter(void)
+{
+    if (g_rd) {                                                   // F5 again while its read runs: it goes on
+        g_close_after = false;
+        return;
+    }
+    load(false);
+}
+
+bool hc_dl_poll(void)
+{
+    if (!g_rd) {
+        return false;
+    }
+    if (g_w.over) {
+        __sync_synchronize();
+        read_end();
+        return true;
+    }
+    const uint32_t t = now();
+    if (g_w.seq != g_wseen && t - g_wdrawn >= 150) {              // as a download's bar: at most every 150 ms
+        g_wseen = g_w.seq;
+        g_wdrawn = t;
+        return true;
+    }
+    return false;
+}
+
+void hc_dl_leave(void)
+{
+    g_ask = HDQ_NONE;
+    g_note[0] = 0;
+    g_nfailed = 0;
+    if (g_rd) {                                                   // the read's task still runs in the client: it stops, and the client goes when it has ended
+        g_w.cancel = true;
+        g_stop = true;
+        g_close_after = true;
+        return;
+    }
+    g_state = HDL_CLOSED;
+    if (g_rc) {
+        g_rc = 0;
+        reg_close();
+    }
+}
+
+int hc_dl_state(void) { return g_state; }
+bool hc_dl_busy(void) { return g_busy; }
+bool hc_dl_reading(void) { return g_rd; }
+
+int hc_dl_ctx(void)
+{
+    if (g_busy || g_rd) {
+        return HCX_DL_BUSY;
+    }
+    if (g_ask == HDQ_HOME) {
+        return HCX_DL_HOME;
+    }
+    if (g_ask) {
+        return HCX_DL_ASK;
+    }
+    if (g_state == HDL_GATE || g_state == HDL_NOCLIENT || g_state == HDL_NOINDEX) {
+        return HCX_DL_GATE;
+    }
+    return HCX_DOWNLOAD;
+}
+
+// T328 D22, T239.4.2 D10: the box in the middle: what runs, the step it is at, the bar, the bytes; U adds "core k of n", a read of several registries
+// "registry k of n"
+static void overlay(HcDlView *v)
+{
+    v->busy = true;
+    v->foot = HCF_DL_BUSY;
+    v->prange = 1;
+    if (g_app) {
+        copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
+        copy(v->pwhat, sizeof(v->pwhat), "Loading the registry app");
+        v->foot = -1;                                              // nothing to cancel: the app comes from the flash drive
+        return;
+    }
+    wsnap();
+    const RcWatch &w = g_wv;
+    uint32_t done = w.done, total = w.total;
+    if (g_busy) {
+        copy(v->ptitle, sizeof(v->ptitle), g_ptitle);
+        done = g_pdone;
+        total = g_ptotal;
+        if (g_pn) {
+            snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
+        }
+    } else {
+        copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
+        if (w.nsrc > 1) {
+            snprintf(v->pstep, sizeof(v->pstep), "registry %d of %d", w.src + 1, w.nsrc);
+        }
+    }
+    char a[24], b[24];
+    if (g_stop) {
+        copy(v->pwhat, sizeof(v->pwhat), "Stopping ...");
+    } else if (g_busy && w.attempt > 1) {                          // T239.4.2 D13: a try after the first resumes where the file broke off
+        group(a, sizeof(a), w.from);
+        if (w.from) {
+            snprintf(v->pwhat, sizeof(v->pwhat), "Resuming from %s bytes, try %d of %d", a, w.attempt, w.attempts);
+        } else {
+            snprintf(v->pwhat, sizeof(v->pwhat), "Starting again, try %d of %d", w.attempt, w.attempts);
+        }
+    } else if (w.step == RCS_CONNECT) {
+        snprintf(v->pwhat, sizeof(v->pwhat), "Connecting to %s", w.host);
+    } else if (w.step == RCS_INDEX) {
+        snprintf(v->pwhat, sizeof(v->pwhat), "Reading the index of %s", w.name);
+    } else if (w.step == RCS_FILE && w.host[0]) {
+        snprintf(v->pwhat, sizeof(v->pwhat), "Receiving from %s", w.host);
+    } else {
+        copy(v->pwhat, sizeof(v->pwhat), g_busy ? "Starting the download" : "Checking the network and the clock");
+    }
+    group(a, sizeof(a), done);
+    if (total) {
+        group(b, sizeof(b), total);
+        snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
+        const unsigned pct = (unsigned)((uint64_t)done * 100 / total);
+        snprintf(v->ppct, sizeof(v->ppct), "%u %s", pct > 100 ? 100 : pct, "%");   // the firmware's printf has no %% (it prints both)
+        v->pval = (int)(done / 1024);
+        v->prange = (int)(total / 1024) ? (int)(total / 1024) : 1;
+    } else if (done) {
+        snprintf(v->pbytes, sizeof(v->pbytes), "%s bytes", a);
+    }
+}
+
+void hc_dl_view(HcDlView *v)
+{
+    memset(v, 0, sizeof(*v));
+    v->state = g_state;
+    v->foot = -1;
+    const char *glab[4] = { "Network", "Clock", "TLS", "Random generator" };
+    for (int i = 0; i < 4; i++) {
+        copy(v->gate_lab[i], sizeof(v->gate_lab[i]), glab[i]);
+    }
+    switch (g_state) {
+    case HDL_LOADING:
+        copy(v->sub, sizeof(v->sub), "Reading the registries ...");
+        if (g_rd || g_app) {
+            overlay(v);
+        }
+        return;
+    case HDL_NOCLIENT:
+    case HDL_NOINDEX:
+        copy(v->sub, sizeof(v->sub), "Registry not read");
+        copy(v->why, sizeof(v->why), g_why);
+        v->foot = HCF_DL_GATE;
+        return;
+    case HDL_GATE: {
+        copy(v->sub, sizeof(v->sub), "Registry not read");
+        const bool ok[4] = { g_gate.network, g_gate.clock, g_gate.tls, g_gate.random };
+        const char *yes[4] = { "connected", "set", "ready", "ok" };
+        const char *no[4] = { "no network", "not set", "the root certificates did not load",
+                              g_gate.random_fault == HTTPS_RANDOM_ABSENT ? "not in this gateware" : g_gate.random_fault == HTTPS_RANDOM_START ? "did not start" :
+                                                                           "failed its health test" };   // review D6
+        for (int i = 0; i < 4; i++) {
+            copy(v->gate_val[i], sizeof(v->gate_val[i]), ok[i] ? yes[i] : no[i]);
+            v->gate_tone[i] = ok[i] ? HCT_OK : HCT_BAD;            // T328 D20: the failing one in the error colour
+        }
+        snprintf(v->why, sizeof(v->why), "Nothing can be downloaded. %s", g_gate.why[0] ? g_gate.why : "Press RETURN to try again.");
+        v->foot = HCF_DL_GATE;
+        return;
+    }
+    case HDL_LIST:
+        break;
+    default:
+        return;
+    }
+    clamp();
+    v->n = g_rc->count();
+    v->first = g_first;
+    v->rows = g_rows;
+    v->sel = g_sel;
+    int ok = 0, last = 0;
+    for (int i = 0; i < g_rc->source_count(); i++) {
+        if (g_rc->source(i).ok) {
+            ok++;
+            last = i;
+        }
+    }
+    int ne = 0;                                                    // the rows of the indexes; a core no index lists is no entry (T328 D19)
+    for (int i = 0; i < v->n; i++) {
+        ne += g_rc->has_entry(i) ? 1 : 0;
+    }
+    if (ok == 1) {
+        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %s", ne, ne == 1 ? "y" : "ies", g_rc->source(last).name);
+        if (v->n > ne) {                                           // UX review 0.3.5: the position counts these rows too (installed cores no registry lists)
+            const size_t k = strlen(v->sub);
+            snprintf(v->sub + k, sizeof(v->sub) - k, ", %d more on the media", v->n - ne);
+        }
+    } else {
+        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", ne, ne == 1 ? "y" : "ies", ok);
+    }
+    char when[32] = "";
+    if (g_e.when && g_rc->read_time()) {                            // D10: when the list was read (the kept one too)
+        g_e.when(g_e.ctx, g_rc->read_time(), when, sizeof(when));
+    }
+    if (when[0]) {
+        const size_t k = strlen(v->sub);
+        snprintf(v->sub + k, sizeof(v->sub) - k, ", read %s", when);
+    }
+    if (!v->n) {
+        copy(v->empty, sizeof(v->empty), g_rc->show_test() ? "The registries list no core for this board."
+                                                            : "The registries list no core for this board. F8, tab 4: Show test entries lists the test entries too.");
+    }
+    for (int k = 0; k < g_rows && g_first + k < v->n; k++) {
+        const int i = g_first + k;
+        const RcRow &r = g_rc->row(i);
+        HcDlRow &o = v->row[k];
+        if (g_rc->has_entry(i)) {
+            const RcEntry &e = g_rc->entry_of(i);
+            copy(o.name, sizeof(o.name), e.name);
+            copy(o.ver, sizeof(o.ver), e.version);
+            o.host = e.kind == RCK_HOST;
+            // Alex 2026-12-18 ("1: '-', origin unknown"): the cell of a row marked no source is where the installed core came from, the registry its .source
+            // record names, "-" when it has no record; every other row shows the registry that offers it (the two rows of an id installed from another source differ by it)
+            if (!o.host && r.mark == RCM_NOSOURCE) {
+                copy(o.reg, sizeof(o.reg), r.origin[0] ? r.origin : "-");
+            } else {
+                copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
+            }
+        } else {                                                   // T328 D19: the .cor's name and version, the registry its record names
+            const RcLoose &l = g_rc->loose_of(i);
+            copy(o.name, sizeof(o.name), l.name);
+            copy(o.ver, sizeof(o.ver), r.installed);
+            copy(o.reg, sizeof(o.reg), l.source);
+        }
+        copy(o.mark, sizeof(o.mark), mark_text(r.mark));
+        o.mark_tone = (uint8_t)mark_tone(r.mark);
+    }
+    if (v->n > g_rows) {
+        snprintf(v->pos, sizeof(v->pos), "%d-%d of %d", g_first + 1, g_first + g_rows > v->n ? v->n : g_first + g_rows, v->n);
+    }
+    if (g_busy || g_rd) {                                          // T328 D22, D10: the overlay of the download or the read
+        overlay(v);
+        return;
+    }
+    help_of(g_sel, v->help, sizeof(v->help));                     // the help of the selected row (not while a download runs: its bar says what happens)
+    if (g_ask == HDQ_REMOVE && g_ask_row < v->n) {
+        const RcRow &r = g_rc->row(g_ask_row);
+        snprintf(v->note, sizeof(v->note), "Remove %s from %s? RETURN = yes, <- = no", name_of(g_ask_row), r.medium);
+        v->note_tone = HCT_WARN;
+        v->foot = HCF_DL_ASK;
+        return;
+    }
+    if (g_ask == HDQ_ALL) {
+        const int n = g_rc->update_count();
+        snprintf(v->note, sizeof(v->note), "Update %d core%s? RETURN = yes, <- = no", n, n == 1 ? "" : "s");
+        v->note_tone = HCT_WARN;
+        v->foot = HCF_DL_ASK;
+        return;
+    }
+    if (g_ask == HDQ_HOME) {
+        snprintf(v->note, sizeof(v->note), "No core yet: put the cores on %s? RETURN = yes, <- = no", g_home[g_home_i]);
+        v->note_tone = HCT_WARN;
+        v->foot = HCF_DL_HOME;
+        return;
+    }
+    copy(v->note, sizeof(v->note), g_note);
+    v->note_tone = g_note_tone;
+    v->foot = g_rc->update_count() ? HCF_DOWNLOAD : HCF_DL_NOU;   // T328 D21: the foot names U only while a row is marked update
+}
+
+// T209 D4, T328 D15: a list longer than its window names its paging keys as the foot's last words, as the File Browser's and the boot menu's do
+const char *hc_dl_foot(const HcDlView *v)
+{
+    if (v->foot < 0) {
+        return "";
+    }
+    const char *base = hc_foot(v->foot);
+    if ((v->foot != HCF_DOWNLOAD && v->foot != HCF_DL_NOU) || v->n <= v->rows) {
+        return base;
+    }
+    static char buf[320];
+    return hc_foot_page(buf, sizeof(buf), base, HCX_DOWNLOAD);
+}
+
+void hc_dl_key(int a)
+{
+    const int ctx = hc_dl_ctx();
+    if (ctx == HCX_DL_BUSY) {
+        if (g_rd && a == HCA_BACK) {                               // D10: the read stops at its next read or write; the kept list stays
+            g_w.cancel = true;
+            g_stop = true;
+        }
+        return;
+    }
+    if (ctx == HCX_DL_GATE) {
+        if (a == HCA_DL_RETRY) {
+            load(true);
+        }
+        return;
+    }
+    if (ctx == HCX_DL_HOME) {
+        if (a == HCA_DL_HOME_PREV || a == HCA_DL_HOME_NEXT) {
+            g_home_i = (g_home_i + (a == HCA_DL_HOME_NEXT ? 1 : g_nhome - 1)) % g_nhome;
+            return;
+        }
+        g_ask = HDQ_NONE;
+        if (a != HCA_DL_YES) {
+            note("Not done. Nothing was changed.", HCT_MUTED);
+            return;
+        }
+        g_rc->set_home(g_home[g_home_i]);                          // T239.4.2 S16: asked once; the answer holds for this session
+        act(g_ask_row, g_home_act == 2 || g_home_act == 4 ? 2 : 1);
+        return;
+    }
+    if (ctx == HCX_DL_ASK) {
+        const int q = g_ask;
+        g_ask = HDQ_NONE;
+        if (a != HCA_DL_YES) {
+            note("Not done. Nothing was changed.", HCT_MUTED);
+            return;
+        }
+        if (q == HDQ_ALL) {
+            update_all();
+        } else if (q == HDQ_REMOVE) {
+            char name[RC_NAME_MAX];
+            copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
+            RcOutcome o;
+            memset(&o, 0, sizeof(o));
+            g_cancelled = false;                                       // a cancel of an earlier download is not this remove's reason (review C7)
+            const RcResult r = g_rc->remove(g_ask_row, &o);
+            menu_changed();
+            clamp();
+            if (r != RCR_OK) {
+                fail_note(name, r, o);
+            } else {
+                char m[200];
+                snprintf(m, sizeof(m), "%s removed; its folder stays", name);
+                note(m, HCT_OK);
+            }
+        }
+        return;
+    }
+    if (g_state != HDL_LIST || !g_rc) {
+        return;
+    }
+    switch (a) {
+    case HCA_CURSOR_UP:
+    case HCA_CURSOR_DOWN:
+        g_sel += a == HCA_CURSOR_UP ? -1 : 1;
+        clamp();
+        g_note[0] = 0;                                             // the note of the last action belongs to that row
+        break;
+    case HCA_LIST_PAGE_DOWN:
+    case HCA_LIST_PAGE_UP:                                         // + / - and PGDN / PGUP: a page, as every host list (T296)
+        listwin_page(&g_sel, &g_first, g_rc->count(), g_rows, a == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        clamp();
+        g_note[0] = 0;
+        break;
+    case HCA_DL_INSTALL:
+    case HCA_DL_KEY_INSTALL:                                       // T328 D15: RETURN and I do the same
+        g_note[0] = 0;
+        act(g_sel, 1);
+        break;
+    case HCA_DL_DOWNLOAD:
+        g_note[0] = 0;
+        act(g_sel, 2);
+        break;
+    case HCA_DL_REMOVE:                                            // T328 D16: after a question; only an installed core of this source
+        if (g_sel < g_rc->count() && (g_rc->row(g_sel).flags & RCF_INSTALLED) && (!g_rc->has_entry(g_sel) || g_rc->entry_of(g_sel).kind != RCK_HOST)) {
+            g_ask = HDQ_REMOVE;
+            g_ask_row = g_sel;
+        }
+        break;
+    case HCA_DL_ALL:                                               // T328 D21: one question with the count
+        if (g_rc->update_count()) {
+            g_ask = HDQ_ALL;
+        }
+        break;
+    case HCA_DL_READ:                                              // T239.4.2 D10: R reads the registries anew, behind the list
+        load(true);
+        break;
+    }
+}
+
+// ---- F8 tab 4 Registries ----------------------------------------------------------------------------------------------------------------------------
+namespace {
+struct Src {
+    char name[48];
+    char url[RC_URL_MAX];
+    bool official;
+};
+Src g_src[HC_REG_SRC_MAX];
+int g_nsrc;
+char g_rwhy[160];
+
+// The client for one action of the tab: F5's when it is held, else opened for the action and closed after it (reg_open / reg_close stay paired)
+RegClient *tab_open(bool *opened)
+{
+    *opened = false;
+    if (g_rd) {                                                    // D10: the read task is inside the app; the UI task makes no call into it
+        copy(g_rwhy, sizeof(g_rwhy), "F5 is reading the registries.");
+        return 0;
+    }
+    if (g_rc) {
+        return g_rc;
+    }
+    g_rwhy[0] = 0;
+    RegClient *rc = reg_open(g_rwhy, sizeof(g_rwhy));
+    *opened = rc != 0;
+    if (!rc && !g_rwhy[0]) {
+        copy(g_rwhy, sizeof(g_rwhy), "The registry client could not be loaded.");
+    }
+    return rc;
+}
+
+void tab_copy(RegClient *rc)
+{
+    g_nsrc = 0;
+    for (int i = 0; rc && i < rc->source_count() && g_nsrc < HC_REG_SRC_MAX; i++) {
+        Src &s = g_src[g_nsrc++];
+        copy(s.name, sizeof(s.name), rc->source(i).name);
+        copy(s.url, sizeof(s.url), rc->source(i).url);
+        s.official = rc->source(i).official;
+    }
+}
+}  // namespace
+
+void hc_reg_refresh(void)
+{
+    bool opened;
+    RegClient *rc = tab_open(&opened);
+    tab_copy(rc);
+    if (opened) {
+        reg_close();
+    }
+    if (!rc) {
+        hc_ui_note(g_rwhy, HCT_WARN);                                  // without the client the tab has no source rows: the note says why (review C4)
+    }
+}
+
+int hc_reg_count(void) { return g_nsrc; }
+const char *hc_reg_name(int i) { return i >= 0 && i < g_nsrc ? g_src[i].name : ""; }
+const char *hc_reg_url(int i) { return i >= 0 && i < g_nsrc ? g_src[i].url : ""; }
+bool hc_reg_official(int i) { return i >= 0 && i < g_nsrc && g_src[i].official; }
+const char *hc_reg_why(void) { return g_rwhy; }
+
+bool hc_reg_remove_ask(int i, char *q, int qn)
+{
+    if (i < 0 || i >= g_nsrc || g_src[i].official) {                 // T328 D14: the official registry has no DEL
+        copy(q, qn, "");
+        return false;
+    }
+    snprintf(q, (size_t)qn, "Remove %s? RETURN = yes, <- = no", g_src[i].name);      // T328 D19: the question names only the registry
+    return true;
+}
+
+bool hc_reg_remove(int i, char *note_, int n)
+{
+    bool opened;
+    RegClient *rc = tab_open(&opened);
+    if (!rc) {
+        copy(note_, n, g_rwhy);
+        return false;
+    }
+    const char *name = i >= 0 && i < g_nsrc ? g_src[i].name : "";
+    char nm[48];
+    copy(nm, sizeof(nm), name);
+    int idx = -1;
+    for (int k = 0; k < rc->source_count(); k++) {                     // by its address: the list of the tab is a copy
+        if (i >= 0 && i < g_nsrc && !strcmp(rc->source(k).url, g_src[i].url)) {
+            idx = k;
+        }
+    }
+    const RcResult r = idx < 0 ? RCR_BAD_ROW : rc->source_remove(idx);
+    tab_copy(rc);
+    if (r != RCR_OK) {                                               // the reason is the app's text: taken before reg_close, after it no app answers
+        snprintf(note_, (size_t)n, "%s not removed: %s", nm, rc_result_str(r));
+    } else {
+        snprintf(note_, (size_t)n, "%s removed; its cores stay, marked no source in F5", nm);
+    }
+    if (opened) {
+        reg_close();
+    }
+    return r == RCR_OK;
+}
+
+bool hc_reg_add(const char *typed, char *note_, int n)
+{
+    bool opened;
+    RegClient *rc = tab_open(&opened);
+    if (!rc) {
+        copy(note_, n, g_rwhy);
+        return false;
+    }
+    const RcResult r = rc->source_add(typed);
+    tab_copy(rc);
+    if (r != RCR_OK) {                                               // the reason is the app's text: taken before reg_close, after it no app answers
+        snprintf(note_, (size_t)n, "Not added: %s", rc_result_str(r));
+    } else {
+        snprintf(note_, (size_t)n, "%s added. F5 Download lists its cores.", g_nsrc ? g_src[g_nsrc - 1].name : typed);
+    }
+    if (opened) {
+        reg_close();
+    }
+    return r == RCR_OK;
+}
+
+bool hc_reg_show_test(void) { return rs_show_test(); }
+
+bool hc_reg_show_test_toggle(char *note_, int n)
+{
+    const bool on = !rs_show_test();
+    if (!rs_show_test_set(on)) {
+        char b[96];
+        copy(note_, n, hc_save_failed_text(b, sizeof(b), "Show test entries: host.cfg could not be written"));
+        return false;
+    }
+    copy(note_, n, on ? "Show test entries: On - F5 Download lists the test entries too" : "Show test entries: Off - F5 Download lists the stable entries");
+    return true;
+}

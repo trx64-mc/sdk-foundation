@@ -1,0 +1,30 @@
+# T239.6 D17, same_host.sh: F7 (T328 D1), the Edit menu and its rename panel; F5 is Download (T328 UI-2: the list over the registries of the dl tree).
+download_page: F5,DOWN,UP
+download_back: F5,F1
+dl_list: tree=dl :: F5,DOWN*10,UP*10
+dl_install: tree=dl :: F5,DOWN,RETURN
+dl_install_i: tree=dl :: F5,DOWN*2,I
+dl_download: tree=dl :: F5,DOWN*5,D
+dl_cancel: tree=dl :: F5,DOWN,RETURN|ESC
+dl_remove_no: tree=dl :: F5,DOWN*7,DEL,x
+dl_remove: tree=dl :: F5,DOWN*7,DEL,RETURN
+dl_update_all_no: tree=dl :: F5,U,ESC
+dl_update_all: tree=dl :: F5,U,RETURN
+dl_host: tree=dl :: F5,RETURN
+dl_refusal: tree=dl gate=2 :: F5,RETURN
+dl_refusal_net: tree=dl gate=1 :: F5
+dl_empty: tree=dlempty :: F5,DOWN
+dl_noindex: F5,RETURN
+edit_start: F7
+edit_last_row: F7,DOWN*12,UP
+edit_move: F7,DOWN,+,+,-,=,DOWN*3,-,F1
+edit_default: F7,DOWN*2,A,F1
+edit_remove: F7,DOWN*4,DEL,DEL,F1
+edit_remove_cancel: F7,DOWN,DEL,DOWN,DEL,BACK,F1
+edit_rename: F7,DOWN,C,BACK*3,'New',RETURN,F1
+edit_rename_cancel: F7,C,'x',ESC
+edit_rename_empty: F7,C,HOME,DEL*40,RETURN,ESC
+edit_rename_long: F7,C,END,'-a-very-long-name-that-goes-on-and-on-and-on',RETURN,F1
+edit_defcfg: tree=cfgpg :: F7,RIGHT,RIGHT,RIGHT,LEFT,F1,RIGHT
+edit_paging: tree=edpg :: F7,PGDN,PGDN,PGUP,+,-,DOWN*19,UP
+edit_stock: tree=t304 :: F7,RIGHT,RIGHT,DOWN,RIGHT,DOWN,RIGHT

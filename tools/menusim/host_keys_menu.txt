@@ -1,0 +1,30 @@
+# T239.6 D17, same_host.sh: F1, the boot menu. Default tree: 13 entries of an older boot.cfg (a logo, text tiles, hash ok, contract 3, missing).
+# One run per line: NAME: [OPTIONS ::] KEYS (same_host.py has the grammar).
+menu_start: F1
+menu_last_row: DOWN*12
+menu_back_up: DOWN*12,UP*12
+menu_page_keys: +,+,-,PGDN,PGUP,DOWN,+
+menu_start_entry: RETURN
+menu_start_refused: DOWN*3,RETURN,DOWN,RETURN
+menu_recheck: R,DOWN*4,R,DOWN,R
+menu_configs_none: RIGHT,DOWN,UP,LEFT,RIGHT,ESC
+menu_configs_start: RIGHT,RETURN
+menu_empty: tree=cm30 :: F1,DOWN,RETURN,RIGHT,R
+cfg_page: tree=cfgpg :: RIGHT,DOWN,DOWN,+,-,PGDN,PGUP,UP,LEFT
+cfg_auto: tree=cfgpg :: RIGHT,DOWN*3,A,LEFT,RIGHT,DOWN,A,LEFT
+cfg_delete: tree=cfgpg :: RIGHT,DOWN*2,DEL,DOWN,DEL,DEL,BACK,BACK,LEFT
+cfg_rename: tree=cfgpg :: RIGHT,DOWN,R,X,Y,LEFT,BACK,HOME,END,RETURN,LEFT
+cfg_rename_cancel: tree=cfgpg :: RIGHT,DOWN,R,'abc',ESC,LEFT
+cfg_rename_empty: tree=cfgpg :: RIGHT,DOWN,R,BACK*6,RETURN,ESC
+cfg_rename_safe_row: tree=cfgpg :: RIGHT,R,UP,R
+cfg_start: tree=cfgpg :: RIGHT,DOWN,RETURN
+stock_overlay: tree=t304 :: RIGHT,DOWN*9,UP,LEFT,DOWN,RIGHT,DOWN,LEFT,DOWN,RIGHT,DOWN,DOWN
+stock_start_defaults: tree=t304 :: RIGHT,DOWN*9,RETURN
+firmware_start_ask: tree=txp :: DOWN,RETURN
+firmware_start_yes: tree=txp :: DOWN,RETURN|RETURN
+firmware_start_no: tree=txp :: DOWN,RETURN|ESC
+firmware_patches: tree=txp :: DOWN,RIGHT,DOWN,DOWN,DOWN,UP,LEFT,UP,RIGHT,DOWN,DOWN
+firmware_patch_start: tree=txp :: RIGHT,DOWN,DOWN,RETURN|RETURN
+firmware_patch_esp_old: tree=txp esp=1.0 :: RIGHT,DOWN,DOWN,RETURN|RETURN
+firmware_no_esp: tree=txp esp=none :: RIGHT,DOWN,DOWN,RETURN|RETURN
+firmware_nosd: tree=nosd :: RIGHT,DOWN,LEFT,RETURN|ESC

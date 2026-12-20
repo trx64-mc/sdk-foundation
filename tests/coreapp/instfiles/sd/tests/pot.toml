@@ -1,0 +1,37 @@
+# POT measurement over the six DIS / ADJ settings (T277 D5, replaces the step-list test paddle.toml, which guessed that DIS high discharges). The measurement block (pot_meas.v) drives
+# PADDLE_DIS in the SID's rhythm (256 cycles discharge, 256 count) and counts, per comparator line c0..c3, the cycles from the end of the discharge to the first crossing. No level is assumed:
+# every setting is tried. The names X1 Y1 X2 Y2 for c0..c3 are the assumption the test is for.
+# Setup: a paddle pair or a 1351 in port 1 and in port 2 (the more the better; one device at a time is fine). At every setting move the mouse / turn the paddles through their range: the screen
+# shows the count live with the lowest and highest each line reached. YES records the setting, NO skips it, ESC stops. Photograph the screen of each setting, or send results/pot_<time>.txt.
+kind = "pot"
+
+[test]
+name = "POT measurement"
+id = "pot"
+version = 1
+cycle = "PAL"
+intro = "Paddles or a 1351 in port 1 and port 2. At each of the six settings move the mouse or turn the paddles through their range, then YES (NO skips, ESC stops)."
+
+[[setting]]
+dis = "low"
+adj = "open"
+
+[[setting]]
+dis = "low"
+adj = "low"
+
+[[setting]]
+dis = "low"
+adj = "high"
+
+[[setting]]
+dis = "high"
+adj = "open"
+
+[[setting]]
+dis = "high"
+adj = "low"
+
+[[setting]]
+dis = "high"
+adj = "high"

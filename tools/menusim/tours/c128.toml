@@ -1,0 +1,50 @@
+# T299: a demo of a core's own tour for the menu simulator (test data, never shipped: a core's real tour is tours/menu.toml of its install folder).
+#   tools/menusim/run.sh c128 --tour tools/menusim/tours/c128.toml --first-start
+# The item ids are the UI service's (menusim key IDS prints them for the page).
+title = "C128 menu tour"
+
+[[step]]
+type = "mark"
+goto = "F1"
+anchor = "row:sel"
+text = ["Home shows what the C128 runs now.", "Each row acts at once: RETURN on Reset resets the machine.", "In the tour RETURN goes on."]
+
+[[step]]
+type = "do"
+anchor = "nav:F5"
+wait = ["area:5"]
+text = ["Press F5. The C128 area holds the settings of the machine."]
+
+[[step]]
+type = "do"
+anchor = "tab:video"
+wait = ["tab:2"]
+text = ["The number keys open the tabs of an area.", "Press 2 for Video."]
+
+[[step]]
+type = "mark"
+goto = "F5/settings"
+anchor = "item:set:auto_switch_time-1217"
+text = ["A setting that is a choice or a number changes with RIGHT.", "A switch (On, Off) changes with RETURN."]
+
+[[step]]
+type = "do"
+anchor = "row:sel"
+wait = ["right"]
+allow = ["move"]
+text = ["Select Auto switch time with DOWN, then press RIGHT to change it."]
+
+[[step]]
+type = "mark"
+anchor = "status"
+text = ["The line at the foot says what the last key did."]
+
+[[step]]
+type = "mark"
+goto = "F8"
+anchor = "item:fixed:17:keys_and_help-453f"
+text = ["Keys and help lists the keys of this core.", "Menu tour, under it, plays this tour again."]
+
+[[step]]
+type = "mark"
+text = ["<- ends the tour at any step.", "RETURN ends it now."]

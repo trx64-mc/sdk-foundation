@@ -1,0 +1,85 @@
+# T239.6 D17, same_host.sh: F8 System (T328 D4), its four tabs, the settings, their value pages and questions, the picture, Cores and ROMs, the WiFi and Ethernet pages.
+# F8 opens on tab 1 in every run; the digits 1-4 pick the tab. Tab 1 rows (the simulator builds with the flash lock): 0 Boot behaviour, 1 Core program, 2 Picture,
+# 3 Analogue out, 4 A/V colour, 5 Joystick in menus, 6 Setup, 7 Cores and ROMs, then after the divider 8 Bug report (B), 9 Power cycle (P), 10 Power off (O).
+# Tab 2 Network: 0 Ethernet, 1 WiFi, 2 FTP service, 3 Inspect .cfw/.ue2 for ESP32. Tab 3 Flash (T327 S7): 0 Application slot, 1 Protect Flash from updates,
+# 2 Backup while compacting, then after the divider 3 Free lost clusters, 4 Compact, 5 Delete the core copy, 6 Format flash drive (fh=1: the rig's fragmented drive).
+# Tab 4 Registries (T328 D14): 0 Show test entries, then after the divider the sources (the official first), the last row Add registry by URL (A).
+set_rows: F8,DOWN*10,UP*10
+set_tab2: F8,2,DOWN*3,UP*3
+set_tab3: F8,3,DOWN*6,UP*6
+set_tab3_frag: fh=1 :: F8,3,DOWN*6
+set_appslot: F8,3,RIGHT,RIGHT,LEFT,RETURN
+set_fhbackup: F8,3,DOWN*2,RIGHT,RIGHT
+set_freelost: fh=1 :: F8,3,DOWN*3,RETURN
+set_compact_no: fh=1 :: F8,3,DOWN*4,RETURN,x
+set_compact: fh=1 :: F8,3,DOWN*4,RETURN,RETURN
+set_compact_medium: fh=1 :: F8,3,DOWN*2,RIGHT,DOWN*2,RETURN,RETURN
+set_delcopy: F8,3,DOWN*5,RETURN,RETURN
+set_tab4: F8,4,DOWN*2,UP*2
+set_tab4_dl: tree=dl :: F8,4,DOWN*3,UP*3
+set_showtest: tree=dl :: F8,4,RETURN,F5,F8,4,LEFT
+set_reg_add: tree=dl :: F8,4,A,'demo/registry',RETURN,DOWN
+set_reg_add_bad: tree=dl :: F8,4,A,'demo',RETURN
+set_reg_add_esc: tree=dl :: F8,4,DOWN*3,RETURN,ESC
+set_reg_del_official: tree=dl :: F8,4,DOWN,DEL
+set_reg_del_no: tree=dl :: F8,4,DOWN*2,DEL,x
+set_reg_del: tree=dl :: F8,4,DOWN*2,DEL,RETURN,F5
+set_tab_digits: F8,3,4,2,1,DOWN*2,2,1
+set_tab_left: F8,3,DOWN,2,DOWN*2,1
+set_boot: F8,RIGHT,RIGHT,RIGHT,RIGHT,LEFT,LEFT,RETURN,SPACE
+set_coreapp: F8,DOWN,RIGHT,RIGHT,LEFT,RETURN
+set_picture_keep: F8,DOWN*2,RIGHT,RETURN,DOWN
+set_picture_revert: F8,DOWN*2,RIGHT,LEFT,DOWN
+set_picture_esc: F8,DOWN*2,LEFT,ESC
+set_picture_countdown: F8,DOWN*2,RIGHT,WAIT:3000,WAIT:20000,DOWN
+set_picture_page: F8,DOWN*2,RETURN,DOWN,UP,DOWN*6,UP*2,RETURN,RETURN,ESC
+set_picture_page_revert: F8,DOWN*2,RETURN,DOWN,RETURN,LEFT,LEFT
+set_v_key: V,RETURN,F3,V,ESC,F8,V,V,x
+set_analogue: F8,DOWN*3,RIGHT,RIGHT,RIGHT,LEFT,RETURN
+set_avcol: F8,DOWN*4,RIGHT,RIGHT,RIGHT,RIGHT,LEFT
+set_joystick: F8,DOWN*5,RIGHT,RETURN,SPACE,LEFT
+set_protect: F8,3,DOWN,RIGHT,RETURN,SPACE,LEFT
+set_ftp: F8,2,DOWN*2,RIGHT,RETURN,SPACE,LEFT
+set_inspect: F8,2,DOWN*3,RETURN,DOWN,UP,ESC
+set_inspect_files: tree=txu :: F8,2,DOWN*3,RETURN,DOWN*2,RIGHT,DOWN,RIGHT,DOWN*5,LEFT,LEFT,ESC
+inspect_1: tree=txu :: F8,2,DOWN*3,RETURN,DOWN*2,RETURN,DOWN,RETURN,DOWN,RETURN,RETURN
+inspect_2: tree=txu :: F8,2,DOWN*3,RETURN,DOWN*2,RETURN,DOWN,RETURN,DOWN*2,RETURN,RETURN
+inspect_3: tree=txu :: F8,2,DOWN*3,RETURN,DOWN*2,RETURN,DOWN,RETURN,DOWN*3,RETURN,RETURN
+inspect_4: tree=txu :: F8,2,DOWN*3,RETURN,DOWN*2,RETURN,DOWN,RETURN,DOWN*4,RETURN,y,WAIT:1200,y,WAIT:2000,RETURN
+inspect_5: tree=txu :: F8,2,DOWN*3,RETURN,DOWN*2,RETURN,DOWN,RETURN,DOWN*5,RETURN,RETURN
+set_cores: F8,DOWN*7,RETURN,DOWN*5,UP,PGDN,PGUP,ESC,DOWN
+set_cores_left: F8,DOWN*7,RETURN,LEFT
+set_cores_30: tree=cm30 :: F8,DOWN*7,RETURN,DOWN*40,UP*3,+,-
+set_cores_big: tree=cmbig :: F8,DOWN*7,RETURN,DOWN*3,DEL
+cores_delete_yes: tree=cm30 :: F8,DOWN*7,RETURN,DOWN,DEL,y,y,DOWN
+cores_delete_no1: tree=cm30 :: F8,DOWN*7,RETURN,DOWN,DEL,RETURN,DEL,x
+cores_delete_no2: tree=cm30 :: F8,DOWN*7,RETURN,DOWN*2,DEL,Y,RETURN,DEL,Y,n,DOWN
+cores_delete_move: tree=cm30 :: F8,DOWN*7,RETURN,DOWN,DEL,DOWN,UP,y,DOWN,y
+cores_scan_stop: tree=cm30 :: F8,DOWN*7,RETURN|ESC
+set_setup: F8,DOWN*6,RETURN,RETURN,LEFT,ESC
+set_report: F8,DOWN*8,RETURN,DOWN,RETURN
+format_no: F8,3,DOWN,RETURN,ESC
+power_cycle_no: F8,DOWN*9,RETURN,ESC
+power_cycle_other: F8,DOWN*9,RETURN,x,DOWN
+power_cycle_yes: F8,DOWN*9,RETURN,RETURN,WAIT:6000
+power_off_no: F8,DOWN*10,RETURN,DOWN
+power_off_yes: F8,DOWN*10,RETURN,RETURN,WAIT:6000
+wifi_page: F8,2,DOWN,RETURN,DOWN*8,UP*8,ESC
+wifi_values: F8,2,DOWN,RETURN,DOWN*3,RIGHT,LEFT,DOWN,RIGHT,RETURN,SPACE,DOWN,RETURN,ESC
+wifi_static_ip: F8,2,DOWN,RETURN,DOWN*4,RETURN,DOWN,RETURN,BACK*4,'1.2.3.4',RETURN,DOWN,RETURN,ESC,ESC
+wifi_scan: F8,2,DOWN,RETURN,S,DOWN,UP,RETURN,ESC,ESC
+wifi_manual: F8,2,DOWN,RETURN,M,'MyNet',RETURN,DOWN,RETURN,'secret',RETURN,ESC,ESC
+wifi_manual_cancel: F8,2,DOWN,RETURN,M,'x',ESC,ESC
+wifi_last: F8,2,DOWN,RETURN,L,WAIT:2000,DOWN
+wifi_disconnect: F8,2,DOWN,RETURN,D,WAIT:2000,DOWN
+wifi_forget: F8,2,DOWN,RETURN,F,DOWN,F,F,WAIT:2000,ESC
+report_letter: F8,B,DOWN
+power_cycle_letter_no: F8,P,x,DOWN
+power_cycle_letter_yes: F8,P,RETURN,WAIT:6000
+power_off_letter_no: F8,O,ESC
+power_off_letter_yes: F8,O,RETURN,WAIT:6000
+eth_page: F8,2,RETURN,DOWN*4,UP*4,ESC
+eth_dhcp: F8,2,RETURN,LEFT,RIGHT,LEFT,DOWN,RETURN,RIGHT,UP,RIGHT,ESC
+eth_static_ip: F8,2,RETURN,LEFT,DOWN,RETURN,HOME,DEL*15,'10.0.0.7',RETURN,DOWN,RETURN,ESC,ESC
+eth_static_ip_cancel: F8,2,RETURN,LEFT,DOWN,RETURN,'9',ESC,ESC
+eth_dhcp_on_explains: F8,2,RETURN,DOWN,RETURN,ESC

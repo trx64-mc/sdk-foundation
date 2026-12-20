@@ -1,0 +1,222 @@
+# T239.3 D17 part 2: the data tables of a core that a C++ descriptor holds as small structs (sections 7 .. 16 of the description record), as TOML. The values are a real core's,
+# written out once by a throwaway program from its compiled-in descriptor (copy of the Amiga 1200's tables, done_tag_mask included); tests/coreapp/test_descsec.cc
+# does not read it any more (only its parts 2 and 3 run, on the extra file); no unit compares it with a descriptor. Only these tables and the pad: no menu, no settings, no ROMs.
+[core]
+id = "AMIG"
+name = "Amiga 1200 (AGA, 68020)"
+title = "Amiga 1200 (AGA, 68020)"
+short_title = "A1200"
+folder = "demo"
+store = "Amiga 1200 Settings"
+min_contract = 1
+reset_ms = 20
+service_op = "demo.poll"
+service_period_ms = 5
+id_shared = true
+core_id = "democore"
+caps = ["floppy", "hdf", "mouse", "pad"]
+
+[[reset_write]]
+reg = 0xA3
+value = 0x00
+
+[[reset_write]]
+reg = 0xA6
+value = 0x21
+
+[id_feature]
+reg = 0xC
+mask = 0x8
+value = 0x8
+
+[[report_reg]]
+name = "FEAT"
+reg = 0xC
+bytes = 1
+
+[[report_reg]]
+name = "CTRL (b0 hold, b1 video off)"
+reg = 0xA0
+bytes = 1
+
+[[report_reg]]
+name = "MEM_CFG (chip, slow)"
+reg = 0xA1
+bytes = 1
+
+[[report_reg]]
+name = "FAST_CFG"
+reg = 0xA2
+bytes = 1
+
+[[report_reg]]
+name = "CPU_CFG"
+reg = 0xA3
+bytes = 1
+
+[[report_reg]]
+name = "CHIPSET_CFG"
+reg = 0xA4
+bytes = 1
+
+[[report_reg]]
+name = "FLOPPY_CFG"
+reg = 0xA5
+bytes = 1
+
+[[report_reg]]
+name = "IDE_CFG"
+reg = 0xA6
+bytes = 1
+
+[[report_reg]]
+name = "JOY_CFG"
+reg = 0xA7
+bytes = 1
+
+[[report_reg]]
+name = "RTC_EN"
+reg = 0xE0
+bytes = 1
+
+[[report_reg]]
+name = "RTC_STAT (b0 loaded)"
+reg = 0xE3
+bytes = 1
+
+[[report_reg]]
+name = "STATUS (b6 paused)"
+reg = 0xA8
+bytes = 1
+
+[[report_reg]]
+name = "FB_LATEST"
+reg = 0xAC
+bytes = 1
+
+[[report_reg]]
+name = "FRAME_SEQ"
+reg = 0xAF
+bytes = 1
+
+[[report_reg]]
+name = "MBOX_STATUS"
+reg = 0x1A0
+bytes = 1
+
+[[report_reg]]
+name = "DLOG_STATUS"
+reg = 0x1F0
+bytes = 1
+
+[rawkeys]
+reg = 0x1C4
+caps_usage = 0x39
+caps_code = 0x62
+hid = [
+  0xFF, 0xFF, 0xFF, 0xFF, 0x20, 0x35, 0x33, 0x22,
+  0x12, 0x23, 0x24, 0x25, 0x17, 0x26, 0x27, 0x28,
+  0x37, 0x36, 0x18, 0x19, 0x10, 0x13, 0x21, 0x14,
+  0x16, 0x34, 0x11, 0x32, 0x15, 0x31, 0x01, 0x02,
+  0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
+  0x44, 0x45, 0x41, 0x42, 0x40, 0x0B, 0x0C, 0x1A,
+  0x1B, 0x0D, 0x2B, 0x29, 0x2A, 0x00, 0x38, 0x39,
+  0x3A, 0xFF, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55,
+  0x56, 0x57, 0x58, 0x59, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0x5F, 0x46, 0xFF, 0xFF, 0x4E,
+  0x4F, 0x4D, 0x4C, 0x5A, 0x5C, 0x5D, 0x4A, 0x5E,
+  0x43, 0x1D, 0x1E, 0x1F, 0x2D, 0x2E, 0x2F, 0x3D,
+  0x3E, 0x3F, 0x0F, 0x3C, 0x30, 0xFF, 0xFF, 0x5B
+]
+mod = [ 0x63, 0x60, 0x64, 0x66, 0x63, 0x61, 0x65, 0x67 ]
+
+[mouse]
+kind = "counters"
+reg_dx = 0x1C0
+reg_dy = 0x1C1
+reg_btn = 0x1C2
+clamp = 4000
+step = 127
+interval_ms = 2
+
+[fbwin]
+reg_feat = 0xC
+feat_bit = 0x8
+reg_ctrl = 0xA0
+ctrl_video_off = 0x2
+reg_diw_h = 0xC0
+reg_diw_v = 0xC4
+reg_skip_x = 0xD0
+reg_skip_y = 0xD2
+reg_cols = 0xD4
+reg_lines = 0xD6
+x_per_unit = 2
+x_origin = 182
+y_origin = 27
+src_w = 753
+src_h = 286
+def_skip_x = 36
+def_skip_y = 10
+def_cols = 90
+def_lines = 270
+interval_ms = 100
+settle_ms = 60
+frames_ms = 1000
+min_apply_ms = 2000
+
+[romset]
+role = "Kickstart"
+ext = ".rom"
+sizes = [262144, 524288]
+size_text = "256K or 512K"
+example = "kick13.rom"
+max = 8
+choice_key = "Kickstart file (at reload)"
+auto_label = "Auto (3.1 first)"
+want = 0x28
+version = true
+pick = true
+head_bytes = 16
+window_off = 0x780000
+mirror_size = 262144
+mirror_stride = 0x40000
+clear_below = 0x780000
+
+[window_media]
+prefix = "DF"
+nslots = 4
+base = 0x900000
+stride = 0xE0000
+max_image = 901120
+mount_reg = 0x100
+mount_step = 0x10
+track_bytes = 5632
+ntracks = 160
+dlog_status = 0x1F0
+dlog_track = 0x1F1
+dlog_drive = 0x1F2
+dlog_pop = 0x1F3
+idle_flush_ms = 1000
+max_dirty_ms = 5000
+
+[sector_media]
+prefix = "HD"
+nunits = 2
+mount_reg = 0x180
+mount_step = 8
+feat_reg = 0xC
+feat_sectors = 0x1
+mbox_status = 0x1A0
+mbox_lba = 0x1A4
+mbox_done = 0x1A8
+stage_off = 0xC80000
+idle_sync_ms = 1000
+done_tag_mask = 0xF0
+
+# the pad of game port 2 (T225): one port fed by the first pad plugged, its map kept per pad
+[pad]
+output = "registers"
+regs = [0x1D0, 0]
+per_pad = true
+buttons = ["Up", "Down", "Left", "Right", "Fire (Red)", "Button 2 (Blue)", "Green", "Yellow", "Play", "Reverse (L)", "Forward (R)"]
+default = ["up", "down", "left", "right", "face_bottom", "face_right", "face_left", "face_top", "start", "l", "r"]

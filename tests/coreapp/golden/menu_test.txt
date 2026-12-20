@@ -1,0 +1,31 @@
+core TEST Test Machine
+area F1 Home
+  tab 1 Home
+    task Do it (closes the menu)
+    media Slot
+area F3 Library
+  tab 1 Browse
+    browser Browse
+      filetype .tst: Mount
+area F5 TEST
+  tab 1 TEST
+    setting Sound = Off | On (default On, live)
+    setting Speed = Slow | Normal | Fast (default Normal, at next reset)
+area F8 System (shifted)
+  tab 1 System
+    heading Actions
+    fixed Restart core
+    fixed Return to host menu
+    fixed Power cycle
+    fixed Power off
+    heading Network
+    fixed WiFi
+    heading Support
+    fixed Bug report
+    fixed Keys and help
+    heading Reset
+    fixed Reset to host defaults
+    heading Status
+    info Build
+    info ROMs
+    info Libraries

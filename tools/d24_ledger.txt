@@ -1,0 +1,55 @@
+# T213 D4 (Alex 2026-11-16): the baseline of per-core code in the app. tools/check_d24.py reads it. Lines only shrink; lower a value when the code moved out.
+# A grown file, a new file in coreapp/cores/, a new core name/id string in generic code or core data embedded in the app is red, unless an exception line says why.
+#   exception <file> +<lines> <spec ref> (<decision of Alex>)
+file coreapp/cores/c64_cart.cc 627
+file coreapp/cores/c64_cart.h 11
+file coreapp/cores/c64_cart_desc.h 72
+file coreapp/cores/c64_go.cc 145
+file coreapp/cores/c64_go.h 7
+file coreapp/cores/c64_regs.h 56
+file coreapp/cores/cbm1541.cc 417
+file coreapp/cores/cbm1541.h 16
+file coreapp/cores/cbm1541_desc.h 79
+file coreapp/cores/cbm_run.cc 503
+file coreapp/cores/cbm_run.h 50
+file coreapp/cores/cores.h 6
+file coreapp/src/amiga_ffs.cc 337
+file coreapp/src/amiga_ffs.h 87
+file coreapp/src/t64.cc 79
+file coreapp/src/t64.h 11
+file coreapp/src/u64_resample.inc 83
+ids coreapp/src/desc_check.cc null 1
+ids coreapp/src/diag.cc diag 14
+ids coreapp/src/filemgr.cc diag 1
+ids coreapp/src/folderhd.cc amiga 2
+ids coreapp/src/folderhd.h amiga 1
+ids coreapp/src/folderhd_fold.cc amiga 2
+# the id c64 in libboard.cc is the C64's own keyboard class (Keyboard_C64: the Commodore key at start), not per-core code
+ids coreapp/src/libboard.cc c64 1
+# T239.3 D12 (Alex's decision 2026-11-22: C64 cartridges, SID and UCI stay here as shared libraries): the id c64 names the shared C64 cartridge library, not per-core code
+ids coreapp/src/c64cart_exports.cc c64 1
+ids coreapp/src/menuctl.cc diag 1
+ids coreapp/src/menutree.cc diag 1
+# T239.3 P3-1 (D12): the list of the T64 library names the C64 family's operations on a tape entry; it gives way to a container row of the UI TOML with the cut (P4)
+ids coreapp/src/t64_vlist.cc c64 2
+ids coreapp/src/nettransport.cc null 1
+ids coreapp/src/newdisk.cc cpc 2
+ids coreapp/src/newdisk.cc trx64u 1
+ids coreapp/src/rest.cc null 2
+ids coreapp/src/rpc.cc null 3
+ids coreapp/src/rpccontract.cc null 9
+ids coreapp/src/run.cc c64 1
+ids coreapp/src/run.cc diag 1
+ids coreapp/src/svc.cc null 2
+ids coreapp/src/svcjson.cc null 2
+ids coreapp/src/writeback_crt.cc c64 1
+ids uicore/uic_svc.cc null 1
+
+# In-flight release fixes, measured on their worktrees 2026-11-16 (code-line delta against the branch's own base). Alex's decision: pre-registered by the coordinator on his
+# instruction to build the gate (T213 D4); delete each line when its branch is merged and the file lines above are raised by the same amount, or when the code moved out.
+# followup-1116 merged into main 2026-11-16 (449e1148a): its four exceptions folded into the file lines above (T175 menu_input + T196 S7 xpad test,
+# board PASS); portdiag_tests.inc (2236 lines of embedded core data) is gone, the tests are a folder of the lane delivery (T260 D6). t217-go64 merged (7e680157d): its four exceptions folded in, measured the same (+45).
+# t233-cpc-fdc merged into main 2026-11-18 (e6f960c1f): T92 D-17a/D-17b's exception (+2, Alex 2026-11-16/17) folded into the file line above.
+exception coreapp/cores/c64_cart.cc +192 T228-R20 (Alex 2026-11-18: "repair. It has to work if it is there")
+exception coreapp/cores/c64_cart.h +9 T228-R20 (Alex 2026-11-18: "repair. It has to work if it is there")
+exception coreapp/cores/cbm1541.cc +1 T170-D11 (Alex 2026-12-06: "that belongs in the SDK anyway, it makes sense for other machines too"; the drive library's `hw.drive_a` state)

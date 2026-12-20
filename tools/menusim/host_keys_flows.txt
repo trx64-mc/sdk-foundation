@@ -1,0 +1,43 @@
+# T239.6 D17, same_host.sh: the flows of the File Browser (format, restore, convert, update, patch, unzip) and their pages.
+# Usb0 of the trees: _fwr fw; _cv fw; _txu esp, upd; _txp appfw, cores, fw, inbox; _nosd fw, inbox.
+format_flash_refused: F3,F
+format_sd_ask: F3,DOWN,F,ESC
+format_typo: F3,DOWN*2,F,RETURN,'Usb',RETURN,'x',RETURN,BACK*2,'0',BACK,ESC
+format_run: F3,DOWN*2,F,'Usb0',RETURN,WAIT:1200,RETURN,F1
+format_repeat_return: F3,DOWN*2,F,'Usb0',RETURN,RETURN,WAIT:1200,x
+format_countdown_over: F3,DOWN*2,F,'Usb0',RETURN,WAIT:5000,WAIT:6000,F3
+restore_rows: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*20
+restore_1: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN,R,RETURN,F3
+restore_2: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*2,R,ESC
+restore_3: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*3,R,RETURN
+restore_4: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*4,R,RETURN
+restore_5: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*5,R,y,y,WAIT:2000,RETURN
+restore_6: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*6,R,RETURN
+restore_7: tree=fwr :: F3,RETURN,DOWN,RETURN,DOWN*7,R,RETURN
+convert_rows: tree=cv :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN*6
+convert_cfw: tree=cv :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN,P,RETURN,F3
+convert_junk: tree=cv :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN*2,P,RETURN
+convert_txt: tree=cv :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN*3,P
+convert_cor: tree=cv :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN*4,P,RETURN
+convert_ue2: tree=cv :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN*5,P,RETURN,F3,DOWN*5,P,RETURN,RETURN
+convert_flash: tree=cv :: F3,RETURN,DOWN,RETURN,DOWN,P,RETURN
+update_rows: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*12
+update_1: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN,U,RETURN
+update_2: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*2,U,y,WAIT:1200,y,WAIT:2000,RETURN
+update_3: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*3,U,RETURN
+update_4: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*4,U,RETURN
+update_5: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*5,U,RETURN
+update_6: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*6,U,n,RETURN
+update_7: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*7,U,y,WAIT:1200,y,WAIT:2000,RETURN
+update_8: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*8,U,RETURN
+update_9: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*9,U,RETURN
+update_10: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*10,U,RETURN
+update_11: tree=txu :: F3,DOWN*2,RETURN,DOWN*2,RETURN,DOWN*11,U,ESC
+patch_inbox: tree=txp :: F3,DOWN*2,RETURN,DOWN*4,RETURN,DOWN*4,UP*3
+patch_register: tree=txp :: F3,DOWN*2,RETURN,DOWN*4,RETURN,DOWN,A,RETURN,F1,RIGHT
+patch_register_2: tree=txp :: F3,DOWN*2,RETURN,DOWN*4,RETURN,DOWN*2,A,RETURN,DOWN,A,RETURN,DOWN,A,RETURN,DOWN,A
+patch_register_replace: tree=txp :: F3,DOWN*2,RETURN,DOWN*4,RETURN,DOWN,A,RETURN,A,y,A,n
+patch_make: tree=txp :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN,P,DOWN,UP,RETURN,RETURN,F3
+patch_make_cancel: tree=txp :: F3,DOWN*2,RETURN,DOWN,RETURN,DOWN,P,ESC
+patch_keys_fw: tree=txp :: F3,DOWN*2,RETURN,DOWN*3,RETURN,DOWN,P,RETURN,RETURN,DOWN,A,RETURN
+patch_nosd: tree=nosd :: F3,DOWN,RETURN,DOWN*2,RETURN,DOWN,A,RETURN
