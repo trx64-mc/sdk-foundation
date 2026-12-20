@@ -123,13 +123,15 @@ jobs:
         run: |
           set -eu
           rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/overlay_vc20.feature features_cores/screen_vc20.feature || rc=$?
-          [ "$rc" -eq 0 ] || { echo "ovtest emu: tests/ui/run.sh exit $rc"; exit 1; }
+          [ "$rc" -eq 0 ] || { echo "ovtest emu: tests/ui/run.sh exit $rc"; tail -40 tests/ui/work/emu.log 2>/dev/null || true; exit 1; }
       - name: Emulator output
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: emu-ovtest
-          path: tests/ui/out
+          path: |
+            tests/ui/out
+            tests/ui/work/emu.log
           retention-days: 7
           if-no-files-found: ignore
 
