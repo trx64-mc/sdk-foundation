@@ -23,6 +23,11 @@ const char *volume_extend(const CoreDesc *d, CoreDesc *out, Setting *store);
 // True for the item volume_extend adds (the apply operation is ours), false for a descriptor's own.
 bool volume_is_generic(const Setting &s);
 
+// T335 D3: the freeze mutes the core's Volume (mute = true) and its end writes the stored value back (false); once per freeze, the second call of the same kind does nothing. The stored setting is never
+// changed. A core with no Volume item has nothing to mute.
+void volume_freeze(CoreCtx *c, bool mute);
+bool volume_muted();
+
 // The operation behind the item: writes the host's register through CoreIo::master_volume.
 void volume_register(OpRegistry &r);
 

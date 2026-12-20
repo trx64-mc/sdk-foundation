@@ -62,6 +62,7 @@ struct LibApi {
     const SvcBoard *board;
     const SvcOverlay *overlay;            // svc_overlay.h: the overlay service; null in a loader without a core
     const SvcWb *wb;                      // svc_wb.h: the write-back service for libraries (D51); null in a loader without a core
+    const SvcScreen *screen;              // svc_screen.h (base 4.4, T335): a library takes the whole picture and gives it back; null in a loader without a core. A library checks LIB_API_COVERS(api, screen) first.
 };
 // Does a LibApi of this struct_size have the member? A library built against a header with a group that a later minor of 4 appends, and that must also run on a base before
 // that minor, tests `LIB_API_COVERS(api, member)`.

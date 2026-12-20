@@ -127,6 +127,17 @@ bool hooks_menu_closed(void)
     return true;
 }
 
+bool hooks_freeze_start(void)
+{
+    void (*f)(void) = HOOK(freeze_start);
+    if (!f) {
+        return false;
+    }
+    Guard scope;
+    f();
+    return true;
+}
+
 void hooks_menu_video(bool behind)
 {
     void (*f)(int) = HOOK(menu_video);

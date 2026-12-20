@@ -440,7 +440,29 @@ static int floor_div(int a, int b)
 
 // The whole shown picture as write_set puts it on the output (the position and the output size it writes), in output pixels of the active area; the menu's canvas lies in the same area
 // (menu_canvas_of), so the rectangle on the canvas is the output rectangle minus the canvas's corner, over the whole factor the canvas is shown with.
-bool Video::picture_rect(int *x, int *y, int *w, int *h) const
+// The mode's active area as menu_canvas_of takes it (the row the gateware really shows, or 1080p); the same area the canvas and the picture are placed in.
+static void active_of(int hdmi, int sys, int *fw, int *fh)
+{
+    if (hdmi >= 0 && video_gateware_vic_scale()) {
+        vic_row(&hdmi, &sys);
+    }
+    *fw = *fh = 0;
+    video_active_size(hdmi, sys, fw, fh);
+    if (*fw <= 0 || *fh <= 0) {
+        video_active_size(VID_HDMI_1080P, sys, fw, fh);
+    }
+}
+
+void Video::active_size(int *w, int *h) const
+{
+    *w = *h = 0;
+    if (mode_ >= 0 && gw_) {
+        active_of(mode_, sys_, w, h);
+    }
+}
+
+// T335: the whole shown picture in output pixels of the active area (what write_set / the host's scaler put there), and the size of that area.
+bool Video::picture_out(int *x, int *y, int *w, int *h, int *aw, int *ah) const
 {
     int ox, oy, ow, oh;
     int canvas_mode = mode_ >= 0 && gw_ ? mode_ : VID_HDMI_1080P;
@@ -471,6 +493,22 @@ bool Video::picture_rect(int *x, int *y, int *w, int *h) const
         ow = (int)vw_ * s;
         oh = (int)vh_ * s;
     }
+    active_of(canvas_mode, sys_, aw, ah);
+    *x = ox;
+    *y = oy;
+    *w = ow;
+    *h = oh;
+    return ow > 0 && oh > 0;
+}
+
+// The same rectangle on the menu's canvas: the output rectangle minus the canvas's corner, over the whole factor the canvas is shown with.
+bool Video::picture_rect(int *x, int *y, int *w, int *h) const
+{
+    int ox, oy, ow, oh, aw, ah;
+    if (!picture_out(&ox, &oy, &ow, &oh, &aw, &ah)) {
+        return false;
+    }
+    const int canvas_mode = (mode_ >= 0 && gw_ ? mode_ : VID_HDMI_1080P);
     const TrxCanvas c = menu_canvas_of(canvas_mode, sys_);     // without the gateware the frame is 1080p and the menu stays where video_menu_start put it
     const int f = c.factor < 1 ? 1 : c.factor;
     *x = floor_div(ox - c.x0, f);

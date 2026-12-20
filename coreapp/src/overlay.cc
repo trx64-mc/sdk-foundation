@@ -143,6 +143,10 @@ OvPlan ovl_plan(const OvState &s)
     p.menu_opa = 255;
     const bool standing = s.own_picture ? s.stopped : s.paused;
     const bool still = s.still && standing;
+    if (s.app) {                                        // T335: the caller's picture; nothing of the base's is drawn, the layer's registers are the caller's
+        p.holder = OVH_APP;
+        return p;
+    }
     if (s.menu) {                                       // the open menu covers the elements (D4); the still lies under it
         p.holder = OVH_UI;
         if (still) {
@@ -171,7 +175,7 @@ OvPlan ovl_plan(const OvState &s)
 // ---- the service ------------------------------------------------------------------------------------------------------------------------------------------------------
 OverlaySvc::OverlaySvc(OverlayLayer *layer, OverlayHost *host)
     : layer_(layer), host_(host), enabled_(false), own_picture_(false), n_(0), still_slot_(-1), base_still_(0), base_still_ok_(false), retake_(false), pal_(0), pal_owner_(OVL_OWNER_NONE), menu_up_(false), frozen_(false), paused_(false),
-      live_key_(false), closing_(false), was_standing_(false), alpha_(255), ntext_(0), menu_req_(0), nav_(), serial_(0), frames_(0), applied_(false)
+      live_key_(false), closing_(false), app_(false), was_standing_(false), alpha_(255), ntext_(0), menu_req_(0), nav_(), serial_(0), frames_(0), applied_(false)
 {
     memset(slot_, 0, sizeof(slot_));
     memset(&plan_, 0, sizeof(plan_));
@@ -199,6 +203,7 @@ OvState OverlaySvc::state() const
     s.still = lib_still || base_still_ok_;
     s.live_key = live_key_;
     s.elems = elems;
+    s.app = app_;
     s.alpha = alpha_;
     return s;
 }
@@ -297,7 +302,7 @@ void OverlaySvc::clear()
     ntext_ = 0;
     menu_req_ = 0;
     nav_.kind = OVN_NONE;
-    menu_up_ = frozen_ = paused_ = live_key_ = closing_ = false;
+    menu_up_ = frozen_ = paused_ = live_key_ = closing_ = app_ = false;
     host_->leave();
     // the layer takes the state of no core at once: the core's picture, the key off, the alpha 255, nothing drawn
     OvPlan off;
@@ -311,7 +316,7 @@ void OverlaySvc::clear()
     memset(&none, 0, sizeof(none));
     if (enabled_) {
         layer_->apply(off, none);
-        if (plan_.holder == OVH_UI) {
+        if (plan_.holder != OVH_CORE) {
             host_->layer_to_core();
         }
     }
@@ -433,6 +438,7 @@ void OverlaySvc::settle()
     st.still = !released && (lib_still || base_still_ok_);
     st.live_key = live_key_;
     st.elems = elems;
+    st.app = app_;
     st.alpha = alpha_;
     OvPlan p = ovl_plan(st);
     if (!p.draw_still) {
@@ -450,11 +456,11 @@ void OverlaySvc::settle()
         same = sc.still.px == scene_.still.px && sc.still.serial == scene_.still.serial && sc.still.x == scene_.still.x && sc.still.y == scene_.still.y && sc.still.w == scene_.still.w && sc.still.h == scene_.still.h;
     }
     if (!same) {
-        if (p.holder == OVH_UI && plan_.holder != OVH_UI) {
-            host_->layer_to_ui();                       // the core's picture goes off before LVGL takes the layer
+        if (p.holder != OVH_CORE && plan_.holder == OVH_CORE) {
+            host_->layer_to_ui();                       // the core's picture goes off before LVGL (or the screen group's caller) takes the layer
         }
         layer_->apply(p, sc);
-        if (p.holder == OVH_CORE && plan_.holder == OVH_UI) {
+        if (p.holder == OVH_CORE && plan_.holder != OVH_CORE) {
             host_->layer_to_core();                     // LVGL has let go: the core's picture comes back
         }
         plan_ = p;
@@ -514,6 +520,15 @@ void OverlaySvc::frozen(bool on)
 {
     frozen_ = on;
     settle();
+}
+
+void OverlaySvc::app(bool on)
+{
+    if (app_ == on) {
+        return;
+    }
+    app_ = on;
+    sync_ui();
 }
 
 void OverlaySvc::paused(bool on)
@@ -727,6 +742,31 @@ int OverlaySvc::paint_frame(int owner, const char *name, const SvcSurface *sf)
     host_->grab_lock();
     const OvPalette pal = palette();
     const bool ok = host_->grab_still(sf->px + (size_t)(iy - e.y) * e.w + (size_t)(ix - e.x), x1 - ix, y1 - iy, p.w, p.h, ix - p.x, iy - p.y, e.w, pal);
+    host_->grab_unlock();
+    return ok ? 0 : OVL_E_NOFRAME;
+}
+
+// T335: the screen group's grab. The picture is fitted to pw x ph with its top left at x, y of the surface; the window inside the surface is what grab_still paints.
+int OverlaySvc::paint_picture(int owner, const SvcSurface *sf, int x, int y, int pw, int ph)
+{
+    (void)owner;
+    if (!enabled_) {
+        return OVL_E_NOSERVICE;
+    }
+    if (!sf || !sf->px || !sf->w || !sf->h || sf->bytes != (uint32_t)sf->w * sf->h * 2u) {
+        return OVL_E_BYTES;
+    }
+    if (pw < 1 || ph < 1) {
+        return OVL_E_SIZE;
+    }
+    const int x0 = x > 0 ? x : 0, y0 = y > 0 ? y : 0;
+    const int x1 = x + pw < (int)sf->w ? x + pw : (int)sf->w, y1 = y + ph < (int)sf->h ? y + ph : (int)sf->h;
+    if (x1 <= x0 || y1 <= y0) {
+        return 0;                                       // the picture is not inside the surface: nothing to paint
+    }
+    host_->grab_lock();
+    const OvPalette pal = palette();
+    const bool ok = host_->grab_still(sf->px + (size_t)y0 * sf->w + (size_t)x0, x1 - x0, y1 - y0, pw, ph, x0 - x, y0 - y, sf->w, pal);
     host_->grab_unlock();
     return ok ? 0 : OVL_E_NOFRAME;
 }

@@ -200,6 +200,8 @@ public:
     void set_overlay(class OverlaySvc *o) { overlay_svc_ = o; }
     // T239.3 D51: the write-back service the group api->wb calls. A released image's medium goes with it (discard: written first when the setting is Auto). Null: the group answers SVCWB_E_NOSERVICE.
     void set_wb(class WbLibSvc *w) { wb_svc_ = w; }
+    // T335: the screen service the group api->screen calls; the picture a released image holds goes back to the base. Null: the group answers SCR_E_NOSERVICE.
+    void set_screen(class ScreenSvc *s) { screen_svc_ = s; }
     // Base 3.3 (libsvc.cc, svc_*.h): fills the groups sync, settings, ctx, io and board of api. The core application calls it once, when it makes the loader (libboard.cc), and links
     // libsvc.cc; a loader of another application (the host's zip reader) does not, and its api has those five groups null. The members 3.3 added to api->sys and api->fs are in every loader.
     void add_services();
@@ -354,6 +356,8 @@ private:
     class OverlaySvc *overlay_svc_;
     SvcWb wb_;                            // base 3.4, D51: api->wb; the service behind it is the base's (set_wb)
     class WbLibSvc *wb_svc_;
+    SvcScreen screen_;                    // base 4.4, T335: api->screen; the service behind it is the base's (set_screen)
+    class ScreenSvc *screen_svc_;
     SvcMutex *mus_[LIB_MAX + 1];          // the mutexes of api->sync, one list per slot as acct_
     void (*apply_)(CoreCtx *, int);
     bool (*gated_)(void);

@@ -400,3 +400,20 @@ void trx_lv_set_place(int x, int y, int w, int h)
     }
     xSemaphoreGive(lock);
 }
+
+// T335: the flip of a caller of the screen service (coreapp/src/screen.cc), made the way flush_cb makes LVGL's: the stale give is dropped, the cause is cleared, the buffer is named, and the wait is
+// for the flip-done interrupt. Any task, while LVGL is suspended or closed (the layer's registers are then the caller's).
+void trx_lv_flip_begin(uint32_t addr)
+{
+    if (!lock || !flip_sem) {
+        return;
+    }
+    xSemaphoreTake(flip_sem, 0);
+    ioWrite8(TRX_IRQ_CAUSE, TRX_IRQ_FLIP);
+    trx_io_write32(PX_BACK, addr);
+}
+
+bool trx_lv_flip_wait(uint32_t timeout_ms)
+{
+    return !flip_sem || xSemaphoreTake(flip_sem, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}

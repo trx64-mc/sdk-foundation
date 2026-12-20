@@ -484,6 +484,7 @@ BUN="$T/bundles"
 CARGS="$BUN/desc_test.bin $BUN/desc_own.bin" RARGS="$BUN/desc_test.bin $BUN/desc_own.bin"
 run descrec test_descrec.cc overlay.cc descrec.cc
 run overlay test_overlay.cc overlay.cc video.cc videomode.cc edid.cc video_stub.cc                # T256: the overlay service with a fake layer (S1, S7, S9, S10)
+run screen test_screen.cc screensvc.cc $BASEL                # T335: the screen service with a recorded layer, the freeze's volume (D3) and hook (D7)
 # T104.2 D10: the tables of the core's own menu, the groups of the tabs, the lines of an information tab, the libraries merged at pack time
 
 CONSRC="overlay.cc descrec.cc $PICSRC"

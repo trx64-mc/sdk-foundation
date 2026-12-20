@@ -164,8 +164,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/wifi/wifi_connection_feedback.h` | `software/io/wifi/wifi_connection_feedback.h` | 6b8c860e9020 |
 | `software/io/wifi/wifi_reply.h` | `software/io/wifi/wifi_reply.h` | 4e9504a4d0cb |
 | `software/io/wifi/wifi_scan_result.h` | `software/io/wifi/wifi_scan_result.h` | c19591a0d973 |
-| `software/lvgl_port/trx_lv_port.cc` | `software/lvgl_port/trx_lv_port.cc` | bd3e2facfdff (MODIFIED: T101: UI_RES (scale and PX_POS from the build); T93 D9: trx_lv_suspend() / trx_lv_resume(), the layer handed to a core's picture and back; 5.14: trx_lv_refresh_now()) |
-| `software/lvgl_port/trx_lv_port.h` | `software/lvgl_port/trx_lv_port.h` | 17ef6d2b300f (MODIFIED: T93 D9 and 5.14: declares them; T101: UI_RES, TRX_LV_SCALE/X0/Y0) |
+| `software/lvgl_port/trx_lv_port.cc` | `software/lvgl_port/trx_lv_port.cc` | bd3e2facfdff (MODIFIED: T101: UI_RES (scale and PX_POS from the build); T93 D9: trx_lv_suspend() / trx_lv_resume(), the layer handed to a core's picture and back; 5.14: trx_lv_refresh_now(); T335: trx_lv_flip_begin() / trx_lv_flip_wait(), the flip of a caller of the screen service) |
+| `software/lvgl_port/trx_lv_port.h` | `software/lvgl_port/trx_lv_port.h` | 17ef6d2b300f (MODIFIED: T93 D9 and 5.14: declares them; T101: UI_RES, TRX_LV_SCALE/X0/Y0; T335: declares the flip calls) |
 | `software/network/config/arch/bpstruct.h` | `software/network/config/arch/bpstruct.h` | 8d2741e38afa |
 | `software/network/config/arch/cc.h` | `software/network/config/arch/cc.h` | d8d5b4ab9436 |
 | `software/network/config/arch/epstruct.h` | `software/network/config/arch/epstruct.h` | 29d9172f9792 |
