@@ -24,6 +24,11 @@ To release: raise `app/sdkpkg/SDK_VERSION`, merge to `main`, and tag the commit 
 publishes the release `sdk-<version>` in this repository with `trx64-sdk-<version>.tar.gz`, `unzip.u2a` and `SHA256SUMS`. The job refuses a tag
 that does not match `SDK_VERSION`, and leaves an existing release alone. It needs no secret beyond the run's own token.
 
+Then the job `pin-push` moves the pin of [trx64-mc/core-example](https://github.com/trx64-mc/core-example) to the new release: one commit on
+the example's `main` (`tools/sdk_pin.py sdk-<version> --repository trx64-mc/sdk-foundation` there), pushed by the organization's GitHub App
+(variable `REGISTRY_APP_ID`, organization secret `REGISTRY_APP_KEY`; `ci/sdk_pin_push.py`). Forks of the example take the pin with their next
+merge of upstream. Without the App's credential the job warns, and the pin is moved by hand with the same command.
+
 This repository has no cores, no host gateware and no bitstream build. `cores/` is empty on purpose: the tools that list cores read it.
 
 Licence: GPL-3.0 (`LICENSE`), as TRX64U-MultiCore; third-party parts keep their own licence texts.

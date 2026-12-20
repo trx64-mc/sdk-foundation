@@ -27,6 +27,7 @@ The per-subtree records it names are here at:
 |---|---|
 | `ci/apptests.sh` | the paths of the test cache key that do not exist in this repository were taken out (a pathspec that matches nothing fails the key) |
 | `.github/workflows/sdk.yml`, `.gitignore`, `cores/.gitkeep`, `README.md` | new: the SDK's own build and release, the empty `cores/` folder `tools/core_toml.py` needs, this repository's README |
+| `ci/sdk_pin_push.py`, `ci/test_sdk_pin_push.py`, the job `pin-push` of `.github/workflows/sdk.yml` | new, after MultiCore's `ci/sdk_pin_push.py` and its test (commit `ddeb30a9c`): a release here moves the pin of trx64-mc/core-example; the pin alone, no sync of MultiCore's files |
 | `blocks/INDEX.md`, every `blocks/**/block.toml`, `DEVIATIONS.md`, `provenance/*.FROM`, `tools/blocks.py` | new: the description of the gateware blocks (no gateware file was edited) |
 
 Left out on purpose (the blocks' `omitted` fields say where): the ZX Spectrum Next boot ROM VHDL (`cores/zxnext/rtl/rom/bootrom*.vhd`), Gideon's
