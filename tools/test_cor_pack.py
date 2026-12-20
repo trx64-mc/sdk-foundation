@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tools/test_cor_pack.py, commit 6b58f9441. Changed: nothing.
 """Host test for tools/cor_pack.py (T84 S3): round trip, corrupt hash refused; since T284 only large cores are packed and a partial core of 0.3.x is refused.
 
   python3 tools/test_cor_pack.py        (also collected by python3 -m pytest tools/test_cor_pack.py)

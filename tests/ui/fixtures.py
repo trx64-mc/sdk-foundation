@@ -1,3 +1,4 @@
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tests/ui/fixtures.py, commit 6b58f9441. Changed: the T335 steps, fixtures and test application of the screen service (tests/ui/ovtest/); the rest as in MultiCore.
 """Test fixtures made on the spot: nothing third-party is checked in. A D64 is built here (35 tracks, one PRG), a PRG is 29 bytes of BASIC."""
 import os
 import shutil

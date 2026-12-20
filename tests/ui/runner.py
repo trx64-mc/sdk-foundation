@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tests/ui/runner.py, commit 6b58f9441. Changed: the T335 steps, fixtures and test application of the screen service (tests/ui/ovtest/); the rest as in MultiCore.
 """A tiny Gherkin runner (Python 3 standard library only).
 
 Subset: `Feature:`, `Background:`, `Scenario:`, `Given/When/Then/And/But <text>`, `#` comments. A step is matched against the regular expressions of

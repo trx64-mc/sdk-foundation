@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tools/check_api_doc.py, commit 6b58f9441. Changed: nothing.
 """T239.3 S1: the API document of the SDK (app/sdkpkg/api.md) covers every symbol of the public headers of the core application.
 
 The headers are read from coreapp/src: libapi.h, svctab.h, ops.h and libfmt.h, and the headers of the groups that base 3.3 added (GROUP_HEADERS: svc_sync.h,

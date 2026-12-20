@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tests/ui/export.py, commit 6b58f9441. Changed: nothing.
 """The operations and states the real application image exports, as the golden list cores/amiga1200/app/tests/golden/ops_amiga1200.txt holds them (the ABI between a
 menu TOML and the C++: tools/descrec.py checks every name and binding against that list).
 

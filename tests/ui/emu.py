@@ -1,3 +1,4 @@
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tests/ui/emu.py, commit 6b58f9441. Changed: the T335 steps, fixtures and test application of the screen service (tests/ui/ovtest/); the rest as in MultiCore.
 """Drives ue2emu headless: starts it with the coreapp image, speaks its control protocol, reads the application's state over REST.
 
 The control protocol is the emulator's (one command per line, the answer ends in a line `ok` or `error ...`): key, wait, png, button. The state is

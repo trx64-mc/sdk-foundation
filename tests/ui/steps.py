@@ -1,3 +1,4 @@
+# PROVENANCE: copied from TRX64U MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, GPL-3.0-or-later), tests/ui/steps.py, commit 6b58f9441. Changed: the T335 steps, fixtures and test application of the screen service (tests/ui/ovtest/); the rest as in MultiCore.
 """The step definitions (D5 of docs/specs/T153-ui-sdk-and-tests.md). A step is a regular expression and a function(ctx, *groups).
 
 Since T192.3 (Alex, 2026-11-09) every step reads the UI service's snapshot (GET /v1/ui/state, contract 2: `rev`, `areas`, `tabs`, `items`, `dialog`, `topbar`,
