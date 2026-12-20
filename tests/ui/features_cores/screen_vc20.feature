@@ -60,6 +60,21 @@ Feature: The screen service (T335): a library takes the whole picture while the 
     When I press RUN/STOP
     Then the menu is closed
 
+  Scenario: S4 - an application takes the picture and returns without giving it back: the base has the picture again, the menu is as before
+    Given the menu is open
+    When I save the picture "t335-s4-menu"
+    And the test application starts
+    And I save the picture "t335-s4-during"
+    Then the picture "t335-s4-during" shows the application's red picture in the middle and black around it
+    And the picture "t335-s4-during" has no white pixel
+    When the test application has ended
+    And I save the picture "t335-s4-after"
+    Then the picture "t335-s4-after" shows no picture of the application
+    And the picture "t335-s4-after" is the picture "t335-s4-menu"
+    And the menu is shown
+    When I press RUN/STOP
+    Then the menu is closed
+
   Scenario: S8 - a library starts a freeze: the machine stops, the hook runs, the menu shows
     Given the menu is closed
     When I note what the core's hooks counted

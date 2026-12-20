@@ -1124,6 +1124,37 @@ def picture_no_lib(c, name):
         raise AssertionFailed("%d of %d pixels where the library's picture lies are its colours: it is on the screen" % (n, allp))
 
 
+# S4 (T335 D1): the test application (tests/ui/ovtest/screenapp) takes the picture, shows a red one of its own in the middle at half the output's size, stays two seconds and returns without giving the picture back.
+@step(r'the test application starts')
+def app_starts(c):
+    import urllib.error
+    try:
+        c.emu.op("app.open", app="screenapp", action="", file="")
+    except urllib.error.HTTPError as e:
+        raise StepError("app.open screenapp answered %s %s: the test application is not in the apps folder of the core (tests/ui/ovtest/build.sh builds it beside the image)" % (e.code, e.read().decode("utf-8", "replace")[:200]))
+    c.emu.wait(1000)
+
+
+@step(r'the test application has ended')
+def app_ended(c):
+    c.emu.wait(3000)
+
+
+def _is_red(r, g, b): return r >= 200 and g <= 60 and b <= 60
+
+
+@step(r'the picture "([^"]+)" shows the application\'s red picture in the middle and black around it')
+def picture_is_red(c, name):
+    _pattern(os.path.join(emu_mod.OUT, name + ".png"), _is_red, name)
+
+
+@step(r'the picture "([^"]+)" shows no picture of the application')
+def picture_no_red(c, name):
+    n, _, allp, _w = _frac(os.path.join(emu_mod.OUT, name + ".png"), 0.30, 0.30, 0.70, 0.44, _is_red)
+    if n * 20 > allp:
+        raise AssertionFailed("%d of %d pixels where the application's picture lies are red: it is on the screen" % (n, allp))
+
+
 @step(r'the picture "([^"]+)" is the picture "([^"]+)"')
 def picture_equals(c, a, b):
     """The menu as it was: the blocks of the canvas agree (the same comparison as the still's, a block mean with a tolerance)."""

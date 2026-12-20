@@ -173,10 +173,16 @@ def make_ovtest_cor(stick, core):
         desc = open(sibling, "rb").read()
     else:
         desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
-    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc)
+    # the description names the hooks library ([core] hooks = "example"); the app that runs is already linked with it (build.sh), so the pack is told what its TOML B says: the library, exporting corehooks, no menu of its own
+    libs = [("example", [("corehooks", 1)], None)] if os.path.exists(sibling) else None
+    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc, libs=libs)
     os.makedirs(os.path.join(stick, "cores"), exist_ok=True)
     with open(os.path.join(stick, "cores", core + ".cor"), "wb") as f:
         f.write(blob)
+    scr = os.path.join(os.path.dirname(ovtest_app(core)), "screenapp.u2a")     # T335 S4: the test application, in the apps folder of the core (build.sh)
+    if os.path.exists(scr):
+        os.makedirs(os.path.join(stick, "cores", core, "apps"), exist_ok=True)
+        shutil.copy(scr, os.path.join(stick, "cores", core, "apps", "screenapp.u2a"))
 
 
 def make_sd_dir(sd):

@@ -54,4 +54,8 @@ d = open(sys.argv[1], "rb").read()
 d += b"\0" * (-len(d) % 4)
 open(sys.argv[2], "wb").write(struct.pack("<III", 0x30000, len(d), 0x30000) + d)
 PY
-ls -l "$dst"
+# T335 S4: the test application that takes the picture and returns without giving it back (screenapp/): built against the same package, beside the image; fixtures.py puts it into the core's apps folder
+mkdir -p "$W/sa" && cp "$HERE/screenapp/screenapp.cc" "$HERE/screenapp/Makefile" "$W/sa/"
+make -C "$W/sa" SDK="$P" RV_PREFIX="$RV" > "$W/sa.log" 2>&1 || { tail -30 "$W/sa.log" >&2; fail "the build of the test application screenapp"; }
+cp "$W/sa/screenapp.u2a" "$(dirname "$dst")/screenapp.u2a"
+ls -l "$dst" "$(dirname "$dst")/screenapp.u2a"

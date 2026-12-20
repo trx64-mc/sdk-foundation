@@ -1,4 +1,4 @@
-// Base 4.4 (T335), group `screen`, the screen service: a library or an application takes the whole picture while the machine is frozen, draws it into buffers of its own, has the base flip
+// Base 4.5 (T335), group `screen`, the screen service: a library or an application takes the whole picture while the machine is frozen, draws it into buffers of its own, has the base flip
 // the pixel layer to the finished one, and gives the picture back. It joins LibApi as `const SvcScreen *screen`, after `wb`; a library built before the group never reads it (its LibApi is
 // smaller), a loader without a core leaves it null.
 //

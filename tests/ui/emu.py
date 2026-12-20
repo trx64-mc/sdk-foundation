@@ -165,9 +165,11 @@ class Emu:
         with urllib.request.urlopen(req, timeout=10) as r:
             self.token = json.loads(r.read().decode("utf-8")).get("token")
 
-    def op(self, name):
-        """T256: an operation of the application over REST (POST /v1/ops/NAME), as the person's tools call it."""
-        url = "http://127.0.0.1:%d/v1/ops/%s" % (REST_PORT, name) + ("?t=" + self.token if self.token else "")
+    def op(self, name, **args):
+        """T256: an operation of the application over REST (POST /v1/ops/NAME), as the person's tools call it; `args` go in the query (T335: app.open app=...)."""
+        import urllib.parse
+        q = urllib.parse.urlencode(([("t", self.token)] if self.token else []) + list(args.items()))
+        url = "http://127.0.0.1:%d/v1/ops/%s" % (REST_PORT, name) + ("?" + q if q else "")
         with urllib.request.urlopen(urllib.request.Request(url, data=b"", method="POST"), timeout=10) as r:
             return r.read().decode("utf-8")
 
