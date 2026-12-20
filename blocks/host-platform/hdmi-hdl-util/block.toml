@@ -1,0 +1,67 @@
+name = "hdmi-hdl-util"
+group = "host-platform"
+summary = "The upstream HDMI encoder (hdl-util, Sameer Puri) as the C64 base of the icepi-zero tree vendors it; the large-core host keeps forked copies of six of its files in hdmi_enc/."
+licence = "MIT OR Apache-2.0"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+]
+provides = [
+    "hdmi-encoder:tmds+infoframes+audio",
+]
+needs = [
+    "clock:pix+5x",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "ddt_mandel",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "audio_clock_regeneration_packet.sv",
+    "audio_info_frame.sv",
+    "audio_sample_packet.sv",
+    "auxiliary_video_information_info_frame.sv",
+    "hdmi.v",
+    "packet_assembler.sv",
+    "packet_picker.sv",
+    "source_product_description_info_frame.sv",
+    "tmds_channel.sv",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/icepi/hdmi",
+]
+
+[sha256]
+"LICENSE-APACHE" = "7c6c1ea9fbe1f376e2fc1ff4b0e5fe3f9896dd41f9fff101b7e69994a55f0d56"
+"LICENSE-MIT" = "b39d2287911147fbe58a5a288aa0f2a38b4459575e168551c2a3e3853e01536d"
+"audio_clock_regeneration_packet.sv" = "d71d63bd21499484b5008d1f73ffd437e811fabe317bc860761ce7cf81546b56"
+"audio_info_frame.sv" = "01e162c88b0dfcbdfa18ca1e28f3f88f576207ab2a48d29eaa6d4917e3284af7"
+"audio_sample_packet.sv" = "b78d33dcebeaeb6c37a145012619bdf9b438f11f435e299f2165e56ab6aabd0f"
+"auxiliary_video_information_info_frame.sv" = "20db6acbc6829c935df3c26c30d712f04510c5b83fbee478b2882fe3c4de1233"
+"hdmi.v" = "04d5e87e82b6be3b603e056f90289969a0e2c35752508163cfd84e2129ec89a4"
+"packet_assembler.sv" = "01a4cbf7262f5b3ab2509275ba631d5f6ba84e005cdb2a93ba100c2650710e0d"
+"packet_picker.sv" = "ac45c91017566f2a275afcb288a4efe11ca936fc1cb3027815d23e16360d6822"
+"source_product_description_info_frame.sv" = "cc63c302d19788e008d7c0c8c6c06e968fda79aa10d1e5b8098d948e8ba611dc"
+"tmds_channel.sv" = "9f4a30652ccc7139576685b03689682ef5658a8511e9e2f701152f602754c62e"

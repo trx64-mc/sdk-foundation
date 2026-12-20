@@ -1,0 +1,76 @@
+name = "gideon-io-misc"
+group = "host-platform"
+summary = "Small I/O peripherals of the host: ITU (timers and interrupts), SPI, UART lite with SLIP, the noise generator."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+]
+provides = [
+    "io:itu",
+    "io:spi",
+    "io:uart-slip",
+    "io:noise",
+]
+needs = [
+    "block:gideon-ip-library",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "itu.vhd",
+    "itu_pkg.vhd",
+    "spi.vhd",
+    "spi_peripheral_io.vhd",
+    "rx.vhd",
+    "rx_dma.vhd",
+    "slip_decoder.vhd",
+    "slip_encoder.vhd",
+    "tx.vhd",
+    "tx_dma.vhd",
+    "uart_dma.vhd",
+    "uart_peripheral_io.vhd",
+    "noise_generator.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/gideon",
+    "vendor/gideon/fpga/io/itu/vhdl_source",
+    "vendor/gideon/fpga/io/sigma_delta_dac/vhdl_source",
+    "vendor/gideon/fpga/io/spi/vhdl_source",
+    "vendor/gideon/fpga/io/uart_lite/vhdl_source",
+]
+
+[sha256]
+"itu.vhd" = "ef822f1739f9241baa134777fe164968b92c84a951129135b8f4a9c27990310c"
+"itu_pkg.vhd" = "1181d0ceb670040f0ab7914e74664f1ebbcc9f4d60017d907c7ad1a5c49b3fb7"
+"noise_generator.vhd" = "456817b57aaccea8c6a27bb2e508ea662e884fece8154cfb43ae3de4fbad4434"
+"rx.vhd" = "cb937e48940791ead17ce3f2c5263e6ea57f5ed19fe367c88854547e86627b52"
+"rx_dma.vhd" = "ffc9abe910687b177f35e54810ecb4057573425768133b5c0ea2977ac16477dd"
+"slip_decoder.vhd" = "9fd6e79e039c9026f62a1db73f81377650f890fede7149639dde679ee518f35c"
+"slip_encoder.vhd" = "b2bcbf0f5d6772410ec92d6e72437676ac4eea2edb5ecf639060794035ed4558"
+"spi.vhd" = "e4c982d29d7a8a3737d8b071b55f8d21abd66341256d7de11793c0ede3df7cec"
+"spi_peripheral_io.vhd" = "1f54346820b933f0e220592aea8a0e26c4369eedcfe320bcc963b5d9ff1db5fd"
+"tx.vhd" = "1089c2e707c6c3e50bf03e91a1d63788f0d35f541e741e1edb4014d089f6b764"
+"tx_dma.vhd" = "3280b7534ad8970c5d7eafc01eaf7850487845d99fce198df61de24e975cd92a"
+"uart_dma.vhd" = "ed68a996b3cfee9ae251db2cd9aa0038a8db9aa6c3a57b286c78092ea49dfdce"
+"uart_peripheral_io.vhd" = "221cc26090fa2b037c8a545d21030a3b26df722ffeaa547b3f72383e8cbc3e71"

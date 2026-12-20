@@ -1,0 +1,91 @@
+Copy of the host files cores/amiga1200/mono/build_mono.tcl reads, taken from host/ at commit aa45528c2 (branch t164, T164 hdmi_timing fix included).
+T164 3a Q1 (Alex, 2026-11-01): "Copies instead." A change in host/ does not move this core's cache key or its build; a host fix reaches
+this core only by copying it in here on purpose, then update this line. The files need not equal host/ (no lint compares them).
+The set is the same as cores/amiga/mono/host (T164 WP18: the A1200 dropped its forks of top, overlay, pix_layer, bling_io, hdmi_timing, cdce_mode, hdmi_modes and the encoder; the copies differ in hdmi_out.v (av_rgb with AW 8 and FMT2 1: the A1200's buffer is format 2), in top.v (the same A/V wiring in another order and other comments) and in this file).
+Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by build_mono.tcl); overlay.v: the two $readmemh paths point into this folder (mem/). hdmi_modes_amiga.vh (T234, 2026-11-17; was hdmi_modes.vh): the Amiga edition (rows 0..11 the host's, rows 12..14 T188's Amiga rows for Frame follow On), made by `python3 tools/hdmi_modes.py amiga-gen`, not a copy of host/ (`amiga-check` in lint catches a re-copy). Its own name because Vivado runs in host/ and an `include "hdmi_modes.vh"` found host/hdmi_modes.vh first: rows 12..14 had no CDCE word there (board 11-17: GTP down).
+T195 (2026-11-09): ui_buttons.v added (copied from host/); top.v, ultimate_sys.vhd and pins.xdc carry the same UI_BUTTON change as host/ (Menu: left and middle, Reset: right, ITU bit 5/7 move).
+
+T189 (2026-11-15): trx_tone.v added (copied from host/); trx_gain.v (25-bit input), top.v and ultimate_sys.vhd carry the same tone-preset change as host/ (register 0x51).
+
+T253 (2026-11-21): top.v (and the core's own mono/top.v where there is one): after i2c_done the P7 keyboard scan drives and reads the 1.8 V bus
+only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same change (Alex approved the host change, T253 D3; the pin, T94 D13). app_i2c.v: its comment says so.
+
+T259 P6 / P7 / D30 (2026-11-28 .. 2026-12-01): the A/V port shows the scan-out of the frame buffer at all times (game and menu), as the PET's copy does (cores/pet/mono/host).
+av_rgb.v: host/av_rgb.v unchanged (PORT 1, av_port inside; hdmi_out.v gives AW 8 and FMT2 1: the A1200's buffer is format 2, 180 words a row); renewed with D29 (6 broad vsync lines at 60 Hz) and D30 (format 2, AW).
+pix_layer.v and hdmi_out.v carry host's a_wa change (9 bit {pair, word}, no 128 word limit). mode_req.v: the 0x4F0A register as host/mode_req.v has it (b1:0 mode, b3:2 held, b4 dropped, reset 0x01 = RGB; since D32 b6:5 the colour system, status bit 5 set),
+status 0x4F06 bit 6 set, version byte 4 (T234). hdmi_out.v: av_rgb with .r_mode(av_mode) and .r_std(av_v60 ? 2'd2 : 2'd1), av_r/g/b, av_syn_n, av_fb out, av_v60 and vmode_sys in. top.v: the AVID_* ports
+(balls: ../avid_pins.xdc) driven by hout, AVID_CLK forwarded from sys_clk, av_v60 counted on layer 2's raw av_hs / av_vs (mono/core.toml layer2_extra); no av_guard, no machine-raster path.
+
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
+T316 (2026-12-15, fetch margin at 1280 x 1024): pix_layer.v: an HDMI line request pauses an A/V line in flight (its reads stop, the reads in flight land,
+its next address, reads left and word are kept: a_res, a_sv_*), the HDMI line is read, then the A/V line goes on from that word; host/pix_layer.v lets the
+HDMI request wait for the whole A/V line. A line request whose line shows from the next output line on is urgent from its first read (rq_tight), an
+A/V line's urgency counts its pauses (a_age). Both Amiga copies of pix_layer.v carry this and are the same file; apart from it they are host/pix_layer.v as it was
+before host's T283 D4 timing registers (f_hsm_ch, f_fmt2_c, ys_hit), which they do not have. docs/specs/T316-system-mode-50-60.md §5 "Fetch margin at 1280 x 1024".
+
+Files:
+app_i2c.v
+app_input.v
+av_rgb.v
+bling_io.v
+bling_keyboard.v
+bootrom_pkg.vhd
+c64_text.v
+c64u_keyboard.v
+cache_cfg_pkg.vhd
+cal_seq.v
+cart_fill.v
+case_leds.v
+cdce_mode.v
+con_ring.v
+ddr2_ctrl.v
+ddr2_lean.v
+ddr2_pins.xdc
+ddr2_port.v
+dfx_decouple.v
+esp_ctl.v
+flash_gate.vhd
+gideon_vhdl.tcl
+gtp_pins.xdc
+hdmi_enc/LICENSE-APACHE
+hdmi_enc/LICENSE-MIT
+hdmi_enc/audio_clock_regeneration_packet.sv
+hdmi_enc/auxiliary_video_information_info_frame.sv
+hdmi_enc/hdmi.v
+hdmi_enc/packet_assembler.sv
+hdmi_enc/packet_picker.sv
+hdmi_enc/tmds_channel.sv
+hdmi_gtp.v
+hdmi_modes_amiga.vh
+hdmi_out.v
+hdmi_timing.v
+i2s_out.v
+jtag_dbg.v
+mem/ovl_font12.mem
+mem/ovl_font8.mem
+mode_ctl.v
+mode_req.v
+overlay.v
+pal_ram.v
+pins.xdc
+pix_layer.v
+pktport_host.v
+portlock_clk.v
+pseudo_dpram_8x32_x7.vhd
+reu_ddr_map.v
+rv_dbg.v
+rv_dcache.vhd
+rv_icache.vhd
+rvlite_wrapper_dc.vhd
+tmds_rep.v
+top.v
+trx_gain.v
+trx_tone.v
+uci_unit.vhd
+ui_buttons.v
+ultimate_sys.vhd
+usb_dpram.vhd
+usb_phy.v
+usb_pins.xdc
+vic_scaler.v

@@ -1,0 +1,93 @@
+Copy of the host files cores/neogeo/mono/build_mono.tcl reads, taken from host/ at commit aa45528c2 (branch t164, T164 hdmi_timing fix included).
+T164 3a Q1 (Alex, 2026-11-01): "Copies instead." A change in host/ does not move this core's cache key or its build; a host fix reaches
+this core only by copying it in here on purpose, then update this line. The files need not equal host/ (no lint compares them).
+Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by build_mono.tcl); overlay.v: the two $readmemh paths point into this folder (mem/).
+T195 (2026-11-09): ui_buttons.v added (copied from host/); top.v, ultimate_sys.vhd and pins.xdc carry the same UI_BUTTON change as host/ (Menu: left and middle, Reset: right, ITU bit 5/7 move).
+
+T253 (2026-11-21): top.v (and the core's own mono/top.v where there is one): after i2c_done the P7 keyboard scan drives and reads the 1.8 V bus
+only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same change (Alex approved the host change, T253 D3; the pin, T94 D13). app_i2c.v: its comment says so.
+
+T259 P6 (2026-11-28): the A/V port from the core's own raster. mode_req.v: the 0x4F0A register as host/mode_req.v has it (b1:0 mode, b3:2 held,
+reset 0x01 = RGB, read back at 0x4F0A), status 0x4F06 bit 6 set (A/V port present), reads version 2; hdmi_out.v: av_mode out of mode_req, as
+cores/c128/mono/host/hdmi_out.v; top.v: the AVID_* ports (balls: ../avid_pins.xdc), av_guard and av_port (cores/common) on sys_clk, fed from layer 2's
+av_* ports (mono/core.toml layer2_extra), AVID_CLK forwarded from sys_clk. Not taken from host/: av_rgb.v (the host's scan-out of the frame buffer).
+
+T259 P6 timing (2026-11-28, run 46184832797: WNS -0.483 ns on hout/mtim/row -> vtot_m1, pix_mmcm): hdmi_timing.v's htot_m1, vtot_m1 and ey_e are two-term sums of the registered xact0 / yact0 (a clock later; rst plus wait_n's 8 clocks cover it). This copy only.
+
+T259 P6 timing (2026-11-28, run 46184832797): hdmi_out.v registers the encoder's e_fwm1 and e_ey (static sums of the timing's values; snes WNS -0.099 ns on mtim yact0 -> the encoder's packet CE). This copy only.
+
+T259 P7 (2026-11-29, D21): the menu on the analogue picture. pix_layer.v: host/pix_layer.v as it is (the only difference to the older copy was the A/V requester, the av_*
+exports and the a_* request port, 77 lines). av_rgb.v added: the PET's variant of host/av_rgb.v (as cores/pet/mono/host/av_rgb.v): host/av_rgb.v with the two line buffers (* ram_style = "distributed" *) instead of block - the NeoGeo build is at 75 of 75 RAMB tiles, the two buffers would take 4 more; they cost LUTs instead. hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
+mode_req.v: 0x4F0A b4 = av_menu (read back, reset 0). top.v switches the one av_port between the machine's raster (av_guard, as before) and the scan-out (av_menu two flops into sys_clk, plain mode, no guard).
+
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). Its one edit kept (the line buffers distributed).
+
+T259 D30 (2026-12-01): av_rgb.v renewed from host/av_rgb.v (format 2, parameter AW, a_wa 9 bit); pix_layer.v and hdmi_out.v carry the same a_wa change (9 bit {pair, word}, no 128 word limit); hdmi_out.v gives av_rgb AW 6.
+T259 D30 (2026-12-01), the machine's raster path removed: the A/V port shows the scan-out of the frame buffer at all times, as cores/pet/mono/host does. hdmi_out.v: av_rgb (PORT 1, AW 6) drives av_r/g/b/syn_n/fb, the standard is av_v60; av_menu, av_rmode, av_rstd and avx_* are gone. mode_req.v: 0x4F0A is 4 bit (b4 is not kept). top.v: av_guard, av_port, the av_sel mux and the menu flops are gone, the AVID words come from hdmi_out, av_v60 (neo_top counts the LSPC's lines between two vertical syncs in clk48) goes two flops into cpu_clk. trx/av_retime.v is deleted. The P6 / P7 / D29 paragraphs above describe the earlier state.
+
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
+Files:
+app_i2c.v
+app_input.v
+av_rgb.v
+bling_io.v
+bling_keyboard.v
+bootrom_pkg.vhd
+c64_text.v
+c64u_keyboard.v
+cache_cfg_pkg.vhd
+cal_seq.v
+cart_fill.v
+case_leds.v
+cdce_mode.v
+con_ring.v
+ddr2_ctrl.v
+ddr2_lean.v
+ddr2_pins.xdc
+ddr2_port.v
+dfx_decouple.v
+esp_ctl.v
+flash_gate.vhd
+gideon_vhdl.tcl
+gtp_pins.xdc
+hdmi_enc/LICENSE-APACHE
+hdmi_enc/LICENSE-MIT
+hdmi_enc/audio_clock_regeneration_packet.sv
+hdmi_enc/auxiliary_video_information_info_frame.sv
+hdmi_enc/hdmi.v
+hdmi_enc/packet_assembler.sv
+hdmi_enc/packet_picker.sv
+hdmi_enc/tmds_channel.sv
+hdmi_gtp.v
+hdmi_modes.vh
+hdmi_out.v
+hdmi_timing.v
+i2s_out.v
+jtag_dbg.v
+mem/ovl_font12.mem
+mem/ovl_font8.mem
+mode_ctl.v
+mode_req.v
+overlay.v
+pal_ram.v
+pins.xdc
+pix_layer.v
+pktport_host.v
+portlock_clk.v
+pseudo_dpram_8x32_x7.vhd
+reu_ddr_map.v
+rv_dbg.v
+rv_dcache.vhd
+rv_icache.vhd
+rvlite_wrapper_dc.vhd
+tmds_rep.v
+top.v
+trx_gain.v
+uci_unit.vhd
+ui_buttons.v
+ultimate_sys.vhd
+usb_dpram.vhd
+usb_phy.v
+usb_pins.xdc
+vic_scaler.v

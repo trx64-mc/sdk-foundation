@@ -1,0 +1,112 @@
+name = "gideon-ip-library"
+group = "host-platform"
+summary = "Gideon's generic VHDL building blocks: bus packages and splitters, FIFOs, synchronisers, memories, clock divider, arbiters; the Altera-specific helper entities."
+licence = "GPL-3.0 (Gideon Zweijtzer, 1541ultimate; no file carries the restricted clause)"
+licence_files = [
+    "licence/vendor__gideon__LICENSE.txt",
+    "licence/vendor__gideon__VENDOR.md",
+    "licence/cores__c64u__gideon__PROVENANCE.md",
+]
+provides = [
+    "bus:io_bus",
+    "bus:mem_bus",
+    "bus:slot_bus",
+    "fifo:sync+async+srl",
+    "sync:level+pulse",
+    "mem:dpram+spram",
+    "arbiter:mem_bus_pri",
+]
+needs = [
+    "clock:any",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "async_fifo_ft.vhd",
+    "gray_code_pkg.vhd",
+    "endianness_pkg.vhd",
+    "io_bus_bridge2.vhd",
+    "io_bus_pkg.vhd",
+    "io_bus_splitter.vhd",
+    "mem_bus_arbiter_pri.vhd",
+    "mem_bus_arbiter_pri_32.vhd",
+    "mem_bus_pkg.vhd",
+    "mem_to_mem32.vhd",
+    "slot_bus_pkg.vhd",
+    "block_bus_pkg.vhd",
+    "free_queue.vhd",
+    "dpram.vhd",
+    "dpram_8x16.vhd",
+    "dpram_8x32.vhd",
+    "pseudo_dpram_8x32.vhd",
+    "spram.vhd",
+    "srl_fifo-xilinx.vhd",
+    "sync_fifo.vhd",
+    "level_synchronizer.vhd",
+    "pulse_synchronizer.vhd",
+    "synchronizer_gzw.vhd",
+    "fractional_div.vhd",
+    "align_read_to_bram.vhd",
+    "distributed_stack.vhd",
+    "u2p_io.vhd",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c64u/gideon",
+    "vendor/gideon/fpga/altera",
+    "vendor/gideon/fpga/ip/async_fifo/vhdl_source",
+    "vendor/gideon/fpga/ip/busses/vhdl_source",
+    "vendor/gideon/fpga/ip/clock/vhdl_source",
+    "vendor/gideon/fpga/ip/free_queue/vhdl_source",
+    "vendor/gideon/fpga/ip/memory/vhdl_source",
+    "vendor/gideon/fpga/ip/srl_fifo/vhdl_source",
+    "vendor/gideon/fpga/ip/sync_fifo/vhdl_source",
+    "vendor/gideon/fpga/ip/synchroniser/vhdl_source",
+]
+
+[sha256]
+"align_read_to_bram.vhd" = "960d9a0371e6dd86c858773abefc41bd4bc275b7d5e9684600da951c2356ea89"
+"async_fifo_ft.vhd" = "d2091e565f30d6bb47c42e16c222857b4a24981a038d459c1e3aa0bec33d3bcc"
+"block_bus_pkg.vhd" = "0ee20ec281e956fbb5ab24680fc4903a2354f65e64ed6092d53918e18b77118b"
+"distributed_stack.vhd" = "7bd827b5eb21d820f789c50477da1074de917da83c6c7422f1e726c7fed74953"
+"dpram.vhd" = "3f48e10b958c9f1464d6c569d2df12d3576ebe3f4ea5923e49b1f54b57eaecd6"
+"dpram_8x16.vhd" = "e67343598af053ce68c0919a5248c237c2497c3e560269dda0bf3166f33c8b6a"
+"dpram_8x32.vhd" = "a9768e6a5a958000508b2ae1cdb057afc88a49287abcddd9e29a1dbf435e3489"
+"endianness_pkg.vhd" = "ea4b857f12317ab64300ebda1d8979689b82a090caef38332bfca22db387f67e"
+"fractional_div.vhd" = "ac51eeafdd2c2008428672ca194067112702d877a36248a90aa7250d592aacef"
+"free_queue.vhd" = "4a749bd0d7dd6e3f30aadc3cf596a4e0342600c8dbf27e648408e00e9a78e20c"
+"gray_code_pkg.vhd" = "5684d287c17985bf988de9d6f564c08aa8320439a4cfd574fdf9c4368da0ac44"
+"io_bus_bridge2.vhd" = "26a8ed5698c6eda84a52b12d63969818bc218cd9e9bdbafc86e4e72982407542"
+"io_bus_pkg.vhd" = "6e4bf2ea5fe65fad792d93b060482694420c6b7429448d7699f0bc8763f741f0"
+"io_bus_splitter.vhd" = "0c6a9341ed61b2991d97df6e9a4403f90bb24ca3ad2dbf673e0af8a0ba23a65d"
+"level_synchronizer.vhd" = "c644f29431f1860addbcc4307ec7c45862bf6c553c771a4fb930c3569ef3c250"
+"mem_bus_arbiter_pri.vhd" = "ba27b6755c68d4fdc1950c899065b6fa1c866e99a4305d3cec79b7e648f8c625"
+"mem_bus_arbiter_pri_32.vhd" = "0b465538605a598c4c600fdea17561df55fd1070ae61cf43d7ad7f1d545bd55f"
+"mem_bus_pkg.vhd" = "ea14cbb24ef6d4a230e6d5847125407b9cf0904a1a7db5f0a4fb1d0cd8460e8c"
+"mem_to_mem32.vhd" = "617a1240e50541a3e0ce4995a92baa047892733f9dbdcb36a901a85ee78f7fc6"
+"pseudo_dpram_8x32.vhd" = "e850d90b3cba8afd6161481bb56c3f01a9ce705c3baa492dfb449ba61afd6d49"
+"pulse_synchronizer.vhd" = "8b0847ad021483039763179b3d0d49d0740af8a20acfec725be2fd239fc465eb"
+"slot_bus_pkg.vhd" = "dc7288394ccdcb10531a467af8e06668ac82b2217a70ac8eaf439d5b3cbe723e"
+"spram.vhd" = "eefc1a32675bd953368b4d497d5e3bddb8258d40942f08b056c651f3f5bee907"
+"srl_fifo-xilinx.vhd" = "8081131305c7e14537fcb75ce3d0ea71bdf569404c4587036456d7661c8b092e"
+"sync_fifo.vhd" = "f04dc18f06ff49ee09275935db6f2695a857e83194285d930dd1eecf1f800bf6"
+"synchronizer_gzw.vhd" = "d0118ab3768f49acb5ae0a90f5e059b3b9a5efe6fcd52f4609ddd833acff2078"
+"u2p_io.vhd" = "46c0c2e8c4c35b13a351ad42f47856411c61a40d0060adb4a77cc4f76666972c"

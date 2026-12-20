@@ -1,0 +1,157 @@
+name = "av-port"
+group = "host-platform"
+summary = "The A/V port (THS8136 DAC): RGB, or S-Video and composite out, from the machine raster or the frame buffer scan-out; plus every core's pin map for the AVID balls."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__amiga__rtl__NOTICE",
+    "licence/cores__amiga1200__rtl__NOTICE",
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__c264__rtl__NOTICE",
+    "licence/cores__c264__rtl__LICENSE",
+    "licence/cores__c64scpu__PROVENANCE.md",
+    "licence/cores__cpc__rtl__NOTICE",
+    "licence/cores__cpc__rtl__COPYING",
+    "licence/cores__cpc__rtl__SHA256SUMS",
+    "licence/cores__neogeo__rtl__NOTICE",
+    "licence/cores__neogeo__rtl__LICENSE",
+    "licence/cores__neogeo__rtl__SHA256SUMS",
+    "licence/cores__nes__rtl__NOTICE",
+    "licence/cores__nes__rtl__COPYING",
+    "licence/cores__nes__rtl__SHA256SUMS",
+    "licence/cores__pet__rtl__NOTICE",
+    "licence/cores__snes__rtl__NOTICE",
+    "licence/cores__snes__rtl__COPYING",
+    "licence/cores__snes__rtl__SHA256SUMS",
+    "licence/cores__zx__rtl__NOTICE",
+    "licence/cores__zx__rtl__COPYING",
+    "licence/cores__zx__rtl__SHA256SUMS",
+    "licence/cores__zxnext__rtl__NOTICE",
+    "licence/cores__zxnext__rtl__COPYING",
+    "licence/cores__zxnext__rtl__SHA256SUMS",
+]
+provides = [
+    "av-out:ths8136",
+    "av-port-pins:AVID_*",
+]
+needs = [
+    "clock:sys_clk",
+    "block:large-core-host (av_rgb.v feeds it)",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "cpc",
+    "diag",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "av_port.v",
+    "av_guard.v",
+    "avid_pins.xdc",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/amiga/mono",
+    "cores/amiga1200/mono",
+    "cores/c128/mono",
+    "cores/c264/mono",
+    "cores/c64scpu/mono",
+    "cores/common",
+    "cores/cpc/mono",
+    "cores/diag/mono",
+    "cores/neogeo/mono",
+    "cores/nes/mono",
+    "cores/pet/mono",
+    "cores/snes/mono",
+    "cores/zx/mono",
+    "cores/zxnext/mono",
+]
+
+[[variant]]
+file = "variants/c128/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "c128",
+]
+differs = "+3 -3 lines"
+origin = "cores/c128/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/c264/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "c264",
+]
+differs = "+2 -2 lines"
+origin = "cores/c264/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/c64scpu/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "c64scpu",
+]
+differs = "+3 -3 lines"
+origin = "cores/c64scpu/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/cpc/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "cpc",
+]
+differs = "+2 -2 lines"
+origin = "cores/cpc/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/diag/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "diag",
+]
+differs = "+1 -3 lines"
+origin = "cores/diag/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/pet/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "pet",
+]
+differs = "+2 -2 lines"
+origin = "cores/pet/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/zx/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "zx",
+]
+differs = "+2 -2 lines"
+origin = "cores/zx/mono/avid_pins.xdc"
+
+[[variant]]
+file = "variants/zxnext/avid_pins.xdc"
+of = "avid_pins.xdc"
+used_by = [
+    "zxnext",
+]
+differs = "+2 -2 lines"
+origin = "cores/zxnext/mono/avid_pins.xdc"
+
+[sha256]
+"av_guard.v" = "0ef63866be89af9fc5ee93b04760462b39e80c71d31899d286e9eee9d7d85107"
+"av_port.v" = "e11140222beb2e6ed3eacec561fc3a2ecd959ead2ebfc376a8f7c3c824c49981"
+"avid_pins.xdc" = "d5e78300238d909cf343be5724167d5bad6ba4db2439155d8077e97d7c214eee"

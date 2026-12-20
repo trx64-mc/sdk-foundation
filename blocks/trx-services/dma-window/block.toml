@@ -1,0 +1,77 @@
+name = "dma-window"
+group = "trx-services"
+summary = "The DMA / freeze window: the application reads and writes machine memory through it. Per-machine copies are variants."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/cores__c128__PROVENANCE.md",
+    "licence/cores__c64scpu__PROVENANCE.md",
+]
+provides = [
+    "dma:window",
+    "freeze:machine",
+]
+needs = [
+    "bus:ddr2-port",
+    "machine:memory ports",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "diag",
+    "host",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "dma_win.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/c128",
+    "cores/c64scpu",
+    "cores/c64u",
+    "cores/common",
+]
+
+[[variant]]
+file = "variants/c64u/dma_win.v"
+of = "dma_win.v"
+used_by = [
+    "c64u",
+]
+differs = "+29 -157 lines"
+origin = "cores/c64u/dma_win_c64u.v"
+
+[[variant]]
+file = "variants/c128/dma_win.v"
+of = "dma_win.v"
+used_by = [
+    "c128",
+]
+differs = "+36 -159 lines"
+origin = "cores/c128/dma_win_c128.v"
+
+[[variant]]
+file = "variants/c64scpu/dma_win.v"
+of = "dma_win.v"
+used_by = [
+    "c64scpu",
+]
+differs = "+36 -159 lines"
+origin = "cores/c64scpu/dma_win_c64scpu.v"
+
+[sha256]
+"dma_win.v" = "5cb6a59ed058a019a44ce238ef9ca5e64d427808c95429a05acdbfa535f5bd20"

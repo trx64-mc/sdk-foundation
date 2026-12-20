@@ -1,0 +1,47 @@
+name = "trx-register-io"
+group = "trx-services"
+summary = "The TRX register window and system block every large core carries: application-visible registers, machine control, status."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "regs:trx_io",
+    "regs:trx_sys",
+    "app-window:0x4Fxx",
+]
+needs = [
+    "bus:cpu_clk register port from ultimate_sys",
+]
+used_by = [
+    "amiga",
+    "amiga1200",
+    "c128",
+    "c264",
+    "c64scpu",
+    "c64u",
+    "cpc",
+    "ddt_mandel",
+    "diag",
+    "host",
+    "neogeo",
+    "nes",
+    "pet",
+    "snes",
+    "vc20",
+    "zx",
+    "zxnext",
+]
+files = [
+    "trx_io.v",
+    "trx_sys.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "cores/common",
+]
+
+[sha256]
+"trx_io.v" = "99f70620b72fa6610153ef45a6cf2a04e9fa03f17432b8b900231c2d5de077ce"
+"trx_sys.v" = "cc69b70e462fe635408a142b160262408496a1bfb18397e8afcd2fdb8aa98a5d"

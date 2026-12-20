@@ -1,0 +1,149 @@
+name = "menu-host"
+group = "host-platform"
+summary = "The flat menu bitstream since T284: the same host files without a machine (no layer2 instance), the menu identity block, the pins, the crypto and TRNG blocks, the boot ROM source and the build script."
+licence = "GPL-3.0-or-later"
+licence_files = []
+provides = [
+    "top:menu-only",
+    "identity:host_menu",
+    "crypto:aes-gcm+ecc",
+    "trng",
+    "bootrom:source",
+]
+needs = [
+    "block:large-core-host (every file of it that is identical here; see block.toml reuses)",
+    "block:gideon-*",
+]
+used_by = [
+    "host",
+]
+files = [
+    "bootrom/Makefile",
+    "bootrom/bootrom.c",
+    "bootrom/crt0.S",
+    "bootrom/linker.ld",
+    "bootrom/mkpkg.py",
+    "bootrom/packages.sha256",
+    "build.tcl",
+    "c64u.xdc",
+    "cdce_i2c.v",
+    "check/trx_constraints.tcl",
+    "crypto_aesgcm.v",
+    "crypto_ecc.v",
+    "hdmi_enc/audio_clock_regeneration_packet.diff",
+    "hdmi_enc/auxiliary_video_information_info_frame.diff",
+    "hdmi_enc/hdmi.diff",
+    "hdmi_enc/packet_assembler.diff",
+    "hdmi_enc/packet_picker.diff",
+    "hdmi_enc/tmds_channel.diff",
+    "host_menu.v",
+    "host_pins.v",
+    "key_epoch.txt",
+    "layers.txt",
+    "mig_ddr2.prj",
+    "trng.v",
+    "trng.xdc",
+    "version.toml",
+]
+note = "Only the files that are NOT in the large-core-host block, or differ, are kept here. host/app (software), host/sim and host/formal (testbenches) are not part of this import."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "host",
+    "host/bootrom",
+    "host/check",
+    "host/hdmi_enc",
+]
+
+[reuses]
+identical_in_large_core_host = [
+    "app_i2c.v",
+    "bling_io.v",
+    "c64u_keyboard.v",
+    "cache_cfg_pkg.vhd",
+    "cal_seq.v",
+    "case_leds.v",
+    "cdce_mode.v",
+    "con_ring.v",
+    "ddr2_ctrl.v",
+    "ddr2_lean.v",
+    "ddr2_pins.xdc",
+    "ddr2_port.v",
+    "esp_ctl.v",
+    "flash_gate.vhd",
+    "gtp_pins.xdc",
+    "hdmi_enc/LICENSE-APACHE",
+    "hdmi_enc/LICENSE-MIT",
+    "hdmi_enc/audio_clock_regeneration_packet.sv",
+    "hdmi_enc/auxiliary_video_information_info_frame.sv",
+    "hdmi_enc/packet_assembler.sv",
+    "hdmi_enc/packet_picker.sv",
+    "hdmi_enc/tmds_channel.sv",
+    "hdmi_gtp.v",
+    "hdmi_modes.vh",
+    "hdmi_timing.v",
+    "i2s_out.v",
+    "jtag_dbg.v",
+    "mem/ovl_font12.mem",
+    "mem/ovl_font8.mem",
+    "mode_ctl.v",
+    "pal_ram.v",
+    "pseudo_dpram_8x32_x7.vhd",
+    "rv_dbg.v",
+    "rvlite_wrapper_dc.vhd",
+    "tmds_rep.v",
+    "trx_gain.v",
+    "trx_tone.v",
+    "ui_buttons.v",
+    "usb_dpram.vhd",
+    "usb_phy.v",
+    "usb_pins.xdc",
+    "vic_scaler.v",
+]
+differs_see_variants_of_large_core_host = [
+    "av_rgb.v",
+    "bling_keyboard.v",
+    "bootrom_pkg.vhd",
+    "bootrom_pkg.vhd",
+    "gideon_vhdl.tcl",
+    "hdmi_enc/hdmi.v",
+    "hdmi_out.v",
+    "mode_req.v",
+    "overlay.v",
+    "pins.xdc",
+    "pix_layer.v",
+    "rv_dcache.vhd",
+    "rv_icache.vhd",
+    "top.v",
+    "ultimate_sys.vhd",
+]
+
+[sha256]
+"bootrom/Makefile" = "ecc6d4b097c9035b6da54c339b3861eb0f755803155e81e0406e0df98bc9c7b3"
+"bootrom/bootrom.c" = "7cc6ecb84b5fc51ef5eaaf7bfa835603e48f6c81501338a40042c791bd6d7373"
+"bootrom/crt0.S" = "dbac40d90daaa3c67562263730b2e67e885e98b0f37666dc9f1d25e9a0ac6df0"
+"bootrom/linker.ld" = "f3c0b33e1f98c3e2148c60d005c6c77fd61c32d87f4e6cf1a233a114415a068c"
+"bootrom/mkpkg.py" = "5f8225457ae7ab9cf64112955dcb3aa0b0324e7a95fed2eae5c14293159bec7a"
+"bootrom/packages.sha256" = "15f8233d40e9332670f1e8238ff8f92c9fdef1411ed829eff35546f1f6fa1ec6"
+"build.tcl" = "fc2725f611792bd4b8c535caf65c676a1bc1cfebb132275e4a7a1b4e2b07b186"
+"c64u.xdc" = "1e0e1474dfa43df9a3bfd6a87e9bd9b7675c2dc5d0db697f4011ff04ef3c066b"
+"cdce_i2c.v" = "a2da3dc90db2f5e1103eca67e8b1b34a6acd8fcdab183c6c55cafdc30ce852f2"
+"check/trx_constraints.tcl" = "dbfa25a570aa1fa2586e6bb817510763278107926eb9818c2d029604c8063306"
+"crypto_aesgcm.v" = "2025105d1e72ccd33403d0a1972ad25563ed69ac22cf0da282892d44a71634b6"
+"crypto_ecc.v" = "1bb217ec712ef6007e40c302aeda6afc2941d5de574e024e832585b7cb16e17b"
+"hdmi_enc/audio_clock_regeneration_packet.diff" = "3296911c8244948103d12e170e91159f9866972aa450135f010b618f5d8ad8bd"
+"hdmi_enc/auxiliary_video_information_info_frame.diff" = "515a4eb009875610a28bfdd1572273ae9e5a43889dd66c4669a45aa14abf35af"
+"hdmi_enc/hdmi.diff" = "cc862f6bdf74737733a145f918e097ab20df05bc3675d9ddb0562e5a2d2404ae"
+"hdmi_enc/packet_assembler.diff" = "1bcf60aa44b0b7cdab3b86c832c98711fdc3adc11713d1f831e4807a631d0070"
+"hdmi_enc/packet_picker.diff" = "fada712bc422496df71915df5069372944ba06e307e1f826011e96ae60a74a07"
+"hdmi_enc/tmds_channel.diff" = "82333ef397db0f04383563018a43ca3dfea0a436990f3c8d83fc447229bfb4a6"
+"host_menu.v" = "d97c6781191d6d784683b09932d99422f2c592a2f063b0c3f3514a9ef03d82c9"
+"host_pins.v" = "a7fab75a6ab4241edc70f53251330a03e79a8464c6dff578881b7f2d011f0092"
+"key_epoch.txt" = "fa07ca148a61a7666f0f0ae3247efcfe2a3d16e18a1c3a5b15ba9d9301f96d98"
+"layers.txt" = "917a7ac42616abd315971b9131babc3d188cc1d1cba3397afc31295d07f220b0"
+"mig_ddr2.prj" = "a0d1d3d9a56e86f407e0c1e7ea0129a16aa0651ba6230d35a8d7c9466916f09d"
+"trng.v" = "5588ace7e691882527cc40f4960a5b40bf10a7e0119fd42feee78f7e7f8990cf"
+"trng.xdc" = "804adb232a6d91c73cc7b73c133fe61e5e8e1f3153152ca356bf2e9083e4dd20"
+"version.toml" = "893e569c1a3d4358ee81e30fe584cb2288cfd3ed1edebe2f1cb314ad614a02e0"

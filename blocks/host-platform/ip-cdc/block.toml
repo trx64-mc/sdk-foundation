@@ -1,0 +1,36 @@
+name = "ip-cdc"
+group = "host-platform"
+summary = "Clock-domain-crossing helpers: synchroniser, pulse and handshake."
+licence = "GPL-3.0-or-later"
+licence_files = [
+    "licence/vendor__icepi__LICENSE",
+    "licence/vendor__icepi__ORIGIN.md",
+]
+provides = [
+    "cdc:sync",
+    "cdc:pulse",
+    "cdc:handshake",
+]
+needs = []
+used_by = [
+    "c128",
+    "c64scpu",
+    "c64u",
+]
+files = [
+    "cdc_handshake.v",
+    "cdc_pulse.v",
+    "cdc_sync.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "ddeb30a9c5a1d369ac8443dbfae6777b82eb1457"
+paths = [
+    "vendor/icepi/cdc",
+]
+
+[sha256]
+"cdc_handshake.v" = "93fa5d01ba8ba9e27c20c579591a05e55d946e389c6de0770e2d76e2cc66666f"
+"cdc_pulse.v" = "ace64c132d2f8c271a9a21d39aab21a44f83953599c8a2139572b5e1954baa08"
+"cdc_sync.v" = "4bc02f03167f919689aab11e4cdd74e482a09624e1e5020b8978d786c11f44cd"
