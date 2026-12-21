@@ -22,6 +22,7 @@
 #define UIC_JOBS 4
 #define UIC_HISTORY 32                    // entries kept for `history` (epic D19d: RAM only, 20-50)
 #define UIC_HISTORY_LEN 64
+#define UIC_POLL_SAME (-2)                // file_poll: no read has finished since the last look
 #define UIC_TOKEN_LEN 32                  // 16 bytes as lower case hex
 
 // ---- what the target supplies ---------------------------------------------------------------------------------------------------------
@@ -37,6 +38,8 @@ struct UicPort {
     bool (*file_save)(void *u, const char *buf, int n);   // writes the token file (replacing it); false on failure
     bool (*file_remove)(void *u);
     void (*log)(void *u, const char *line);   // optional: one line per applied intent ("[ui] activate fs:x.adf -> asked"); null: silent
+    int (*file_poll)(void *u, char *buf, int cap);  // optional: what the two-second look calls instead of file_load, without a wait for the medium: as file_load, the
+                                          // result of a read no look has had yet, or UIC_POLL_SAME; null: file_load
 };
 
 // ---- JSON writer (both snapshots use it) ----------------------------------------------------------------------------------------------
@@ -243,6 +246,7 @@ int uic_render(UicService *s, char *out, int cap);
 // The service's own fields (q_open, q_id, q) are read inside it. Network side.
 void uic_hold(UicService *s);
 // UI task: while true the service reads no token file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
+// With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);
 void uic_release(UicService *s);
 // Token gate for every request of a transport: returns 0 to go on, 401 to refuse. `query_tok`, `bearer`, `xtrx` are what the request carried (null

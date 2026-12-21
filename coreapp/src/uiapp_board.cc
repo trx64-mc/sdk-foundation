@@ -30,6 +30,16 @@ int b_entropy(uint8_t *out, int n)
     return o;
 }
 
+void b_body(void *f)
+{
+    ((void (*)(void))f)();
+    vTaskDelete(NULL);
+}
+bool b_background(const char *name, void (*body)(void))
+{
+    return xTaskCreate(b_body, name, 4 * configMINIMAL_STACK_SIZE, (void *)body, tskIDLE_PRIORITY + 1, NULL) == pdPASS;
+}
+
 void b_shell(MenuCtl *m, UiShell *out)
 {
     TrxShellInfo si;
@@ -47,6 +57,6 @@ void b_shell(MenuCtl *m, UiShell *out)
 const UiAppPlatform *uiapp_board_platform()
 {
     g_ui_task = xTaskGetCurrentTaskHandle();          // called by the menu task, from uiapp_init's caller
-    static const UiAppPlatform p = { b_lock, b_unlock, b_on_ui, b_sleep, b_entropy, b_shell };
+    static const UiAppPlatform p = { b_lock, b_unlock, b_on_ui, b_sleep, b_entropy, b_shell, b_background };
     return &p;
 }

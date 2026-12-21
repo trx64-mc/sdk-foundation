@@ -396,7 +396,8 @@ static void token_poll(UicService *s, uint32_t t)
     if (!s->port.file_load || (s->tok_polled && (int32_t)(t - s->tok_polled) < 2000)) return;
     s->tok_polled = t ? t : 1;
     char b[80];
-    int n = s->port.file_load(s->port.user, b, sizeof(b));
+    int n = (s->port.file_poll ? s->port.file_poll : s->port.file_load)(s->port.user, b, sizeof(b));
+    if (n == UIC_POLL_SAME) return;
     uic_lock(s);
     if (n >= 0 && hex_token(b, n)) {
         memset(s->tok, 0, sizeof(s->tok));
@@ -428,6 +429,7 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
             memset(s->tok, 0, sizeof(s->tok));
             memcpy(s->tok, b, UIC_TOKEN_LEN);
             s->tok_have = true;
+            s->tok_miss = 0;
             uic_unlock(s);
         }
         return;
@@ -457,6 +459,7 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
     memset(s->tok, 0, sizeof(s->tok));
     memcpy(s->tok, hex, UIC_TOKEN_LEN);
     s->tok_have = true;
+    s->tok_miss = 0;
     uic_unlock(s);
     memcpy(r->token, hex, UIC_TOKEN_LEN);
     r->token[UIC_TOKEN_LEN] = 0;
