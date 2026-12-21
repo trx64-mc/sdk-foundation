@@ -729,7 +729,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     // The USB mouse reaches the core through the mouse library and nowhere else, a USB gamepad through the pad service and nowhere else (T104.1 5.6, T156): the libraries register their USB hooks
     // by their `init` entry (libtab_init, coreapp.cc; an app without the mouse library gets a sink there that drops every report, T321 S11), and the XInput claim follows the core's description
     // by their `core` entry (libtab_core), so this file names none of them.
-    libtab_core(&ctx, desc, 0);                       // T196 D3, D4: an XInput pad only in a core that names the capability `pad`
+    libtab_core(&ctx, desc, 0);                       // before the record is known; the second call, below the bundle, decides (T196 D3, D4)
     keyboard_usb_matrix_filter = hk_usb_matrix_filter;   // T181: the USB keyboard's hotkey combination does not reach the core (hotkeys.h)
     hk_usb_set_usage_map(usb_usage_matrix_index);
     usb_hid_set_keyboard_sink(rawkeys_usb_report);       // T141: a core with a rawkeys record gets the USB keyboard as its own key events
@@ -804,7 +804,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             printf("[core] %s\n", bundle.why);
         }
         // gate fix 4 (T228 R10): a pad the core's record declares ([pad]) is a pad as the capability is: the XInput claim follows the descriptor the menu will be built from. This is the
-        // first place that knows the record; a pad enumerated before it (the call near the sink registration decided on the C descriptor alone) is not claimed.
+        // first place that knows the record; a pad enumerated before it is claimed in every core (pad_board.cc).
         libtab_core(&ctx, desc, bundle.desc);
         lib_board_load(&ctx, &lr, &bundle);
         if (lr.screen[0]) {                       // a refusal, or why no library was loaded at all (the Commodore key, a start that did not finish)

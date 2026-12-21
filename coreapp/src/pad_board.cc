@@ -24,11 +24,16 @@ void pad_lib_init(const BoardProfile &)
     static BoardPadCrit crit;
     pad_set_crit(&crit);
     usb_hid_set_pad_sink(&g_pad_sink);
+    usb_xinput_set_sink(&g_pad_sink, true);            // the USB task enumerates from here on, long before the core is known (pad_lib_core)
 }
 
-// T196 D3, D4: an XInput pad is claimed only in a core that names the capability `pad`, and (gate fix 4, T228 R10) in a core whose record declares a pad ([pad]): the claim follows the descriptor the menu
-// will be built from. The first call (rec null) decides on the core's own descriptor alone; the one after the bundle is read adds the record, and a pad enumerated before it is not claimed.
+// T196 D3, D4: an XInput pad is claimed only in a core that names the capability `pad` or whose record declares a pad ([pad], gate fix 4, T228 R10). The run calls this twice:
+// before the bundle is read (rec null) and after it. The USB task enumerates what is plugged in between the two (the bundle waits for the stick), and a device a driver
+// has refused is never offered again, so until the record is known a pad is claimed too; the second call decides for the pads that come later. A pad claimed in a core
+// without a pad record moves nothing: its reports end in the pad service (MultiCore #427: a pad plugged in before the start was dead on the NES and SNES).
 void pad_lib_core(CoreCtx *, const CoreDesc *d, const DescRecord *rec)
 {
-    usb_xinput_set_sink(&g_pad_sink, desc_has_capability(d, "pad") || (rec && rec->has_pad));
+    static bool decided;
+    usb_xinput_set_sink(&g_pad_sink, !decided || desc_has_capability(d, "pad") || (rec && rec->has_pad));
+    decided = true;
 }
