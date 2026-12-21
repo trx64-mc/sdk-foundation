@@ -64,14 +64,12 @@ The part every large core brings with the board: HDMI and A/V out, audio out, DD
 - [`menu-host`](host-platform/menu-host/block.toml): The flat menu bitstream since T284: the same host files without a machine (no layer2 instance), the menu identity block, the pins, the crypto and TRNG blocks, the boot ROM source and the build script.
 - [`vivado-build-lib`](host-platform/vivado-build-lib/block.toml): Tcl procedures every core build script sources (ip generation, static timing helpers).
 
-### trx-services (7)
+### trx-services (5)
 
 The TRX modules a large core carries beside its machine: register window, DMA/freeze window, time-warp ring, drive debug.
 
 - [`dma-window`](trx-services/dma-window/block.toml): The DMA / freeze window: the application reads and writes machine memory through it. Per-machine copies are variants.
 - [`drive-debug`](trx-services/drive-debug/block.toml): Debug tap of the drive CPU (PC, status) for the monitor.
-- [`frame-buffer-writer`](trx-services/frame-buffer-writer/block.toml): Writes a machine's picture (a dot stream with blanking) as RGB565 rows into a ring of four frame buffers in the DDR2, which the host's pixel layer shows.
-- [`jtag-register-read`](trx-services/jtag-register-read/block.toml): Reads a core's TRX register window over the host's JTAG debug master (MultiCore tools/trxdbg.sh trx), read only, in clocks the application does not use the read port.
 - [`paced-audio-fifo`](trx-services/paced-audio-fifo/block.toml): A FIFO of sample pairs between a paced machine's sound and the host's I2S frames: plays from half full, keeps the last pair while empty, drops a pair when full.
 - [`timewarp-ring`](trx-services/timewarp-ring/block.toml): The time-warp ring engine: records machine state into DDR2 and replays it (TRX64's ring, F4 scrub).
 - [`trx-register-io`](trx-services/trx-register-io/block.toml): The TRX register window and system block every large core carries: application-visible registers, machine control, status.
