@@ -134,9 +134,14 @@ def main(out):
     for toml in sorted(glob.glob(os.path.join(here, "..", "..", "cores", "*", "app", "desc.toml"))):
         cid = os.path.basename(os.path.dirname(os.path.dirname(toml)))
         blob = descrec.compile_text(open(toml).read(), toml)
-        name = descrec.parse_desc(blob)["core"]["name"]
+        core = descrec.parse_desc(blob)["core"]
+        name = core["name"]
+        # a core whose record names its hooks library ([core] hooks, as core-example's) is packed with the libraries of its TOML B, as its lane packs
+        # it (cor_pack.check_hooks refuses it without them); every other core as before
+        sdk = os.path.join(os.path.dirname(toml), "sdk.toml")
+        libs = C.toml_b_libs(sdk) if core.get("hooks") and os.path.exists(sdk) else None
         open(os.path.join(app, cid + ".bin"), "wb").write(blob)
-        open(os.path.join(app, cid + ".cor"), "wb").write(pack(name=name, desc=blob, **kw))
+        open(os.path.join(app, cid + ".cor"), "wb").write(pack(name=name, desc=blob, libs=libs, **kw))
         open(os.path.join(app, cid + "_old.cor"), "wb").write(pack(name=name, **kw))
         # a core with an app of its own (cores/<core>/app/sdk.toml, linked with its own table) is compared in that app's unit (index_app_<core>.txt, one file per app: an app's table holds its own core only), the others in the shared app's (index.txt)
         own = os.path.exists(os.path.join(os.path.dirname(toml), "sdk.toml"))

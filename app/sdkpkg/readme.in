@@ -309,6 +309,15 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.7.3 (base API 4.5)
+
+The base API stays 4.5; no public header changes, the base library is the same as 0.7.2's.
+
+- **The test harness takes a core with a hooks library (MultiCore T341).** `tests/coreapp/gen_bundle.py` packs the description of every
+  `cores/*/app/desc.toml` for the bundle tests; a core whose record names its hooks library (`[core] hooks`, as core-example's) is now packed
+  with the libraries of its TOML B (`cor_pack.toml_b_libs`), as its lane packs it. Before, the packer refused it and the harness stopped, so a
+  repository made from core-example could not run its units through the harness.
+
 ## What is new in 0.7.2 (base API 4.5)
 
 The base API stays 4.5; no public header changes.
