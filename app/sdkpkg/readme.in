@@ -309,6 +309,15 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.7.2 (base API 4.5)
+
+The base API stays 4.5; no public header changes.
+
+- **The picture of a frame-buffer core no longer stands still every two seconds (issue Jondalar/TRX64U-MultiCore#426, foundation #4).** The
+  UI service looked at the token file (`<core folder>/ui.token`) every two seconds on the UI task, which also flips the frame buffers: one read
+  on a USB stick took about 130 ms, six or seven frames. The core app now reads the file on a task of its own (`UiAppPlatform::background`);
+  without one the UI task reads it as before. Contributed by Retro-Modern.
+
 ## What is new in 0.7.1 (base API 4.5)
 
 The base API stays 4.5; a library or app built against 0.7.0 needs no change.
