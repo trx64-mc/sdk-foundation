@@ -22,6 +22,8 @@ class Delivery(unittest.TestCase):
         support.write(self.root, "own.sh", "echo project-output\n")
         d, err = self.run_json("build")
         self.assertIn("project-output", err)
+        runner = Path(support.PLATFORM) / "trx64mc/templates/scripts/tools/run_stage.py"
+        self.assertEqual(subprocess.check_output([sys.executable, runner, "build"], cwd=self.root), b"project-output\n")
         self.assertEqual(d["data"]["exit_code"], 0)
 
     def test_s02_templates(self):
