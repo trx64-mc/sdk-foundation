@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Source history of a project, trx64.sources.toml (framework; schema changes: owner T342.04).
+
+One file per scope: the root's trx64.sources.toml (shared scripts, CI, template groups) and cores/<id>/trx64.sources.toml (a core's
+components). It records, for each imported selection, where the files came from and the sha256 of their PRISTINE upstream bytes, never
+of a merged result (T342.04 §3, plan step 5). The build never reads it; a missing file only disables managed updates.
+
+    schema = 1
+    [[source]]
+    id = "cpus/cpu-6502-skibo"          # a kit component (group/name) or a template group (template:<group>)
+    release = "kit-1.0.0"
+    repository = "trx64-mc/sdk-foundation"
+    commit = "<40 hex>"
+    archive_sha256 = "<64 hex>"
+    [[source.file]]
+    from = "blocks/cpus/cpu-6502-skibo/cpu6502.v"     # path inside the release archive
+    to = "rtl/cpu/cpu6502.v"                           # repository-relative, also in a core's file
+    sha256 = "<64 hex, pristine upstream bytes>"
+    mode = "100644"                                    # optional: 100644 or 100755
+
+Rules: one owner per destination across all scope files of the project; paths relative, no traversal.
+"""
+import os
+import re
+from dataclasses import dataclass, field
+
+from . import tomlio
+from .paths import COMMIT, SHA256, check_rel
+from .report import InputError
+
+SCHEMA = 1
+NAME = "trx64.sources.toml"
+ID = re.compile(r"^([a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*|template:[a-z0-9][a-z0-9_-]*)$")
+MODES = ("100644", "100755")
+
+
+@dataclass
+class SourceFile:
+    from_: str
+    to: str
+    sha256: str
+    mode: str = None
+
+
+@dataclass
+class Source:
+    id: str
+    release: str
+    repository: str
+    commit: str
+    archive_sha256: str
+    files: list = field(default_factory=list)
+
+
+@dataclass
+class Sources:
+    sources: list = field(default_factory=list)
+    schema: int = SCHEMA
+
+
+def _req(d, k, where, typ=str):
+    v = d.get(k)
+    if not isinstance(v, typ) or (typ is str and not v):
+        raise InputError("%s: %s missing or not a %s" % (where, k, typ.__name__), field=k)
+    return v
+
+
+def from_dict(d, where=NAME):
+    if d.get("schema") != SCHEMA:
+        raise InputError("%s: schema must be %d" % (where, SCHEMA), field="schema")
+    out = Sources()
+    seen = {}
+    for i, s in enumerate(d.get("source", [])):
+        w = "%s source[%d]" % (where, i)
+        sid = _req(s, "id", w)
+        if not ID.match(sid):
+            raise InputError("%s: id %r is neither group/name nor template:<group>" % (w, sid), field="id")
+        commit = _req(s, "commit", w)
+        if not COMMIT.match(commit):
+            raise InputError("%s: commit must be 40 hex digits" % w, field="commit")
+        ash = _req(s, "archive_sha256", w)
+        if not SHA256.match(ash):
+            raise InputError("%s: archive_sha256 must be 64 hex digits" % w, field="archive_sha256")
+        src = Source(sid, _req(s, "release", w), _req(s, "repository", w), commit, ash)
+        for j, f in enumerate(s.get("file", [])):
+            wf = "%s file[%d]" % (w, j)
+            frm = check_rel(_req(f, "from", wf), "from")
+            to = check_rel(_req(f, "to", wf), "to")
+            sh = _req(f, "sha256", wf)
+            if not SHA256.match(sh):
+                raise InputError("%s: sha256 must be 64 hex digits" % wf, field="sha256", path=to)
+            mode = f.get("mode")
+            if mode is not None and mode not in MODES:
+                raise InputError("%s: mode must be one of %s" % (wf, ", ".join(MODES)), field="mode", path=to)
+            if to in seen:
+                raise InputError("%s: %s already belongs to %s (one owner per destination)" % (wf, to, seen[to]), field="to", path=to)
+            seen[to] = sid
+            src.files.append(SourceFile(frm, to, sh, mode))
+        out.sources.append(src)
+    return out
+
+
+def to_dict(s):
+    d = {"schema": s.schema, "source": []}
+    for src in s.sources:
+        e = {"id": src.id, "release": src.release, "repository": src.repository, "commit": src.commit,
+             "archive_sha256": src.archive_sha256, "file": []}
+        for f in src.files:
+            fe = {"from": f.from_, "to": f.to, "sha256": f.sha256}
+            if f.mode:
+                fe["mode"] = f.mode
+            e["file"].append(fe)
+        if not e["file"]:
+            del e["file"]
+        d["source"].append(e)
+    if not d["source"]:
+        del d["source"]
+    return d
+
+
+def load(path):
+    """The Sources of one file, or None when the file does not exist (no history: managed updates off)."""
+    if not os.path.exists(path):
+        return None
+    return from_dict(tomlio.load(path), where=path)
+
+
+def write(path, s):
+    from_dict(to_dict(s), where=path)          # never write what we would not read back
+    tomlio.write(path, to_dict(s))
+
+
+def scope_files(root):
+    """Every scope file of a project: the root's, then each core's (cores/<id>/trx64.sources.toml), sorted."""
+    out = []
+    p = os.path.join(root, NAME)
+    if os.path.exists(p):
+        out.append(p)
+    cores = os.path.join(root, "cores")
+    if os.path.isdir(cores):
+        for cid in sorted(os.listdir(cores)):
+            p = os.path.join(cores, cid, NAME)
+            if os.path.exists(p):
+                out.append(p)
+    return out
+
+
+def load_all(root):
+    """{scope file: Sources} for the project; refused when two scopes claim one destination."""
+    res, owner = {}, {}
+    for p in scope_files(root):
+        s = load(p)
+        res[p] = s
+        for src in s.sources:
+            for f in src.files:
+                if f.to in owner:
+                    raise InputError("%s is claimed by %s and %s" % (f.to, owner[f.to], p), field="to", path=f.to)
+                owner[f.to] = p
+    return res
