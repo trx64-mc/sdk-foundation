@@ -6,7 +6,7 @@ import shutil
 import unittest
 
 import support
-from trx64mc import gateware, kit_release, sources
+from trx64mc import gateware, kit_release, kitindex, sources
 from trx64mc.report import InputError
 
 CPU = "cpus/cpu-6502-skibo"
@@ -34,6 +34,12 @@ class Gateware(unittest.TestCase):
         self.assertIn(c["licence_files"][0], [f["path"] for f in c["files"]])
         out = self.root / "release"
         k = kit_release.produce(support.ROOT, "kit-0.1.0", out)
+        newer = kit_release.produce(support.ROOT, "kit-0.2.0", out)
+        for release in (k, newer):
+            index = out / (release.release + "." + kitindex.NAME)
+            self.assertEqual(kitindex.load(index), release)
+            self.assertTrue((out / release.archive).is_file())
+        self.assertFalse((out / kitindex.NAME).exists())
         self.assertIn("BSD", k.get(CPU).licence)
         gateware.resolve(k, [CPU], {"clock:enable": "local"})
 
@@ -75,7 +81,6 @@ class Gateware(unittest.TestCase):
     def test_s04_shared(self):
         p = self.seed()
         self.index.get("clk/a").needs = ["cpu:6502"]
-        from trx64mc import kitindex
         (self.root / self.path).write_text(kitindex.dumps(self.index))
         dep = sources.Source("clk/a", self.index.release, self.index.repository, self.index.commit,
                              self.index.archive_sha256)

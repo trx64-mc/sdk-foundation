@@ -62,7 +62,7 @@ def produce(root, release, out):
             raise InputError("empty kit")
         encoded = kitindex.dumps(index)
         asset.replace(out / archive)
-        (out / kitindex.NAME).write_text(encoded, encoding="utf-8")
+        (out / (release + "." + kitindex.NAME)).write_text(encoded, encoding="utf-8")
         return index
 
 
