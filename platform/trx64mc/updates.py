@@ -4,7 +4,8 @@
     trx64mc-cli outdated                 newer releases of every tracked selection; writes nothing
     trx64mc-cli diff ID                  the plan of one selection with its previews; writes nothing, exit 0
     trx64mc-cli update [ID ...]          plan, then apply from a clean git checkout (--dry-run: plan only); never stages or commits
-    trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history
+    trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history;
+                                         --map STAGE_PATH=DEST settles a collision, --allow-unmanaged accepts cache-only files
 
 A selection is a catalog id (group/name), template:<group>, sdk, tools (every template group but ci) or ci. Releases come from one store
 folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json beside trx64-<release>.tar.gz (kit and template releases; a template
@@ -27,7 +28,7 @@ import tarfile
 import tempfile
 
 from . import command, kitindex, sources, tomlio
-from .paths import check_rel, contained, git_mode, sha256_bytes, sha256_file
+from .paths import COMMIT, check_rel, contained, git_mode, sha256_bytes, sha256_file
 from .report import FAILED, NOTICE, OK, InputError, Report, say
 from .sources import Source, SourceFile, Sources
 from .store import LocalStore, StoreError
@@ -71,6 +72,9 @@ def register(sub):
     _common(p)
     p.add_argument("--dry-run", action="store_true", help="show what adoption would do, write nothing")
     p.add_argument("--non-interactive", action="store_true", help="never prompt")
+    p.add_argument("--map", action="append", default=[], metavar="STAGE_PATH=DEST",
+                   help="put a staged file at DEST instead of its stage path (a collision); repeatable")
+    p.add_argument("--allow-unmanaged", action="store_true", help="accept files only the legacy cache holds, unmanaged (no history)")
 
 
 def _common(p):
@@ -429,10 +433,6 @@ def _write_file(full, data, mode):
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-
-
-def _delete_file(full):
-    os.unlink(full)
 
 
 # ---------------------------------------------------------------------------------------------------------------- the plan
@@ -1158,6 +1158,17 @@ def apply_import(root, plan, store):
 
 # ---------------------------------------------------------------------------------------------------------------- adoption
 
+# What adoption breaks in the adopting repository's own legacy tools (their owner is that repository; T342.05's migration replaces them).
+LEGACY_TOOLS = (
+    ("tools/build_core.sh", "tools/build_core.sh {core} stops (no cores/{core}/blocks.lock): the adopted core needs T342.05's build"),
+    ("tools/layer2_ports.py", "tools/layer2_ports.py check {core} stops: it reads contract/layer2_ports.txt through cores/{core}/blocks.lock"),
+    ("tools/check_no_copies.py", "tools/check_no_copies.py is red for the whole repository, every core: each adopted file is a byte copy of a "
+                                 "foundation block"),
+    ("ci/keys.py", "ci/keys.py keys {core} on cores/{core}/ and the build scripts: without blocks.lock no key of {core} covers the adopted "
+                   "files outside cores/{core}/"),
+    ("ci/lint.sh", "ci/lint.sh: core:{core} runs the stage and the port check above, the tree step check_no_copies.py: red"),
+)
+
 
 def _read_lock(path):
     rows = []
@@ -1172,6 +1183,31 @@ def _read_lock(path):
             check_rel(p[1], "foundation file")
             rows.append((p[0], p[1], p[2]))
     return rows
+
+
+def _overrides(root, core, alias):
+    """({stage path: full path} of cores/<core>/override/<folder>/<path>, [problems]): a link or a folder blocks.pin does not name is a
+    problem, never followed or guessed."""
+    out, probs = {}, []
+    odir = os.path.join(root, "cores", core, "override")
+    for dp, dns, fns in os.walk(odir):
+        dns.sort()
+        for n in sorted(dns + fns):
+            full = os.path.join(dp, n)
+            rel = _rel(odir, full)
+            if os.path.islink(full):
+                probs.append("cores/%s/override/%s is a symbolic link: an override is a regular file" % (core, rel))
+            elif n in fns:
+                folder, _, rest = rel.partition("/")
+                if not isinstance(alias.get(folder), str) or not rest:
+                    probs.append("cores/%s/override/%s: %s is no folder of blocks.pin [override_alias]; move it by hand" % (core, rel, folder))
+                else:
+                    out[alias[folder] + "/" + rest] = full
+    return out, probs
+
+
+def _locked_cores(root):
+    return [c for c in _cores(root) if os.path.isfile(os.path.join(root, "cores", c, "blocks.lock"))]
 
 
 def _history_sha256(root, path):
@@ -1193,136 +1229,200 @@ def _template_dest(comp, path):
 
 
 class Adoption:
-    def __init__(self, root, rel, core):
-        self.root, self.rel, self.core = root, rel, core
-        self.writes, self.removes, self.unmanaged, self.shared, self.collisions, self.missing = [], [], [], [], [], []
-        self.core_sources, self.root_sources = Sources(), None
-        self.before, self.after = {}, {}
+    """What `adopt --core ID` would do; writes nothing. Destinations are the legacy stage paths unless --map moves one (04 §3 adoption
+    sequence: "If old paths collide, request mapping"). A file staged with the same bytes by another still-locked core is shared: it goes
+    into the root scope and is reported with its consumers."""
 
-    def pristine(self, commit, ff, sha):
-        """(bytes, (KitIndex, Component) or None) of a lock row: a kit archive in the store that holds the pinned bytes, else the legacy
-        cache (build/foundation/<commit>/blocks or $TRX_FOUNDATION_CACHE), each verified against the lock's sha256."""
-        frm = "blocks/" + ff
-        for k in sorted(self.rel.kits, key=lambda k: _vkey(k.release)[1], reverse=True):
-            for c in k.components:
-                if any(f.path == frm and f.sha256 == sha for f in c.files):
-                    try:
-                        b = _read_archive(self.rel.store, k.archive, k.archive_sha256, [frm]).get(frm)
-                    except StoreError:
-                        continue
-                    if b is not None and sha256_bytes(b) == sha:
-                        return b, (k, c)
-        cache = os.environ.get("TRX_FOUNDATION_CACHE") or os.path.join(self.root, "build", "foundation")
-        p = os.path.join(cache, commit, "blocks", *ff.split("/"))
-        if os.path.isfile(p) and sha256_file(p) == sha:
-            with open(p, "rb") as f:
-                return f.read(), None
-        return None, None
+    def __init__(self, root, rel, core, mapping, allow_unmanaged):
+        self.root, self.rel, self.core, self.mapping, self.allow_unmanaged = root, rel, core, mapping, allow_unmanaged
+        self.failures, self.collisions, self.unmanaged, self.shared, self.inputs, self.data_files = [], [], [], [], [], []
+        self.writes, self.removes, self.others, self.taken = [], [], [], set()
+        self.core_sources, self.root_sources, self.root_existed = Sources(), None, False
+        self.kit, self.under_history = None, 0
+
+    def fail(self, cid, message, path=None):
+        self.failures.append({"id": cid, "message": message, "path": path})
+
+    def choose_kit(self, repo, commit, rows):
+        """The one kit release of the pinned repository the lock is read from: the one built from blocks.pin's commit, else the one that
+        holds most rows (the newest of equals). Returns (KitIndex or None, {(path, sha256): (Component, mode)})."""
+        best = None
+        for k in self.rel.kits:
+            if k.repository != repo:
+                continue
+            idx = {(f.path, f.sha256): (c, f.mode) for c in k.components for f in c.files}
+            n = sum(("blocks/" + ff, sha) in idx for _, ff, sha in rows)
+            key = (k.commit == commit, n, _vkey(k.release)[1])
+            if n and (best is None or key > best[0]):
+                best = (key, k, idx)
+        return (best[1], best[2]) if best else (None, {})
 
     def run(self, tracked):
         root, core = self.root, self.core
         pin = tomlio.load(os.path.join(root, "blocks.pin"))
         repo, commit, alias = pin.get("repository", ""), pin.get("commit", ""), pin.get("override_alias", {})
+        if not isinstance(commit, str) or not COMMIT.match(commit):
+            raise InputError("blocks.pin: commit must be 40 hex digits", field="commit", path="blocks.pin")
+        if not isinstance(alias, dict):
+            raise InputError("blocks.pin: override_alias must be a table", field="override_alias", path="blocks.pin")
         rows = _read_lock(os.path.join(root, "cores", core, "blocks.lock"))
-        owners = {f.to: (p, src.id) for p, s in sources.load_all(root).items() for src in s.sources for f in src.files}
-        # the overrides: cores/<id>/override/<folder>/<path> -> <stage path of folder>/<path>
-        overrides = {}
-        odir = os.path.join(root, "cores", core, "override")
-        for dp, dns, fns in os.walk(odir):
-            dns.sort()
-            for fn in sorted(fns):
-                full = os.path.join(dp, fn)
-                rel = os.path.relpath(full, odir).replace(os.sep, "/")
-                folder, _, rest = rel.partition("/")
-                if folder not in alias or not rest:
-                    self.collisions.append("cores/%s/override/%s: %s is no folder of blocks.pin [override_alias]; map it by hand" % (core, rel, folder))
-                    continue
-                overrides[alias[folder] + "/" + rest] = full
-                self.removes.append(_rel(root, full))
-        # the effective version of every staged file, with the override's precedence
-        effective = {}          # stage path -> (bytes, mode, pristine sha or None, (KitIndex, Component) or None, foundation file)
-        for stage, ff, sha in rows:
-            b, kc = self.pristine(commit, ff, sha)
-            if b is None:
-                self.missing.append("%s (%s, sha256 %s): neither a kit release in the store nor the legacy cache of %s holds it" % (stage, ff, sha, commit))
-                continue
-            if stage in overrides:
-                with open(overrides[stage], "rb") as f:
-                    effective[stage] = (f.read(), git_mode(overrides[stage]), sha, kc, ff)
-            else:
-                mode = next((f.mode for f in kc[1].files if f.path == "blocks/" + ff), "100644") if kc else "100644"
-                effective[stage] = (b, mode, sha, kc, ff)
-        for stage, full in overrides.items():
-            if stage not in effective:
-                with open(full, "rb") as f:
-                    effective[stage] = (f.read(), git_mode(full), None, None, None)
-                self.unmanaged.append({"path": stage, "reason": "an override that adds a file (custom code, kept unmanaged)"})
-        # the other cores that stage the same paths
-        for other in _cores(root):
-            lock = os.path.join(root, "cores", other, "blocks.lock")
-            if other != core and os.path.isfile(lock):
-                for stage, _, _ in _read_lock(lock):
-                    if stage in effective:
-                        self.shared.append({"path": stage, "with": other})
-        # destinations: the stage paths, so the compile list and every relative path stay as they were
-        by_comp = {}
-        for stage in sorted(effective):
-            b, mode, sha, kc, ff = effective[stage]
-            self.before[stage] = sha256_bytes(b)
+        ovr, probs = _overrides(root, core, alias)
+        for p in probs:
+            self.fail("override", p)
+        for stage in self.mapping:
+            if stage not in ovr and stage not in {r[0] for r in rows}:
+                raise InputError("--map %s: not a stage path of cores/%s" % (stage, core), field="map", path=stage)
+        # the pristine bytes of every row: the chosen kit release (its archive read once), else the legacy cache
+        self.kit, index = self.choose_kit(repo, commit, rows)
+        data = {}
+        if self.kit:
+            want = [("blocks/" + ff) for _, ff, sha in rows if ("blocks/" + ff, sha) in index]
             try:
-                full = contained(root, stage)
-            except InputError as e:
-                self.collisions.append("%s: %s" % (stage, e))
+                data = _read_archive(self.rel.store, self.kit.archive, self.kit.archive_sha256, want)
+            except StoreError as e:
+                self.fail("base", "%s cannot be verified: %s" % (self.kit.release, e), e.artifact)
+        cache = os.environ.get("TRX_FOUNDATION_CACHE") or os.path.join(root, "build", "foundation")
+        effective = {}          # stage path -> [bytes, mode, pristine sha or None, Component or None, foundation file or None]
+        for stage, ff, sha in rows:
+            frm = "blocks/" + ff
+            b, comp, mode = data.get(frm), None, "100644"
+            if b is not None and sha256_bytes(b) == sha:
+                comp, mode = index[(frm, sha)]
+            else:
+                b, p = None, os.path.join(cache, commit, "blocks", *ff.split("/"))
+                if os.path.isfile(p) and sha256_file(p) == sha:
+                    with open(p, "rb") as f:
+                        b = f.read()
+                if b is None:
+                    self.fail("base", "%s (%s, sha256 %s): neither a kit release in the store nor the legacy cache of %s holds it"
+                              % (stage, ff, sha, commit), stage)
+                    continue
+                why = ("a variant file the kit releases in the store do not carry (variants/<tag>/, foundation #7)" if "/variants/" in ff
+                       else "no kit release in the store holds the pinned bytes")
+                if self.allow_unmanaged:
+                    self.unmanaged.append({"path": stage, "reason": "legacy cache only: %s (--allow-unmanaged)" % why})
+                else:
+                    self.fail("gap", "%s (%s): only the legacy cache holds it, %s, so it would get no history. Publish it in a kit "
+                              "release, or accept it unmanaged with --allow-unmanaged" % (stage, ff, why), stage)
+            effective[stage] = [b, mode, sha, comp, ff]
+        for stage, full in ovr.items():
+            with open(full, "rb") as f:
+                b = f.read()
+            if stage in effective:
+                effective[stage][0:2] = [b, git_mode(full)]
+            else:
+                effective[stage] = [b, git_mode(full), None, None, None]
+                self.unmanaged.append({"path": stage, "reason": "an override that adds a file (custom code, kept unmanaged)"})
+        # the stages of the other still-locked cores, overrides included
+        others = {}
+        for o in _locked_cores(root):
+            if o != core:
+                m = {st: h for st, _, h in _read_lock(os.path.join(root, "cores", o, "blocks.lock"))}
+                m.update({st: sha256_file(full) for st, full in _overrides(root, o, alias)[0].items()})
+                others[o] = m
+        self.others = sorted(others)
+        stages = set(effective) | {st for m in others.values() for st in m}
+        owners = {f.to: (p, src.id) for p, s in sources.load_all(root).items() for src in s.sources for f in src.files}
+        core_files, root_files = {}, {}
+        for stage in sorted(effective):
+            b, mode, sha, comp, ff = effective[stage]
+            h = sha256_bytes(b)
+            dest = self.mapping.get(stage, stage)
+            self.inputs.append({"stage": stage, "dest": dest, "sha256": h, "pristine_sha256": sha, "source": comp.id if comp else None,
+                                "override": stage in ovr})
+            suggest = "cores/%s/%s" % (core, stage)
+            differ = sorted(o for o, m in others.items() if m.get(stage) not in (None, h))
+            same = sorted(o for o, m in others.items() if m.get(stage) == h)
+            if dest == stage and differ:
+                self.collisions.append({"path": stage, "with": differ, "suggest": suggest,
+                                        "message": "%s: core %s stages other bytes there" % (stage, ", ".join(differ))})
                 continue
+            if dest != stage and (dest in stages or dest in self.taken):
+                self.fail("map", "--map %s=%s: %s is a stage path or another destination itself" % (stage, dest, dest), dest)
+                continue
+            if _reserved(dest):
+                self.fail("path", "%s: sdk.pin and the trx64.sources.toml files are never a destination" % dest, dest)
+                continue
+            try:
+                full = contained(root, dest)
+            except InputError as e:
+                self.fail("path", str(e), dest)
+                continue
+            link = _link_on_path(root, dest)
+            if link:
+                self.fail("path", "%s: %s is a symbolic link; adoption never writes through a link" % (dest, link), dest)
+                continue
+            self.taken.add(dest)
             exists = os.path.lexists(full)
             cur = None
-            if exists and os.path.isfile(full) and not os.path.islink(full):
+            if exists and os.path.isfile(full):
                 with open(full, "rb") as f:
                     cur = f.read()
-            if stage in owners:
-                if cur == b:
-                    self.unmanaged.append({"path": stage, "reason": "already owned by %s in %s (shared; left to that owner)"
-                                           % (owners[stage][1], _rel(root, owners[stage][0]))})
+            owner = owners.get(dest)
+            if (owner or exists) and (cur != b or (tracked is not None and dest not in tracked)):
+                what = ("owned by %s in %s with other bytes" % (owner[1], _rel(root, owner[0])) if owner
+                        else "the repository already has a different or untracked file there")
+                if dest == stage:
+                    self.collisions.append({"path": stage, "with": [], "suggest": suggest, "message": "%s: %s" % (stage, what)})
                 else:
-                    self.collisions.append("%s: owned by %s with other bytes; map it by hand" % (stage, owners[stage][1]))
-                continue
-            if exists and (cur != b or (tracked is not None and stage not in tracked)):
-                self.collisions.append("%s: the repository already has a different or untracked file there; move it or map it by hand" % stage)
+                    self.fail("map", "--map %s=%s: %s" % (stage, dest, what), dest)
                 continue
             if not exists:
-                self.writes.append((stage, b, mode))
-            if sha is None:
+                self.writes.append((dest, b, mode))
+            if owner:                        # the same bytes are under history already: shared with their owner
+                self.under_history += 1
+                self.shared.append({"path": dest, "consumers": sorted(set(same) | {core}), "scope": _rel(root, owner[0]),
+                                    "recorded_by": owner[1]})
                 continue
-            if kc is None:
-                self.unmanaged.append({"path": stage, "reason": "no kit release in the store holds the pinned bytes (legacy cache only)"})
+            if sha is None or comp is None:
                 continue
-            by_comp.setdefault("/".join(ff.split("/")[:2]), []).append((stage, ff, sha))
-        # provenance: per component the newest kit release that holds every pinned file of this core
-        for cid, files in sorted(by_comp.items()):
-            hit = None
-            for k in sorted(self.rel.kits, key=lambda k: _vkey(k.release)[1], reverse=True):
-                c = k.get(cid)
-                if k.repository == repo and c and all(any(f.path == "blocks/" + ff and f.sha256 == sha for f in c.files) for _, ff, sha in files):
-                    hit = (k, c)
-                    break
-            if not hit:
-                for stage, _, _ in files:
-                    self.unmanaged.append({"path": stage, "reason": "no single kit release holds all pinned files of %s" % cid})
-                continue
-            k, c = hit
-            modes = {f.path: f.mode for f in c.files}
-            self.core_sources.sources.append(Source(cid, k.release, k.repository, k.commit, k.archive_sha256,
-                                                    [SourceFile("blocks/" + ff, stage, sha, modes["blocks/" + ff]) for stage, ff, sha in files]))
-        self.removes.append("cores/%s/blocks.lock" % core)
-        self.adopt_templates(tracked)
-
-    def adopt_templates(self, tracked):
-        """Root template groups, mapped only from a proven baseline: a committed version of the file equals the template's pristine bytes."""
-        root = self.root
+            sf = SourceFile("blocks/" + ff, dest, sha, mode)
+            if same and dest == stage:
+                root_files.setdefault(comp.id, []).append(sf)
+                self.shared.append({"path": dest, "consumers": sorted(same + [core]), "scope": sources.NAME, "recorded_by": comp.id})
+            else:
+                core_files.setdefault(comp.id, []).append(sf)
+            self.under_history += 1
+        k = self.kit
+        for cid in sorted(core_files):
+            self.core_sources.sources.append(Source(cid, k.release, k.repository, k.commit, k.archive_sha256, core_files[cid]))
         rp = os.path.join(root, sources.NAME)
-        existing = sources.load(rp) if os.path.exists(rp) else None
-        have = {s.id for s in existing.sources} if existing else set()
-        owned = {f.to for s in sources.load_all(root).values() for src in s.sources for f in src.files}
+        self.root_existed = os.path.exists(rp)
+        new_root = sources.load(rp) if self.root_existed else Sources()
+        added = False
+        for cid in sorted(root_files):
+            have = [s for s in new_root.sources if s.id == cid]
+            if have and (have[0].release, have[0].commit, have[0].archive_sha256) != (k.release, k.commit, k.archive_sha256):
+                for f in root_files[cid]:
+                    self.fail("collision", "%s: the root scope tracks %s at %s, this core's shared file is pinned at %s; map it to the core"
+                              % (f.to, cid, have[0].release, k.release), f.to)
+                continue
+            if have:
+                have[0].files += root_files[cid]
+            else:
+                new_root.sources.append(Source(cid, k.release, k.repository, k.commit, k.archive_sha256, root_files[cid]))
+            added = True
+        added = self.adopt_templates(tracked, new_root) or added
+        if added:
+            self.root_sources = new_root
+        if not self.under_history:
+            self.fail("history", "no file of cores/%s would be under source history: adoption would only lose its lock" % core)
+        self.removes = sorted(_rel(root, full) for full in ovr.values()) + ["cores/%s/blocks.lock" % core]
+        if not others:
+            self.removes.append("blocks.pin")
+        ct = os.path.join(root, "cores", core, "core.toml")
+        for f in (tomlio.load(ct).get("data_files", []) if os.path.isfile(ct) else []):
+            p = os.path.join(root, "cores", core, *str(f).split("/"))
+            self.data_files.append({"path": "cores/%s/%s" % (core, f), "stage": "host/" + os.path.basename(str(f)),
+                                    "sha256": sha256_file(p) if os.path.isfile(p) else None})
+
+    def adopt_templates(self, tracked, new_root):
+        """Root template groups, mapped only from a proven baseline: a committed version of the file equals the template's pristine bytes.
+        Never a destination of any scope or of this adoption. Returns whether new_root changed."""
+        root = self.root
+        have = {s.id for s in new_root.sources}
+        owned = {f.to for s in sources.load_all(root).values() for src in s.sources for f in src.files} | self.taken
+        owned |= {f.to for s in new_root.sources for f in s.files}
         groups = {}
         for k in self.rel.kits:
             for c in k.components:
@@ -1330,7 +1430,7 @@ class Adoption:
                     groups.setdefault(c.id, []).append((k, c))
         if not groups:
             self.unmanaged.append({"path": "", "reason": "no template release in the store: scripts and workflows stay unmanaged"})
-        new = []
+        history, changed = {}, False
         for cid in sorted(groups):
             sid = "template:" + cid[len("templates/"):]
             if sid in have:
@@ -1345,7 +1445,9 @@ class Adoption:
                     if tracked is not None and dest not in tracked:
                         continue
                     present.add(dest)
-                    if f.sha256 in _history_sha256(root, dest):
+                    if dest not in history:
+                        history[dest] = _history_sha256(root, dest)
+                    if f.sha256 in history[dest]:
                         files.append(SourceFile(f.path, dest, f.sha256, f.mode))
                 if files and proven is None:
                     proven = Source(sid, k.release, k.repository, k.commit, k.archive_sha256, files)
@@ -1353,16 +1455,30 @@ class Adoption:
             for dest in sorted(present - got):
                 self.unmanaged.append({"path": dest, "reason": "%s: no committed version equals an original template (missing original)" % sid})
             if proven:
-                new.append(proven)
-        if new:
-            self.root_sources = (copy.deepcopy(existing) if existing else Sources())
-            self.root_sources.sources += new
+                new_root.sources.append(proven)
+                changed = True
+        return changed
+
+
+def _maps(items):
+    out = {}
+    for m in items or ():
+        stage, eq, dest = m.partition("=")
+        if not eq:
+            raise InputError("--map %s: not STAGE_PATH=DEST" % m, field="map")
+        check_rel(stage, "map")
+        check_rel(dest, "map")
+        out[stage] = dest
+    return out
 
 
 def _adopt(args):
     root, rel = _args_root(args), _args_store(args)
     core = args.core
     check_rel(core, "core")
+    if "/" in core:
+        raise InputError("--core %s is not a core id" % core, field="core")
+    mapping = _maps(args.map)
     r = Report("adopt")
     lock = os.path.join(root, "cores", core, "blocks.lock")
     scope = os.path.join(root, "cores", core, sources.NAME)
@@ -1376,67 +1492,80 @@ def _adopt(args):
         if probs:
             _precondition_report(r, probs)
             return r
-    head = _git(root, "rev-parse", "HEAD")
-    sdk_release = _current_sdk(root)
-    a = Adoption(root, rel, core)
-    a.run(_tracked(root))
-    for m in a.missing:
-        r.check("base", FAILED, m)
+    tracked = _tracked(root)
+    a = Adoption(root, rel, core, mapping, args.allow_unmanaged)
+    a.run(tracked)
+    if a.collisions and _interactive(args):
+        for c in a.collisions:
+            ans = _ask("%s. Map %s to (empty: %s; '-': leave it blocked):" % (c["message"], c["path"], c["suggest"]))
+            if ans != "-":
+                mapping.update(_maps(["%s=%s" % (c["path"], ans or c["suggest"])]))
+        a = Adoption(root, rel, core, mapping, args.allow_unmanaged)
+        a.run(tracked)
+    for f in a.failures:
+        r.check(f["id"], FAILED, f["message"], path=f["path"])
     for c in a.collisions:
-        r.check("collision", FAILED, c)
+        r.check("collision", FAILED, "%s; map it: --map %s=%s" % (c["message"], c["path"], c["suggest"]), path=c["path"])
     for s in a.shared:
-        r.check("shared", NOTICE, "%s is also staged by core %s; its build keeps reading its own lock" % (s["path"], s["with"]), path=s["path"])
+        r.check("shared", NOTICE, "staged with the same bytes by %s: recorded once, in %s" % (", ".join(s["consumers"]), s["scope"]),
+                path=s["path"])
+    for stage, dest in sorted(mapping.items()):
+        r.check("map", NOTICE, "%s goes to %s: the build reads it at %s, so the build of %s must stage %s as %s (T342.05); "
+                "tools/build_core.sh's Tcl reads the host files by name in the stage's host/" % (stage, dest, stage, core, dest, stage),
+                path=dest)
     for u in a.unmanaged:
         r.check("unmanaged", NOTICE, u["reason"], path=u["path"] or None)
-    others = [c for c in _cores(root) if c != core and os.path.isfile(os.path.join(root, "cores", c, "blocks.lock"))]
+    broken = [(t, msg.format(core=core)) for t, msg in LEGACY_TOOLS if os.path.isfile(os.path.join(root, t))]
+    for t, msg in broken:
+        r.check("legacy-tool", NOTICE, msg, path=t)
+    head = _git(root, "rev-parse", "HEAD")
+    sdk_release = _current_sdk(root)
+    consumers = [c for c in _cores(root) if os.path.isfile(os.path.join(root, "cores", c, "core.toml"))]
     r.data = {"core": core, "old_revision": head.stdout.strip() if head.returncode == 0 else None,
-              "sdk": {"release": sdk_release, "consumers": _cores(root)} if sdk_release else None,
-              "effective_before": a.before, "writes": [w[0] for w in a.writes], "removes": sorted(a.removes),
-              "unmanaged": a.unmanaged, "shared": a.shared, "blocks_pin_readers": others,
+              "kit": a.kit.release if a.kit else None, "sdk": {"release": sdk_release, "consumers": consumers} if sdk_release else None,
+              "inputs": a.inputs, "data_files": a.data_files, "writes": [w[0] for w in a.writes], "removes": a.removes,
+              "under_history": a.under_history, "unmanaged": a.unmanaged, "shared": a.shared, "collisions": a.collisions,
+              "mappings": mapping, "legacy_tools": [{"path": t, "breaks": m} for t, m in broken], "blocks_pin_readers": a.others,
               "sources": {_rel(root, scope): sources.to_dict(a.core_sources)}}
     if a.root_sources:
         r.data["sources"][sources.NAME] = sources.to_dict(a.root_sources)
     if r.status == FAILED:
-        r.step("nothing was written: provide the missing base (the kit release or the legacy cache) or map the colliding paths, then rerun")
+        r.step("nothing was written: provide the missing base, map the colliding paths (--map STAGE_PATH=DEST) or accept cache-only "
+               "files with --allow-unmanaged, then rerun")
         return r
     if args.dry_run:
         r.check("dry-run", NOTICE, "nothing written (--dry-run)")
         return r
-    cur = None
+    done, created, cur = [], [], None
     try:
-        for stage, b, mode in a.writes:
-            cur = stage
-            _write_file(contained(root, stage), b, mode)
-        for p in sorted(a.removes):
+        for dest, b, mode in a.writes:
+            cur = dest
+            _write_file(contained(root, dest), b, mode)
+            created.append(dest)
+        for p in a.removes:
             cur = p
-            _delete_file(contained(root, p))
+            os.unlink(contained(root, p))
+            done.append(p)
         odir = os.path.join(root, "cores", core, "override")
-        for dp, _, _ in sorted(os.walk(odir, topdown=False)):
-            if not os.listdir(dp):
-                os.rmdir(dp)
+        for d in sorted((dp for dp, _, _ in os.walk(odir)), key=lambda p: p.count(os.sep), reverse=True):
+            if not os.listdir(d):
+                os.rmdir(d)
         cur = _rel(root, scope)
         sources.write(scope, a.core_sources)
+        created.append(cur)
         if a.root_sources:
             cur = sources.NAME
             sources.write(os.path.join(root, sources.NAME), a.root_sources)
+            (done if a.root_existed else created).append(cur)
     except (OSError, InputError) as e:
-        r.check("write", FAILED, "adoption stopped at %s: %s" % (cur, e), path=cur)
-        r.step("restore with: git restore --source=HEAD --worktree -- . (only if you have no other work), then remove the new files listed in data.writes")
-        return r
-    a.after = {}
-    for stage in a.before:
-        full = os.path.join(root, *stage.split("/"))
-        a.after[stage] = sha256_file(full) if os.path.isfile(full) else None
-    r.data["effective_after"] = a.after
-    if a.after != a.before:
-        r.check("effective", FAILED, "the effective inputs differ after adoption: %s" % ", ".join(s for s in a.before if a.before[s] != a.after[s]))
-    else:
-        r.check("effective", OK, "the %d effective inputs of %s are byte-identical at their paths" % (len(a.before), core))
-    r.check("adopted", OK, "cores/%s: %d files under source history, %d unmanaged; blocks.lock and override/ removed"
-            % (core, sum(len(s.files) for s in a.core_sources.sources), len(a.unmanaged)))
-    if others:
-        r.step("blocks.pin stays: cores %s still build from it" % ", ".join(others))
-    r.step("the build of %s must now read the repository's files at their stage paths (T342.05's build), not blocks.lock" % core)
-    r.step("review with git status and git diff, compare the build, then commit the adoption as one commit: it is the rollback boundary "
-           "(git revert <commit> on a test branch returns to the legacy build)")
+        r.check("write", FAILED, "adoption stopped at %s: %s; follow the recovery steps" % (cur, e), path=cur)
+    r.data["written"] = created + done
+    if r.status != FAILED:
+        r.check("adopted", OK, "cores/%s: %d files under source history, %d written, %d unmanaged; removed %s"
+                % (core, a.under_history, len(a.writes), len(a.unmanaged), ", ".join(a.removes)))
+        if a.others:
+            r.step("blocks.pin stays: cores %s still build from it" % ", ".join(a.others))
+        r.step("review with git status and git diff, then commit the adoption as one commit: it is the rollback boundary "
+               "(git revert <commit> on a test branch returns to the legacy build)")
+    _recovery_steps(r, {"restore": sorted(done), "remove": sorted(created)})
     return r
