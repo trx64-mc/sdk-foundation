@@ -222,7 +222,9 @@ class TestUpdates(unittest.TestCase):
     OLD = "cores/demo/rtl/cpu/old.v"
 
     def test_s01_update_only_the_cpu(self):
-        fx = Fixture(self)
+        # the project's own copies of the scripts and the workflow, locally changed: no update touches them (the snapshots below)
+        fx = Fixture(self, files={"tools/build.sh": "#!/bin/sh\necho my build\n", "tools/tools.toml": '[tools]\nversion = "0.0.1"\n',
+                                  ".github/workflows/checks.yml": "name: mine\n"})
         fx.publish("kit-1.1.0", kit_components(cpu_bytes=cpu({LAST: "  wire w27 = 1'b1;"}), vid=b"module vid2; endmodule\n"))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
@@ -245,6 +247,18 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(fx.read(self.CPU), cpu({LAST: "  wire w27 = 1'b1;"}))
         self.assertEqual(fx.source("cores/demo", "cpus/cpu-test").release, "kit-1.1.0")
         self.assertEqual(fx.source("cores/demo", "video/vid").release, "kit-1.0.0")
+
+    def test_a_selection_named_twice_is_one_selection(self):
+        runs = []
+        for ids in (["cpus/cpu-test", "sdk"], ["cpus/cpu-test", "sdk", "cpus/cpu-test", "sdk"]):
+            fx = Fixture(self)
+            fx.publish("kit-1.1.0", kit_components(cpu_bytes=cpu({LAST: "  wire w27 = 1'b1;"})))
+            fx.sdk("sdk-1.1.0")
+            before = fx.snapshot()
+            rc, d = fx.run("update", *ids, "--non-interactive")
+            self.assertEqual(rc, 0, d)
+            runs.append((d["data"]["plan"], changed(before, fx.snapshot())))
+        self.assertEqual(runs[0], runs[1])
 
     def test_upstream_mode_change(self):
         fx = Fixture(self)
@@ -934,6 +948,7 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(sorted(d["data"]["recovery"]["remove"]),
                          sorted(d["data"]["writes"] + ["cores/a/" + sources.NAME, "cores/a/stage.toml", sources.NAME]))
         self.assertFalse(any(s.endswith(" -- .") for s in d["next_steps"]))
+        self.assertTrue(any("stage_core.py" in s and "cores/a/stage.toml" in s for s in d["next_steps"]), d["next_steps"])
         # the adopted core takes a managed update against the pristine base: upstream's distant edit merges with the override
         lg.commit("adopt core a")
         support.make_kit(lg.store, "kit-1.1.0", {"svc/bus": {"files": {"bus.v": BUS.replace(b"wire e;", b"wire e; // fix"), "shared.v": SHARED}},

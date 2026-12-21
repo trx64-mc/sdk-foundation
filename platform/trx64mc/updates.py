@@ -943,7 +943,7 @@ def _req_text(req):
 def make_plan(root, rel, ids):
     """The complete plan of a selection; writes nothing."""
     p = Plan(root, rel)
-    named = set()
+    ids, named = list(dict.fromkeys(ids)), set()         # a selection named twice is one selection
     for sel in ids:
         if sel == "sdk":
             p.plan_sdk()
@@ -961,7 +961,7 @@ def make_plan(root, rel, ids):
         raise InputError("%s: not tracked by this project and not needed by the plan (import it with `trx64mc-cli add`)" % ", ".join(stray),
                          field="ID")
     p.finish()
-    p.ids = list(ids)
+    p.ids = ids
     return p
 
 
@@ -1713,6 +1713,10 @@ def _adopt(args):
                 % (core, a.under_history, len(a.writes), len(a.unmanaged), ", ".join(a.removes)))
         if a.others:
             r.step("blocks.pin stays: cores %s still build from it" % ", ".join(a.others))
+        if not os.path.isfile(os.path.join(root, "tools", "stage_core.py")):
+            r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py and large_core.tcl from "
+                   "platform/trx64mc/templates/tools/tools/ of the public foundation repository into tools/: adoption changes no scripts"
+                   % (a.stage_path, a.core))
         r.step("review with git status and git diff, then commit the adoption as one commit: it is the rollback boundary "
                "(git revert <commit> on a test branch returns to the legacy build)")
     _recovery_steps(r, {"restore": sorted(done), "remove": sorted(created)})
