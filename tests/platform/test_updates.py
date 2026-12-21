@@ -2,9 +2,8 @@
 """T342.04: review, apply or abandon independent updates from a clean git checkout (S1-S8), with apply_import and the adoption of a
 legacy pin-model repository. Synthetic and local: temporary git repositories, made-up kit, template and SDK releases in a store folder.
 
-sdk.requirements/sdk.check (T342.03) and gateware.resolve (T342.02) are stand-ins here (unittest.mock), copies of their branches' code, until
-those packages are merged."""
-import collections
+sdk.requirements/sdk.check (T342.03) and gateware.resolve (T342.02) are the real ones: an SDK release's requirements are a
+<release>.requirements.toml in the store, as 03 publishes them."""
 import contextlib
 import hashlib
 import io
@@ -59,7 +58,7 @@ def kit_components(cpu_bytes=None, extra=None, vid=b"module vid; endmodule\n", l
 
 
 def tools_components(script=SCRIPT, workflow=WORKFLOW):
-    return {"templates/tools": {"files": {"scripts/build.sh": script}}, "templates/ci": {"files": {".github/workflows/build.yml": workflow}}}
+    return {"templates/tools": {"files": {"tools/build.sh": script}}, "templates/ci": {"files": {"build.yml": workflow}}}
 
 
 def set_mode(store, release, path, mode):
@@ -87,111 +86,19 @@ def import_plan(index, mapping, scope=""):
     return plans.ImportPlan(comps)
 
 
-def resolve_02(index, ids, bindings=None, scope=""):
-    """02's gateware.resolve (foundation branch t342-02-gateware), copied without its catalog validation: transitive components marked
-    requested=False, ambiguities {component, need, choices}, destinations [cores/<scope>/]blocks/<group>/<name>/..."""
-    prefix = "cores/" + scope + "/" if scope else ""
-    bindings = bindings or {}
-    providers = collections.defaultdict(set)
-    for c in index.components:
-        for cap in c.provides + ["block:" + c.id.split("/")[1]]:
-            providers[cap].add(c.id)
-    plan = plans.ImportPlan()
-    requested = set(ids)
-    done, stack = set(), []
-
-    def visit(cid):
-        if cid in done:
-            return
-        if cid in stack:
-            raise InputError("dependency cycle: " + " -> ".join(stack + [cid]))
-        c = index.get(cid)
-        if not c:
-            raise InputError("unknown component " + cid, field="id")
-        stack.append(cid)
-        for cap in c.needs:
-            choices = providers[cap]
-            selected = bindings.get(cap)
-            if selected == "local":
-                plan.notes.append(cid + ": wire local " + cap)
-                continue
-            if selected and selected not in choices:
-                raise InputError(selected + " does not provide " + cap)
-            candidates = choices & requested or choices
-            if not selected and len(candidates) != 1:
-                plan.ambiguities.append(dict(component=cid, need=cap, choices=sorted(candidates)))
-                continue
-            visit(selected or next(iter(candidates)))
-        stack.pop()
-        done.add(cid)
-        files = [plans.PlannedFile(f.path, prefix + f.path, f.sha256, f.mode) for f in c.files]
-        plan.components.append(plans.PlannedComponent(cid, index.release, index.repository, index.commit,
-                                                     index.archive, index.archive_sha256, scope, files, cid in requested))
-        plan.notes.append(cid + ": verify wiring and add HDL sources to the project build list")
-    for cid in ids:
-        visit(cid)
-    return plan
-
-
 REQS = {"sdk-1.0.0": [{"id": "test:display", "major": 1, "min_minor": 1}],
         "sdk-1.1.0": [{"id": "test:display", "major": 1, "min_minor": 2}],
         "sdk-1.2.0": [{"id": "test:display", "major": 1, "min_minor": 2}]}
 
 
-def requirements_03(data):
-    """03's sdk.requirements on a parsed manifest (foundation branch t342-03-sdk), copied."""
-    items = data.get("requires")
-    if data.get("schema") != 1 or not isinstance(items, list):
-        raise InputError("expected schema 1 and a requires list")
-    seen = set()
-    for item in items:
-        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"] or item["id"] in seen:
-            raise InputError("expected unique SDK service IDs")
-        seen.add(item["id"])
-        if "major" in item or "min_minor" in item:
-            if any(type(item.get(k)) is not int or item[k] < 0 for k in ("major", "min_minor")):
-                raise InputError("invalid service revision for " + item["id"])
-    return items
-
-
-def check_03(required, provided):
-    """03's sdk.check (foundation branch t342-03-sdk), copied: duplicate provider ids are refused."""
-    available = {}
-    for p in provided:
-        if not isinstance(p, dict) or not isinstance(p.get("id"), str) or p["id"] in available:
-            raise InputError("expected unique provider IDs")
-        available[p["id"]] = p
-    gaps = []
-    for need in requirements_03({"schema": 1, "requires": required}):
-        have = available.get(need["id"])
-        if have is None or ("major" in need and
-                            (type(have.get("major")) is not int or have["major"] != need["major"]
-                             or type(have.get("minor")) is not int or have["minor"] < need["min_minor"])):
-            gaps.append(dict(id=need["id"], need=need, have=have))
-    return gaps
-
-
-def sdk_mocks(reqs=None):
-    """Stand-ins of 03 and 02 until they are merged: requirements(path of <release>.requirements.toml) raises InputError without
-    metadata, check and resolve are copies of theirs."""
-    reqs = REQS if reqs is None else reqs
-
-    def requirements(path):
-        release = os.path.basename(path)[:-len(".requirements.toml")]
-        if release not in reqs:
-            raise InputError("%s: no requirements metadata (legacy SDK)" % path)
-        return requirements_03({"schema": 1, "requires": reqs[release]})
-
-    return [mock.patch("trx64mc.sdk.requirements", side_effect=requirements),
-            mock.patch("trx64mc.sdk.check", side_effect=check_03),
-            mock.patch("trx64mc.gateware.resolve", side_effect=resolve_02)]
-
-
-def mocked(test, reqs=None):
-    st = contextlib.ExitStack()
-    for m in sdk_mocks(reqs):
-        st.enter_context(m)
-    test.addCleanup(st.close)
+def requirements(store, reqs=None):
+    """03's published requirements of each SDK release: <release>.requirements.toml in the store (T342.00 §6). A release without one is a
+    legacy SDK (compatibility unknown)."""
+    for release, items in (REQS if reqs is None else reqs).items():
+        text = "schema = 1\n" + ("requires = []\n" if not items else "".join(
+            '\n[[requires]]\nid = "%s"\nmajor = %d\nmin_minor = %d\n' % (q["id"], q["major"], q["min_minor"]) for q in items))
+        with open(os.path.join(store, release + ".requirements.toml"), "w") as f:
+            f.write(text)
 
 
 def snapshot(root):
@@ -217,7 +124,7 @@ def changed(a, b):
 
 
 class Fixture:
-    """A project with a core `demo` (CPU and video components), the template groups scripts and ci, and sdk.pin, imported with
+    """A project with a core `demo` (CPU and video components), the template groups tools and ci, and sdk.pin, imported with
     apply_import from kit-1.0.0, tools-1.0.0 and sdk-1.0.0 and committed."""
 
     def __init__(self, test, commit=True, files=None, kit=None):
@@ -226,7 +133,7 @@ class Fixture:
         self.store, self.root = os.path.join(d, "store"), os.path.join(d, "proj")
         self.kit_a = support.make_kit(self.store, "kit-1.0.0", kit or kit_components())
         self.tools_a = support.make_kit(self.store, "tools-1.0.0", tools_components())
-        set_mode(self.store, "tools-1.0.0", "blocks/templates/tools/scripts/build.sh", "100755")
+        set_mode(self.store, "tools-1.0.0", "blocks/templates/tools/tools/build.sh", "100755")
         self.tools_a = updates.Releases(self.store).find("tools-1.0.0", REPO)
         self.sdk("sdk-1.0.0")
         base = {"README.md": "demo\n", "sdk.pin": pin_text("sdk-1.0.0"), ".gitignore": "build/\n",
@@ -241,7 +148,7 @@ class Fixture:
                 support.write(self.root, k, v)
         store = LocalStore(self.store)
         for plan in (import_plan(self.kit_a, {"cpus/cpu-test": "cores/demo/rtl/cpu", "video/vid": "cores/demo/rtl/vid"}, "demo"),
-                     import_plan(self.tools_a, {"templates/tools": "", "templates/ci": ""}, "")):
+                     import_plan(self.tools_a, {"templates/tools": "", "templates/ci": ".github/workflows"}, "")):
             r = updates.apply_import(self.root, plan, store)
             test.assertEqual(r.status, "ok", r.to_dict())
         if commit:
@@ -275,7 +182,7 @@ class Fixture:
         return rc, json.loads(out)
 
     def call(self, *args):
-        """The entry point in this process, so the stand-ins of 02 and 03 apply."""
+        """The entry point in this process (mock.patch of updates applies)."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = cli.main(list(args) + ["--root", self.root, "--store", self.store, "--json"])
@@ -331,18 +238,18 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(fx.read(self.CPU), cpu({LAST: "  wire w27 = 1'b1;"}))
         self.assertEqual(fx.source("cores/demo", "cpus/cpu-test").release, "kit-1.1.0")
         self.assertEqual(fx.source("cores/demo", "video/vid").release, "kit-1.0.0")
-        self.assertTrue(after["files"]["scripts/build.sh"][1])                                      # the executable bit stays
+        self.assertTrue(after["files"]["tools/build.sh"][1])                                      # the executable bit stays
 
     def test_tools_update_keeps_the_executable_bit(self):
         fx = Fixture(self)
         fx.publish("tools-1.1.0", tools_components(script=SCRIPT + b"echo more\n"))
-        set_mode(fx.store, "tools-1.1.0", "blocks/templates/tools/scripts/build.sh", "100755")
+        set_mode(fx.store, "tools-1.1.0", "blocks/templates/tools/tools/build.sh", "100755")
         before = fx.snapshot()
         rc, d = fx.run("update", "tools", "--non-interactive")
         self.assertEqual(rc, 0, d)
         after = fx.snapshot()
-        self.assertEqual(changed(before, after), {"scripts/build.sh", "trx64.sources.toml"})
-        self.assertTrue(after["files"]["scripts/build.sh"][1])
+        self.assertEqual(changed(before, after), {"tools/build.sh", "trx64.sources.toml"})
+        self.assertTrue(after["files"]["tools/build.sh"][1])
         self.assertEqual(fx.source("", "template:ci").release, "tools-1.0.0")
 
     def test_upstream_mode_change(self):
@@ -390,7 +297,7 @@ class TestUpdates(unittest.TestCase):
         fx.publish("kit-1.1.0", kit_components(more=disp))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
-        mocked(self)
+        requirements(fx.store)
         # the preview: the minimal combined plan is the SDK plus the one provider
         rc, d = fx.call("update", "sdk", "--dry-run")
         self.assertEqual(rc, 1, d)
@@ -437,8 +344,8 @@ class TestUpdates(unittest.TestCase):
         disp = {"display/disp2": {"files": {"disp2.v": b"module disp2; endmodule\n"}, "provides": ["test:display@1.2"],
                                   "needs": ["clock:pix"]},
                 "clocks/pix": {"files": {"pix.v": b"module pix; endmodule\n"}, "provides": ["clock:pix"]}}
-        mocked(self)
         fx = Fixture(self)
+        requirements(fx.store)
         fx.publish("kit-1.1.0", kit_components(more=disp))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
@@ -455,6 +362,7 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual((sel["display/disp2"]["requested"], sel["clocks/pix"]["requested"]), (True, False))
         # two providers of what the addition needs: ambiguous until the selection names one
         fx = Fixture(self)
+        requirements(fx.store)
         disp["clocks/pix2"] = {"files": {"pix2.v": b"module pix2; endmodule\n"}, "provides": ["clock:pix"]}
         fx.publish("kit-1.1.0", kit_components(more=disp))
         fx.sdk("sdk-1.1.0")
@@ -474,7 +382,7 @@ class TestUpdates(unittest.TestCase):
                                                                    "provides": ["test:display@1.2"]}}))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
-        mocked(self)
+        requirements(fx.store)
         rc, d = fx.call("update", "sdk", "--non-interactive")
         self.assertEqual(rc, 1, d)
         self.assertEqual([a["id"] for a in d["data"]["plan"]["required_additions"]], ["video/vid"])
@@ -489,7 +397,7 @@ class TestUpdates(unittest.TestCase):
         fx = Fixture(self)
         os.remove(os.path.join(fx.store, "kit-1.0.0.kit-index.json"))        # what video/vid provides is unknown
         fx.sdk("sdk-1.1.0")
-        mocked(self, {"sdk-1.1.0": [{"id": "test:display", "major": 1, "min_minor": 1}]})
+        requirements(fx.store, {"sdk-1.1.0": [{"id": "test:display", "major": 1, "min_minor": 1}]})
         rc, d = fx.call("update", "sdk", "--non-interactive")
         self.assertEqual(rc, 0, d)
         self.assertIn("provider-unknown", check_ids(d, "notice"))
@@ -498,10 +406,7 @@ class TestUpdates(unittest.TestCase):
     def test_legacy_sdk_without_metadata_is_a_notice(self):
         fx = Fixture(self)
         fx.sdk("sdk-1.1.0")
-        with contextlib.ExitStack() as st:
-            for m in sdk_mocks({}):
-                st.enter_context(m)
-            rc, d = fx.call("update", "sdk", "--non-interactive")
+        rc, d = fx.call("update", "sdk", "--non-interactive")
         self.assertEqual(rc, 0, d)
         self.assertIn("sdk-requirements", check_ids(d, "notice"))
         self.assertEqual(fx.read("sdk.pin"), pin_text("sdk-1.1.0"))
@@ -512,10 +417,8 @@ class TestUpdates(unittest.TestCase):
                                                                          "provides": ["test:display@1.2"]}}))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
-        with contextlib.ExitStack() as st:
-            for m in sdk_mocks():
-                st.enter_context(m)
-            rc, d = fx.call("update", "sdk", "display/disp2", "--non-interactive")
+        requirements(fx.store)
+        rc, d = fx.call("update", "sdk", "display/disp2", "--non-interactive")
         self.assertEqual(rc, 0, d)
         self.assertEqual(changed(before, fx.snapshot()), {"sdk.pin", "blocks/display/disp2/disp2.v", "trx64.sources.toml"})
 
@@ -548,21 +451,19 @@ class TestUpdates(unittest.TestCase):
         fx.publish("kit-1.1.0", kit_components(cpu_bytes=incoming))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
-        with contextlib.ExitStack() as st:
-            for m in sdk_mocks({"sdk-1.0.0": [], "sdk-1.1.0": []}):
-                st.enter_context(m)
-            rc, d = fx.call("update", "cpus/cpu-test", "sdk", "--non-interactive")
-            self.assertEqual(rc, 1, d)
-            p = paths_of(d)[self.CPU]
-            self.assertEqual((p["action"], p["kind"]), ("conflict", "text"))
-            for s in ("<<<<<<< local", "1'b1; // local", "1'bz; // upstream", ">>>>>>> incoming"):
-                self.assertIn(s, p["preview"])
-            self.assertEqual(p["incoming"], incoming.decode())
-            self.assertEqual(fx.snapshot(), before)                      # sdk.pin and every other path untouched
-            fx.write(self.CPU, incoming)                                  # the developer reconciles the line and commits
-            fx.commit("reconcile")
-            rc, d = fx.call("update", "cpus/cpu-test", "sdk", "--non-interactive")
-            self.assertEqual(rc, 0, d)
+        requirements(fx.store, {"sdk-1.0.0": [], "sdk-1.1.0": []})
+        rc, d = fx.call("update", "cpus/cpu-test", "sdk", "--non-interactive")
+        self.assertEqual(rc, 1, d)
+        p = paths_of(d)[self.CPU]
+        self.assertEqual((p["action"], p["kind"]), ("conflict", "text"))
+        for s in ("<<<<<<< local", "1'b1; // local", "1'bz; // upstream", ">>>>>>> incoming"):
+            self.assertIn(s, p["preview"])
+        self.assertEqual(p["incoming"], incoming.decode())
+        self.assertEqual(fx.snapshot(), before)                      # sdk.pin and every other path untouched
+        fx.write(self.CPU, incoming)                                  # the developer reconciles the line and commits
+        fx.commit("reconcile")
+        rc, d = fx.call("update", "cpus/cpu-test", "sdk", "--non-interactive")
+        self.assertEqual(rc, 0, d)
         self.assertEqual(fx.read("sdk.pin"), pin_text("sdk-1.1.0"))
         src = fx.source("cores/demo", "cpus/cpu-test")
         self.assertEqual(src.release, "kit-1.1.0")

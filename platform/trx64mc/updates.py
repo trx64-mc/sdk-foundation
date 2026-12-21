@@ -1222,10 +1222,13 @@ def _history_sha256(root, path):
 
 
 def _template_dest(comp, path):
-    for base in ("blocks/%s/" % comp.id, "%s/" % comp.id):
-        if path.startswith(base):
-            return path[len(base):]
-    return None
+    """Where a template file goes (delivery.TEMPLATES, T342.00 §6): blocks/templates/<g>/<rel> -> TEMPLATES[g] + rel."""
+    from .delivery import TEMPLATES
+    g = comp.id[len("templates/"):]
+    base = "blocks/%s/" % comp.id
+    if g not in TEMPLATES or not path.startswith(base):
+        return None
+    return TEMPLATES[g] + path[len(base):]
 
 
 class Adoption:
