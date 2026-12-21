@@ -72,6 +72,17 @@ class Gateware(unittest.TestCase):
         self.cli(*args)
         self.assertFalse(p.exists())
 
+    def test_s04_shared(self):
+        p = self.seed()
+        self.index.get("clk/a").needs = ["cpu:6502"]
+        from trx64mc import kitindex
+        (self.root / self.path).write_text(kitindex.dumps(self.index))
+        dep = sources.Source("clk/a", self.index.release, self.index.repository, self.index.commit,
+                             self.index.archive_sha256)
+        sources.write(self.root / "cores/a" / sources.NAME, sources.Sources([dep]))
+        self.cli("remove", CPU, "--index", self.path, "--confirm-unreferenced", code=1)
+        self.assertTrue(p.exists())
+
     def test_s05_providers(self):
         self.assertEqual(len(gateware.resolve(self.index, [CPU]).ambiguities), 1)
         plan = gateware.resolve(self.index, [CPU], {"clock:enable": "clk/a"})

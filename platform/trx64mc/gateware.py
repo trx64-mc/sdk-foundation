@@ -134,6 +134,7 @@ def _catalog(args):
                 f.to = paths.check_rel(args.path) + "/" + f.from_.removeprefix("blocks/" + item.id + "/")
         for f in item.files:
             paths.contained(".", f.to)
+            r.check("destination", report.OK, f.to)
         r.check(item.id, report.OK, "requested" if item.requested else "dependency")
     if len(set(plan.destinations())) != len(plan.destinations()):
         raise InputError("overlapping destinations")
@@ -175,11 +176,14 @@ def _manage(args):
         if not c or index.archive_sha256 != src.archive_sha256:
             raise InputError("supply the original kit index")
         supplied = set(c.provides) | {"block:" + c.id.split("/")[1]}
-        for other in scope.sources:
+        candidates = [scope] if args.core else scopes.values()
+        for other in (item for group in candidates for item in group.sources):
             if other is src or other.id.startswith("template:"):
                 continue
             consumer = index.get(other.id)
-            if not consumer or other.archive_sha256 != index.archive_sha256 or supplied.intersection(consumer.needs):
+            if not consumer or other.archive_sha256 != index.archive_sha256:
+                r.check(other.id, report.NOTICE, "unknown requirements for this release, check references manually")
+            elif supplied.intersection(consumer.needs):
                 r.check(other.id, report.FAILED, "possible consumer, verify wiring and detach before manual removal")
         for f in src.files:
             p = Path(paths.contained(root, f.to))
