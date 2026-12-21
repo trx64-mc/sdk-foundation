@@ -27,6 +27,12 @@ static std::mutex g_mx;
 static std::condition_variable g_cv;
 static int g_go, g_round;                    // rounds asked for, rounds begun (a sleep entered: the round before it is done)
 static std::thread::id g_bg;
+// Each uiapp_init starts a token task, and the board's never ends, so the thread of an earlier scenario is still there. g_gen names the current
+// one; a thread of an older generation parks for good in pl_sleep, so it neither counts rounds nor reads the file nor spins on the locks
+// (it did: its sleep returned at once, and on a 2-vCPU runner the test hung).
+static int g_gen;
+static thread_local int t_gen = -1;          // -1: not a token task (the UI thread)
+static std::condition_variable g_park;       // never notified
 static bool on_bg() { return std::this_thread::get_id() == g_bg; }
 static void step()
 {
@@ -61,21 +67,29 @@ static void pl_unlock(void) { g_sect.unlock(); }
 static bool pl_ui(void) { return g_ui; }
 static void pl_sleep(int)
 {
-    if (!on_bg()) return;
+    if (t_gen < 0) return;
     std::unique_lock<std::mutex> l(g_mx);
-    const int r = ++g_round;
-    g_cv.notify_all();
-    g_cv.wait(l, [&] { return g_go >= r; });
+    if (t_gen == g_gen) {
+        const int r = ++g_round;
+        g_cv.notify_all();
+        g_cv.wait(l, [&] { return g_go >= r || t_gen != g_gen; });
+    }
+    if (t_gen != g_gen) g_park.wait(l, [] { return false; });
 }
 static int pl_entropy(uint8_t *o, int n) { for (int i = 0; i < n && i < 12; i++) o[i] = (uint8_t)(i * 7 + 3); return n < 12 ? n : 12; }
 static bool pl_background(const char *, void (*body)(void))
 {
     if (!g_tasks) return false;
     std::unique_lock<std::mutex> l(g_mx);
+    const int gen = ++g_gen;
     g_round = g_go = 0;
-    std::thread t([body] { { std::unique_lock<std::mutex> l2(g_mx); g_bg = std::this_thread::get_id(); } body(); });
+    g_cv.notify_all();                       // an older task waiting in pl_sleep sees its generation is gone and parks
+    std::thread t([body, gen] { { std::unique_lock<std::mutex> l2(g_mx); t_gen = gen; g_bg = std::this_thread::get_id(); } body(); });
     t.detach();                              // like the board's: it never ends
-    g_cv.wait(l, [] { return g_round == 1; });
+    if (!g_cv.wait_for(l, std::chrono::seconds(5), [] { return g_round == 1; })) {
+        printf("FAIL the token task did not start\n");
+        exit(1);
+    }
     return true;
 }
 static const UiAppPlatform PLAT = { pl_lock, pl_unlock, pl_ui, pl_sleep, pl_entropy, 0, pl_background };
