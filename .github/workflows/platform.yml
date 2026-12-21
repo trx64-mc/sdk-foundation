@@ -1,0 +1,28 @@
+name: trx64mc-cli
+
+# The developer CLI (MultiCore T342): the unit tests of platform/trx64mc on the runner's own Python (3.11 or newer; the SDK's build
+# container has 3.10, without tomllib). Only a change of the CLI or its tests starts it, and the SDK lane (sdk.yml) ignores these paths.
+# Synthetic and local: temporary git repositories, made-up kit releases, no network, no credentials.
+on:
+  push:
+    branches: [main]
+    paths: ['platform/**', 'tests/platform/**', '.github/workflows/platform.yml']
+  pull_request:
+    paths: ['platform/**', 'tests/platform/**', '.github/workflows/platform.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    name: "trx64mc-cli: unit tests (tests/platform)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: python3 -m unittest discover -s tests/platform
+        run: |
+          python3 --version
+          python3 -m unittest discover -s tests/platform -p 'test_*.py' -v
