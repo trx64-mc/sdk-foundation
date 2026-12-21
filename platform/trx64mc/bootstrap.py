@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(HERE, "templates")
 PROJECT_DIR = os.path.join(TEMPLATE_DIR, "project")
 ANSWERS = "trx64.answers.toml"
-STAGE = "stage.toml"
+STAGE = updates.STAGE_MAP     # cores/<id>/stage.toml, the schema of T342.04 (updates.py docstring)
 WIRING = "wiring.toml"
 TEMPLATE_TOKENS = ("@CORE_ID@", "@CORE_NAME@", "@TARGET@")     # coordination §3: the tokens of the shared template groups
 

@@ -264,7 +264,7 @@ class Bootstrap(unittest.TestCase):
         # an invalid id in batch mode
         res = self.init(d, write_answers(os.path.join(d, "bad.toml"), id="9bad"), "bad", store, expected=2)
         self.assertEqual(res["checks"][0]["field"], "id")
-        self.assertEqual(sorted(os.listdir(d)), ["a.toml", "bad.toml", "occ", "parent", "store"], "no folder, no repository created")
+        self.assertEqual(sorted(os.listdir(d)), ["a.toml", "bad.toml", "occ", "parent"], "no folder, no repository created")
 
     def test_s05_generated_standard_runs_its_own_checks(self):
         """The generated-Standard half of S5: lint, tests and doctor of a fresh project through its own scripts and the CLI."""
