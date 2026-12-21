@@ -456,7 +456,7 @@ class Bootstrap(unittest.TestCase):
         self.assertIn("image inspect " + image, calls)
         self.assertFalse([c for c in calls if "pull" in c], "doctor never pulls")
         self.assertEqual(checks(doc, "history"), [], "the source history is the project's own test (test_source_history)")
-        self.assertEqual(checks(doc, "requirements"), [], "the SDK's requirements are `outdated`'s")
+        self.assertEqual([c["status"] for c in checks(doc, "sdk-requirements")], ["notice"], "sdk-1.0.0 has no requirements file: legacy")
         self.assertEqual(checks(doc, "sdk")[0]["status"], "notice")         # not restored: doctor provisions nothing
         self.assertIn("trx64mc-cli restore", doc["next_steps"])
         self.assertTrue(any(s.startswith("trx64mc-cli outdated") for s in doc["next_steps"]))
@@ -472,6 +472,32 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(smap["schema"], 1)
         self.assertEqual(smap["files"]["host/top.v"], "blocks/host-platform/large-core-host/variants/core-example/top.v")
         self.assertEqual(len(smap["files"]), len(bootstrap.standard()["stage"]))
+
+    def test_s05_doctor_checks_the_pinned_sdk_requirements(self):
+        """Coordination §3: doctor checks the pinned SDK's requirements with 04's updates.pinned_requirements (03's sdk.requirements and
+        sdk.check), per core: met, a gap, a malformed requirements file, no store."""
+        store = store_with_all(self)
+        d = support.tempdir(self)
+        self.init(d, write_answers(os.path.join(d, "a.toml"), git=False), "proj", store)
+        proj = os.path.join(d, "proj")
+        support.write(store, "sdk-1.0.0.requirements.toml", 'schema = 1\n[[requires]]\nid = "test:display"\nmajor = 1\nmin_minor = 1\n')
+
+        def req():
+            rc, out, err = support.run_cli(["doctor", "--json", "--root", proj, "--store", store])
+            return [(c["status"], c["message"]) for c in checks(json.loads(out), "sdk-requirements")]
+        found = req()
+        self.assertEqual([s for s, _ in found], ["failed"], found)
+        self.assertIn("test:display 1.1+", found[0][1])
+        self.assertIn("core mycore", found[0][1])
+        with open(os.path.join(proj, "trx64.toml"), "a") as f:
+            f.write('\n[[provides]]\nid = "test:display"\nmajor = 1\nminor = 2\n')
+        self.assertEqual([s for s, _ in req()], ["ok"])
+        support.write(store, "sdk-1.0.0.requirements.toml", "schema = 1\nrequires = 1\n")
+        found = req()
+        self.assertEqual([s for s, _ in found], ["failed"], found)
+        self.assertIn("is invalid", found[0][1])
+        rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj], env={"TRX64MC_STORE": ""})
+        self.assertEqual([c["status"] for c in checks(json.loads(out), "sdk-requirements")], ["notice"], out)
 
     def test_s04_doctor_reports_malformed_project_files(self):
         """doctor --json keeps its contract on malformed project files: a FAILED check naming file and field, never a traceback."""

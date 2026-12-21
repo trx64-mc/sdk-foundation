@@ -19,12 +19,12 @@ yours: change the HDL, the app, the scripts and the workflow as you need. Nothin
 
 ```sh
 git add -A && git commit -m "Initial project"   # your first commit; managed updates need a clean checkout with it
-trx64mc-cli doctor                               # tools, caches, unresolved requirements, paths; changes nothing
+trx64mc-cli doctor                               # tools, caches, the pinned SDK's requirements, wiring, paths; changes nothing
 trx64mc-cli restore                              # the pinned SDK into .sdk/ (once; then offline)
 bash tools/lint.sh && bash tools/test.sh         # or: trx64mc-cli lint / trx64mc-cli test
 bash tools/build.sh                              # Vivado in your vivado-env image (trx64.toml [vivado] image), then the .cor
 bash tools/package.sh build/@CORE_ID@/out/@CORE_ID@.bit   # the .cor from an existing bitstream
-trx64mc-cli outdated                             # newer kit, SDK and template releases; `trx64mc-cli update ID` takes one
+trx64mc-cli outdated                             # newer kit, SDK, template releases; the pinned SDK's requirements
 ```
 
 `bash tools/build.sh` needs a build flow: a `tools/build_local.sh` that stages the files of `cores/@CORE_ID@/stage.toml`, or your own
@@ -42,7 +42,8 @@ Building works before the first commit. `update` needs a git checkout with a com
   `trx64mc-cli restore --archive trx64-sdk-<version>.tar.gz` from a copy.
 - `Unable to find image` / `--pull=never`: build your Vivado image first (`trx64mc-cli setup vivado --dry-run` lists the steps).
 - `Missing or failing WNS`: timing failed; see `build/@CORE_ID@/out/timing.rpt` and `vivado.log`.
-- A file `doctor` reports missing from `trx64.sources.toml`: restore it from git, or stop tracking it with `trx64mc-cli detach ID`.
+- A file `tests/test_project.py` (test_source_history, `bash tools/test.sh`) reports missing from `trx64.sources.toml`: restore it from
+  git, or stop tracking it with `trx64mc-cli detach ID`.
 
 ## Registry (optional)
 

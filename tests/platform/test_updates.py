@@ -424,6 +424,30 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual((rc, check_ids(d)), (2, ["input"]), d)
             self.assertEqual(fx.snapshot(), before)
 
+    def test_outdated_checks_the_pinned_sdk_requirements(self):
+        """outdated reports the installed SDK's requirements per core (pinned_requirements, also 01's doctor): legacy, met, a gap, invalid."""
+        fx = Fixture(self)
+        before = fx.snapshot()
+        cases = ((None, 0, "notice", "compatibility unknown"),
+                 ([{"id": "test:display", "major": 1, "min_minor": 1}], 0, "ok", "1 requirement met for core demo"),
+                 ([{"id": "test:display", "major": 1, "min_minor": 2}], 1, "failed", "core demo provides no match"),
+                 ("schema = 1\nrequires = 1\n", 1, "failed", "is invalid"))
+        for reqs, code, status, text in cases:
+            with self.subTest(status=status, text=text):
+                p = os.path.join(fx.store, "sdk-1.0.0.requirements.toml")
+                if reqs is None:
+                    pass
+                elif isinstance(reqs, str):
+                    with open(p, "w") as f:
+                        f.write(reqs)
+                else:
+                    requirements(fx.store, {"sdk-1.0.0": reqs})
+                rc, d = fx.run("outdated")
+                found = [c for c in d["checks"] if c["id"] == "sdk-requirements"]
+                self.assertEqual((rc, [c["status"] for c in found]), (code, [status]), d)
+                self.assertIn(text, found[0]["message"])
+        self.assertEqual(fx.snapshot(), before)
+
     def test_candidate_pin_passes_sdk_restore_checks(self):
         fx = Fixture(self)
         self.assertEqual(updates.pin_problem(pin_text("sdk-1.0.0")), None)

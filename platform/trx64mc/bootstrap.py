@@ -4,7 +4,8 @@
     trx64mc-cli init [DIR]                                   ask the answers (prompts on stderr), show the plan, create DIR after a yes
     trx64mc-cli init --answers FILE --non-interactive [DIR]   the answers file is the acceptance; nothing is asked
     trx64mc-cli init ... --dry-run                           the plan only; DIR is not created
-    trx64mc-cli doctor [--root DIR]                          tools, caches, the build flow, unresolved wiring and paths; provisions nothing
+    trx64mc-cli doctor [--root DIR]                          tools, caches, the build flow, the pinned SDK's requirements, unresolved
+                                                             wiring and paths; provisions nothing
 
 DIR (default ./<id>) must not exist or be an empty folder. Releases come from one store folder (--store DIR or $TRX64MC_STORE, the
 layout of T342.04): <kit>.kit-index.json beside its archive, <tools>.kit-index.json (template groups templates/<g>), <sdk>.sdk.pin.
@@ -21,8 +22,10 @@ init lists it as wiring to do (cores/<id>/wiring.toml), and doctor lists that fi
 are built: the rest of an imported component (its variants, its other files) is there for reference until a row maps it.
 
 The Standard starter builds once tools/build_local.sh stages from stage.toml (T342.05, coordination §6). Until the project's build_local.sh
-does, init does not offer `bash tools/build.sh` as a next step and doctor reports the missing build flow as FAILED. The SDK's service
-requirements are `trx64mc-cli outdated`'s (T342.04); doctor does not repeat that check.
+does, init does not offer `bash tools/build.sh` as a next step and doctor reports the missing build flow as FAILED. doctor checks the pinned
+SDK's service requirements with 04's updates.pinned_requirements (03's sdk.requirements and sdk.check, coordination §3), the check
+`outdated` reports too; without a store it says so (NOTICE). init checks the sdk.pin it copies with updates.pin_problem (03's offline
+restore checks), and each index it reads must name the release it was asked for.
 """
 import os
 import re
@@ -829,6 +832,17 @@ def _doctor_caches(r, root, store):
         r.check("store", FAILED, "the release store %s does not exist" % store, field="store", path=store)
     else:
         r.check("store", NOTICE, "no release store (--store DIR or $TRX64MC_STORE): `outdated` and `update` need one")
+    if not os.path.isfile(pin_path):
+        return
+    if not (store and os.path.isdir(store)):
+        r.check("sdk-requirements", NOTICE, "no release store: the pinned SDK's service requirements are not checked", path="sdk.pin")
+        return
+    try:            # 04's check of the pinned SDK (03's sdk.requirements and sdk.check, the update plan's per-core rule), as `outdated`
+        found = updates.pinned_requirements(root, updates.Releases(store))
+    except (InputError, OSError) as e:
+        found = [(FAILED, "the pinned SDK's requirements cannot be checked: %s" % e)]
+    for status, message in found:
+        r.check("sdk-requirements", status, message, path="sdk.pin")
 
 
 def _doctor_wiring(r, root, cores):
