@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 import support
-from trx64mc import cli, paths, plans, sources, updates
+from trx64mc import cli, paths, plans, registry, sources, updates
 from trx64mc.report import InputError
 from trx64mc.store import LocalStore
 
@@ -207,6 +207,25 @@ def paths_of(d):
 
 def check_ids(d, status=None):
     return [c["id"] for c in d["checks"] if status is None or c["status"] == status]
+
+
+class FakeChannel:
+    """The release channel: advisory releases in one page; `down` makes every call fail as an unreachable GitHub does."""
+
+    def __init__(self, advisories=(), down=False):
+        self.rels = [{"tag_name": "advisory-" + a["id"], "draft": False, "html_url": "https://example.invalid/" + a["id"],
+                      "body": "text\n```json\n%s\n```\n" % json.dumps(a)} for a in advisories]
+        self.down, self.calls = down, []
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path))
+        if self.down:
+            raise registry.GitHubError("GET releases: could not resolve host")
+        return self.rels
+
+
+def advisory(aid, product, **affected):
+    return {"schema": 1, "id": aid, "product": product, "title": "Title of %s" % aid, "affected": affected, "fixed_in": "9.9.9"}
 
 
 class TestUpdates(unittest.TestCase):
@@ -1196,6 +1215,33 @@ class TestUnits(unittest.TestCase):
         c.local, c.local_mode = b"a\n", "100644"
         c.decide()
         self.assertEqual((c.action, c.kind), ("conflict", "mode"))
+
+    # -- advisories in outdated (T342.06 S7)
+
+    def test_outdated_advisories_are_opt_in_and_show_only_the_relevant_ones(self):
+        fx = Fixture(self)
+        advs = [advisory("sdk-1", "sdk", max="1.0.0"), advisory("sdk-2", "sdk", min="1.1.0"), advisory("kit-1", "kit", min="1.0.0", max="1.0.5"),
+                advisory("tools-1", "tools", min="2.0.0")]
+        gh = FakeChannel(advs)
+        before = fx.snapshot()
+        with mock.patch.object(registry, "GitHub", return_value=gh):
+            rc, d = fx.call("outdated")
+            self.assertEqual((rc, gh.calls, "advisories" in d["data"]), (0, [], False))          # a plain outdated asks nobody
+            rc, d = fx.call("outdated", "--advisories")
+        self.assertEqual(rc, 0, d)
+        self.assertEqual([a["id"] for a in d["data"]["advisories"]], ["sdk-1", "kit-1"])
+        notes = {c["id"]: c["message"] for c in d["checks"] if c["id"].startswith("advisory-")}
+        self.assertEqual(sorted(notes), ["advisory-kit-1", "advisory-sdk-1"])
+        for text in ("Title of sdk-1", "9.9.9", "https://example.invalid/sdk-1", "..1.0.0"):
+            self.assertIn(text, notes["advisory-sdk-1"])
+        self.assertEqual(fx.snapshot(), before)
+
+    def test_outdated_advisories_unreachable_is_a_notice(self):
+        fx = Fixture(self)
+        with mock.patch.object(registry, "GitHub", return_value=FakeChannel(down=True)):
+            rc, d = fx.call("outdated", "--advisories")
+        self.assertEqual((rc, d["status"]), (0, "notice"), d)
+        self.assertIn("advisories-unreachable", check_ids(d, "notice"))
 
 
 if __name__ == "__main__":
