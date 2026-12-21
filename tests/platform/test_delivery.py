@@ -132,7 +132,7 @@ printf 'WNS(ns)\\n-----\\n%s\\n' "$WNS" >build/demo/out/timing.rpt
         for path, text in {
             "trx64.toml": '[vivado]\nimage="local:test"\n',
             "cores/demo/core.toml": 'rtl=["rtl/z.sv","rtl/a.v"]\ndata_files=["rtl/init.mem"]\n',
-            "cores/demo/stage.toml": 'schema=1\n[files]\n"host/top.v"="cores/demo/host/top.v"\n"cores/common/bus.v"="cores/common/bus.v"\n',
+            "cores/demo/stage.toml": 'schema=1\n[files]\n"host/top.v"="cores/demo/host/top.v"\n"host/other.v"="cores/demo/host/top.v"\n"cores/common/bus.v"="cores/common/bus.v"\n',
             "cores/demo/host/top.v": "mapped",
             "cores/common/bus.v": "shared",
             "cores/demo/rtl/init.mem": "data",
@@ -158,6 +158,7 @@ printf 'WNS(ns)\\n-----\\n%s\\n' "$WNS" >build/demo/out/timing.rpt
         initial = key()
         stage = self.root / "build/demo/stage"
         self.assertEqual((stage / "host/top.v").read_text(), "mapped")
+        self.assertEqual((stage / "host/other.v").read_text(), "mapped")
         self.assertEqual((stage / "host/init.mem").read_text(), "data")
         for path in ("app", "sim", "host/top.v", "stage.toml", "trx64.sources.toml"):
             self.assertFalse((stage / "cores/demo" / path).exists())
@@ -172,7 +173,7 @@ printf 'WNS(ns)\\n-----\\n%s\\n' "$WNS" >build/demo/out/timing.rpt
             changed = key()
             self.assertNotEqual(initial, changed)
             initial = changed
-        for row in ('"host/init.mem"="sdk.pin"', '"../escape"="sdk.pin"', '"host/x"="absent"', '"host/x"="cores/demo/host/top.v"'):
+        for row in ('"host/init.mem"="sdk.pin"', '"../escape"="sdk.pin"', '"host/x"="absent"', '"host/top.v"="sdk.pin"'):
             with self.subTest(row=row):
                 p = self.root / "cores/demo/stage.toml"
                 old = p.read_text()
@@ -187,6 +188,11 @@ printf 'WNS(ns)\\n-----\\n%s\\n' "$WNS" >build/demo/out/timing.rpt
         support.write(self.root, "tools/pack_core.sh", 'test -s "$3" && touch packaged\n')
         support.write(self.root, "bin/docker", """#!/bin/bash
 set -eu
+if [[ $1 == image ]]; then
+    [[ $5 == local:test ]] || exit 1
+    printf 'sha256:%064d\\n' 0
+    exit 0
+fi
 printf '%s\\n' "$@" >args
 mkdir -p build/demo/out
 echo bit >build/demo/out/demo.bit
@@ -201,7 +207,18 @@ printf 'WNS(ns)\\n-----\\n%s\\n' "$(cat slack)" >build/demo/out/timing.rpt
         self.local()
         self.assertTrue((self.root / "packaged").exists())
         args = (self.root / "args").read_text().splitlines()
-        for value in ("--pull=never", "local:test", "TRX_RTL=rtl/z.sv rtl/a.v"):
+        for value in ("--pull=never", "sha256:" + "0" * 64, "TRX_RTL=rtl/z.sv rtl/a.v"):
             self.assertIn(value, args)
         for option, path in (("-w", "build/demo/stage/host"), ("-log", "build/demo/out/vivado.log"), ("-source", "tools/large_core.tcl")):
             self.assertEqual(Path(args[args.index(option) + 1]), self.root.resolve() / path)
+
+    def test_s02_cold_app_test_requires_sdk(self):
+        self.render()
+        support.write(self.root, "tests/test_smoke.py", "import unittest\nclass Smoke(unittest.TestCase):\n    def test_smoke(self): pass\n")
+        support.write(self.root, "cores/demo/app/tests/test_demo.cc", "int main() { return 1; }")
+        support.write(self.root, "sdk.pin", "sdk_version=1.2.3\nsdk_tarball_sha256=" + "a" * 64 + "\n")
+        result = subprocess.run(["bash", "tools/test.sh", "--require-sdk"], cwd=self.root, text=True, capture_output=True,
+                                env=dict(os.environ, PYTHON=sys.executable))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing SDK 1.2.3", result.stderr)
+        self.assertIn("trx64mc-cli restore", result.stderr)

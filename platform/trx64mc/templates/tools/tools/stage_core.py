@@ -47,8 +47,7 @@ def inputs(core, cfg):
         raise ValueError("stage.toml needs schema = 1 and a [files] table")
     files = {relative(k): relative(v) for k, v in m["files"].items()}
     mapped = set(files.values())
-    if len(mapped) != len(files):
-        raise ValueError("stage.toml maps a local file twice")
+    # Standard shares the same HDMI licence text at two distinct stage paths.
 
     def add(dest, src):
         if dest in files:
@@ -113,7 +112,13 @@ def main():
     cid = args.id
     if not re.fullmatch("[a-z][a-z0-9_]{1,23}", cid):
         parser.error("invalid core ID")
-    cfg, dest = stage(cid, args.image)
+    # A tag can move. A real build records and runs the same local immutable image.
+    image = args.image
+    if not args.stage_only:
+        image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", args.image], text=True).strip()
+        if not re.fullmatch("sha256:[0-9a-f]{64}", image):
+            raise ValueError(f"cannot identify local image {args.image}")
+    cfg, dest = stage(cid, image)
     if args.stage_only:
         return 0
     root = Path.cwd()
@@ -128,7 +133,7 @@ def main():
         script = root / "tools/large_core.tcl"
     opts = [arg for k, v in env.items() for arg in ("-e", f"{k}={v}")]
     return subprocess.call(["docker", "run", "--pull=never", "--rm", "--init", "-u", f"{os.getuid()}:{os.getgid()}",
-                            *opts, "-v", f"{root}:{root}", "-w", root / dest / "host", args.image,
+                            *opts, "-v", f"{root}:{root}", "-w", root / dest / "host", image,
                             "nice", "-n", "15", "timeout", "4h", "vivado", "-mode", "batch", "-nojournal",
                             "-log", out / "vivado.log", "-source", script])
 
@@ -136,5 +141,5 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
         raise SystemExit(f"stage_core: {e}")
