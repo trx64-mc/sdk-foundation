@@ -1,22 +1,1325 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Review, apply or abandon updates of what a project took from the platform (T342.04). Owner: Claude (MultiCore docs/specs/T342-00-coordination.md).
 
-Framework stub: the commands answer "not implemented" until the work package delivers them. The owner replaces the handlers
-and may add arguments here; cli.py is not edited."""
-from . import command
+    trx64mc-cli outdated                 newer releases of every tracked selection; writes nothing
+    trx64mc-cli diff ID                  the plan of one selection with its previews; writes nothing, exit 0
+    trx64mc-cli update [ID ...]          plan, then apply from a clean git checkout (--dry-run: plan only); never stages or commits
+    trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history
+
+A selection is a catalog id (group/name), template:<group>, sdk, tools (every template group but ci) or ci. Releases come from one store
+folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json with its archive (kit and template releases; a template group <g> is
+the component templates/<g>) and <release>.sdk.pin (the exact pin of an SDK release).
+
+Per path the plan compares the pristine base (provenance), the committed local file and the incoming file, absence included; divergent
+text goes through `git merge-file -p LOCAL BASE INCOMING` on temporary copies. Any unresolved path blocks the whole selection before one
+byte is written. Working files are written first, then sdk.pin, then each scope's trx64.sources.toml, which records the pristine incoming
+hashes. No transaction engine: an interrupted write is recovered by hand with git, as the output says.
+"""
+import copy
+import difflib
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+from . import command, kitindex, sources, tomlio
+from .paths import check_rel, contained, git_mode, sha256_bytes, sha256_file
+from .report import FAILED, NOTICE, OK, InputError, Report, say
+from .sources import Source, SourceFile, Sources
+from .store import LocalStore, StoreError
 
 PACKAGE, OWNER = "04", "Claude"
+PIN = "sdk.pin"
+UNRESOLVED_OPS = (("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"),
+                  ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or am"), ("BISECT_LOG", "a bisect"))
 
 
 def register(sub):
-    command.add(sub, "outdated", "list newer releases of what the project tracks; writes nothing", command.not_implemented(PACKAGE, OWNER))
-    command.add(sub, "diff", "show the incoming change of one selection", command.not_implemented(PACKAGE, OWNER))
-    command.add(sub, "update", "apply selected updates (needs a clean git tree; never commits)", command.not_implemented(PACKAGE, OWNER))
-    command.add(sub, "adopt", "take an existing pin-model repository under source history", command.not_implemented(PACKAGE, OWNER))
+    p = command.add(sub, "outdated", "list newer releases of what the project tracks; writes nothing", _outdated)
+    _common(p)
+    p = command.add(sub, "diff", "show the incoming change of one selection; writes nothing", _diff)
+    p.add_argument("id", help="a catalog id, template:<group>, sdk, tools or ci")
+    _common(p)
+    p = command.add(sub, "update", "apply selected updates (needs a clean git tree; never commits)", _update)
+    p.add_argument("ids", nargs="*", metavar="ID", help="catalog ids, template:<group>, sdk, tools, ci; none: show the choices")
+    _common(p)
+    p.add_argument("--dry-run", action="store_true", help="show the plan, write nothing (no git precondition)")
+    p.add_argument("--non-interactive", action="store_true", help="never prompt; the named selection is the acceptance")
+    p.add_argument("--accept-unknown", action="store_true", help="accept an SDK release whose service requirements are unknown")
+    p = command.add(sub, "adopt", "take an existing pin-model repository under source history", _adopt)
+    p.add_argument("--core", required=True, help="the core id (cores/<id>/blocks.lock)")
+    _common(p)
+    p.add_argument("--dry-run", action="store_true", help="show what adoption would do, write nothing")
+    p.add_argument("--non-interactive", action="store_true", help="never prompt")
+
+
+def _common(p):
+    p.add_argument("--root", default=".", help="the project's root (default: the current folder)")
+    p.add_argument("--store", default=None, help="the release store folder (default: $TRX64MC_STORE)")
+
+
+# ---------------------------------------------------------------------------------------------------------------- releases, store
+
+
+def _vkey(release):
+    """(product prefix, version tuple) of a release name: kit-1.2.0 -> ("kit-", (1, 2, 0))."""
+    m = re.match(r"^(.*?)(\d+(?:\.\d+)*)$", release or "")
+    if not m:
+        return (release or "", ())
+    return (m.group(1), tuple(int(x) for x in m.group(2).split(".")))
+
+
+def _comp_id(source_id):
+    """The component id of a selection in a release index: template:<g> is templates/<g>."""
+    return "templates/" + source_id[len("template:"):] if source_id.startswith("template:") else source_id
+
+
+class Releases:
+    """Release discovery (T342.04; an interface question for T342.03, coordination §6): what one store folder holds."""
+
+    def __init__(self, directory):
+        if not directory or not os.path.isdir(directory):
+            raise InputError("no release store folder: give --store DIR or set TRX64MC_STORE", field="store", path=directory)
+        self.directory = directory
+        self.store = LocalStore(directory)
+        self.kits, self.sdks = [], {}
+        for n in sorted(os.listdir(directory)):
+            p = os.path.join(directory, n)
+            if n.endswith(".kit-index.json"):
+                k = kitindex.load(p)
+                if n != k.release + ".kit-index.json":
+                    raise InputError("%s names the release %s" % (n, k.release), path=p)
+                self.kits.append(k)
+            elif n.endswith(".sdk.pin"):
+                with open(p, "rb") as f:
+                    self.sdks[n[:-len(".sdk.pin")]] = f.read()
+
+    def find(self, release, repository, archive_sha256=None):
+        for k in self.kits:
+            if k.release == release and k.repository == repository and archive_sha256 in (None, k.archive_sha256):
+                return k
+        return None
+
+    def newest(self, src):
+        """(KitIndex, Component) of the newest release of src's product and repository that holds its component and is newer than
+        src.release; None when there is none."""
+        prefix, cur = _vkey(src.release)
+        best = None
+        for k in self.kits:
+            p, v = _vkey(k.release)
+            c = k.get(_comp_id(src.id))
+            if c and p == prefix and v > cur and k.repository == src.repository and (best is None or v > _vkey(best[0].release)[1]):
+                best = (k, c)
+        return best
+
+    def newest_components(self):
+        """{component id: (KitIndex, Component)} at the newest release that holds each component."""
+        out = {}
+        for k in sorted(self.kits, key=lambda k: _vkey(k.release)):
+            for c in k.components:
+                out[c.id] = (k, c)
+        return out
+
+    def newer_sdk(self, current):
+        prefix, cur = _vkey(current)
+        cands = [r for r in self.sdks if _vkey(r)[0] == prefix and _vkey(r)[1] > cur]
+        return max(cands, key=lambda r: _vkey(r)[1]) if cands else None
+
+
+def _read_archive(store, name, sha256, members):
+    """{member: bytes} of the regular files named, read from the verified archive (never unpacked to disk); a missing member is left out."""
+    path = store.fetch(name, sha256)
+    out = {}
+    try:
+        with tarfile.open(path, "r:*") as t:
+            for m in sorted(set(members)):
+                try:
+                    ti = t.getmember(m)
+                except KeyError:
+                    continue
+                if ti.isfile():
+                    with t.extractfile(ti) as f:
+                        out[m] = f.read()
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise StoreError("%s cannot be read: %s" % (name, e), artifact=name)
+    return out
+
+
+def _pin_fields(data):
+    out = {}
+    for line in data.decode("utf-8", "replace").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def _parse_provides(items):
+    """Kit index `provides` entries: "id" (presence only) or "id@major.minor"."""
+    out = []
+    for s in items:
+        m = re.match(r"^(.+)@(\d+)\.(\d+)$", s)
+        out.append({"id": m.group(1), "major": int(m.group(2)), "minor": int(m.group(3))} if m else {"id": s, "major": None, "minor": None})
+    return out
+
+
+def _requirements(release):
+    """03's requirements of an SDK release, or None when unknown (not published, or 03 not delivered)."""
+    from . import sdk
+    try:
+        return sdk.requirements(release)
+    except NotImplementedError:
+        return None
+
+
+def _gaps(required, provided):
+    from . import sdk
+    return sdk.check(required, provided)
+
+
+# ---------------------------------------------------------------------------------------------------------------- git
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def _tracked(root):
+    """The paths git tracks under root (relative to root), or None outside a worktree."""
+    r = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True)
+    if r.returncode:
+        return None
+    return set(p.decode("utf-8", "replace") for p in r.stdout.split(b"\0") if p)
+
+
+def precondition(root):
+    """The reasons an update may not write (T342.04 §3 Git precondition); empty = clean committed worktree."""
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top.returncode:
+        return ["%s is not inside a git worktree: managed updates need one (git init, then commit the project)" % root]
+    top = top.stdout.strip()
+    probs = []
+    if _git(root, "rev-parse", "--verify", "-q", "HEAD").returncode:
+        probs.append("the repository has no commit yet (no HEAD): commit the project first")
+    for name, what in UNRESOLVED_OPS:
+        gp = _git(root, "rev-parse", "--git-path", name).stdout.strip()
+        if gp and os.path.exists(os.path.join(root, gp)):
+            probs.append("%s is in progress (%s): finish or abort it with git first" % (what, name))
+    st = _git(top, "status", "--porcelain=v1", "--untracked-files=all")
+    if st.returncode:
+        probs.append("git status failed at %s: %s" % (top, st.stderr.strip()))
+    elif st.stdout.strip():
+        probs.append("the working tree is not clean (git status --porcelain=v1 --untracked-files=all at %s):\n%s" % (top, st.stdout.rstrip()))
+    return probs
+
+
+def _precondition_report(r, probs):
+    for p in probs:
+        r.check("git", FAILED, p)
+    r.step("inspect your changes with `git status` and `git diff`, then commit or stash them yourself (nothing is stashed for you); "
+           "ignored build caches may stay")
+    r.step("the preview needs no clean tree: add --dry-run")
+
+
+# ---------------------------------------------------------------------------------------------------------------- one path
+
+
+def _binary(*blobs):
+    return any(b is not None and b"\0" in b[:8000] for b in blobs)
+
+
+def _merge(local, base, incoming):
+    """git merge-file -p on temporary copies: (exit code, stdout bytes, stderr text)."""
+    with tempfile.TemporaryDirectory(prefix="trx64mc-merge-") as d:
+        names = []
+        for n, b in (("local", local), ("base", base), ("incoming", incoming)):
+            p = os.path.join(d, n)
+            with open(p, "wb") as f:
+                f.write(b)
+            names.append(p)
+        r = subprocess.run(["git", "merge-file", "-p", "-L", "local", "-L", "base", "-L", "incoming"] + names, capture_output=True)
+        return r.returncode, r.stdout, r.stderr.decode("utf-8", "replace")
+
+
+class Change:
+    """One destination: pristine base, committed local and incoming content (None = absent), and what the plan does with it."""
+
+    def __init__(self, path, selection, base, base_mode, incoming, incoming_mode, notice=False):
+        self.path, self.selection, self.notice = path, selection, notice
+        self.base, self.base_mode, self.incoming, self.incoming_mode = base, base_mode, incoming, incoming_mode
+        self.local = self.local_mode = None
+        self.untracked = False
+        self.action, self.kind, self.message, self.preview = "keep", "", "", ""
+        self.result = self.result_mode = None
+
+    @property
+    def local_state(self):
+        if self.local == self.base:
+            return "unchanged" if self.local is not None else "absent"
+        return "deleted" if self.local is None else "diverged"
+
+    def conflict(self, kind, message, preview=""):
+        self.action, self.kind, self.message, self.preview = "conflict", kind, message, preview
+
+    def decide(self):
+        b, l, i = self.base, self.local, self.incoming
+        how = None
+        if l == i:
+            content, how = l, "equal"
+        elif i == b:
+            content, how = l, "local"
+        elif l == b:
+            content, how = i, "incoming"
+        elif b is None:
+            return self.conflict("occupied", "the new upstream path is occupied by a different file")
+        elif l is None:
+            return self.conflict("delete-edit", "deleted locally, changed upstream")
+        elif i is None:
+            return self.conflict("edit-delete", "changed locally, deleted upstream")
+        elif _binary(b, l, i):
+            return self.conflict("binary", "a binary file changed locally and upstream")
+        else:
+            rc, out, err = _merge(l, b, i)
+            if rc == 0:
+                content, how = out, "merge"
+            elif 0 < rc < 128:
+                return self.conflict("text", "local and upstream changed the same lines (%d conflict%s)" % (rc, "" if rc == 1 else "s"),
+                                     out.decode("utf-8", "replace"))
+            else:
+                return self.conflict("tool", "git merge-file failed (%d): %s" % (rc, err.strip()))
+        lm, im, bm = self.local_mode, self.incoming_mode, self.base_mode
+        if content is None:
+            mode = None
+        elif l is None:
+            mode = im or "100644"
+        elif i is None:
+            mode = lm
+        elif lm == im or im == bm:
+            mode = lm
+        elif lm == bm:
+            mode = im
+        else:
+            return self.conflict("mode", "the file mode is %s locally and %s upstream (base unknown)" % (lm, im))
+        self.result, self.result_mode = content, mode
+        if content == l and mode == lm:
+            self.action = "keep"
+        elif l is None:
+            self.action = "add"
+        elif content is None:
+            self.action = "delete"
+        elif content == l:
+            self.action = "mode"
+        else:
+            self.action = "merge" if how == "merge" else "update"
+        if self.action != "keep" and self.untracked:
+            self.conflict("untracked", "a file git does not track (ignored?) is at this path: it is never overwritten")
+
+    @property
+    def interesting(self):
+        return self.action != "keep" or self.local_state != "unchanged" or self.incoming != self.base
+
+    def to_dict(self, full=False):
+        d = {"path": self.path, "selection": self.selection, "action": self.action, "local": self.local_state, "notice": self.notice,
+             "base_sha256": _h(self.base), "local_sha256": _h(self.local), "incoming_sha256": _h(self.incoming),
+             "mode": self.result_mode if self.action != "conflict" else None}
+        if self.action == "conflict":
+            d.update(kind=self.kind, message=self.message, preview=self.preview)
+            if not _binary(self.base, self.local, self.incoming):
+                d.update(base=_t(self.base), local_text=_t(self.local), incoming=_t(self.incoming))
+        elif full and self.action in ("update", "merge", "add", "delete"):
+            d["diff"] = _udiff(self.local, self.result, self.path)
+        return d
+
+
+def _h(b):
+    return sha256_bytes(b) if b is not None else None
+
+
+def _t(b):
+    return b.decode("utf-8", "replace") if b is not None else None
+
+
+def _udiff(a, b, path):
+    if _binary(a, b):
+        return "binary file %s changes" % path
+    return "".join(difflib.unified_diff(_t(a or b"").splitlines(True), _t(b or b"").splitlines(True),
+                                        "a/" + path if a is not None else "/dev/null", "b/" + path if b is not None else "/dev/null"))
+
+
+def _local(root, path):
+    """(bytes or None, mode or None, problem or None) of a destination in the working tree."""
+    try:
+        full = contained(root, path)
+    except InputError as e:
+        return None, None, str(e)
+    if os.path.islink(full) or (os.path.lexists(full) and not os.path.isfile(full)):
+        return None, None, "the path is a link or a folder, not a regular file"
+    if not os.path.exists(full):
+        return None, None, None
+    with open(full, "rb") as f:
+        return f.read(), git_mode(full), None
+
+
+def _write_file(full, data, mode):
+    """Write one file: a temporary file in the same folder, then a rename. mode None keeps the old mode (0644 for a new file)."""
+    d = os.path.dirname(full)
+    os.makedirs(d, exist_ok=True)
+    old = os.stat(full).st_mode & 0o777 if os.path.isfile(full) else None
+    perm = 0o755 if mode == "100755" else 0o644 if mode == "100644" else (old or 0o644)
+    fd, tmp = tempfile.mkstemp(prefix=".trx64mc-", dir=d)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, perm)
+        os.replace(tmp, full)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def _delete_file(full):
+    os.unlink(full)
+
+
+# ---------------------------------------------------------------------------------------------------------------- the plan
+
+
+def _scope_path(root, scope):
+    if not scope:
+        return os.path.join(root, sources.NAME)
+    check_rel(scope, "scope")
+    if "/" in scope:
+        raise InputError("scope %r is not a core id" % scope, field="scope")
+    return os.path.join(root, "cores", scope, sources.NAME)
+
+
+def _rel(root, p):
+    return os.path.relpath(p, root).replace(os.sep, "/")
+
+
+def _cores(root):
+    d = os.path.join(root, "cores")
+    return sorted(c for c in os.listdir(d) if os.path.isdir(os.path.join(d, c))) if os.path.isdir(d) else []
+
+
+def _prefix_pairs(files):
+    """(archive prefix, destination prefix) of each tracked file: what is left after their common trailing path parts."""
+    pairs = set()
+    for f in files:
+        a, b = f.from_.split("/"), f.to.split("/")
+        k = 0
+        while k < min(len(a), len(b)) and a[-1 - k] == b[-1 - k]:
+            k += 1
+        if k:
+            pairs.add(("/".join(a[:len(a) - k]), "/".join(b[:len(b) - k])))
+    return pairs
+
+
+def _place(pairs, frm):
+    """The destination of a new upstream file of a component, from where its tracked files went; None when that is not unique."""
+    best, targets = None, set()
+    for fp, tp in pairs:
+        if fp == "" or frm.startswith(fp + "/"):
+            if best is None or len(fp) > len(best):
+                best, targets = fp, {tp}
+            elif len(fp) == len(best):
+                targets.add(tp)
+    if best is None or len(targets) != 1:
+        return None
+    tp = targets.pop()
+    rest = frm[len(best) + 1:] if best else frm
+    return tp + "/" + rest if tp else rest
+
+
+class Plan:
+    def __init__(self, root, rel):
+        self.root, self.rel = root, rel
+        self.tracked = _tracked(root)
+        self.scopes = sources.load_all(root)
+        self.new_scopes = copy.deepcopy(self.scopes)
+        self.changed_scopes = set()
+        self.owners = {f.to: (p, src.id) for p, s in self.scopes.items() for src in s.sources for f in src.files}
+        self.changes, self.blocks, self.notices, self.selections, self.required, self.notes = [], [], [], [], [], []
+        self.pin = self.pin_from = self.pin_to = None
+        self.sdk_unknown = False
+        self.sdk_requirements = None
+        self._dest = {}
+
+    # -- bookkeeping
+    def block(self, cid, message, path=None):
+        self.blocks.append({"id": cid, "message": message, "path": path})
+
+    def notice(self, cid, message, path=None):
+        self.notices.append({"id": cid, "message": message, "path": path})
+
+    def tracked_ids(self):
+        out = []
+        for s in self.scopes.values():
+            for src in s.sources:
+                if src.id not in out:
+                    out.append(src.id)
+        return out
+
+    def change(self, path, selection, base, base_mode, incoming, incoming_mode, notice=False, owner=None):
+        c = Change(path, selection, base, base_mode, incoming, incoming_mode, notice)
+        self.changes.append(c)
+        if path in self._dest:
+            c.conflict("overlap", "also written by %s (one owner per destination)" % self._dest[path])
+            return c
+        self._dest[path] = selection
+        if path in self.owners and self.owners[path] != owner:
+            c.conflict("owned", "already owned by %s in %s" % (self.owners[path][1], _rel(self.root, self.owners[path][0])))
+            return c
+        c.local, c.local_mode, problem = _local(self.root, path)
+        if problem:
+            c.conflict("occupied", problem)
+            return c
+        if c.local is not None and self.tracked is not None and path not in self.tracked:
+            c.untracked = True
+        c.decide()
+        return c
+
+    @property
+    def unresolved(self):
+        return [c for c in self.changes if c.action == "conflict"]
+
+    @property
+    def blocked(self):
+        return bool(self.blocks or self.unresolved)
+
+    @property
+    def writes(self):
+        return [c for c in self.changes if c.action in ("add", "update", "merge", "delete", "mode")]
+
+    @property
+    def empty(self):
+        return not self.writes and self.pin is None and not self.changed_scopes
+
+    # -- a tracked selection
+    def plan_source(self, scope_p, i, src):
+        found = self.rel.newest(src)
+        sel = {"id": src.id, "scope": _rel(self.root, scope_p), "from": src.release, "to": src.release, "requested": True}
+        self.selections.append(sel)
+        if not found:
+            self.notice(src.id, "%s is at the newest release in the store (%s)" % (src.id, src.release), _rel(self.root, scope_p))
+            return
+        idx, comp = found
+        sel["to"] = idx.release
+        base_idx = self.rel.find(src.release, src.repository, src.archive_sha256)
+        archive = base_idx.archive if base_idx else "trx64-%s.tar.gz" % src.release
+        try:
+            base = _read_archive(self.rel.store, archive, src.archive_sha256, [f.from_ for f in src.files])
+        except StoreError as e:
+            return self.block("base", "%s: the pristine base %s cannot be verified: %s. Put the matching archive (sha256 %s) into the "
+                              "store, or detach the component (trx64mc-cli detach %s)" % (src.id, src.release, e, src.archive_sha256, src.id),
+                              e.artifact)
+        bad = [f.to for f in src.files if f.from_ not in base or sha256_bytes(base[f.from_]) != f.sha256]
+        if bad:
+            return self.block("base", "%s: the pristine base %s does not hold the recorded bytes of %s. Offer the matching archive or "
+                              "detach the component" % (src.id, src.release, ", ".join(bad)), bad[0])
+        try:
+            inc = _read_archive(self.rel.store, idx.archive, idx.archive_sha256, [f.path for f in comp.files])
+        except StoreError as e:
+            return self.block("incoming", "%s: the release %s cannot be verified: %s" % (src.id, idx.release, e), e.artifact)
+        bad = [f.path for f in comp.files if f.path not in inc or sha256_bytes(inc[f.path]) != f.sha256]
+        if bad:
+            return self.block("incoming", "%s: the archive of %s does not match its index at %s" % (src.id, idx.release, ", ".join(bad)))
+        new_by_from = {f.path: f for f in comp.files}
+        notices = set(comp.licence_files)
+        base_comp = base_idx.get(_comp_id(src.id)) if base_idx else None
+        base_from = {f.path for f in base_comp.files} if base_comp else {f.from_ for f in src.files}
+        owner = (scope_p, src.id)
+        new = Source(src.id, idx.release, idx.repository, idx.commit, idx.archive_sha256, [])
+        for f in src.files:
+            nf = new_by_from.get(f.from_)
+            self.change(f.to, src.id, base[f.from_], f.mode, inc[nf.path] if nf else None, nf.mode if nf else None,
+                        notice=f.from_ in notices, owner=owner)
+            if nf:
+                new.files.append(SourceFile(f.from_, f.to, nf.sha256, nf.mode))
+        tracked_from = {f.from_ for f in src.files}
+        pairs = _prefix_pairs(src.files)
+        for nf in comp.files:
+            if nf.path in tracked_from or nf.path in base_from:       # tracked, or not imported on purpose: stays as it is
+                continue
+            dest = _place(pairs, nf.path)
+            if dest is None:
+                self.block("place", "%s: the new upstream file %s has no unique destination; add it by hand" % (src.id, nf.path))
+                continue
+            self.change(dest, src.id, None, None, inc[nf.path], nf.mode, notice=nf.path in notices, owner=owner)
+            new.files.append(SourceFile(nf.path, dest, nf.sha256, nf.mode))
+        self.new_scopes[scope_p].sources[i] = new
+        self.changed_scopes.add(scope_p)
+        sel["provenance"] = sources.to_dict(Sources([new]))["source"][0]
+        if base_comp is not None and sorted(base_comp.provides) != sorted(comp.provides):
+            sel["provides_changed"] = True
+
+    # -- the SDK
+    def plan_sdk(self):
+        p = os.path.join(self.root, PIN)
+        if not os.path.isfile(p):
+            raise InputError("sdk: the project has no sdk.pin", path=PIN)
+        with open(p, "rb") as f:
+            cur = f.read()
+        self.pin_from = _pin_fields(cur).get("sdk_release", "")
+        new = self.rel.newer_sdk(self.pin_from)
+        sel = {"id": "sdk", "scope": "", "from": self.pin_from, "to": self.pin_from, "requested": True, "consumers": _cores(self.root)}
+        self.selections.append(sel)
+        if not new:
+            self.notice("sdk", "sdk.pin is at the newest SDK release in the store (%s)" % self.pin_from, PIN)
+            return
+        data = self.rel.sdks[new]
+        if _pin_fields(data).get("sdk_release") != new:
+            return self.block("sdk", "the store's %s.sdk.pin names another release" % new, PIN)
+        if self.tracked is not None and PIN not in self.tracked:
+            return self.block("sdk", "sdk.pin is not tracked by git, so git could not restore it", PIN)
+        self.pin, self.pin_to, sel["to"] = data, new, new
+
+    # -- requirements and the additions they need
+    def provided(self):
+        out = []
+        for s in self.new_scopes.values():
+            for src in s.sources:
+                if src.id.startswith("template:"):
+                    continue
+                idx = self.rel.find(src.release, src.repository, src.archive_sha256)
+                c = idx.get(src.id) if idx else None
+                if c:
+                    out += _parse_provides(c.provides)
+        cfg = os.path.join(self.root, "trx64.toml")
+        if os.path.isfile(cfg):
+            for t in tomlio.load(cfg).get("provides", []):
+                if isinstance(t, dict) and isinstance(t.get("id"), str):
+                    out.append({"id": t["id"], "major": t.get("major"), "minor": t.get("minor")})
+        return out
+
+    def check_requirements(self, named, accept_unknown):
+        """The SDK's service requirements against the providers after the plan. Returns the accepted additions [(KitIndex, Component)]
+        and the named ids they consumed."""
+        sdk_release = self.pin_to or _current_sdk(self.root)
+        changed = self.pin is not None or any(s.get("provides_changed") for s in self.selections)
+        if not sdk_release or not changed:
+            return [], set()
+        reqs = _requirements(sdk_release)
+        self.sdk_requirements = reqs
+        if reqs is None:
+            self.sdk_unknown = True
+            if self.pin is None:
+                self.notice("sdk-requirements", "the requirements of %s are unknown: the changed providers are not checked" % sdk_release)
+            elif accept_unknown:
+                self.notice("sdk-requirements", "the requirements of %s are unknown (accepted with --accept-unknown)" % sdk_release)
+            else:
+                self.block("sdk-requirements", "the requirements of %s are unknown: review the release, then rerun with --accept-unknown"
+                           % sdk_release)
+            return [], set()
+        provided = self.provided()
+        tracked = set(self.tracked_ids())
+        newest = self.rel.newest_components()
+        accepted, used = [], set()
+        for req in reqs:
+            if not _gaps([req], provided):
+                continue
+            cands = [(k, c) for cid, (k, c) in sorted(newest.items())
+                     if cid not in tracked and not cid.startswith("templates/") and not _gaps([req], _parse_provides(c.provides))]
+            chosen = [kc for kc in cands if kc[1].id in named]
+            gap = _gaps([req], provided)
+            if len(chosen) == 1:
+                accepted.append((chosen[0], req))
+                used.add(chosen[0][1].id)
+                provided += _parse_provides(chosen[0][1].provides)
+            elif len(cands) == 1:
+                k, c = cands[0]
+                self.required.append({"id": c.id, "release": k.release, "requirement": req, "gap": gap})
+                self.block("requires", "%s requires %s; %s (%s) provides it: name it in the selection to accept it"
+                           % (sdk_release, _req_text(req), c.id, k.release))
+            elif cands:
+                self.block("ambiguous", "%s requires %s; several components provide it: %s. Name one in the selection"
+                           % (sdk_release, _req_text(req), ", ".join(c.id for _, c in cands)))
+            else:
+                self.block("gap", "%s requires %s; the project and the store provide no match (%s)" % (sdk_release, _req_text(req), gap))
+        return accepted, used
+
+    def plan_addition(self, idx, cid, reason):
+        from . import gateware
+        try:
+            ip = gateware.resolve(idx, [cid], None, "")
+        except NotImplementedError:
+            return self.block("resolve", "%s cannot be planned: gateware.resolve (T342.02) is not delivered" % cid)
+        for a in ip.ambiguities:
+            self.block("ambiguous", "%s: %s" % (cid, a))
+        for n in ip.notes:
+            self.notes.append(str(n))
+        tracked = set(self.tracked_ids())
+        for pc in ip.components:
+            if pc.id in tracked:
+                continue
+            scope_p = _scope_path(self.root, pc.scope)
+            try:
+                data = _read_archive(self.rel.store, pc.archive, pc.archive_sha256, [f.from_ for f in pc.files])
+            except StoreError as e:
+                self.block("incoming", "%s: %s" % (pc.id, e), e.artifact)
+                continue
+            bad = [f.from_ for f in pc.files if f.from_ not in data or sha256_bytes(data[f.from_]) != f.sha256]
+            if bad:
+                self.block("incoming", "%s: the archive does not hold the planned bytes of %s" % (pc.id, ", ".join(bad)))
+                continue
+            src = Source(pc.id, pc.release, pc.repository, pc.commit, pc.archive_sha256,
+                         [SourceFile(f.from_, f.to, f.sha256, f.mode) for f in pc.files])
+            lic = set(idx.get(pc.id).licence_files) if idx.get(pc.id) else set()
+            for f in pc.files:
+                self.change(f.to, pc.id, None, None, data[f.from_], f.mode, notice=f.from_ in lic, owner=None)
+            self.new_scopes.setdefault(scope_p, Sources()).sources.append(src)
+            self.changed_scopes.add(scope_p)
+            self.selections.append({"id": pc.id, "scope": _rel(self.root, scope_p), "from": None, "to": pc.release,
+                                    "requested": pc.id == cid, "added_for": reason,
+                                    "provenance": sources.to_dict(Sources([src]))["source"][0]})
+
+    # -- output
+    def scope_files(self):
+        """[(path, Sources, existed)] of the scope files the plan writes."""
+        return [(p, self.new_scopes[p], os.path.exists(p)) for p in sorted(self.changed_scopes)]
+
+    def recovery(self):
+        restore = sorted(c.path for c in self.writes if c.local is not None)
+        remove = sorted(c.path for c in self.writes if c.local is None)
+        if self.pin is not None:
+            restore.append(PIN)
+        for p, _, existed in self.scope_files():
+            (restore if existed else remove).append(_rel(self.root, p))
+        return {"restore": restore, "remove": remove}
+
+    def to_dict(self, full=False):
+        return {"selections": self.selections, "paths": [c.to_dict(full) for c in self.changes if c.interesting],
+                "sdk": {"from": self.pin_from, "to": self.pin_to, "requirements_unknown": self.sdk_unknown,
+                        "requirements": self.sdk_requirements} if self.pin_from is not None else None,
+                "required_additions": self.required, "notes": self.notes, "blocked": self.blocked,
+                "unresolved": [c.path for c in self.unresolved] + [b["path"] or b["id"] for b in self.blocks],
+                "scope_files": [_rel(self.root, p) for p, _, _ in self.scope_files()], "recovery": self.recovery()}
+
+
+def _current_sdk(root):
+    p = os.path.join(root, PIN)
+    if not os.path.isfile(p):
+        return None
+    with open(p, "rb") as f:
+        return _pin_fields(f.read()).get("sdk_release")
+
+
+def _req_text(req):
+    return "%s %s.%s+" % (req.get("id"), req.get("major"), req.get("min_minor", 0)) if req.get("major") is not None else str(req.get("id"))
+
+
+def _expand(ids, tracked_ids):
+    out = []
+    for i in ids:
+        if i == "ci":
+            if "template:ci" not in tracked_ids:
+                raise InputError("ci: the project tracks no template:ci", field="ID")
+            add = ["template:ci"]
+        elif i == "tools":
+            add = [t for t in tracked_ids if t.startswith("template:") and t != "template:ci"]
+            if not add:
+                raise InputError("tools: the project tracks no template group besides ci", field="ID")
+        else:
+            add = [i]
+        out += [a for a in add if a not in out]
+    return out
+
+
+def make_plan(root, rel, ids, accept_unknown=False):
+    """The complete plan of a selection; writes nothing."""
+    p = Plan(root, rel)
+    tracked = p.tracked_ids()
+    named = set()
+    for sel in _expand(ids, tracked):
+        if sel == "sdk":
+            p.plan_sdk()
+            continue
+        matches = [(sp, i, src) for sp, s in p.scopes.items() for i, src in enumerate(s.sources) if src.id == sel]
+        if not matches:
+            named.add(sel)
+        for sp, i, src in matches:
+            p.plan_source(sp, i, src)
+    accepted, used = p.check_requirements(named, accept_unknown)
+    stray = sorted(named - used)
+    if stray:
+        raise InputError("%s: not tracked by this project and not needed by the plan (import it with `trx64mc-cli add`)" % ", ".join(stray),
+                         field="ID")
+    for (idx, comp), req in accepted:
+        p.plan_addition(idx, comp.id, "provides %s for %s" % (_req_text(req), p.pin_to or "the SDK"))
+    return p
+
+
+def _render(plan, r, full=False):
+    for b in plan.blocks:
+        r.check(b["id"], FAILED, b["message"], path=b["path"])
+    for n in plan.notices:
+        r.check(n["id"], NOTICE, n["message"], path=n["path"])
+    for s in plan.selections:
+        if s["from"] != s["to"]:
+            r.check("selection", OK, "%s: %s -> %s%s%s" % (s["id"], s["from"] or "(new)", s["to"],
+                                                          "" if s["requested"] else " (added: %s)" % s.get("added_for", "needed"),
+                                                          "; consumers: " + ", ".join(s["consumers"]) if s.get("consumers") else ""),
+                    path=s["scope"] or None)
+    for c in plan.changes:
+        if not c.interesting:
+            continue
+        what = "%s, local %s%s" % (c.selection, c.local_state, ", notice file" if c.notice else "")
+        if c.action == "conflict":
+            r.check("conflict", FAILED, "%s: %s%s" % (what, c.message, "\n" + c.preview if c.preview else ""), path=c.path, kind=c.kind)
+        elif c.action == "keep":
+            r.check("keep", OK, "%s: kept as it is" % what, path=c.path)
+        else:
+            msg = "%s: %s%s" % (what, c.action, " (mode %s)" % c.result_mode if c.action == "mode" else "")
+            if full and c.action != "mode":
+                msg += "\n" + _udiff(c.local, c.result, c.path)
+            r.check(c.action, OK, msg, path=c.path)
+    if plan.pin is not None:
+        reqs = plan.sdk_requirements
+        r.check("sdk.pin", OK, "%s -> %s (written after the working files); requires: %s" % (
+            plan.pin_from, plan.pin_to, "unknown" if reqs is None else ", ".join(_req_text(q) for q in reqs) or "nothing"), path=PIN)
+    for n in plan.notes:
+        r.check("integration", NOTICE, n)
+    r.data["plan"] = plan.to_dict(full)
+    if plan.unresolved:
+        r.step("reconcile the conflicting hunks yourself in a normal commit (data.plan.paths[] holds base, local and incoming), then rerun "
+               "the update; or detach the component (trx64mc-cli detach ID). Nothing was written")
+    if plan.required:
+        r.step("to accept the required additions: trx64mc-cli update %s" % " ".join(
+            [s["id"] for s in plan.selections if s["requested"]] + [a["id"] for a in plan.required]))
+
+
+def _recovery_steps(r, rec):
+    r.data["recovery"] = rec
+    r.step("review before staging anything: git status --short && git diff")
+    if rec["restore"]:
+        r.step("to abandon (or after a failed write) restore the changed tracked paths: git restore --source=HEAD --worktree -- "
+               + " ".join(shlex.quote(p) for p in rec["restore"]))
+    if rec["remove"]:
+        r.step("then remove the files the update created, each checked against the plan first: " + " ".join(shlex.quote(p) for p in rec["remove"]))
+    r.step("verify that `git status --short` is empty before retrying; preserve later work before restoring anything")
+
+
+def _apply(root, plan, r):
+    """Working files, then sdk.pin, then the scope files. Stops at the first I/O error and names the path."""
+    written, cur = [], None
+    try:
+        for c in sorted(plan.writes, key=lambda c: c.path):
+            cur = c.path
+            full = contained(root, c.path)
+            if c.result is None:
+                _delete_file(full)
+            else:
+                _write_file(full, c.result, c.result_mode)
+            written.append(c.path)
+        if plan.pin is not None:
+            cur = PIN
+            _write_file(os.path.join(root, PIN), plan.pin, None)
+            written.append(PIN)
+        for p, s, _ in plan.scope_files():
+            cur = _rel(root, p)
+            contained(root, cur)
+            sources.write(p, s)
+            written.append(cur)
+    except (OSError, InputError) as e:
+        r.check("write", FAILED, "the update stopped at %s: %s. The plan above is what was meant; follow the recovery steps" % (cur, e), path=cur)
+    r.data["written"] = written
+    if r.status != FAILED:
+        r.check("applied", OK, "%d paths written; review, test and commit yourself (nothing is staged or committed)" % len(written))
+    _recovery_steps(r, plan.recovery())
+
+
+# ---------------------------------------------------------------------------------------------------------------- commands
+
+
+def _args_root(args):
+    root = os.path.abspath(args.root)
+    if not os.path.isdir(root):
+        raise InputError("no folder %s" % args.root, field="root", path=args.root)
+    return root
+
+
+def _args_store(args):
+    return Releases(args.store or os.environ.get("TRX64MC_STORE"))
+
+
+def _interactive(args):
+    return not getattr(args, "non_interactive", False) and sys.stdin.isatty()
+
+
+def _ask(question):
+    say(question)
+    try:
+        return input().strip()
+    except EOFError:
+        return ""
+
+
+def _yes(question):
+    return _ask(question + " [y/N]").lower() in ("y", "yes")
+
+
+def _outdated(args):
+    root, rel = _args_root(args), _args_store(args)
+    r = Report("outdated")
+    items = []
+    for scope_p, s in sources.load_all(root).items():
+        for src in s.sources:
+            found = rel.newest(src)
+            diverged = []
+            for f in src.files:
+                local, _, _ = _local(root, f.to)
+                if local is None or sha256_bytes(local) != f.sha256:
+                    diverged.append(f.to)
+            item = {"id": src.id, "scope": _rel(root, scope_p), "current": src.release, "latest": src.release, "changed": [],
+                    "added": [], "diverged": diverged}
+            if found:
+                idx, comp = found
+                new = {f.path: f.sha256 for f in comp.files}
+                item["latest"] = idx.release
+                item["changed"] = [f.to for f in src.files if new.get(f.from_) != f.sha256]
+                item["added"] = sorted(set(new) - {f.from_ for f in src.files})
+            items.append(item)
+    pin = os.path.join(root, PIN)
+    if os.path.isfile(pin):
+        with open(pin, "rb") as f:
+            cur = _pin_fields(f.read()).get("sdk_release", "")
+        new = rel.newer_sdk(cur)
+        items.append({"id": "sdk", "scope": "", "current": cur, "latest": new or cur, "changed": [PIN] if new else [], "added": [],
+                      "diverged": [], "consumers": _cores(root)})
+    for it in items:
+        newer = it["latest"] != it["current"]
+        r.check(it["id"], NOTICE if newer else OK,
+                "%s -> %s: %d changed upstream, %d new upstream, %d locally diverged" % (it["current"], it["latest"], len(it["changed"]),
+                                                                                     len(it["added"]), len(it["diverged"]))
+                if newer else "%s is the newest (%d locally diverged)" % (it["current"], len(it["diverged"])), path=it["scope"] or None)
+    if not items:
+        r.check("nothing-tracked", NOTICE, "the project tracks no source history and no sdk.pin: nothing can be updated")
+    r.data = {"store": rel.directory, "items": items}
+    if any(it["latest"] != it["current"] for it in items):
+        r.step("preview one: trx64mc-cli diff ID; apply: trx64mc-cli update ID ... (from a clean git checkout)")
+    return r
+
+
+def _diff(args):
+    root, rel = _args_root(args), _args_store(args)
+    plan = make_plan(root, rel, [args.id], accept_unknown=True)
+    r = Report("diff")
+    _render(plan, r, full=True)
+    for c in r.checks:                  # a preview: what would fail an update is a notice here
+        if c["status"] == FAILED:
+            c["status"] = NOTICE
+    return r
+
+
+def _update(args):
+    root, rel = _args_root(args), _args_store(args)
+    interactive = _interactive(args)
+    ids = list(args.ids)
+    r = Report("update")
+    if not ids:
+        choices = [c for c in _outdated(args).data["items"] if c["latest"] != c["current"]]
+        r.data["choices"] = choices
+        if not choices:
+            r.check("up-to-date", OK, "nothing newer in the store")
+            return r
+        if not interactive:
+            for c in choices:
+                r.check("choice", NOTICE, "%s: %s -> %s" % (c["id"], c["current"], c["latest"]), path=c["scope"] or None)
+            r.step("select: trx64mc-cli update ID ... (ids above; also sdk, tools, ci)")
+            return r
+        for c in choices:
+            say("  %s: %s -> %s" % (c["id"], c["current"], c["latest"]))
+        ids = _ask("Select the updates (ids separated by spaces, empty = none):").split()
+        if not ids:
+            r.check("nothing-selected", NOTICE, "nothing selected, nothing written")
+            return r
+    if not args.dry_run:
+        probs = precondition(root)
+        if probs:
+            _precondition_report(r, probs)
+            return r
+    plan = make_plan(root, rel, ids, args.accept_unknown)
+    while interactive and plan.required and not args.dry_run:
+        take = [a["id"] for a in plan.required if _yes("%s also needs %s (%s). Take it?" % (" ".join(ids), a["id"], _req_text(a["requirement"])))]
+        if len(take) != len(plan.required) or any(t in ids for t in take):
+            break
+        ids += take
+        plan = make_plan(root, rel, ids, args.accept_unknown)
+    _render(plan, r)
+    if plan.blocked or args.dry_run:
+        if not plan.blocked:
+            r.check("dry-run", NOTICE, "nothing written (--dry-run)")
+        return r
+    if plan.empty:
+        r.check("up-to-date", OK, "nothing to change")
+        return r
+    if interactive:
+        emit_plan = Report("update")
+        _render(plan, emit_plan)
+        for c in emit_plan.checks:
+            say("%-7s %s%s: %s" % (c["status"], c["id"], " (%s)" % c["path"] if c.get("path") else "", c["message"]))
+        if not _yes("Apply this plan?"):
+            r.check("declined", NOTICE, "the plan was declined; nothing written")
+            return r
+    _apply(root, plan, r)
+    return r
 
 
 def apply_import(root, plan, store):
     """Write an ImportPlan (plans.py): verify every pristine file against the archive from the store, refuse occupied or escaping
     destinations, write the files, then each scope's trx64.sources.toml last. Returns a report.Report. Interface for T342.01 and
-    T342.02 (add); owner T342.04."""
-    raise NotImplementedError("T342.04")
+    T342.02 (add); owner T342.04. No git precondition (initial import)."""
+    r = Report("import")
+    for a in plan.ambiguities:
+        r.check("ambiguity", FAILED, str(a))
+    for n in plan.notes:
+        r.check("integration", NOTICE, str(n))
+    scopes = sources.load_all(root)
+    owners = {f.to: (p, src.id) for p, s in scopes.items() for src in s.sources for f in src.files}
+    seen, writes, new_scopes = {}, [], {}
+    for pc in plan.components:
+        try:
+            scope_p = _scope_path(root, pc.scope)
+        except InputError as e:
+            r.check("scope", FAILED, "%s: %s" % (pc.id, e), field="scope")
+            continue
+        existing = scopes.get(scope_p) or Sources()
+        if any(src.id == pc.id for src in existing.sources):
+            r.check("tracked", FAILED, "%s is already tracked in %s: use update" % (pc.id, _rel(root, scope_p)))
+            continue
+        try:
+            data = _read_archive(store, pc.archive, pc.archive_sha256, [f.from_ for f in pc.files])
+        except StoreError as e:
+            r.check("store", FAILED, "%s: %s" % (pc.id, e), path=e.artifact)
+            continue
+        for f in pc.files:
+            b = data.get(f.from_)
+            if b is None or sha256_bytes(b) != f.sha256:
+                r.check("verify", FAILED, "%s: %s in %s does not have the planned sha256" % (pc.id, f.from_, pc.archive), path=f.to)
+                continue
+            try:
+                full = contained(root, f.to, "to")
+            except InputError as e:
+                r.check("path", FAILED, "%s: %s" % (pc.id, e), path=f.to)
+                continue
+            if f.to in seen:
+                r.check("overlap", FAILED, "%s and %s both write %s" % (seen[f.to], pc.id, f.to), path=f.to)
+            elif f.to in owners:
+                r.check("owned", FAILED, "%s is already owned by %s" % (f.to, owners[f.to][1]), path=f.to)
+            elif os.path.lexists(full):
+                r.check("occupied", FAILED, "%s: %s exists; an import never overwrites" % (pc.id, f.to), path=f.to)
+            seen[f.to] = pc.id
+            writes.append((f.to, full, b, f.mode))
+        new_scopes.setdefault(scope_p, copy.deepcopy(existing)).sources.append(
+            Source(pc.id, pc.release, pc.repository, pc.commit, pc.archive_sha256, [SourceFile(f.from_, f.to, f.sha256, f.mode) for f in pc.files]))
+    r.data = {"plan": [{"id": pc.id, "release": pc.release, "scope": pc.scope, "requested": pc.requested,
+                        "files": [f.to for f in pc.files]} for pc in plan.components], "written": []}
+    if r.status == FAILED:
+        r.step("nothing was written")
+        return r
+    cur = None
+    try:
+        for rel_, full, b, mode in sorted(writes):
+            cur = rel_
+            _write_file(full, b, mode)
+            r.data["written"].append(rel_)
+        for p in sorted(new_scopes):
+            cur = _rel(root, p)
+            sources.write(p, new_scopes[p])
+            r.data["written"].append(cur)
+    except OSError as e:
+        r.check("write", FAILED, "the import stopped at %s: %s; remove the files listed in data.written by hand" % (cur, e), path=cur)
+        return r
+    r.check("imported", OK, "%d components, %d files" % (len(plan.components), len(writes)))
+    return r
+
+
+# ---------------------------------------------------------------------------------------------------------------- adoption
+
+
+def _read_lock(path):
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            p = line.split()
+            if len(p) != 3 or not re.match(r"^[0-9a-f]{64}$", p[2]):
+                raise InputError("%s:%d: not `<stage path>  <foundation file>  <sha256>`" % (path, n), path=path)
+            check_rel(p[0], "stage path")
+            check_rel(p[1], "foundation file")
+            rows.append((p[0], p[1], p[2]))
+    return rows
+
+
+def _history_sha256(root, path):
+    """The sha256 of every committed version of path (git log of HEAD)."""
+    r = _git(root, "log", "--format=%H", "HEAD", "--", path)
+    out = set()
+    for c in r.stdout.split() if r.returncode == 0 else []:
+        b = subprocess.run(["git", "-C", root, "show", "%s:./%s" % (c, path)], capture_output=True)
+        if b.returncode == 0:
+            out.add(sha256_bytes(b.stdout))
+    return out
+
+
+def _template_dest(comp, path):
+    for base in ("blocks/%s/" % comp.id, "%s/" % comp.id):
+        if path.startswith(base):
+            return path[len(base):]
+    return None
+
+
+class Adoption:
+    def __init__(self, root, rel, core):
+        self.root, self.rel, self.core = root, rel, core
+        self.writes, self.removes, self.unmanaged, self.shared, self.collisions, self.missing = [], [], [], [], [], []
+        self.core_sources, self.root_sources = Sources(), None
+        self.before, self.after = {}, {}
+
+    def pristine(self, commit, ff, sha):
+        """(bytes, (KitIndex, Component) or None) of a lock row: a kit archive in the store that holds the pinned bytes, else the legacy
+        cache (build/foundation/<commit>/blocks or $TRX_FOUNDATION_CACHE), each verified against the lock's sha256."""
+        frm = "blocks/" + ff
+        for k in sorted(self.rel.kits, key=lambda k: _vkey(k.release)[1], reverse=True):
+            for c in k.components:
+                if any(f.path == frm and f.sha256 == sha for f in c.files):
+                    try:
+                        b = _read_archive(self.rel.store, k.archive, k.archive_sha256, [frm]).get(frm)
+                    except StoreError:
+                        continue
+                    if b is not None and sha256_bytes(b) == sha:
+                        return b, (k, c)
+        cache = os.environ.get("TRX_FOUNDATION_CACHE") or os.path.join(self.root, "build", "foundation")
+        p = os.path.join(cache, commit, "blocks", *ff.split("/"))
+        if os.path.isfile(p) and sha256_file(p) == sha:
+            with open(p, "rb") as f:
+                return f.read(), None
+        return None, None
+
+    def run(self, tracked):
+        root, core = self.root, self.core
+        pin = tomlio.load(os.path.join(root, "blocks.pin"))
+        repo, commit, alias = pin.get("repository", ""), pin.get("commit", ""), pin.get("override_alias", {})
+        rows = _read_lock(os.path.join(root, "cores", core, "blocks.lock"))
+        owners = {f.to: (p, src.id) for p, s in sources.load_all(root).items() for src in s.sources for f in src.files}
+        # the overrides: cores/<id>/override/<folder>/<path> -> <stage path of folder>/<path>
+        overrides = {}
+        odir = os.path.join(root, "cores", core, "override")
+        for dp, dns, fns in os.walk(odir):
+            dns.sort()
+            for fn in sorted(fns):
+                full = os.path.join(dp, fn)
+                rel = os.path.relpath(full, odir).replace(os.sep, "/")
+                folder, _, rest = rel.partition("/")
+                if folder not in alias or not rest:
+                    self.collisions.append("cores/%s/override/%s: %s is no folder of blocks.pin [override_alias]; map it by hand" % (core, rel, folder))
+                    continue
+                overrides[alias[folder] + "/" + rest] = full
+                self.removes.append(_rel(root, full))
+        # the effective version of every staged file, with the override's precedence
+        effective = {}          # stage path -> (bytes, mode, pristine sha or None, (KitIndex, Component) or None, foundation file)
+        for stage, ff, sha in rows:
+            b, kc = self.pristine(commit, ff, sha)
+            if b is None:
+                self.missing.append("%s (%s, sha256 %s): neither a kit release in the store nor the legacy cache of %s holds it" % (stage, ff, sha, commit))
+                continue
+            if stage in overrides:
+                with open(overrides[stage], "rb") as f:
+                    effective[stage] = (f.read(), git_mode(overrides[stage]), sha, kc, ff)
+            else:
+                mode = next((f.mode for f in kc[1].files if f.path == "blocks/" + ff), "100644") if kc else "100644"
+                effective[stage] = (b, mode, sha, kc, ff)
+        for stage, full in overrides.items():
+            if stage not in effective:
+                with open(full, "rb") as f:
+                    effective[stage] = (f.read(), git_mode(full), None, None, None)
+                self.unmanaged.append({"path": stage, "reason": "an override that adds a file (custom code, kept unmanaged)"})
+        # the other cores that stage the same paths
+        for other in _cores(root):
+            lock = os.path.join(root, "cores", other, "blocks.lock")
+            if other != core and os.path.isfile(lock):
+                for stage, _, _ in _read_lock(lock):
+                    if stage in effective:
+                        self.shared.append({"path": stage, "with": other})
+        # destinations: the stage paths, so the compile list and every relative path stay as they were
+        by_comp = {}
+        for stage in sorted(effective):
+            b, mode, sha, kc, ff = effective[stage]
+            self.before[stage] = sha256_bytes(b)
+            try:
+                full = contained(root, stage)
+            except InputError as e:
+                self.collisions.append("%s: %s" % (stage, e))
+                continue
+            exists = os.path.lexists(full)
+            cur = None
+            if exists and os.path.isfile(full) and not os.path.islink(full):
+                with open(full, "rb") as f:
+                    cur = f.read()
+            if stage in owners:
+                if cur == b:
+                    self.unmanaged.append({"path": stage, "reason": "already owned by %s in %s (shared; left to that owner)"
+                                           % (owners[stage][1], _rel(root, owners[stage][0]))})
+                else:
+                    self.collisions.append("%s: owned by %s with other bytes; map it by hand" % (stage, owners[stage][1]))
+                continue
+            if exists and (cur != b or (tracked is not None and stage not in tracked)):
+                self.collisions.append("%s: the repository already has a different or untracked file there; move it or map it by hand" % stage)
+                continue
+            if not exists:
+                self.writes.append((stage, b, mode))
+            if sha is None:
+                continue
+            if kc is None:
+                self.unmanaged.append({"path": stage, "reason": "no kit release in the store holds the pinned bytes (legacy cache only)"})
+                continue
+            by_comp.setdefault("/".join(ff.split("/")[:2]), []).append((stage, ff, sha))
+        # provenance: per component the newest kit release that holds every pinned file of this core
+        for cid, files in sorted(by_comp.items()):
+            hit = None
+            for k in sorted(self.rel.kits, key=lambda k: _vkey(k.release)[1], reverse=True):
+                c = k.get(cid)
+                if k.repository == repo and c and all(any(f.path == "blocks/" + ff and f.sha256 == sha for f in c.files) for _, ff, sha in files):
+                    hit = (k, c)
+                    break
+            if not hit:
+                for stage, _, _ in files:
+                    self.unmanaged.append({"path": stage, "reason": "no single kit release holds all pinned files of %s" % cid})
+                continue
+            k, c = hit
+            modes = {f.path: f.mode for f in c.files}
+            self.core_sources.sources.append(Source(cid, k.release, k.repository, k.commit, k.archive_sha256,
+                                                    [SourceFile("blocks/" + ff, stage, sha, modes["blocks/" + ff]) for stage, ff, sha in files]))
+        self.removes.append("cores/%s/blocks.lock" % core)
+        self.adopt_templates(tracked)
+
+    def adopt_templates(self, tracked):
+        """Root template groups, mapped only from a proven baseline: a committed version of the file equals the template's pristine bytes."""
+        root = self.root
+        rp = os.path.join(root, sources.NAME)
+        existing = sources.load(rp) if os.path.exists(rp) else None
+        have = {s.id for s in existing.sources} if existing else set()
+        owned = {f.to for s in sources.load_all(root).values() for src in s.sources for f in src.files}
+        groups = {}
+        for k in self.rel.kits:
+            for c in k.components:
+                if c.id.startswith("templates/"):
+                    groups.setdefault(c.id, []).append((k, c))
+        if not groups:
+            self.unmanaged.append({"path": "", "reason": "no template release in the store: scripts and workflows stay unmanaged"})
+        new = []
+        for cid in sorted(groups):
+            sid = "template:" + cid[len("templates/"):]
+            if sid in have:
+                continue
+            present, proven = set(), None
+            for k, c in sorted(groups[cid], key=lambda kc: _vkey(kc[0].release)[1], reverse=True):
+                files = []
+                for f in c.files:
+                    dest = _template_dest(c, f.path)
+                    if not dest or dest in owned or not os.path.isfile(os.path.join(root, *dest.split("/"))):
+                        continue
+                    if tracked is not None and dest not in tracked:
+                        continue
+                    present.add(dest)
+                    if f.sha256 in _history_sha256(root, dest):
+                        files.append(SourceFile(f.path, dest, f.sha256, f.mode))
+                if files and proven is None:
+                    proven = Source(sid, k.release, k.repository, k.commit, k.archive_sha256, files)
+            got = {f.to for f in proven.files} if proven else set()
+            for dest in sorted(present - got):
+                self.unmanaged.append({"path": dest, "reason": "%s: no committed version equals an original template (missing original)" % sid})
+            if proven:
+                new.append(proven)
+        if new:
+            self.root_sources = (copy.deepcopy(existing) if existing else Sources())
+            self.root_sources.sources += new
+
+
+def _adopt(args):
+    root, rel = _args_root(args), _args_store(args)
+    core = args.core
+    check_rel(core, "core")
+    r = Report("adopt")
+    lock = os.path.join(root, "cores", core, "blocks.lock")
+    scope = os.path.join(root, "cores", core, sources.NAME)
+    if os.path.exists(scope):
+        r.check("adopted", NOTICE, "cores/%s is already under source history (%s): nothing to do" % (core, _rel(root, scope)))
+        return r
+    if not os.path.isfile(lock) or not os.path.isfile(os.path.join(root, "blocks.pin")):
+        raise InputError("cores/%s has no blocks.lock or the repository no blocks.pin: not a legacy pin-model core" % core, field="core")
+    if not args.dry_run:
+        probs = precondition(root)
+        if probs:
+            _precondition_report(r, probs)
+            return r
+    head = _git(root, "rev-parse", "HEAD")
+    sdk_release = _current_sdk(root)
+    a = Adoption(root, rel, core)
+    a.run(_tracked(root))
+    for m in a.missing:
+        r.check("base", FAILED, m)
+    for c in a.collisions:
+        r.check("collision", FAILED, c)
+    for s in a.shared:
+        r.check("shared", NOTICE, "%s is also staged by core %s; its build keeps reading its own lock" % (s["path"], s["with"]), path=s["path"])
+    for u in a.unmanaged:
+        r.check("unmanaged", NOTICE, u["reason"], path=u["path"] or None)
+    others = [c for c in _cores(root) if c != core and os.path.isfile(os.path.join(root, "cores", c, "blocks.lock"))]
+    r.data = {"core": core, "old_revision": head.stdout.strip() if head.returncode == 0 else None,
+              "sdk": {"release": sdk_release, "consumers": _cores(root)} if sdk_release else None,
+              "effective_before": a.before, "writes": [w[0] for w in a.writes], "removes": sorted(a.removes),
+              "unmanaged": a.unmanaged, "shared": a.shared, "blocks_pin_readers": others,
+              "sources": {_rel(root, scope): sources.to_dict(a.core_sources)}}
+    if a.root_sources:
+        r.data["sources"][sources.NAME] = sources.to_dict(a.root_sources)
+    if r.status == FAILED:
+        r.step("nothing was written: provide the missing base (the kit release or the legacy cache) or map the colliding paths, then rerun")
+        return r
+    if args.dry_run:
+        r.check("dry-run", NOTICE, "nothing written (--dry-run)")
+        return r
+    cur = None
+    try:
+        for stage, b, mode in a.writes:
+            cur = stage
+            _write_file(contained(root, stage), b, mode)
+        for p in sorted(a.removes):
+            cur = p
+            _delete_file(contained(root, p))
+        odir = os.path.join(root, "cores", core, "override")
+        for dp, _, _ in sorted(os.walk(odir, topdown=False)):
+            if not os.listdir(dp):
+                os.rmdir(dp)
+        cur = _rel(root, scope)
+        sources.write(scope, a.core_sources)
+        if a.root_sources:
+            cur = sources.NAME
+            sources.write(os.path.join(root, sources.NAME), a.root_sources)
+    except (OSError, InputError) as e:
+        r.check("write", FAILED, "adoption stopped at %s: %s" % (cur, e), path=cur)
+        r.step("restore with: git restore --source=HEAD --worktree -- . (only if you have no other work), then remove the new files listed in data.writes")
+        return r
+    a.after = {}
+    for stage in a.before:
+        full = os.path.join(root, *stage.split("/"))
+        a.after[stage] = sha256_file(full) if os.path.isfile(full) else None
+    r.data["effective_after"] = a.after
+    if a.after != a.before:
+        r.check("effective", FAILED, "the effective inputs differ after adoption: %s" % ", ".join(s for s in a.before if a.before[s] != a.after[s]))
+    else:
+        r.check("effective", OK, "the %d effective inputs of %s are byte-identical at their paths" % (len(a.before), core))
+    r.check("adopted", OK, "cores/%s: %d files under source history, %d unmanaged; blocks.lock and override/ removed"
+            % (core, sum(len(s.files) for s in a.core_sources.sources), len(a.unmanaged)))
+    if others:
+        r.step("blocks.pin stays: cores %s still build from it" % ", ".join(others))
+    r.step("the build of %s must now read the repository's files at their stage paths (T342.05's build), not blocks.lock" % core)
+    r.step("review with git status and git diff, compare the build, then commit the adoption as one commit: it is the rollback boundary "
+           "(git revert <commit> on a test branch returns to the legacy build)")
+    return r
