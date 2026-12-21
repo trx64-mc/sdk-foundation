@@ -20,7 +20,7 @@ used_by = [
 files = [
     "msx_tcface.sv",
 ]
-note = "Written for the MSX core (Jondalar/TRX64U-MC-MSX); replaces MSX_MiSTer's dev_TC8566AF with tc8566af and the TC half of fdd. Recorded differences to the vendored chain (FM, units 2 and 3, INT/DRQ) are in its header."
+note = "Written for the MSX core (Jondalar/TRX64U-MC-MSX); replaces MSX_MiSTer's dev_TC8566AF with tc8566af and the TC half of fdd. Recorded differences to the vendored chain (FM, units 2 and 3, INT/DRQ) are in its header. Not u765 (io-u765-fdc): that one reads EDSK track-info via sd_lba; this face takes plain .DSK sectors from the sector buffer it shares with io-wd279x-msx, behind the TC8566AF's MSX register layout."
 
 [origin]
 repository = "Jondalar/TRX64U-MC-MSX"

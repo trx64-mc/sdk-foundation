@@ -11,8 +11,8 @@ provides = [
 ]
 needs = [
     "clock:machine (msx_clk of reference-machines/msx)",
-    "block:cpu-z80-tv80",
-    "block:io-jt8255",
+    "source:TV80 Z80 (not a block here, cpu-z80-t80 is the same T80 lineage): Jondalar/TRX64U-MC-MSX @ 08e642cb4a935d45acd0eae9248e7a80ae3a77bc, cores/msx/vendor/msx_mister/rtl/peripheral/CPU/{tv80_alu,tv80a}.sv and cores/msx/rtl/patched/{tv80,tv80_mcode,tv80_reg}.sv",
+    "source:JT8255 PPI (not a block here, io-i8255 exists): Jondalar/TRX64U-MC-MSX @ 08e642cb4a935d45acd0eae9248e7a80ae3a77bc, cores/msx/vendor/msx_mister/rtl/peripheral/jt8255.v",
     "block:mapper-msx-slots",
     "block:sound-jt49",
     "block:sound-ym2413-ikaopll",

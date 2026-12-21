@@ -74,7 +74,7 @@ The TRX modules a large core carries beside its machine: register window, DMA/fr
 - [`timewarp-ring`](trx-services/timewarp-ring/block.toml): The time-warp ring engine: records machine state into DDR2 and replays it (TRX64's ring, F4 scrub).
 - [`trx-register-io`](trx-services/trx-register-io/block.toml): The TRX register window and system block every large core carries: application-visible registers, machine control, status.
 
-### cpus (13)
+### cpus (12)
 
 Processors: 6502 family, 65816, Z80 family, 68000 family, 6809, SPC700.
 
@@ -89,7 +89,6 @@ Processors: 6502 family, 65816, Z80 family, 68000 family, 6809, SPC700.
 - [`cpu-spc700`](cpus/cpu-spc700/block.toml): The SPC700 sound CPU of SNES_MiSTer.
 - [`cpu-t65`](cpus/cpu-t65/block.toml): T65: 6502 / 65C02 CPU in VHDL (Daniel Wallner and others). Four copies from different MiSTer cores; variants differ in small fixes.
 - [`cpu-z80-t80`](cpus/cpu-z80-t80/block.toml): T80: Z80 in VHDL (Daniel Wallner, MikeJ, Sorgelig). Copies of the Spectrum, C128 and Neo Geo cores; the Spectrum also has a GHDL-converted Verilog form (zx machine).
-- [`cpu-z80-tv80`](cpus/cpu-z80-tv80/block.toml): TV80: Z80 in SystemVerilog (Daniel Wallner's T80 as ported to TV80; top TV80a with MSX_MiSTer's R800 and CMOS inputs) of MSX_MiSTer; the MSX core's variants keep the register file in RAM and set X/Y (F5/F3) on IN r,(C), LD A,I and LD A,R.
 - [`cpu-z80n-t80n`](cpus/cpu-z80n-t80n/block.toml): T80N: the Z80N (Z80 with Next extensions) of the ZX Spectrum Next.
 
 ### video-chips (12)
@@ -124,12 +123,11 @@ Sound chips and audio units.
 - [`sound-ym2413-ikaopll`](sound-chips/sound-ym2413-ikaopll/block.toml): IKAOPLL (Raki): YM2413 (OPLL) FM sound chip in Verilog, the MSX-MUSIC / FM-PAC sound.
 - [`sound-zxnext-audio`](sound-chips/sound-zxnext-audio/block.toml): Audio of the ZX Spectrum Next: TurboSound (3 AY), SoundDrive, mixer, DAC, PWM, I2S.
 
-### io-chips (15)
+### io-chips (14)
 
 I/O chips: CIA, VIA, PIA, CRTC, PPI, floppy controllers, USB HID, peripherals.
 
 - [`io-i8255`](io-chips/io-i8255/block.toml): i8255 PPI (Sorgelig) of the CPC.
-- [`io-jt8255`](io-chips/io-jt8255/block.toml): JT8255 (Jose Tejada Gomez): i8255 PPI in Verilog, the MSX keyboard and slot-select port.
 - [`io-neogeo-system-chips`](io-chips/io-neogeo-system-chips/block.toml): Neo Geo system ASICs and glue: NEO-C1/D0/E0/F0/G0, PVC, SMA, ZMC, UPD4990 RTC, PCM, watchdog, system latch, plus the standard cells.
 - [`io-pia6520`](io-chips/io-pia6520/block.toml): Thomas Skibo's 6520 PIA (PET).
 - [`io-redip-cia-via`](io-chips/io-redip-cia-via/block.toml): reDIP-CIA (Dag Lem): 6526/8521 CIA and 6522 VIA cores with wrappers.
