@@ -103,13 +103,18 @@ def render_path(rel, toks):
 
 def tree_files(folder, toks, mode=None):
     """{project path: (bytes, mode)} of a template folder, rendered. Modes are set, not read: a wheel need not keep them (mode(rel) or
-    100644)."""
-    out = {}
+    100644). Two template files that render to one path (lib/@CORE_ID@.cc and lib/bmp.cc with the id bmp) stop init, naming the id."""
+    out, came = {}, {}
     for dp, dns, fns in os.walk(folder):
         dns[:] = sorted(d for d in dns if d != "__pycache__")
         for fn in sorted(fns):
             full = os.path.join(dp, fn)
-            rel = render_path(os.path.relpath(full, folder).replace(os.sep, "/"), toks)
+            raw = os.path.relpath(full, folder).replace(os.sep, "/")
+            rel = render_path(raw, toks)
+            if rel in out:
+                raise InputError("the templates %s and %s both become %s with the id %s: choose another id"
+                                 % (came[rel], raw, rel, toks.get("@CORE_ID@")), field="id", path=rel)
+            came[rel] = raw
             with open(full, "rb") as f:
                 out[rel] = (render(f.read(), toks), (mode(rel) if mode else None) or "100644")
     return out
@@ -300,6 +305,13 @@ class Plan:
         self._generated()
         self._collisions()
 
+    def _add(self, files):
+        """files into the plan; a path another part of the plan already writes stops init (exit 2) before anything is written."""
+        for rel, v in files.items():
+            if rel in self.files:
+                raise InputError("two parts of the plan write %s" % rel, field="path", path=rel)
+            self.files[rel] = v
+
     def _store_file(self, name, field):
         if not self.store:
             raise InputError("%s needs the release store: give --store DIR or set TRX64MC_STORE" % field, field="store")
@@ -309,7 +321,12 @@ class Plan:
         return p
 
     def _index(self, release, field):
-        return kitindex.load(self._store_file(release + "." + kitindex.NAME, field))
+        """The index of a release; an index whose release is another (a renamed file) is refused, naming field."""
+        p = self._store_file(release + "." + kitindex.NAME, field)
+        index = kitindex.load(p)
+        if index.release != release:
+            raise InputError("%s names the release %s, not %s" % (os.path.basename(p), index.release, release), field=field, path=p)
+        return index
 
     def _kit(self, interactive):
         a = self.a
@@ -367,7 +384,7 @@ class Plan:
             if n and c.id not in wired:
                 self.wiring.append("%s: %d of its files have no stage path; add the ones your build reads to cores/%s/%s" % (c.id, n, a.id, STAGE))
         if smap:
-            self.files["cores/%s/%s" % (a.id, STAGE)] = (tomlio.dumps({"schema": 1, "files": dict(sorted(smap.items()))}).encode(), "100644")
+            self._add({"cores/%s/%s" % (a.id, STAGE): (tomlio.dumps({"schema": 1, "files": dict(sorted(smap.items()))}).encode(), "100644")})
 
     def _templates(self):
         a = self.a
@@ -377,8 +394,8 @@ class Plan:
                                               "`trx64mc-cli update` cannot update tools/ or the workflow"))
             toks = {k: self.toks[k] for k in TEMPLATE_TOKENS}
             for g in groups:
-                for rel, v in tree_files(os.path.join(TEMPLATE_DIR, g), toks, lambda p: "100755" if p.endswith(".sh") else None).items():
-                    self.files[TEMPLATES[g] + rel] = v
+                self._add({TEMPLATES[g] + rel: v for rel, v in
+                           tree_files(os.path.join(TEMPLATE_DIR, g), toks, lambda p: "100755" if p.endswith(".sh") else None).items()})
             return
         index = self._index(a.tools, "tools")
         for g in groups:
@@ -398,10 +415,10 @@ class Plan:
     def _skeleton(self):
         a, t = self.a, self.toks
         tree = os.path.join(PROJECT_DIR, "tree")
-        self.files.update(tree_files(os.path.join(tree, "common"), t))
+        self._add(tree_files(os.path.join(tree, "common"), t))
         core = "cores/%s/" % a.id
         if a.profile == "standard":
-            self.files.update(tree_files(os.path.join(tree, "standard"), t))
+            self._add(tree_files(os.path.join(tree, "standard"), t))
         else:
             hdl = copy_folder(a.hdl, core + "rtl/", "hdl") if a.hdl else {}
             top = core + "rtl/layer2_%s.v" % a.id
@@ -411,15 +428,15 @@ class Plan:
                 self.wiring.append("cores/%s/layer2_%s.v: write the module layer2_%s with the host's port list "
                                    "(blocks/host-platform/large-core-host/contract/layer2_ports.txt)" % (a.id, a.id, a.id))
             rtl = [p[len(core):] for p in sorted(hdl) if p.startswith(core + "rtl/") and re.search(r"\.(v|sv|vhd|vhdl)$", p)]
-            self.files.update(tree_files(os.path.join(tree, "custom"), dict(t, **{"@RTL@": ", ".join('"%s"' % r for r in rtl)})))
-            self.files.update(hdl)
+            self._add(tree_files(os.path.join(tree, "custom"), dict(t, **{"@RTL@": ", ".join('"%s"' % r for r in rtl)})))
+            self._add(hdl)
             self.wiring.append("cores/%s/core.toml rtl lists your HDL in sorted order: put it in compile order" % a.id)
             self.wiring.append("cores/%s/%s: name every file your design reads outside cores/%s/ at the place the build reads it"
                                % (a.id, STAGE, a.id))
         if a.app == "standard":
-            self.files.update(tree_files(os.path.join(tree, "app"), t))
+            self._add(tree_files(os.path.join(tree, "app"), t))
         elif a.app == "custom":
-            self.files.update(copy_folder(a.app_source, core + "app/", "app_source"))
+            self._add(copy_folder(a.app_source, core + "app/", "app_source"))
         else:
             self.wiring.append("no app: tools/pack_core.sh needs cores/%s/app/ (sdk.toml, desc.toml) to make a .cor" % a.id)
 
@@ -430,15 +447,18 @@ class Plan:
                 pin = f.read()
             if pin_fields(pin).get("sdk_release") != a.sdk:
                 raise InputError("%s.sdk.pin names another release" % a.sdk, field="sdk")
-            self.files["sdk.pin"] = (pin, "100644")
+            problem = updates.pin_problem(pin)          # 03's offline checks, as 04 checks a candidate pin
+            if problem:
+                raise InputError("%s.sdk.pin does not pass sdk.restore's checks: %s" % (a.sdk, problem), field="sdk")
+            self._add({"sdk.pin": (pin, "100644")})
         cfg = ("# Repository settings (the sections core-example's tools/trx64cfg.py knows; a missing key takes its default).\n" +
                tomlio.dumps({"fork": {"name": a.name, "cores": [a.id]}, "vivado": {"host": "none", "image": "vivado-env:2024.1"},
                              "registry": {"publish": False}}))
-        self.files["trx64.toml"] = (cfg.encode(), "100644")
+        self._add({"trx64.toml": (cfg.encode(), "100644")})
         if self.wiring:
-            self.files["cores/%s/%s" % (a.id, WIRING)] = (
+            self._add({"cores/%s/%s" % (a.id, WIRING): (
                 ("# What init could not wire (T342.01 S2). doctor lists each entry as unresolved; delete an entry when it is done.\n" +
-                 tomlio.dumps({"schema": 1, "open": list(self.wiring)})).encode(), "100644")
+                 tomlio.dumps({"schema": 1, "open": list(self.wiring)})).encode(), "100644")})
 
     def answers_bytes(self):
         return ("# The answers this project was made from (trx64mc-cli init, schema 1). They replay the creation only; later changes go\n"

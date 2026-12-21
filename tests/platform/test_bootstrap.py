@@ -402,7 +402,7 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(checks(res, "answers"), [], "the same version replays without a notice")
         rc, out, err = support.run_cli(["init", "--answers", a, "--non-interactive", "--store", store, "again", "--dry-run"], cwd=d)
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("Plan: %s" % os.path.join(d, "again"), err)
+        self.assertIn("Plan: %s" % os.path.join(os.path.realpath(d), "again"), err)        # the child's cwd is the resolved path
         self.assertIn("import host-platform/large-core-host", err)
         self.assertFalse(os.path.exists(os.path.join(d, "again")))
 
@@ -472,6 +472,45 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(smap["schema"], 1)
         self.assertEqual(smap["files"]["host/top.v"], "blocks/host-platform/large-core-host/variants/core-example/top.v")
         self.assertEqual(len(smap["files"]), len(bootstrap.standard()["stage"]))
+
+    def test_s01_id_that_collides_with_a_template_file(self):
+        """The standard app's helper lib/bmp.cc and lib/@CORE_ID@.cc become one path with the id bmp: exit 2 naming it, no target. A path
+        two parts of the plan write stops init the same way."""
+        store = store_with_all(self)
+        d = support.tempdir(self)
+        a = write_answers(os.path.join(d, "a.toml"), id="bmp")
+        for more in ((), ("--dry-run",)):
+            with self.subTest(more=more):
+                res = self.init(d, a, "bmp", store, *more, expected=2)
+                self.assertEqual((res["checks"][0]["field"], res["checks"][0]["path"]), ("id", "cores/bmp/app/lib/bmp.cc"), res)
+                self.assertEqual(sorted(os.listdir(d)), ["a.toml"])
+        p = bootstrap.Plan.__new__(bootstrap.Plan)
+        p.files = {"README.md": (b"a", "100644")}
+        with self.assertRaises(bootstrap.InputError) as e:
+            p._add({"README.md": (b"b", "100644")})
+        self.assertEqual((e.exception.field, e.exception.path), ("path", "README.md"))
+
+    def test_s03_release_inputs_must_be_the_requested_release(self):
+        """An index renamed to another release's file name, and a pin 03 refuses: exit 2 naming the field, nothing created, --dry-run
+        included."""
+        def renamed(kind):
+            def change(store):
+                os.rename(os.path.join(store, "%s-1.0.0.kit-index.json" % kind), os.path.join(store, "%s-2.0.0.kit-index.json" % kind))
+                return {kind: "%s-2.0.0" % kind}
+            return change
+
+        def short_pin(store):
+            support.write(store, "sdk-1.0.0.sdk.pin", "sdk_release=sdk-1.0.0\n")
+            return {}
+        for field, change in (("kit", renamed("kit")), ("tools", renamed("tools")), ("sdk", short_pin)):
+            store = store_with_all(self)
+            d = support.tempdir(self)
+            a = write_answers(os.path.join(d, "a.toml"), **change(store))
+            for more in ((), ("--dry-run",)):
+                with self.subTest(field=field, more=more):
+                    res = self.init(d, a, "proj", store, *more, expected=2)
+                    self.assertEqual(res["checks"][0]["field"], field, res)
+                    self.assertEqual(sorted(os.listdir(d)), ["a.toml"])
 
     def test_s05_template_history_serves_update(self):
         """What 04 needs from init: the template groups' pristine history, so a later template release merges into the rendered files."""

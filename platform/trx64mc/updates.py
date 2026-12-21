@@ -217,9 +217,10 @@ def _requirements(rel, release):
     return sdk.requirements(p)
 
 
-def _pin_problem(data):
-    """Why 03 would refuse a candidate sdk.pin, or None. sdk.restore runs offline in an empty folder: its field and consistency checks
-    raise InputError; past them it stops with a StoreError, as the archive is never fetched offline."""
+def pin_problem(data):
+    """Why 03 would refuse an sdk.pin (bytes), or None; also init's check of the pin it copies (T342.01). sdk.restore runs offline in an
+    empty folder: its field and consistency checks raise InputError; past them it stops with a StoreError, as the archive is never fetched
+    offline."""
     from . import sdk
     with tempfile.TemporaryDirectory(prefix="trx64mc-pin-") as d:
         with open(os.path.join(d, PIN), "wb") as f:
@@ -675,7 +676,7 @@ class Plan:
         data = self.rel.sdks[new]
         if _pin_fields(data).get("sdk_release") != new:
             return self.block("sdk", "the store's %s.sdk.pin names another release" % new, PIN)
-        problem = _pin_problem(data)
+        problem = pin_problem(data)
         if problem:
             return self.block("sdk", "the store's %s.sdk.pin does not pass sdk.restore's checks: %s" % (new, problem), PIN)
         if self.tracked is not None and PIN not in self.tracked:

@@ -426,7 +426,7 @@ class TestUpdates(unittest.TestCase):
 
     def test_candidate_pin_passes_sdk_restore_checks(self):
         fx = Fixture(self)
-        self.assertEqual(updates._pin_problem(pin_text("sdk-1.0.0")), None)
+        self.assertEqual(updates.pin_problem(pin_text("sdk-1.0.0")), None)
         requirements(fx.store, {"sdk-1.1.0": []})
         with open(os.path.join(fx.store, "sdk-1.1.0.sdk.pin"), "wb") as f:
             f.write(b"\n".join(l for l in pin_text("sdk-1.1.0").split(b"\n") if not l.startswith(b"abi_major=")))
