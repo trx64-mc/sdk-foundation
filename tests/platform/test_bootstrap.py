@@ -473,6 +473,30 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(smap["files"]["host/top.v"], "blocks/host-platform/large-core-host/variants/core-example/top.v")
         self.assertEqual(len(smap["files"]), len(bootstrap.standard()["stage"]))
 
+    def test_s04_doctor_reports_malformed_project_files(self):
+        """doctor --json keeps its contract on malformed project files: a FAILED check naming file and field, never a traceback."""
+        d = support.tempdir(self)
+        support.write(d, "trx64.toml", "[fork]\ncores = 1\n")
+        rc, out, err = support.run_cli(["doctor", "--json", "--root", d])
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual([(c["status"], c["path"], c["field"]) for c in checks(json.loads(out), "cores")],
+                         [("failed", "trx64.toml", "fork.cores")])
+        support.write(d, "trx64.toml", '[fork]\ncores = ["x"]\n')
+        support.write(d, "cores/x/core.toml", "rtl = 1\n")
+        support.write(d, "cores/x/layer2_x.v", "module layer2_x; endmodule\n")
+        support.write(d, "cores/x/stage.toml", "schema = 1\nfiles = 1\n")
+        support.write(d, "cores/x/wiring.toml", "open = 1\n")
+        rc, out, err = support.run_cli(["doctor", "--json", "--root", d])
+        self.assertEqual(rc, 1, out + err)
+        doc = json.loads(out)
+        failed = {(c["id"], c.get("path"), c.get("field")) for c in doc["checks"] if c["status"] == "failed"}
+        for want in (("path", "cores/x/core.toml", "rtl"), ("stage", "cores/x/stage.toml", "files"), ("wiring", "cores/x/wiring.toml", "open")):
+            self.assertIn(want, failed, out)
+        self.assertEqual(checks(doc, "cores"), [])
+        support.write(d, "cores/x/stage.toml", "schema = 1\n")           # no [files] at all: not "0 staged files, OK"
+        rc, out, _ = support.run_cli(["doctor", "--json", "--root", d])
+        self.assertEqual([(c["status"], c["field"]) for c in checks(json.loads(out), "stage")], [("failed", "files")], out)
+
     def test_s01_id_that_collides_with_a_template_file(self):
         """The standard app's helper lib/bmp.cc and lib/@CORE_ID@.cc become one path with the id bmp: exit 2 naming it, no target. A path
         two parts of the plan write stops init the same way."""

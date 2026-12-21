@@ -718,9 +718,10 @@ def _doctor(args):
 
 def _doctor_paths(r, root, cfg):
     fork = cfg.get("fork") if isinstance(cfg.get("fork"), dict) else {}
-    cores = [c for c in fork.get("cores", []) if isinstance(c, str) and answers_mod.ID.match(c)]
-    if not cores or len(cores) != len(fork.get("cores", [])):
-        r.check("cores", FAILED, "trx64.toml [fork] cores must list core ids", path="trx64.toml")
+    listed = fork.get("cores") if isinstance(fork.get("cores"), list) else []
+    cores = [c for c in listed if isinstance(c, str) and answers_mod.ID.match(c)]
+    if not cores or len(cores) != len(listed):
+        r.check("cores", FAILED, "trx64.toml [fork] cores must be a list of core ids", path="trx64.toml", field="fork.cores")
     for cid in cores:
         core = "cores/%s/" % cid
         for rel in ("core.toml", "layer2_%s.v" % cid):
@@ -728,7 +729,11 @@ def _doctor_paths(r, root, cfg):
                 r.check("path", FAILED, "%s%s is missing" % (core, rel), path=core + rel)
         if _exists(root, core + "core.toml"):
             try:
-                for rel in tomlio.load(os.path.join(root, core, "core.toml")).get("rtl", []):
+                rtl = tomlio.load(os.path.join(root, core, "core.toml")).get("rtl", [])
+                if not isinstance(rtl, list) or not all(isinstance(x, str) for x in rtl):
+                    r.check("path", FAILED, "%score.toml rtl must be a list of paths" % core, path=core + "core.toml", field="rtl")
+                    rtl = []
+                for rel in rtl:
                     if not _exists(root, core + rel):
                         r.check("path", FAILED, "core.toml rtl names %s%s, which is missing" % (core, rel), path=core + rel)
             except InputError as e:
@@ -736,14 +741,18 @@ def _doctor_paths(r, root, cfg):
         if _exists(root, core + STAGE):
             try:
                 smap = tomlio.load(os.path.join(root, core, STAGE))
-                files = smap.get("files", {}) if isinstance(smap.get("files"), dict) else {}
-                bad = [v for v in files.values() if not isinstance(v, str) or not _exists(root, v)]
+                files = smap.get("files")
                 if smap.get("schema") != 1:
-                    r.check("stage", FAILED, "schema must be 1", path=core + STAGE)
-                for v in bad:
-                    r.check("stage", FAILED, "%s names %s, which is missing" % (core + STAGE, v), path=str(v))
-                if not bad:
-                    r.check("stage", OK, "%d staged files, each there" % len(files), path=core + STAGE)
+                    r.check("stage", FAILED, "schema must be 1", path=core + STAGE, field="schema")
+                if not isinstance(files, dict):
+                    r.check("stage", FAILED, "%s needs a [files] table (stage path = project file)" % (core + STAGE), path=core + STAGE,
+                            field="files")
+                else:
+                    bad = [v for v in files.values() if not isinstance(v, str) or not _exists(root, v)]
+                    for v in bad:
+                        r.check("stage", FAILED, "%s names %s, which is missing" % (core + STAGE, v), path=str(v), field="files")
+                    if not bad and smap.get("schema") == 1:
+                        r.check("stage", OK, "%d staged files, each there" % len(files), path=core + STAGE)
             except InputError as e:
                 r.check("stage", FAILED, str(e), path=core + STAGE)
         else:
@@ -830,6 +839,9 @@ def _doctor_wiring(r, root, cores):
                 items = tomlio.load(os.path.join(root, *rel.split("/"))).get("open", [])
             except InputError as e:
                 r.check("wiring", FAILED, str(e), path=rel)
+                continue
+            if not isinstance(items, list):
+                r.check("wiring", FAILED, "%s: open must be a list of texts" % rel, path=rel, field="open")
                 continue
             for w in items:
                 r.check("unresolved", NOTICE, str(w), path=rel)
