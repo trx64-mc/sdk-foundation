@@ -1,19 +1,61 @@
 # TRX64U MultiCore SDK foundation
 
-The one source of the SDK and of the gateware building blocks for TRX64U MultiCore. The MultiCore host, the
-[core example](https://github.com/trx64-mc/core-example) and every core repository take a released version of it; none of them keeps its own
-copy of the building blocks (T334 D2).
+The one source of the SDK, the gateware building blocks and the developer tool for cores of TRX64U MultiCore.
 
-State: being set up. The SDK sources are here (below) and the gateware building blocks are in `blocks/` (`blocks/INDEX.md`: every group and
-block, and how a block is described). Both were copied from [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) on 2026-12-20; until the
-first SDK release here, the SDK releases come from there.
+| What | Where | Released as |
+|---|---|---|
+| the SDK: the app framework of a core | `coreapp/`, `uicore/`, `app/`, `tools/`, `tests/` | `sdk-X.Y.Z` |
+| the kit: the gateware building blocks | `blocks/` ([blocks/INDEX.md](blocks/INDEX.md)) | `kit-X.Y.Z` |
+| `trx64mc-cli`: the developer's command line tool | `platform/` | `cli-X.Y.Z` |
 
-## The developer CLI (`platform/`)
+A core lives in a repository of its own and holds every file its bitstream is built from. It takes copies from here once and decides itself when it
+takes a newer version; it builds without this repository.
 
-`platform/` is `trx64mc-cli`, the CLI a developer installs to create, update, build and register an independent core repository
-(MultiCore T342; `pipx install ./platform`, Python 3.11 or newer, no third-party dependency). Its tests are `tests/platform/`
-(`python3 -m unittest discover -s tests/platform -p 'test_*.py'`), run by `.github/workflows/platform.yml` (only on a change of `platform/` or `tests/platform/`; the SDK lane ignores both). Being built:
-the commands answer "not implemented" until their work package delivers them.
+## Start a core with `trx64mc-cli`
+
+You need Python 3.11 or newer, git, a C++ compiler for the app tests and, for the build, Linux on x86-64 with docker and your own `vivado-env:2024.1` image.
+
+```
+pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.1.0/trx64mc_cli-0.1.0-py3-none-any.whl
+
+mkdir store                                                                                   # your folder of downloaded releases
+gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
+gh release download sdk-0.7.3 -R trx64-mc/sdk-foundation -D store -p '*.sdk.pin'
+
+trx64mc-cli init --store store mycore                                                         # asks, shows the plan, then writes mycore/
+cd mycore
+trx64mc-cli restore                                                                           # the pinned SDK into .sdk/ (downloads it once)
+bash tools/lint.sh && bash tools/test.sh
+bash tools/build.sh                                                                           # Vivado, the app, the .cor
+```
+
+Only the downloads and `restore` need the network. `trx64mc-cli doctor` says what is missing on your machine.
+
+| Command | What it does |
+|---|---|
+| `init`, `doctor` | make a new core project; check a project and the machine |
+| `list`, `show`, `add`, `detach`, `remove` | the building blocks of a kit |
+| `restore` | the SDK that `sdk.pin` names |
+| `outdated`, `diff`, `update` | newer blocks and SDKs: look, then merge them into your files. Nothing is updated without you, and your own changes stay |
+| `adopt` | turn an older core-example repository (`blocks.pin`, `blocks.lock`) into one that holds its files |
+| `lint`, `test`, `build`, `package` | run the project's own scripts in `tools/` |
+| `setup vivado` | show how to set up Vivado locally, on your own runner or on a rented server |
+| `register`, `publish`, `advisories` | the [registry](https://github.com/trx64-mc/registry) |
+
+`trx64mc-cli <command> --help` explains each one. The scripts and the workflow that `init` writes into your project are yours from then on; newer
+versions are in `platform/trx64mc/templates/` here, and `outdated` says when there is one.
+
+The tests of the CLI are `tests/platform/` (`python3 -m unittest discover -s tests/platform -p 'test_*.py'`), run by `.github/workflows/platform.yml`.
+
+## Release a kit or the CLI
+
+By hand, from a clean checkout of `main`. A release is never changed afterwards.
+
+- Kit: `PYTHONPATH=platform python3 -m trx64mc.kit_release kit-X.Y.Z OUT` makes `<release>.kit-index.json` and `trx64-<release>.tar.gz` from the committed
+  `blocks/`; publish both as `kit-X.Y.Z`.
+- CLI: raise the version in `platform/pyproject.toml` and `platform/trx64mc/__init__.py`, build the wheel (`python3 -m pip wheel --no-deps platform`), publish it as
+  `cli-X.Y.Z`.
+- With an SDK release: add its `sdk.pin` (as core-example's pin push writes it) as `sdk-X.Y.Z.sdk.pin`, so that `init` and `update` find it.
 
 ## How the SDK is built and released here
 

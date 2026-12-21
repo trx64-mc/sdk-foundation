@@ -29,6 +29,8 @@ if [[ ! -f "$sdk/VERSION" ]]; then
     [[ ${1:-} != --require-sdk ]] || exit 1
     exit 0
 fi
+cxx="${CXX_HOST:-c++}"
+command -v "$cxx" >/dev/null 2>&1 || { echo "The app tests need a C++ compiler on this machine: $cxx is not there (install g++ or clang, or name one in CXX_HOST)." >&2; exit 1; }
 # CoreExample ab7db40 ci/lint.sh: generate the driver table from this app's TOML A.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -39,6 +41,6 @@ if (( ${#extra[@]} )); then maps+=(--maps "$app"); fi
 "$py" -I "$sdk/tools/descrec.py" drivers "$app/gateware.toml" "$work/drv" "${maps[@]}"
 for test in "${tests[@]}"; do
     echo "Host test: $test (SDK $version)"
-    "${CXX_HOST:-c++}" -std=gnu++11 -Wall -I"$sdk/include" -I"$work/drv" -I"$app/lib" "$test" "$app"/lib/*.cc -o "$work/unit"
+    "$cxx" -std=gnu++11 -Wall -I"$sdk/include" -I"$work/drv" -I"$app/lib" "$test" "$app"/lib/*.cc -o "$work/unit"
     "$work/unit"
 done
