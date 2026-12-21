@@ -16,6 +16,7 @@ from unittest import mock
 
 import support
 from trx64mc import cli, plans, sources, updates
+from trx64mc.report import InputError
 from trx64mc.store import LocalStore
 
 REPO = "trx64-mc/sdk-foundation"
@@ -57,7 +58,7 @@ def kit_components(cpu_bytes=None, extra=None, vid=b"module vid; endmodule\n", l
 
 
 def tools_components(script=SCRIPT, workflow=WORKFLOW):
-    return {"templates/scripts": {"files": {"scripts/build.sh": script}}, "templates/ci": {"files": {".github/workflows/build.yml": workflow}}}
+    return {"templates/tools": {"files": {"scripts/build.sh": script}}, "templates/ci": {"files": {".github/workflows/build.yml": workflow}}}
 
 
 def set_mode(store, release, path, mode):
@@ -111,8 +112,16 @@ def fake_check(required, provided):
 
 
 def sdk_mocks(reqs=None):
+    """Stand-ins of 03 (foundation #8): requirements(path of <release>.requirements.toml) raises InputError without metadata."""
     reqs = REQS if reqs is None else reqs
-    return [mock.patch("trx64mc.sdk.requirements", side_effect=lambda rel: reqs[rel]),
+
+    def requirements(path):
+        release = os.path.basename(path)[:-len(".requirements.toml")]
+        if release not in reqs:
+            raise InputError("%s: no requirements metadata (legacy SDK)" % path)
+        return reqs[release]
+
+    return [mock.patch("trx64mc.sdk.requirements", side_effect=requirements),
             mock.patch("trx64mc.sdk.check", side_effect=fake_check),
             mock.patch("trx64mc.gateware.resolve", side_effect=fake_resolve)]
 
@@ -149,7 +158,7 @@ class Fixture:
         self.store, self.root = os.path.join(d, "store"), os.path.join(d, "proj")
         self.kit_a = support.make_kit(self.store, "kit-1.0.0", kit or kit_components())
         self.tools_a = support.make_kit(self.store, "tools-1.0.0", tools_components())
-        set_mode(self.store, "tools-1.0.0", "blocks/templates/scripts/scripts/build.sh", "100755")
+        set_mode(self.store, "tools-1.0.0", "blocks/templates/tools/scripts/build.sh", "100755")
         self.tools_a = updates.Releases(self.store).find("tools-1.0.0", REPO)
         self.sdk("sdk-1.0.0")
         base = {"README.md": "demo\n", "sdk.pin": pin_text("sdk-1.0.0"), ".gitignore": "build/\n",
@@ -164,7 +173,7 @@ class Fixture:
                 support.write(self.root, k, v)
         store = LocalStore(self.store)
         for plan in (import_plan(self.kit_a, {"cpus/cpu-test": "cores/demo/rtl/cpu", "video/vid": "cores/demo/rtl/vid"}, "demo"),
-                     import_plan(self.tools_a, {"templates/scripts": "", "templates/ci": ""}, "")):
+                     import_plan(self.tools_a, {"templates/tools": "", "templates/ci": ""}, "")):
             r = updates.apply_import(self.root, plan, store)
             test.assertEqual(r.status, "ok", r.to_dict())
         if commit:
@@ -236,7 +245,7 @@ class TestUpdates(unittest.TestCase):
         rc, d = fx.run("outdated")
         self.assertEqual(rc, 0, d)
         newer = {i["id"] for i in d["data"]["items"] if i["latest"] != i["current"]}
-        self.assertEqual(newer, {"cpus/cpu-test", "video/vid", "template:scripts", "template:ci", "sdk"})
+        self.assertEqual(newer, {"cpus/cpu-test", "video/vid", "template:tools", "template:ci", "sdk"})
         rc, d = fx.run("update", "--non-interactive")                     # a bare update shows the choices
         self.assertEqual((rc, {c["id"] for c in d["data"]["choices"]}, check_ids(d, "notice")), (0, newer, ["choice"] * 5))
         rc, d = fx.run("diff", "ci")
@@ -259,7 +268,7 @@ class TestUpdates(unittest.TestCase):
     def test_tools_update_keeps_the_executable_bit(self):
         fx = Fixture(self)
         fx.publish("tools-1.1.0", tools_components(script=SCRIPT + b"echo more\n"))
-        set_mode(fx.store, "tools-1.1.0", "blocks/templates/scripts/scripts/build.sh", "100755")
+        set_mode(fx.store, "tools-1.1.0", "blocks/templates/tools/scripts/build.sh", "100755")
         before = fx.snapshot()
         rc, d = fx.run("update", "tools", "--non-interactive")
         self.assertEqual(rc, 0, d)
@@ -307,6 +316,17 @@ class TestUpdates(unittest.TestCase):
                 rc, d = fx.call(*args)
                 self.assertEqual(rc, 0, d)
                 self.assertEqual(fx.snapshot(), before)
+
+    def test_legacy_sdk_without_metadata_is_a_notice(self):
+        fx = Fixture(self)
+        fx.sdk("sdk-1.1.0")
+        with contextlib.ExitStack() as st:
+            for m in sdk_mocks({}):
+                st.enter_context(m)
+            rc, d = fx.call("update", "sdk", "--non-interactive")
+        self.assertEqual(rc, 0, d)
+        self.assertIn("sdk-requirements", check_ids(d, "notice"))
+        self.assertEqual(fx.read("sdk.pin"), pin_text("sdk-1.1.0"))
 
     def test_s02_accept_by_naming_the_provider(self):
         fx = Fixture(self)

@@ -7,8 +7,9 @@
     trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history
 
 A selection is a catalog id (group/name), template:<group>, sdk, tools (every template group but ci) or ci. Releases come from one store
-folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json with its archive (kit and template releases; a template group <g> is
-the component templates/<g>) and <release>.sdk.pin (the exact pin of an SDK release).
+folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json beside trx64-<release>.tar.gz (kit and template releases; a template
+group <g> is the component templates/<g>), <release>.sdk.pin (the exact pin of an SDK release) and, when published,
+<release>.requirements.toml (its service requirements, read by sdk.requirements; missing = compatibility unknown, a notice).
 
 Per path the plan compares the pristine base (provenance), the committed local file and the incoming file, absence included; divergent
 text goes through `git merge-file -p LOCAL BASE INCOMING` on temporary copies. Any unresolved path blocks the whole selection before one
@@ -48,7 +49,6 @@ def register(sub):
     _common(p)
     p.add_argument("--dry-run", action="store_true", help="show the plan, write nothing (no git precondition)")
     p.add_argument("--non-interactive", action="store_true", help="never prompt; the named selection is the acceptance")
-    p.add_argument("--accept-unknown", action="store_true", help="accept an SDK release whose service requirements are unknown")
     p = command.add(sub, "adopt", "take an existing pin-model repository under source history", _adopt)
     p.add_argument("--core", required=True, help="the core id (cores/<id>/blocks.lock)")
     _common(p)
@@ -167,12 +167,13 @@ def _parse_provides(items):
     return out
 
 
-def _requirements(release):
-    """03's requirements of an SDK release, or None when unknown (not published, or 03 not delivered)."""
+def _requirements(rel, release):
+    """03's requirements of an SDK release, from <release>.requirements.toml in the store folder; None when unknown (a legacy release
+    without metadata: sdk.requirements raises InputError; or 03 not delivered)."""
     from . import sdk
     try:
-        return sdk.requirements(release)
-    except NotImplementedError:
+        return sdk.requirements(os.path.join(rel.directory, release + ".requirements.toml"))
+    except (InputError, NotImplementedError):
         return None
 
 
@@ -597,24 +598,19 @@ class Plan:
                     out.append({"id": t["id"], "major": t.get("major"), "minor": t.get("minor")})
         return out
 
-    def check_requirements(self, named, accept_unknown):
+    def check_requirements(self, named):
         """The SDK's service requirements against the providers after the plan. Returns the accepted additions [(KitIndex, Component)]
         and the named ids they consumed."""
         sdk_release = self.pin_to or _current_sdk(self.root)
         changed = self.pin is not None or any(s.get("provides_changed") for s in self.selections)
         if not sdk_release or not changed:
             return [], set()
-        reqs = _requirements(sdk_release)
+        reqs = _requirements(self.rel, sdk_release)
         self.sdk_requirements = reqs
         if reqs is None:
             self.sdk_unknown = True
-            if self.pin is None:
-                self.notice("sdk-requirements", "the requirements of %s are unknown: the changed providers are not checked" % sdk_release)
-            elif accept_unknown:
-                self.notice("sdk-requirements", "the requirements of %s are unknown (accepted with --accept-unknown)" % sdk_release)
-            else:
-                self.block("sdk-requirements", "the requirements of %s are unknown: review the release, then rerun with --accept-unknown"
-                           % sdk_release)
+            self.notice("sdk-requirements", "%s: compatibility unknown (no requirements metadata), manual review of the services it needs"
+                        % sdk_release)
             return [], set()
         provided = self.provided()
         tracked = set(self.tracked_ids())
@@ -730,7 +726,7 @@ def _expand(ids, tracked_ids):
     return out
 
 
-def make_plan(root, rel, ids, accept_unknown=False):
+def make_plan(root, rel, ids):
     """The complete plan of a selection; writes nothing."""
     p = Plan(root, rel)
     tracked = p.tracked_ids()
@@ -744,7 +740,7 @@ def make_plan(root, rel, ids, accept_unknown=False):
             named.add(sel)
         for sp, i, src in matches:
             p.plan_source(sp, i, src)
-    accepted, used = p.check_requirements(named, accept_unknown)
+    accepted, used = p.check_requirements(named)
     stray = sorted(named - used)
     if stray:
         raise InputError("%s: not tracked by this project and not needed by the plan (import it with `trx64mc-cli add`)" % ", ".join(stray),
@@ -907,7 +903,7 @@ def _outdated(args):
 
 def _diff(args):
     root, rel = _args_root(args), _args_store(args)
-    plan = make_plan(root, rel, [args.id], accept_unknown=True)
+    plan = make_plan(root, rel, [args.id])
     r = Report("diff")
     _render(plan, r, full=True)
     for c in r.checks:                  # a preview: what would fail an update is a notice here
@@ -943,13 +939,13 @@ def _update(args):
         if probs:
             _precondition_report(r, probs)
             return r
-    plan = make_plan(root, rel, ids, args.accept_unknown)
+    plan = make_plan(root, rel, ids)
     while interactive and plan.required and not args.dry_run:
         take = [a["id"] for a in plan.required if _yes("%s also needs %s (%s). Take it?" % (" ".join(ids), a["id"], _req_text(a["requirement"])))]
         if len(take) != len(plan.required) or any(t in ids for t in take):
             break
         ids += take
-        plan = make_plan(root, rel, ids, args.accept_unknown)
+        plan = make_plan(root, rel, ids)
     _render(plan, r)
     if plan.blocked or args.dry_run:
         if not plan.blocked:
