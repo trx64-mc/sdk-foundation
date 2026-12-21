@@ -12,9 +12,15 @@ Replays project creation only (T342.01 §3); later changes go through the projec
     app = "standard"               # standard | custom | none
     ci = "none"                    # none | github
     git = true                     # git init of the new tree only: no commit, no remote, no push (the first commit is the developer's, T342.01 §3)
-    kit = "kit-1.0.0"              # exact releases; sdk = "" when the project uses no TRX64 SDK
-    sdk = "sdk-0.7.3"
-    tools = "0.1.0"
+    kit = "kit-1.0.0"              # exact releases of the store (--store DIR or $TRX64MC_STORE); kit = "" when no component is imported
+    sdk = "sdk-0.7.3"              # sdk = "" when the project uses no TRX64 SDK
+    tools = "tools-0.1.0"          # the template release; "" = the installed CLI's own templates, not under source history
+    hdl = ""                       # custom: a folder of the developer's HDL, copied into cores/<id>/rtl/
+    app_source = ""                # app = "custom": a folder copied into cores/<id>/app/
+    [bindings]                     # a need of a component -> "local" (the project wires it) or the catalog id that provides it
+    "clock:enable" = "local"
+
+Optional keys added within schema 1 (absent = empty): bindings, hdl, app_source. A file without them reads as before.
 """
 import re
 from dataclasses import dataclass, field
@@ -31,6 +37,8 @@ PROFILES = ("standard", "custom")
 APPS = ("standard", "custom", "none")
 CIS = ("none", "github")
 COMPONENT = re.compile(r"^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*$")
+# a display name goes into TOML strings and HDL comments of the generated project: no quote, backslash or control character
+NAME = re.compile(r'^[^"\\\x00-\x1f\x7f]{1,40}$')
 
 
 @dataclass
@@ -46,6 +54,9 @@ class Answers:
     kit: str = ""
     sdk: str = ""
     tools: str = ""
+    hdl: str = ""
+    app_source: str = ""
+    bindings: dict = field(default_factory=dict)
     schema: int = SCHEMA
 
 
@@ -65,8 +76,8 @@ def from_dict(d):
     if not isinstance(cid, str) or not ID.match(cid):
         raise InputError("id must match %s" % ID.pattern, field="id")
     name = d.get("name")
-    if not isinstance(name, str) or not name.strip():
-        raise InputError("name must be a non-empty string", field="name")
+    if not isinstance(name, str) or not name.strip() or not NAME.match(name):
+        raise InputError("name must be 1-40 characters without a quote, backslash or control character", field="name")
     comps = d.get("components", [])
     if not isinstance(comps, list) or not all(isinstance(c, str) and COMPONENT.match(c) for c in comps):
         raise InputError("components must be a list of catalog ids (group/name)", field="components")
@@ -75,20 +86,25 @@ def from_dict(d):
     git = d.get("git", True)
     if not isinstance(git, bool):
         raise InputError("git must be true or false", field="git")
+    bindings = d.get("bindings", {})
+    if not isinstance(bindings, dict) or not all(isinstance(k, str) and k and isinstance(v, str) and (v == "local" or COMPONENT.match(v))
+                                                  for k, v in bindings.items()):
+        raise InputError("bindings must map a need to \"local\" or a catalog id (group/name)", field="bindings")
     vals = {}
-    for k in ("kit", "sdk", "tools"):
+    for k in ("kit", "sdk", "tools", "hdl", "app_source"):
         v = d.get(k, "")
         if not isinstance(v, str):
-            raise InputError("%s must be a release name" % k, field=k)
+            raise InputError("%s must be a string" % k, field=k)
         vals[k] = v
     return Answers(id=cid, name=name, target=_one_of(d, "target", tuple(TARGETS), "c64u"),
                    profile=_one_of(d, "profile", PROFILES, "standard"), components=list(comps),
-                   app=_one_of(d, "app", APPS, "standard"), ci=_one_of(d, "ci", CIS, "none"), git=git, **vals)
+                   app=_one_of(d, "app", APPS, "standard"), ci=_one_of(d, "ci", CIS, "none"), git=git, bindings=dict(bindings), **vals)
 
 
 def to_dict(a):
     return {"schema": a.schema, "id": a.id, "name": a.name, "target": a.target, "profile": a.profile, "components": list(a.components),
-            "app": a.app, "ci": a.ci, "git": a.git, "kit": a.kit, "sdk": a.sdk, "tools": a.tools}
+            "app": a.app, "ci": a.ci, "git": a.git, "kit": a.kit, "sdk": a.sdk, "tools": a.tools, "hdl": a.hdl, "app_source": a.app_source,
+            "bindings": dict(sorted(a.bindings.items()))}
 
 
 def load(path):
