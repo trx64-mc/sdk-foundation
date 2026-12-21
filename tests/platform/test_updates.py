@@ -36,9 +36,11 @@ def sha(b):
 
 
 def pin_text(release):
+    """An sdk.pin with every field sdk.restore checks (T342.03)."""
     v = release.split("-", 1)[1]
     return ("sdk_version=%s\nsdk_release=%s\nsdk_repository=%s\nsdk_tarball=trx64-sdk-%s.tar.gz\nsdk_tarball_sha256=%s\n"
-            % (v, release, REPO, v, sha(release))).encode()
+            "source_commit=%s\nbase_api=1\nabi_major=1\napi_headers_sha256=%s\nbase_archive_sha256=%s\n"
+            % (v, release, REPO, v, sha(release), sha(release)[:40], sha("headers " + release), sha("base " + release))).encode()
 
 
 SCRIPT = b"#!/bin/sh\necho build\n"
@@ -410,6 +412,51 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(rc, 0, d)
         self.assertIn("sdk-requirements", check_ids(d, "notice"))
         self.assertEqual(fx.read("sdk.pin"), pin_text("sdk-1.1.0"))
+
+    def test_malformed_requirements_are_invalid_input(self):
+        fx = Fixture(self)
+        fx.sdk("sdk-1.1.0")
+        with open(os.path.join(fx.store, "sdk-1.1.0.requirements.toml"), "w") as f:
+            f.write("schema = 1\nrequires = 1\n")
+        before = fx.snapshot()
+        for args in (("update", "sdk", "--non-interactive"), ("update", "sdk", "--dry-run")):
+            rc, d = fx.run(*args)
+            self.assertEqual((rc, check_ids(d)), (2, ["input"]), d)
+            self.assertEqual(fx.snapshot(), before)
+
+    def test_candidate_pin_passes_sdk_restore_checks(self):
+        fx = Fixture(self)
+        self.assertEqual(updates._pin_problem(pin_text("sdk-1.0.0")), None)
+        requirements(fx.store, {"sdk-1.1.0": []})
+        with open(os.path.join(fx.store, "sdk-1.1.0.sdk.pin"), "wb") as f:
+            f.write(b"\n".join(l for l in pin_text("sdk-1.1.0").split(b"\n") if not l.startswith(b"abi_major=")))
+        before = fx.snapshot()
+        rc, d = fx.run("update", "sdk", "--non-interactive")
+        self.assertEqual((rc, check_ids(d, "failed")), (1, ["sdk"]), d)
+        self.assertIn("abi_major", [c for c in d["checks"] if c["id"] == "sdk"][0]["message"])
+        self.assertEqual(fx.snapshot(), before)
+
+    def test_sdk_requirements_per_core(self):
+        two = {"cores/second/core.toml": 'id = "second"\nrtl = ["rtl/s.v"]\n', "cores/second/rtl/s.v": "module s; endmodule\n",
+               "cores/common/x.v": "module x; endmodule\n"}                     # cores/common: a folder, no core
+        fx = Fixture(self, files=two)
+        fx.sdk("sdk-1.1.0")
+        requirements(fx.store, {"sdk-1.1.0": [{"id": "test:display", "major": 1, "min_minor": 1}]})
+        before = fx.snapshot()
+        rc, d = fx.run("outdated")
+        self.assertEqual([i["consumers"] for i in d["data"]["items"] if i["id"] == "sdk"], [["demo", "second"]])
+        rc, d = fx.run("update", "sdk", "--non-interactive")          # only demo's video/vid provides it; second cannot use it
+        self.assertEqual((rc, check_ids(d, "failed")), (1, ["gap"]), d)
+        self.assertIn("core second", d["checks"][0]["message"])
+        self.assertNotIn("core demo", d["checks"][0]["message"])
+        self.assertEqual(fx.snapshot(), before)
+        # a shared provider (root scope) serves both
+        fx.publish("kit-1.1.0", kit_components(more={"display/disp2": {"files": {"disp2.v": b"module disp2; endmodule\n"},
+                                                                         "provides": ["test:display@1.1"]}}))
+        rc, d = fx.run("update", "sdk", "display/disp2", "--non-interactive")
+        self.assertEqual(rc, 0, d)
+        self.assertEqual([s["consumers"] for s in d["data"]["plan"]["selections"] if s["id"] == "sdk"], [["demo", "second"]])
+        self.assertEqual(changed(before, fx.snapshot()), {"sdk.pin", "blocks/display/disp2/disp2.v", "trx64.sources.toml"})
 
     def test_s02_accept_by_naming_the_provider(self):
         fx = Fixture(self)

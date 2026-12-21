@@ -189,13 +189,29 @@ def _parse_provides(items):
 
 
 def _requirements(rel, release):
-    """03's requirements of an SDK release, from <release>.requirements.toml in the store folder; None when unknown (a legacy release
-    without metadata: sdk.requirements raises InputError; or 03 not delivered)."""
+    """03's requirements of an SDK release, from <release>.requirements.toml in the store folder; None when the file is missing (a legacy
+    release, compatibility unknown). A present file that sdk.requirements refuses raises its InputError (exit 2)."""
     from . import sdk
-    try:
-        return sdk.requirements(os.path.join(rel.directory, release + ".requirements.toml"))
-    except (InputError, NotImplementedError):
+    p = os.path.join(rel.directory, release + ".requirements.toml")
+    if not os.path.exists(p):
         return None
+    return sdk.requirements(p)
+
+
+def _pin_problem(data):
+    """Why 03 would refuse a candidate sdk.pin, or None. sdk.restore runs offline in an empty folder: its field and consistency checks
+    raise InputError; past them it stops with a StoreError, as the archive is never fetched offline."""
+    from . import sdk
+    with tempfile.TemporaryDirectory(prefix="trx64mc-pin-") as d:
+        with open(os.path.join(d, PIN), "wb") as f:
+            f.write(data)
+        try:
+            sdk.restore(d, offline=True)
+        except (InputError, ValueError) as e:
+            return str(e)
+        except StoreError:
+            return None
+    return None
 
 
 def _gaps(req, provided):
@@ -456,6 +472,11 @@ def _cores(root):
     return sorted(c for c in os.listdir(d) if os.path.isdir(os.path.join(d, c))) if os.path.isdir(d) else []
 
 
+def _consumers(root):
+    """The SDK's consumers: the cores, i.e. the folders cores/<id> with a core.toml (cores/common is none)."""
+    return [c for c in _cores(root) if os.path.isfile(os.path.join(root, "cores", c, "core.toml"))]
+
+
 def _prefix_pairs(files):
     """(archive prefix, destination prefix) of each tracked file: what is left after their common trailing path parts."""
     pairs = set()
@@ -622,7 +643,7 @@ class Plan:
             cur = f.read()
         self.pin_from = _pin_fields(cur).get("sdk_release", "")
         new = self.rel.newer_sdk(self.pin_from)
-        sel = {"id": "sdk", "scope": "", "from": self.pin_from, "to": self.pin_from, "requested": True, "consumers": _cores(self.root)}
+        sel = {"id": "sdk", "scope": "", "from": self.pin_from, "to": self.pin_from, "requested": True, "consumers": _consumers(self.root)}
         self.selections.append(sel)
         if not new:
             self.notice("sdk", "sdk.pin is at the newest SDK release in the store (%s)" % self.pin_from, PIN)
@@ -630,15 +651,29 @@ class Plan:
         data = self.rel.sdks[new]
         if _pin_fields(data).get("sdk_release") != new:
             return self.block("sdk", "the store's %s.sdk.pin names another release" % new, PIN)
+        problem = _pin_problem(data)
+        if problem:
+            return self.block("sdk", "the store's %s.sdk.pin does not pass sdk.restore's checks: %s" % (new, problem), PIN)
         if self.tracked is not None and PIN not in self.tracked:
             return self.block("sdk", "sdk.pin is not tracked by git, so git could not restore it", PIN)
         self.pin, self.pin_to, sel["to"] = data, new, new
 
     # -- requirements and the additions they need
-    def provided(self):
-        """The services the project provides after the plan, and the ids of tracked components whose index the store does not hold."""
+    def visible(self, core):
+        """The scope files whose components serve core: the root scope (shared) and, for a core, its own scope."""
+        out = {os.path.join(self.root, sources.NAME)}
+        if core:
+            out.add(_scope_path(self.root, core))
+        return out
+
+    def provided(self, core=None):
+        """The services core can use after the plan (its own components, the root scope's and the root trx64.toml's; core None: the
+        shared ones only), and the ids of those components whose index the store does not hold."""
         out, unknown = [], []
-        for s in self.new_scopes.values():
+        mine = self.visible(core)
+        for p, s in self.new_scopes.items():
+            if p not in mine:
+                continue
             for src in s.sources:
                 if src.id.startswith("template:"):
                     continue
@@ -656,9 +691,10 @@ class Plan:
         return out, unknown
 
     def check_requirements(self, named):
-        """The requirements of the new SDK against the providers after the plan. Candidates are the newest release of every untracked
-        component and the newer release of every tracked one. Returns the accepted additions [((KitIndex, Component), requirement)] and
-        the named ids they consumed."""
+        """The requirements of the new SDK, checked for each SDK consumer (a core; the root alone when there is none) against what that
+        core can use after the plan. Candidates are the newest release of every untracked component (an addition goes into the root
+        scope, shared) and the newer release of a tracked one that every short core can use. Returns the accepted additions
+        [((KitIndex, Component), requirement)] and the named ids they consumed."""
         if self.pin is None:
             return [], set()
         reqs = _requirements(self.rel, self.pin_to)
@@ -668,44 +704,61 @@ class Plan:
             self.notice("sdk-requirements", "%s: compatibility unknown (no requirements metadata), manual review of the services it needs"
                         % self.pin_to)
             return [], set()
-        provided, unknown = self.provided()
-        tracked = {src.id: src for s in self.scopes.values() for src in s.sources}
+        consumers = _consumers(self.root) or [None]
+        have = {c: self.provided(c) for c in consumers}
+        tracked_in = {}
+        for p, s in self.scopes.items():
+            for src in s.sources:
+                tracked_in.setdefault(src.id, set()).add(p)
         offers = []
         for cid, (k, c) in sorted(self.rel.newest_components().items()):
             if cid.startswith("templates/"):
                 continue
-            if cid in tracked:
-                found = self.rel.newest(tracked[cid])
+            if cid in tracked_in:
+                found = self.rel.newest(next(src for s in self.scopes.values() for src in s.sources if src.id == cid))
                 if not found:
                     continue
                 k, c = found
             offers.append((k, c))
-        accepted, used = [], set()
+        accepted, used, shared = [], set(), []
         for req in reqs:
-            gap = _gaps(req, provided)
-            if not gap:
+            short, unsure = {}, []
+            for core in consumers:
+                gap = _gaps(req, have[core][0] + shared)
+                if gap and have[core][1]:
+                    unsure.append(core)
+                elif gap:
+                    short[core] = gap
+            if not short and not unsure:
                 continue
-            cands = [(k, c) for k, c in offers if not _gaps(req, _parse_provides(c.provides))]
+            cands = [(k, c) for k, c in offers if not _gaps(req, _parse_provides(c.provides))
+                     and (c.id not in tracked_in or all(tracked_in[c.id] & self.visible(core) for core in list(short) + unsure))]
             chosen = [kc for kc in cands if kc[1].id in named]
             if len(chosen) == 1:
                 accepted.append((chosen[0], req))
                 used.add(chosen[0][1].id)
-                provided += _parse_provides(chosen[0][1].provides)
-            elif unknown:
-                self.notice("provider-unknown", "%s requires %s; the store holds no index of %s, so what they provide is unknown: review "
-                            "it by hand" % (self.pin_to, _req_text(req), ", ".join(unknown)))
-            elif len(cands) == 1:
+                shared += _parse_provides(chosen[0][1].provides)
+                continue
+            if unsure:
+                self.notice("provider-unknown", "%s requires %s (%s); the store holds no index of %s, so what they provide is unknown: "
+                            "review it by hand" % (self.pin_to, _req_text(req), _where(unsure),
+                                                   ", ".join(sorted({u for c in unsure for u in have[c][1]}))))
+            if not short:
+                continue
+            gap = [g for c in short for g in short[c]]
+            if len(cands) == 1:
                 k, c = cands[0]
-                what = ("its newer release %s" if c.id in tracked else "%s") % k.release
-                self.required.append({"id": c.id, "release": k.release, "requirement": req, "gap": gap,
+                what = ("its newer release %s" if c.id in tracked_in else "%s") % k.release
+                self.required.append({"id": c.id, "release": k.release, "requirement": req, "gap": gap, "cores": sorted(short),
                                       "reason": "%s provides %s" % (what, _req_text(req))})
-                self.block("requires", "%s requires %s; %s (%s) provides it: name it in the selection to accept it"
-                           % (self.pin_to, _req_text(req), c.id, what))
+                self.block("requires", "%s requires %s for %s; %s (%s) provides it: name it in the selection to accept it"
+                           % (self.pin_to, _req_text(req), _where(short), c.id, what))
             elif cands:
-                self.block("ambiguous", "%s requires %s; several components provide it: %s. Name one in the selection"
-                           % (self.pin_to, _req_text(req), ", ".join(c.id for _, c in cands)))
+                self.block("ambiguous", "%s requires %s for %s; several components provide it: %s. Name one in the selection"
+                           % (self.pin_to, _req_text(req), _where(short), ", ".join(c.id for _, c in cands)))
             else:
-                self.block("gap", "%s requires %s; the project and the store provide no match (%s)" % (self.pin_to, _req_text(req), gap))
+                self.block("gap", "%s requires %s; %s provides no match, and the store none it could use (%s)"
+                           % (self.pin_to, _req_text(req), _where(short), gap))
         return accepted, used
 
     def plan_addition(self, idx, cid, reason, named):
@@ -807,6 +860,10 @@ def _current_sdk(root):
         return None
     with open(p, "rb") as f:
         return _pin_fields(f.read()).get("sdk_release")
+
+
+def _where(cores):
+    return ", ".join("core %s" % c if c else "the project" for c in cores)
 
 
 def _req_text(req):
@@ -992,7 +1049,7 @@ def _outdated(args):
             cur = _pin_fields(f.read()).get("sdk_release", "")
         new = rel.newer_sdk(cur)
         items.append({"id": "sdk", "scope": "", "current": cur, "latest": new or cur, "changed": [PIN] if new else [], "added": [],
-                      "diverged": [], "consumers": _cores(root)})
+                      "diverged": [], "consumers": _consumers(root)})
     for it in items:
         newer = it["latest"] != it["current"]
         r.check(it["id"], NOTICE if newer else OK,
