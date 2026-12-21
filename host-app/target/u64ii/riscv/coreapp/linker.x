@@ -34,6 +34,12 @@ SECTIONS
 
     KEEP(*(.text.boot)); /* keep start-up code at the beginning of rom */
 
+    /* The trap entry (port_asm.S) reaches what it calls with jal and j (R_RISCV_JAL, +-1 MiB). An app links its own objects between
+       port_asm.o and libtrxbase.a (app/lib/appbuild.mk), so with about 1 MiB of them these targets in libtrxbase.a fell out of reach:
+       they lie here, next to the start-up code, whatever the app's size. */
+    *(.text.freertos_risc_v_application_interrupt_handler .text.C_exception_handler)
+    *(.text.vTaskSwitchContext .text.xTaskIncrementTick)
+
     KEEP (*(SORT_NONE(.init)))
 
     *(.text.unlikely .text.*_unlikely .text.unlikely.*)
