@@ -187,12 +187,13 @@ class Bootstrap(unittest.TestCase):
         store = store_with_all(self)
         # CoreExample checkouts where a developer has them, beside the empty working and home folders: init must reach none of them
         decoys = [support.write(os.path.join(d, n), "core.toml", "decoy\n") for n in ("TRX64U-MC-CoreExample", "core-example")]
-        work, home, aux = os.path.join(d, "work"), os.path.join(d, "home"), os.path.join(d, "aux")
-        for x in (work, home, aux):
+        work, home, aux, tmp = os.path.join(d, "work"), os.path.join(d, "home"), os.path.join(d, "aux"), os.path.join(d, "tmp")
+        for x in (work, home, aux, tmp):
             os.makedirs(x)
         answers = write_answers(os.path.join(aux, "answers.toml"), ci="none", git=True)
         support.write(aux, "audit.py", AUDIT)
-        env = {"PATH": vbin + os.pathsep + "/usr/bin:/bin", "HOME": home, "TRX64MC_STORE": store, "LANG": "C.UTF-8"}
+        # TMPDIR: the scratch of the pin check (updates.pin_problem runs 03's offline restore in a temporary folder)
+        env = {"PATH": vbin + os.pathsep + "/usr/bin:/bin", "HOME": home, "TRX64MC_STORE": store, "LANG": "C.UTF-8", "TMPDIR": tmp}
         log = os.path.join(aux, "opened.json")
         argv = [os.path.join(vbin, "python"), "-I", os.path.join(aux, "audit.py"), log, "init", "--answers", answers, "--non-interactive",
                 "proj", "--json"]
@@ -203,13 +204,14 @@ class Bootstrap(unittest.TestCase):
         with open(log) as f:
             opened = sorted(set(json.load(f)))
         real = os.path.realpath
-        allowed = [real(p) + os.sep for p in (work, store, venv, sys.base_prefix)] + [real(answers), os.devnull]
+        allowed = [real(p) + os.sep for p in (work, store, venv, sys.base_prefix, tmp)] + [real(answers), os.devnull]
         outside = [p for p in opened if not any(p == a or p.startswith(a) for a in allowed)]
         self.assertEqual(outside, [], "init read outside the target, the store, the answers and its own Python")
         self.assertFalse([p for p in opened if real(work) + os.sep in p and not p.startswith(real(proj)) and
                           ".trx64mc-init-" not in p], "init read in the working folder outside the target and its stage")
         self.assertFalse([x for x in argv + list(env.values()) if "CoreExample" in x or "core-example" in x], "no path to a checkout given")
         self.assertEqual(os.listdir(home), [], "nothing in HOME")
+        self.assertEqual(os.listdir(tmp), [], "the pin check's scratch is removed")
         files = tree(proj)
         for rel in ("cores/mycore/core.toml", "cores/mycore/layer2_mycore.v", "cores/mycore/stage.toml", "cores/mycore/app/desc.toml",
                     "cores/mycore/app/sdk.toml", "tests/test_project.py", "tools/build.sh", "tools/test.sh", "tools/lint.sh",
