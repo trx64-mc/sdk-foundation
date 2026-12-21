@@ -438,6 +438,10 @@ class Bootstrap(unittest.TestCase):
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         doc = json.loads(out)
         self.assertEqual((rc, checks(doc, "build")[0]["status"], checks(doc, "build-image")[0]["status"]), (0, "ok", "ok"), out)
+        # a pack_core.sh of the project's own that finds its image elsewhere: unknown, no failure
+        support.write(proj, "tools/pack_core.sh", ". ci/images.env\n")
+        rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
+        self.assertEqual((rc, checks(json.loads(out), "build-image")[0]["status"]), (0, "notice"), out)
         with open(os.path.join(proj, "cores/mycore/stage.toml"), "rb") as f:
             smap = tomllib.load(f)
         self.assertEqual(smap["schema"], 1)

@@ -766,9 +766,11 @@ def _doctor_pack_image(r, root, cores):
             image = m.group(1) if m else None
         except OSError:
             image = None
-    if not image:
-        r.check("build-image", FAILED, "no riscv32-unknown-elf-g++, and tools/pack_core.sh names no build image: the app cannot be linked",
-                path="tools/pack_core.sh")
+    if not image and _exists(root, "tools/pack_core.sh"):       # the project's own script may find its image elsewhere (core-example: ci/images.env)
+        r.check("build-image", NOTICE, "no riscv32-unknown-elf-g++, and tools/pack_core.sh names no image doctor can read: check by hand that "
+                "it can link the app", path="tools/pack_core.sh")
+    elif not image:
+        r.check("build-image", FAILED, "no riscv32-unknown-elf-g++ and no tools/pack_core.sh: the app cannot be linked", path="tools/pack_core.sh")
     elif not shutil.which("docker"):
         r.check("build-image", FAILED, "no riscv32-unknown-elf-g++ and no docker: tools/pack_core.sh cannot link the app (its image is %s)"
                 % image)
