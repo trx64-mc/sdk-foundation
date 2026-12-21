@@ -54,7 +54,7 @@ jobs:
           PYTHONPATH=platform python3 -c 'import sys; from trx64mc import kit_release; kit_release.produce(".", "kit-0.0.0", sys.argv[1])' "$store"
           z=0000000000000000000000000000000000000000000000000000000000000000
           printf 'sdk_version=0.0.0\nsdk_release=sdk-0.0.0\nsdk_repository=trx64-mc/sdk-foundation\nsdk_tarball=trx64-sdk-0.0.0.tar.gz\nsdk_tarball_sha256=%s\nsource_commit=0000000\nbase_api=0.0\nabi_major=0\napi_headers_sha256=%s\nbase_archive_sha256=%s\n' "$z" "$z" "$z" > "$store/sdk-0.0.0.sdk.pin"
-          printf 'schema = 1\nid = "standard"\nname = "Standard"\nprofile = "standard"\nkit = "kit-0.0.0"\nsdk = "sdk-0.0.0"\ntools = ""\nci = "github"\ngit = false\n' > "$RUNNER_TEMP/answers.toml"
+          printf 'schema = 1\nid = "standard"\nname = "Standard"\nprofile = "standard"\nkit = "kit-0.0.0"\nsdk = "sdk-0.0.0"\nci = "github"\ngit = false\n' > "$RUNNER_TEMP/answers.toml"
           cd "$RUNNER_TEMP"
           PYTHONPATH="$GITHUB_WORKSPACE/platform" python3 -m trx64mc init --answers answers.toml --non-interactive --store "$store" proj
       - name: the generated project's tools/lint.sh and tools/test.sh

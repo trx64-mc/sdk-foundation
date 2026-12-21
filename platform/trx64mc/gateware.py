@@ -165,7 +165,7 @@ def _manage(args):
     scopes = sources.load_all(str(root))
     scope = scopes.get(history)
     matches = [s for s in scope.sources if s.id == args.id] if scope else []
-    if len(matches) != 1 or args.id.startswith("template:"):
+    if len(matches) != 1:
         raise InputError("expected one tracked kit component in this scope")
     src = matches[0]
     r = report.Report(args.command)
@@ -178,7 +178,7 @@ def _manage(args):
         supplied = set(c.provides) | {"block:" + c.id.split("/")[1]}
         candidates = [scope] if args.core else scopes.values()
         for other in (item for group in candidates for item in group.sources):
-            if other is src or other.id.startswith("template:"):
+            if other is src:
                 continue
             consumer = index.get(other.id)
             if not consumer or other.archive_sha256 != index.archive_sha256:

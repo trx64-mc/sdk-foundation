@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""T342.01 S1-S5: init and doctor. Synthetic and local: made-up kit, template and SDK releases in a store folder (support.make_kit), temporary
+"""T342.01 S1-S5: init and doctor. Synthetic and local: made-up kit and SDK releases in a store folder (support.make_kit), temporary
 folders, the real entry point in a child process; S1 builds the wheel and installs it offline into a fresh venv."""
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -35,35 +36,6 @@ def standard_kit(store, release="kit-1.0.0", extra=None):
     return support.make_kit(store, release, comps)
 
 
-def set_mode(store, release, suffix, mode):
-    p = os.path.join(store, release + ".kit-index.json")
-    with open(p) as f:
-        d = json.load(f)
-    for c in d["components"]:
-        for fl in c["files"]:
-            if fl["path"].endswith(suffix):
-                fl["mode"] = mode
-    with open(p, "w") as f:
-        json.dump(d, f, indent=2, sort_keys=True)
-
-
-def tools_release(store, release="tools-1.0.0", change=None):
-    """The CLI's own template groups as a template release (coordination §6: templates/<g> in a tools-X.Y.Z index)."""
-    comps = {}
-    for g in ("tools", "ci"):
-        files = {}
-        for dp, _, fns in os.walk(os.path.join(TEMPLATES, g)):
-            for fn in fns:
-                full = os.path.join(dp, fn)
-                with open(full, "rb") as f:
-                    files[os.path.relpath(full, os.path.join(TEMPLATES, g)).replace(os.sep, "/")] = f.read()
-        comps["templates/" + g] = {"files": files}
-    if change:
-        change(comps)
-    support.make_kit(store, release, comps)
-    set_mode(store, release, ".sh", "100755")
-
-
 def sdk_pin(store, release="sdk-1.0.0"):
     v = release[4:]
     text = ("sdk_version=%s\nsdk_release=%s\nsdk_repository=%s\nsdk_tarball=trx64-sdk-%s.tar.gz\nsdk_tarball_sha256=%s\nsource_commit=1234abcd\n"
@@ -75,13 +47,12 @@ def sdk_pin(store, release="sdk-1.0.0"):
 def store_with_all(test, extra=None):
     store = os.path.join(support.tempdir(test), "store")
     standard_kit(store, extra=extra)
-    tools_release(store)
     sdk_pin(store)
     return store
 
 
 def write_answers(path, **kw):
-    a = {"schema": 1, "id": "mycore", "name": "My Core", "profile": "standard", "kit": "kit-1.0.0", "sdk": "sdk-1.0.0", "tools": "tools-1.0.0",
+    a = {"schema": 1, "id": "mycore", "name": "My Core", "profile": "standard", "kit": "kit-1.0.0", "sdk": "sdk-1.0.0",
          "ci": "none", "git": True}
     a.update(kw)
     lines = ["%s = %s" % (k, str(v).lower() if isinstance(v, bool) else json.dumps(v)) for k, v in a.items() if k != "bindings"]
@@ -263,7 +234,7 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(any(w.startswith("cpus/cpu-x: verify wiring") for w in wiring))
         self.assertTrue(any(w.startswith("cpus/cpu-x: 1 of its files have no stage path") for w in wiring))
         self.assertTrue(any(w.startswith("no app:") for w in wiring))
-        self.assertEqual([c["id"] for c in plan["data"]["components"]], ["buses/bus-z", "cpus/cpu-x", "template:tools"])
+        self.assertEqual([c["id"] for c in plan["data"]["components"]], ["buses/bus-z", "cpus/cpu-x"])
         res = self.init(d, a, "p", store)
         self.assertEqual(res["data"]["wiring"], wiring)
         proj = os.path.join(d, "p")
@@ -277,7 +248,7 @@ class Bootstrap(unittest.TestCase):
         with open(os.path.join(proj, "cores/mycore/wiring.toml"), "rb") as f:
             self.assertEqual(tomllib.load(f)["open"], wiring)
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
-            self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), ["buses/bus-z", "cpus/cpu-x", "template:tools"])
+            self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), ["buses/bus-z", "cpus/cpu-x"])
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj])
         doc = json.loads(out)
         self.assertEqual([c["message"] for c in checks(doc, "unresolved")], wiring)
@@ -416,7 +387,7 @@ class Bootstrap(unittest.TestCase):
         support.write(hdl, "top.v", "module top; endmodule\n")
         support.write(hdl, ".git/config", "[core]\n")
         support.write(hdl, "sub/.git", "gitdir: elsewhere\n")
-        base = dict(profile="custom", app="none", sdk="", kit="", tools="", hdl=hdl)
+        base = dict(profile="custom", app="none", sdk="", kit="", hdl=hdl)
         self.init(d, write_answers(os.path.join(d, "a.toml"), **base), "p", store)
         self.assertEqual(sorted(p for p in tree(os.path.join(d, "p")) if p.startswith("cores/mycore/rtl/")), ["cores/mycore/rtl/top.v"])
         fifo = os.path.join(hdl, "pipe.v")
@@ -552,7 +523,7 @@ class Bootstrap(unittest.TestCase):
         def short_pin(store):
             support.write(store, "sdk-1.0.0.sdk.pin", "sdk_release=sdk-1.0.0\n")
             return {}
-        for field, change in (("kit", renamed("kit")), ("tools", renamed("tools")), ("sdk", short_pin)):
+        for field, change in (("kit", renamed("kit")), ("sdk", short_pin)):
             store = store_with_all(self)
             d = support.tempdir(self)
             a = write_answers(os.path.join(d, "a.toml"), **change(store))
@@ -562,32 +533,17 @@ class Bootstrap(unittest.TestCase):
                     self.assertEqual(res["checks"][0]["field"], field, res)
                     self.assertEqual(sorted(os.listdir(d)), ["a.toml"])
 
-    def test_s05_template_history_serves_update(self):
-        """What 04 needs from init: the template groups' pristine history, so a later template release merges into the rendered files."""
+    def test_s05_scripts_and_workflow_are_copied_once(self):
+        """init copies the installed CLI's scripts and workflow with the tokens filled in; no source history and no update path follows."""
         store = store_with_all(self)
         d = support.tempdir(self)
         self.init(d, write_answers(os.path.join(d, "a.toml"), ci="github"), "proj", store)
         proj = os.path.join(d, "proj")
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
-            src = {s["id"]: s for s in tomllib.load(f)["source"]}
-        with open(os.path.join(TEMPLATES, "tools/tools/build.sh"), "rb") as f:
-            pristine = f.read()
-        self.assertEqual({x["to"]: x["sha256"] for x in src["template:tools"]["file"]}["tools/build.sh"], sha(pristine))
-        self.assertEqual(src["template:ci"]["release"], "tools-1.0.0")
-        support.git(proj, "add", "-A")
-        support.git(proj, "commit", "-q", "-m", "Initial project")
-
-        def change(comps):
-            f = comps["templates/tools"]["files"]
-            f["tools/build.sh"] = f["tools/build.sh"].replace(b"# SPDX-License-Identifier: GPL-3.0-or-later\n",
-                                                              b"# SPDX-License-Identifier: GPL-3.0-or-later\n# upstream 1.1\n")
-        tools_release(store, "tools-1.1.0", change)
-        rc, out, err = support.run_cli(["update", "template:tools", "--non-interactive", "--store", store, "--root", proj, "--json"])
-        self.assertEqual(rc, 0, out + err)
+            self.assertFalse([s["id"] for s in tomllib.load(f)["source"] if not re.match(r"^[a-z0-9_-]+/", s["id"])])
+        self.assertTrue(os.path.isfile(os.path.join(proj, ".github/workflows/checks.yml")))
         with open(os.path.join(proj, "tools/build.sh")) as f:
-            text = f.read()
-        self.assertIn("# upstream 1.1", text)
-        self.assertIn("'mycore'", text)
+            self.assertIn("'mycore'", f.read())
 
 
 if __name__ == "__main__":

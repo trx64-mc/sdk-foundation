@@ -14,7 +14,6 @@ Replays project creation only (T342.01 §3); later changes go through the projec
     git = true                     # git init of the new tree only: no commit, no remote, no push (the first commit is the developer's, T342.01 §3)
     kit = "kit-1.0.0"              # exact releases of the store (--store DIR or $TRX64MC_STORE); kit = "" when no component is imported
     sdk = "sdk-0.7.3"              # sdk = "" when the project uses no TRX64 SDK
-    tools = "tools-0.1.0"          # the template release; "" = the installed CLI's own templates, not under source history
     hdl = ""                       # custom: a folder of the developer's HDL, copied into cores/<id>/rtl/
     app_source = ""                # app = "custom": a folder copied into cores/<id>/app/
     cli = "0.1.0"                  # the trx64mc-cli VERSION that wrote the file; a replay with another version gives a NOTICE
@@ -42,7 +41,7 @@ COMPONENT = re.compile(r"^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*$")
 # a display name goes into TOML strings and HDL comments of the generated project: no quote, backslash or control character; no @, since
 # the template tokens (@CORE_NAME@, ...) are rendered one after another and a name holding one would be rendered again
 NAME = re.compile(r'^[^"\\@\x00-\x1f\x7f]{1,40}$')
-KEYS = ("schema", "id", "name", "target", "profile", "components", "app", "ci", "git", "kit", "sdk", "tools", "hdl", "app_source", "cli",
+KEYS = ("schema", "id", "name", "target", "profile", "components", "app", "ci", "git", "kit", "sdk", "hdl", "app_source", "cli",
         "bindings")
 
 
@@ -58,7 +57,6 @@ class Answers:
     git: bool = True
     kit: str = ""
     sdk: str = ""
-    tools: str = ""
     hdl: str = ""
     app_source: str = ""
     bindings: dict = field(default_factory=dict)
@@ -97,7 +95,7 @@ def from_dict(d):
                                                   for k, v in bindings.items()):
         raise InputError("bindings must map a need to \"local\" or a catalog id (group/name)", field="bindings")
     vals = {}
-    for k in ("kit", "sdk", "tools", "hdl", "app_source", "cli"):
+    for k in ("kit", "sdk", "hdl", "app_source", "cli"):
         v = d.get(k, "")
         if not isinstance(v, str):
             raise InputError("%s must be a string" % k, field=k)
@@ -109,7 +107,7 @@ def from_dict(d):
 
 def to_dict(a):
     return {"schema": a.schema, "id": a.id, "name": a.name, "target": a.target, "profile": a.profile, "components": list(a.components),
-            "app": a.app, "ci": a.ci, "git": a.git, "kit": a.kit, "sdk": a.sdk, "tools": a.tools, "hdl": a.hdl, "app_source": a.app_source,
+            "app": a.app, "ci": a.ci, "git": a.git, "kit": a.kit, "sdk": a.sdk, "hdl": a.hdl, "app_source": a.app_source,
             "cli": a.cli, "bindings": dict(sorted(a.bindings.items()))}
 
 

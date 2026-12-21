@@ -8,9 +8,8 @@
     trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history;
                                          --map STAGE_PATH=DEST settles a collision, --allow-unmanaged accepts cache-only files
 
-A selection is a catalog id (group/name), template:<group>, sdk, tools (every template group but ci) or ci. Releases come from one store
-folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json beside trx64-<release>.tar.gz (kit and template releases; a template
-group <g> is the component templates/<g>), <release>.sdk.pin (the exact pin of an SDK release) and, when published,
+A selection is a catalog id (group/name) or sdk. Releases come from one store
+folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json beside trx64-<release>.tar.gz (kit releases), <release>.sdk.pin (the exact pin of an SDK release) and, when published,
 <release>.requirements.toml (its service requirements, read by sdk.requirements; missing = compatibility unknown, a notice).
 
 Per path the plan compares the pristine base (provenance), the committed local file and the incoming file, absence included; divergent
@@ -84,10 +83,10 @@ def register(sub):
                    help="also read the advisories of the release channel (asks GitHub through gh) and show those that concern the installed versions")
     p.add_argument("--channel", default=None, help="the repository whose releases carry advisories (default: the registry command's channel)")
     p = command.add(sub, "diff", "show the incoming change of one selection; writes nothing", _diff)
-    p.add_argument("id", help="a catalog id, template:<group>, sdk, tools or ci")
+    p.add_argument("id", help="a catalog id or sdk")
     _common(p)
     p = command.add(sub, "update", "apply selected updates (needs a clean git tree; never commits)", _update)
-    p.add_argument("ids", nargs="*", metavar="ID", help="catalog ids, template:<group>, sdk, tools, ci; none: show the choices")
+    p.add_argument("ids", nargs="*", metavar="ID", help="catalog ids, sdk; none: show the choices")
     _common(p)
     p.add_argument("--dry-run", action="store_true", help="show the plan, write nothing (no git precondition)")
     p.add_argument("--non-interactive", action="store_true", help="never prompt; the named selection is the acceptance")
@@ -115,11 +114,6 @@ def _vkey(release):
     if not m:
         return (release or "", ())
     return (m.group(1), tuple(int(x) for x in m.group(2).split(".")))
-
-
-def _comp_id(source_id):
-    """The component id of a selection in a release index: template:<g> is templates/<g>."""
-    return "templates/" + source_id[len("template:"):] if source_id.startswith("template:") else source_id
 
 
 class Releases:
@@ -155,7 +149,7 @@ class Releases:
         best = None
         for k in self.kits:
             p, v = _vkey(k.release)
-            c = k.get(_comp_id(src.id))
+            c = k.get(src.id)
             if c and p == prefix and v > cur and k.repository == src.repository and (best is None or v > _vkey(best[0].release)[1]):
                 best = (k, c)
         return best
@@ -691,7 +685,7 @@ class Plan:
             return self.block("incoming", "%s: the archive of %s does not match its index at %s" % (src.id, idx.release, ", ".join(bad)))
         new_by_from = {f.path: f for f in comp.files}
         notices = set(comp.licence_files)
-        base_comp = base_idx.get(_comp_id(src.id)) if base_idx else None
+        base_comp = base_idx.get(src.id) if base_idx else None
         base_from = {f.path for f in base_comp.files} if base_comp else {f.from_ for f in src.files}
         owner = (scope_p, src.id)
         new = Source(src.id, idx.release, idx.repository, idx.commit, idx.archive_sha256, [])
@@ -757,8 +751,6 @@ class Plan:
             if p not in mine:
                 continue
             for src in s.sources:
-                if src.id.startswith("template:"):
-                    continue
                 idx = self.rel.find(src.release, src.repository, src.archive_sha256)
                 c = idx.get(src.id) if idx else None
                 if c:
@@ -792,8 +784,6 @@ class Plan:
                 tracked_in.setdefault(src.id, set()).add(p)
         offers = []
         for cid, (k, c) in sorted(self.rel.newest_components().items()):
-            if cid.startswith("templates/"):
-                continue
             if cid in tracked_in:
                 found = self.rel.newest(next(src for s in self.scopes.values() for src in s.sources if src.id == cid))
                 if not found:
@@ -950,29 +940,11 @@ def _req_text(req):
     return "%s %s.%s+" % (req.get("id"), req.get("major"), req.get("min_minor", 0)) if req.get("major") is not None else str(req.get("id"))
 
 
-def _expand(ids, tracked_ids):
-    out = []
-    for i in ids:
-        if i == "ci":
-            if "template:ci" not in tracked_ids:
-                raise InputError("ci: the project tracks no template:ci", field="ID")
-            add = ["template:ci"]
-        elif i == "tools":
-            add = [t for t in tracked_ids if t.startswith("template:") and t != "template:ci"]
-            if not add:
-                raise InputError("tools: the project tracks no template group besides ci", field="ID")
-        else:
-            add = [i]
-        out += [a for a in add if a not in out]
-    return out
-
-
 def make_plan(root, rel, ids):
     """The complete plan of a selection; writes nothing."""
     p = Plan(root, rel)
-    tracked = p.tracked_ids()
     named = set()
-    for sel in _expand(ids, tracked):
+    for sel in ids:
         if sel == "sdk":
             p.plan_sdk()
             continue
@@ -1103,7 +1075,7 @@ def _yes(question):
 
 
 def _installed_versions(root, items):
-    """{product: [versions]} of the SDK, kit and tools releases the project holds (release names kit-1.2.0, tools-0.1.0; the pin's version)."""
+    """{product: [versions]} of the SDK and kit releases the project holds (release names kit-1.2.0; the pin's version)."""
     out = {}
     for it in items:
         if it["id"] == "sdk":
@@ -1224,7 +1196,7 @@ def _update(args):
         if not interactive:
             for c in choices:
                 r.check("choice", NOTICE, "%s: %s -> %s" % (c["id"], c["current"], c["latest"]), path=c["scope"] or None)
-            r.step("select: trx64mc-cli update ID ... (ids above; also sdk, tools, ci)")
+            r.step("select: trx64mc-cli update ID ... (ids above; also sdk)")
             return r
         for c in choices:
             say("  %s: %s -> %s" % (c["id"], c["current"], c["latest"]))
@@ -1403,27 +1375,6 @@ def _locked_cores(root):
     return [c for c in _cores(root) if os.path.isfile(os.path.join(root, "cores", c, "blocks.lock"))]
 
 
-def _history_sha256(root, path):
-    """The sha256 of every committed version of path (git log of HEAD)."""
-    r = _git(root, "log", "--format=%H", "HEAD", "--", path)
-    out = set()
-    for c in r.stdout.split() if r.returncode == 0 else []:
-        b = subprocess.run(["git", "-C", root, "show", "%s:./%s" % (c, path)], capture_output=True)
-        if b.returncode == 0:
-            out.add(sha256_bytes(b.stdout))
-    return out
-
-
-def _template_dest(comp, path):
-    """Where a template file goes (delivery.TEMPLATES, T342.00 §6): blocks/templates/<g>/<rel> -> TEMPLATES[g] + rel."""
-    from .delivery import TEMPLATES
-    g = comp.id[len("templates/"):]
-    base = "blocks/%s/" % comp.id
-    if g not in TEMPLATES or not path.startswith(base):
-        return None
-    return TEMPLATES[g] + path[len(base):]
-
-
 class Adoption:
     """What `adopt --core ID` would do; writes nothing. Destinations are the legacy stage paths unless --map moves one (04 §3 adoption
     sequence: "If old paths collide, request mapping"). A file staged with the same bytes by another still-locked core is shared: it goes
@@ -1599,7 +1550,6 @@ class Adoption:
             else:
                 new_root.sources.append(Source(cid, k.release, k.repository, k.commit, k.archive_sha256, root_files[cid]))
             added = True
-        added = self.adopt_templates(tracked, new_root) or added
         if added:
             self.root_sources = new_root
         if not self.under_history:
@@ -1652,49 +1602,6 @@ class Adoption:
                           "bring back its bytes: clear the flag (git update-index --no-skip-worktree --no-assume-unchanged) first" % (p, how), p)
         for p in sorted(_ignored(self.root, self.created())):
             self.fail("ignored", "git ignores %s: adoption would write it, but it could never be committed" % p, p)
-
-    def adopt_templates(self, tracked, new_root):
-        """Root template groups, mapped only from a proven baseline: a committed version of the file equals the template's pristine bytes.
-        Never a destination of any scope or of this adoption. Returns whether new_root changed."""
-        root = self.root
-        have = {s.id for s in new_root.sources}
-        owned = {f.to for s in sources.load_all(root).values() for src in s.sources for f in src.files} | self.taken
-        owned |= {f.to for s in new_root.sources for f in s.files}
-        groups = {}
-        for k in self.rel.kits:
-            for c in k.components:
-                if c.id.startswith("templates/"):
-                    groups.setdefault(c.id, []).append((k, c))
-        if not groups:
-            self.unmanaged.append({"path": "", "reason": "no template release in the store: scripts and workflows stay unmanaged"})
-        history, changed = {}, False
-        for cid in sorted(groups):
-            sid = "template:" + cid[len("templates/"):]
-            if sid in have:
-                continue
-            present, proven = set(), None
-            for k, c in sorted(groups[cid], key=lambda kc: _vkey(kc[0].release)[1], reverse=True):
-                files = []
-                for f in c.files:
-                    dest = _template_dest(c, f.path)
-                    if not dest or dest in owned or not os.path.isfile(os.path.join(root, *dest.split("/"))):
-                        continue
-                    if tracked is not None and dest not in tracked:
-                        continue
-                    present.add(dest)
-                    if dest not in history:
-                        history[dest] = _history_sha256(root, dest)
-                    if f.sha256 in history[dest]:
-                        files.append(SourceFile(f.path, dest, f.sha256, f.mode))
-                if files and proven is None:
-                    proven = Source(sid, k.release, k.repository, k.commit, k.archive_sha256, files)
-            got = {f.to for f in proven.files} if proven else set()
-            for dest in sorted(present - got):
-                self.unmanaged.append({"path": dest, "reason": "%s: no committed version equals an original template (missing original)" % sid})
-            if proven:
-                new_root.sources.append(proven)
-                changed = True
-        return changed
 
 
 def _maps(items):

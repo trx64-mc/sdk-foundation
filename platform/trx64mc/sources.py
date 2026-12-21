@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Source history of a project, trx64.sources.toml (framework; schema changes: owner T342.04).
 
-One file per scope: the root's trx64.sources.toml (shared scripts, CI, template groups) and cores/<id>/trx64.sources.toml (a core's
+One file per scope: the root's trx64.sources.toml (shared kit components) and cores/<id>/trx64.sources.toml (a core's
 components). It records, for each imported selection, where the files came from and the sha256 of their PRISTINE upstream bytes, never
 of a merged result (T342.04 §3, plan step 5). The build never reads it; a missing file only disables managed updates.
 
     schema = 1
     [[source]]
-    id = "cpus/cpu-6502-skibo"          # a kit component (group/name) or a template group (template:<group>)
+    id = "cpus/cpu-6502-skibo"          # a kit component (group/name)
     release = "kit-1.0.0"
     repository = "trx64-mc/sdk-foundation"
     commit = "<40 hex>"
@@ -30,7 +30,7 @@ from .report import InputError
 
 SCHEMA = 1
 NAME = "trx64.sources.toml"
-ID = re.compile(r"^([a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*|template:[a-z0-9][a-z0-9_-]*)$")
+ID = re.compile(r"^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*$")
 MODES = ("100644", "100755")
 
 
@@ -85,7 +85,7 @@ def from_dict(d, where=NAME):
         w = "%s source[%d]" % (where, i)
         sid = _req(s, "id", w)
         if not ID.match(sid):
-            raise InputError("%s: id %r is neither group/name nor template:<group>" % (w, sid), field="id")
+            raise InputError("%s: id %r is not group/name" % (w, sid), field="id")
         commit = _req(s, "commit", w)
         if not COMMIT.match(commit):
             raise InputError("%s: commit must be 40 hex digits" % w, field="commit")
