@@ -1145,7 +1145,7 @@ def _outdated(args):
                 base = rel.find(src.release, src.repository, src.archive_sha256)
                 known = base.get(src.id) if base else None       # files of the current release the project left out are not new
                 item["latest"] = idx.release
-                item["changed"] = [f.to for f in src.files if new.get(f.from_) != (f.sha256, f.mode)]
+                item["changed"] = [f.to for f in src.files if new.get(f.from_) != (f.sha256, f.mode or "100644")]
                 item["added"] = sorted(set(new) - {f.from_ for f in src.files} - {f.path for f in (known.files if known else ())})
             items.append(item)
     pin = os.path.join(root, PIN)
@@ -1723,7 +1723,8 @@ def _adopt(args):
             r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py, large_core.tcl, "
                    "tools_version.py and tools.toml from platform/trx64mc/templates/tools/tools/ of the public foundation repository into "
                    "tools/: adoption changes no scripts" % (a.stage_path, a.core))
-            r.step("build_local.sh ends with `tools/pack_core.sh ID --bit FILE`: keep yours if it takes that, else copy that one too")
+            r.step("build_local.sh ends with `tools/pack_core.sh ID --bit FILE`: keep yours if it takes that, else copy that one and "
+                   "check_cor.sh too")
         r.step("review with git status and git diff, then commit the adoption as one commit: it is the rollback boundary "
                "(git revert <commit> on a test branch returns to the legacy build)")
     _recovery_steps(r, {"restore": sorted(done), "remove": sorted(created)})

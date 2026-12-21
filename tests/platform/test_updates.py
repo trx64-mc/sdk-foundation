@@ -255,6 +255,8 @@ class TestUpdates(unittest.TestCase):
         s = sources.load(scope)
         for src in s.sources:                                    # the project never took old.v, as an adoption of selected files
             src.files = [f for f in src.files if f.to != self.OLD]
+            for f in src.files:                                  # a hand-written scope file may leave the mode out: 100644
+                f.mode = None if f.mode == "100644" else f.mode
         sources.write(scope, s)
         fx.publish("kit-1.1.0", kit_components(vid=b"module vid2; endmodule\n"))
         rc, d = fx.run("outdated")
