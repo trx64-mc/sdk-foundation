@@ -79,10 +79,12 @@ class TestToml(unittest.TestCase):
 
 class TestPaths(unittest.TestCase):
     def test_relative_paths_only(self):
-        for bad in ("", "/etc/x", "a/../b", "./a", "a//b", "a\\b", "C:/x"):
+        for bad in ("", "/etc/x", "a/../b", "./a", "a//b", "a\\b", "C:/x", ".git/hooks/pre-commit", "cores/a/.GIT/config", ".git"):
             with self.assertRaises(InputError, msg=bad):
                 paths.check_rel(bad)
         self.assertEqual(paths.check_rel("rtl/cpu/a.v"), "rtl/cpu/a.v")
+        self.assertEqual(paths.check_rel(".github/workflows/checks.yml"), ".github/workflows/checks.yml")
+        self.assertEqual(paths.check_rel("tools/.gitignore"), "tools/.gitignore")
 
     def test_a_link_out_of_the_root_is_refused(self):
         root = support.tempdir(self)

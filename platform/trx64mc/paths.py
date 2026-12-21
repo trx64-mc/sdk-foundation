@@ -13,7 +13,8 @@ COMMIT = re.compile(r"^[0-9a-f]{40}$")
 
 
 def check_rel(rel, field=None):
-    """A repository- or archive-relative path: not empty, no absolute path, no backslash, no '.' or '..' part, no empty part."""
+    """A repository- or archive-relative path: not empty, no absolute path, no backslash, no '.' or '..' part, no empty part, and no
+    part '.git' in any letter case (a write there would change the repository itself, e.g. a hook, and git status would not show it)."""
     if not isinstance(rel, str) or not rel:
         raise InputError("empty path", field=field)
     if rel.startswith("/") or "\\" in rel or re.match(r"^[A-Za-z]:", rel):
@@ -21,6 +22,8 @@ def check_rel(rel, field=None):
     parts = rel.split("/")
     if any(p in ("", ".", "..") for p in parts):
         raise InputError("path leaves its root or has an empty part: %s" % rel, field=field, path=rel)
+    if any(p.lower() == ".git" for p in parts):
+        raise InputError("path inside a .git folder: %s" % rel, field=field, path=rel)
     return rel
 
 
