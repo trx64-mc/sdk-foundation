@@ -45,7 +45,7 @@ import sys
 import tarfile
 import tempfile
 
-from . import command, kitindex, sources, tomlio
+from . import command, delivery, kitindex, sources, tomlio
 from .paths import COMMIT, check_rel, contained, git_mode, sha256_bytes, sha256_file
 from .report import FAILED, NOTICE, OK, InputError, Report, say
 from .sources import Source, SourceFile, Sources
@@ -1161,6 +1161,7 @@ def _outdated(args):
                 "%s -> %s: %d changed upstream, %d new upstream, %d locally diverged" % (it["current"], it["latest"], len(it["changed"]),
                                                                                      len(it["added"]), len(it["diverged"]))
                 if newer else "%s is the newest (%d locally diverged)" % (it["current"], len(it["diverged"])), path=it["scope"] or None)
+    delivery.check_tools(root, r)        # informational: the local tools version against the installed CLI's bundled one, offline
     if not items:
         r.check("nothing-tracked", NOTICE, "the project tracks no source history and no sdk.pin: nothing can be updated")
     r.data = {"store": rel.directory, "items": items}
