@@ -248,6 +248,28 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(fx.source("cores/demo", "cpus/cpu-test").release, "kit-1.1.0")
         self.assertEqual(fx.source("cores/demo", "video/vid").release, "kit-1.0.0")
 
+    def test_outdated_names_only_components_whose_files_changed(self):
+        """A newer kit with the same files of a component is no update of it, and a file the project left out is not new upstream."""
+        fx = Fixture(self)
+        scope = fx.path("cores/demo/" + sources.NAME)
+        s = sources.load(scope)
+        for src in s.sources:                                    # the project never took old.v, as an adoption of selected files
+            src.files = [f for f in src.files if f.to != self.OLD]
+            for f in src.files:                                  # a hand-written scope file may leave the mode out: 100644
+                f.mode = None if f.mode == "100644" else f.mode
+        sources.write(scope, s)
+        fx.publish("kit-1.1.0", kit_components(vid=b"module vid2; endmodule\n"))
+        rc, d = fx.run("outdated")
+        self.assertEqual(rc, 0, d)
+        items = {i["id"]: i for i in d["data"]["items"]}
+        self.assertEqual((items["cpus/cpu-test"]["changed"], items["cpus/cpu-test"]["added"]), ([], []))
+        self.assertIn("cpus/cpu-test", check_ids(d, "ok"))
+        self.assertEqual(items["video/vid"]["changed"], ["cores/demo/rtl/vid/vid.v"])
+        self.assertIn("video/vid", check_ids(d, "notice"))
+        fx.commit("scope without old.v")
+        rc, d = fx.run("update", "--non-interactive")
+        self.assertEqual([c["id"] for c in d["data"]["choices"]], ["video/vid"])
+
     def test_a_selection_named_twice_is_one_selection(self):
         runs = []
         for ids in (["cpus/cpu-test", "sdk"], ["cpus/cpu-test", "sdk", "cpus/cpu-test", "sdk"]):

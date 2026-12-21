@@ -438,6 +438,10 @@ class Bootstrap(unittest.TestCase):
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         doc = json.loads(out)
         self.assertEqual((rc, checks(doc, "build")[0]["status"], checks(doc, "build-image")[0]["status"]), (0, "ok", "ok"), out)
+        # a pack_core.sh of the project's own that finds its image elsewhere: unknown, no failure
+        support.write(proj, "tools/pack_core.sh", ". ci/images.env\n")
+        rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
+        self.assertEqual((rc, checks(json.loads(out), "build-image")[0]["status"]), (0, "notice"), out)
         with open(os.path.join(proj, "cores/mycore/stage.toml"), "rb") as f:
             smap = tomllib.load(f)
         self.assertEqual(smap["schema"], 1)
@@ -544,6 +548,19 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(proj, ".github/workflows/checks.yml")))
         with open(os.path.join(proj, "tools/build.sh")) as f:
             self.assertIn("'mycore'", f.read())
+
+    def test_build_flow_of_a_partly_adopted_project(self):
+        """A stage map without tools/stage_core.py is a gap even beside an old build_core.sh: build_local.sh would pick the map."""
+        d = support.tempdir(self)
+        for rel in ("tools/build_local.sh", "tools/build_core.sh"):
+            support.write(d, rel, "")
+        self.assertEqual(bootstrap.build_flow(d, "demo"), ("tools/build_core.sh", None))
+        support.write(d, "cores/demo/stage.toml", "")
+        flow, gap = bootstrap.build_flow(d, "demo")
+        self.assertIsNone(flow)
+        self.assertIn("tools/stage_core.py", gap)
+        support.write(d, "tools/stage_core.py", "")
+        self.assertIsNone(bootstrap.build_flow(d, "demo")[1])
 
 
 if __name__ == "__main__":

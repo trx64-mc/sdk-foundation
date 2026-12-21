@@ -1141,10 +1141,12 @@ def _outdated(args):
                     "added": [], "diverged": diverged}
             if found:
                 idx, comp = found
-                new = {f.path: f.sha256 for f in comp.files}
+                new = {f.path: (f.sha256, f.mode) for f in comp.files}
+                base = rel.find(src.release, src.repository, src.archive_sha256)
+                known = base.get(src.id) if base else None       # files of the current release the project left out are not new
                 item["latest"] = idx.release
-                item["changed"] = [f.to for f in src.files if new.get(f.from_) != f.sha256]
-                item["added"] = sorted(set(new) - {f.from_ for f in src.files})
+                item["changed"] = [f.to for f in src.files if new.get(f.from_) != (f.sha256, f.mode or "100644")]
+                item["added"] = sorted(set(new) - {f.from_ for f in src.files} - {f.path for f in (known.files if known else ())})
             items.append(item)
     pin = os.path.join(root, PIN)
     if os.path.isfile(pin):
@@ -1157,6 +1159,10 @@ def _outdated(args):
         r.check("sdk-requirements", status, message, path=PIN)
     for it in items:
         newer = it["latest"] != it["current"]
+        if newer and not it["changed"] and not it["added"]:
+            r.check(it["id"], OK, "%s: its files are the same in %s (%d locally diverged)" % (it["current"], it["latest"], len(it["diverged"])),
+                    path=it["scope"] or None)
+            continue
         r.check(it["id"], NOTICE if newer else OK,
                 "%s -> %s: %d changed upstream, %d new upstream, %d locally diverged" % (it["current"], it["latest"], len(it["changed"]),
                                                                                      len(it["added"]), len(it["diverged"]))
@@ -1167,7 +1173,7 @@ def _outdated(args):
     r.data = {"store": rel.directory, "items": items}
     if getattr(args, "advisories", False):
         _advisories(args, root, items, r)
-    if any(it["latest"] != it["current"] for it in items):
+    if any(it["changed"] or it["added"] for it in items):
         r.step("preview one: trx64mc-cli diff ID; apply: trx64mc-cli update ID ... (from a clean git checkout)")
     return r
 
@@ -1189,7 +1195,7 @@ def _update(args):
     ids = list(args.ids)
     r = Report("update")
     if not ids:
-        choices = [c for c in _outdated(args).data["items"] if c["latest"] != c["current"]]
+        choices = [c for c in _outdated(args).data["items"] if c["changed"] or c["added"]]
         r.data["choices"] = choices
         if not choices:
             r.check("up-to-date", OK, "nothing newer in the store")
@@ -1714,9 +1720,11 @@ def _adopt(args):
         if a.others:
             r.step("blocks.pin stays: cores %s still build from it" % ", ".join(a.others))
         if not os.path.isfile(os.path.join(root, "tools", "stage_core.py")):
-            r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py and large_core.tcl from "
-                   "platform/trx64mc/templates/tools/tools/ of the public foundation repository into tools/: adoption changes no scripts"
-                   % (a.stage_path, a.core))
+            r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py, large_core.tcl, "
+                   "tools_version.py and tools.toml from platform/trx64mc/templates/tools/tools/ of the public foundation repository into "
+                   "tools/: adoption changes no scripts" % (a.stage_path, a.core))
+            r.step("build_local.sh ends with `tools/pack_core.sh ID --bit FILE`: keep yours if it takes that, else copy that one and "
+                   "check_cor.sh too")
         r.step("review with git status and git diff, then commit the adoption as one commit: it is the rollback boundary "
                "(git revert <commit> on a test branch returns to the legacy build)")
     _recovery_steps(r, {"restore": sorted(done), "remove": sorted(created)})
