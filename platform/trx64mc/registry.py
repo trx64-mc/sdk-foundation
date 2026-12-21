@@ -3,10 +3,11 @@
 
 Commands: register, publish, advisories, publish-advisory.
 
-The Registry stays the authority. This module holds no admission policy: it loads the tools of a checkout of the Registry (its default
-branch, a read-only clone; `GitHub.checkout`) and calls them - the entry schema (entry.py), the URL rule, the .cor check (corcheck.py with
-the SDK reader of sdktools.py), the signature check (sigverify.py), and, as a prediction, the pull request check (checkpr.py) and the merge
-decision (mergepr.py / mergepolicy.py) on a copy of that checkout that holds the new entry. What the Registry cannot give as a module is
+The Registry stays the authority. This module holds no admission policy: it loads the tools of a fresh read-only clone of the Registry
+(`GitHub.checkout`: the default branch's data, tools/ as of REGISTRY_TESTED, the commit this CLI was tested with) and calls them - the entry
+schema (entry.py), the URL rule, the .cor check (corcheck.py with the SDK reader of sdktools.py), the signature check (sigverify.py), and, as
+a prediction, the pull request check (checkpr.py, offline) and the merge decision (mergepr.py / mergepolicy.py) on a copy of that checkout
+that holds the new entry. What the Registry cannot give as a module is
 mirrored narrowly and named here:
   - register: CoreExample's tools/registry_register.py (the text editing of maintainers.toml, the fork, the branch, the pull request).
     CoreExample's tools/register.py (a pasted token, repository secrets, trx64.toml, the workflow) is NOT mirrored: this CLI never asks
@@ -15,7 +16,9 @@ mirrored narrowly and named here:
   - publish: the Registry's own tools/publish_entry.py is called as a module (fetch, derive, checked, toml, pull_request); only the
     signing (a local key file, so a passphrase works) and the pull request body are mirrored.
 All GitHub access (API, release assets, the checkout of the Registry) goes through one adapter class, `GitHub`; a test hands a fake with the
-same methods. Every remote write is announced first (--dry-run shows it and stops) and asked for (--yes answers it).
+same methods. Every remote write is announced first (--dry-run shows it and stops) and asked for (--yes answers it). What the entry says
+(state, listed, maintainer, the release repository) comes from trx64.toml as CoreExample's pipeline reads it, else from the entry on the
+Registry's default branch. A failure of GitHub or of the Registry's code is a failed check of the report, never a traceback.
 """
 import base64
 import contextlib
@@ -28,12 +31,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from types import SimpleNamespace
 
-from . import command, report
+from . import command, report, tomlio
 from .report import FAILED, NOTICE, OK, InputError
 
 PACKAGE, OWNER = "06", "Claude"
@@ -43,6 +47,18 @@ CHANNEL = "trx64-mc/sdk-foundation"       # the release channel of advisories: r
 ADVISORY_PREFIX = "advisory-"
 NAMESPACE = "trx64u-mc-registry"          # the Registry's signature namespace (tools/common.py SIG_NAMESPACE; compared with it when the tools load)
 MAX_DOWNLOAD = 64 * 1024 * 1024
+REGISTRY_TESTED = "c98ffd5ad8a05a9e83568ccbba679b11ebcc4f63"   # trx64-mc/registry main of 2026-12-21: the tools this CLI was tested with
+CLONE_URL = "https://github.com/%s.git"
+FORK_TRIES, FORK_WAIT = 30, 5             # a new fork appears asynchronously (as CoreExample registry_register.fork_ready waits)
+PROGRAMS = {}
+
+
+def programs():
+    """gh, git and ssh-keygen, looked up on PATH once, before the first child process of a command (the SDK reader runs the SDK's code in a
+    child): a file a child placed in a folder of PATH later is not taken (as the Registry's publish_entry.programs())."""
+    if not PROGRAMS:
+        PROGRAMS.update({n: shutil.which(n) for n in ("gh", "git", "ssh-keygen")})
+    return PROGRAMS
 
 
 class GitHubError(SystemExit):
@@ -54,27 +70,30 @@ class GitHubError(SystemExit):
 class GitHub:
     """Everything that touches GitHub. The credential stays in `gh`; this class never sees a token."""
 
-    def __init__(self, run=subprocess.run, cache=None):
+    def __init__(self, run=subprocess.run):
         self._run = run
-        self.cache = cache or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"), "trx64mc")
 
     def _gh(self, args, stdin=None):
         try:
-            return self._run(["gh"] + args, input=stdin, capture_output=True, text=True, timeout=180)
+            return self._run([programs()["gh"] or "gh"] + args, input=stdin, capture_output=True, text=True, timeout=180)
         except FileNotFoundError:
             raise GitHubError("the GitHub CLI `gh` is not installed")
         except subprocess.TimeoutExpired:
             raise GitHubError("gh %s: timed out" % " ".join(args[:2]))
 
     def installed(self):
-        return shutil.which("gh") is not None
+        return programs()["gh"] is not None
 
     def login(self):
-        """The login of the account `gh` is signed in as, or None (not signed in)."""
-        if self._gh(["auth", "status"]).returncode != 0:
-            return None
+        """The login of the ACTIVE account of `gh`, or None (not signed in, or its token is refused). `gh auth status` is not asked: it fails when
+        any other account of a multi-account login has a problem."""
         r = self._gh(["api", "user", "--jq", ".login"])
-        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+        err = (r.stderr or "").strip()
+        if "gh auth login" in err or "HTTP 401" in err:
+            return None
+        raise GitHubError("gh api user: %s" % (err[:300] or "failed"))
 
     def scopes(self):
         """The scopes of the token (a classic token); empty when GitHub names none (a fine-grained or app token)."""
@@ -87,20 +106,22 @@ class GitHub:
     def repo_identity(self, cwd=None):
         """owner/name of the repository in cwd, or None."""
         try:
-            r = self._run(["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], cwd=cwd, capture_output=True, text=True, timeout=60)
+            r = self._run([programs()["gh"] or "gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], cwd=cwd, capture_output=True,
+                          text=True, timeout=60)
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return None
         return (r.stdout.strip() or None) if r.returncode == 0 else None
 
     def call(self, method, path, body=None):
-        """The JSON of an API call, {} for an empty answer, None for a 404; GitHubError otherwise."""
+        """The JSON of an API call, {} for an empty answer, None for a 404 of a GET (a 404 of a write is an error); GitHubError otherwise, with
+        GitHub's errors[].message: gh prints only the status line ("Validation Failed (HTTP 422)") on stderr, the body with them on stdout."""
         args = ["api", "-X", method, path] + (["--input", "-"] if body is not None else [])
         r = self._gh(args, stdin=None if body is None else json.dumps(body))
         if r.returncode != 0:
-            err = (r.stderr or r.stdout).strip()
-            if "HTTP 404" in err or "Not Found" in err:
+            err = (r.stderr or r.stdout or "").strip()
+            if method == "GET" and ("HTTP 404" in err or "Not Found" in err):
                 return None
-            raise GitHubError("%s %s: %s" % (method, path.split("?")[0], err[:300] or "failed"))
+            raise GitHubError("%s %s: %s" % (method, path.split("?")[0], "; ".join([err[:300] or "failed"] + api_errors(r.stdout))))
         out = r.stdout.strip()
         try:
             return json.loads(out) if out else {}
@@ -120,23 +141,43 @@ class GitHub:
             raise GitHubError("%s is larger than %d MiB" % (url.rsplit("/", 1)[-1], MAX_DOWNLOAD >> 20))
         return data
 
-    def checkout(self, repo):
-        """(folder, revision) of a read-only shallow clone of the default branch of a public repository, kept in the cache and renewed."""
-        dest = os.path.join(self.cache, "registry", repo.replace("/", "__"))
+    def checkout(self, repo, tested):
+        """(folder, head) of a fresh read-only shallow clone of a public repository in a new temporary folder, which the caller removes: the
+        files of the default branch at its head, tools/ as of the commit `tested`. Nothing of an earlier run (a planted module, a hook, a
+        config) is reused."""
+        d = tempfile.mkdtemp(prefix="trx64mc-registry-")
         try:
-            if os.path.isdir(os.path.join(dest, ".git")):
-                _git(dest, "fetch", "--depth", "1", "-q", "origin", "HEAD")
-                _git(dest, "reset", "--hard", "-q", "FETCH_HEAD")
-            else:
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                _git(os.path.dirname(dest), "clone", "--depth", "1", "-q", "https://github.com/%s.git" % repo, dest)
-            return dest, _git(dest, "rev-parse", "HEAD").strip()
+            _git(d, "clone", "--depth", "1", "--no-tags", "-q", CLONE_URL % repo, ".")
+            head = _git(d, "rev-parse", "HEAD").strip()
+            if head != tested:
+                _git(d, "fetch", "--depth", "1", "--no-tags", "-q", "origin", tested)
+                shutil.rmtree(os.path.join(d, "tools"), ignore_errors=True)
+                _git(d, "checkout", "-q", tested, "--", "tools")
+            return d, head
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+            shutil.rmtree(d, ignore_errors=True)
             raise GitHubError("registry checkout: %s" % e)
 
 
+def api_errors(out):
+    """The errors[].message of a GitHub error body (gh's stdout), [] when there are none."""
+    try:
+        d = json.loads(out or "")
+    except ValueError:
+        return []
+    errs = d.get("errors") if isinstance(d, dict) else None
+    if not isinstance(errs, list):
+        return []
+    return [str(m) for m in ((e.get("message") if isinstance(e, dict) else e) for e in errs) if m]
+
+
 def _git(cwd, *args):
-    r = subprocess.run(["git"] + list(args), cwd=cwd, capture_output=True, text=True, timeout=300)
+    """git without the hooks and the fsmonitor of the folder it runs in (the clone's own config can name neither)."""
+    exe = programs()["git"]
+    if not exe:
+        raise RuntimeError("git is not installed")
+    r = subprocess.run([exe, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"] + list(args), cwd=cwd, capture_output=True, text=True,
+                       timeout=300)
     if r.returncode:
         raise RuntimeError("git %s: %s" % (args[0], r.stderr.strip()[:200]))
     return r.stdout
@@ -172,28 +213,44 @@ class Releases:
 
 TOOL_MODULES = ("common", "entry", "sigverify", "mergepolicy", "mergepr", "checkpr", "corcheck", "corhooks", "download", "filerule", "hookscheck",
                 "releasecheck", "urlrule", "sdktools", "publish_entry", "indexgen")
-_loaded_from = None
 
 
-def load_tools(checkout):
-    """The Registry's tools of a checkout as a namespace of modules. The Registry's modules are plain top-level names (entry, common, ...):
-    a checkout at another path replaces them. InputError when the folder is no Registry checkout."""
-    global _loaded_from
+def _inside(module, folder):
+    f = getattr(module, "__file__", None)
+    return bool(f) and os.path.realpath(f).startswith(folder + os.sep)
+
+
+@contextlib.contextmanager
+def tools_of(checkout):
+    """The Registry's tools of a checkout as a namespace of modules, for the duration of the block. They are plain top-level names (entry,
+    common, ...): tools/ is on sys.path only while they import (every copy their own imports put there is taken out again), and when the block
+    ends every module of that folder leaves sys.modules and the names hold what they held before, so no later import finds one of them. The
+    modules stay in sys.modules inside the block: hookscheck imports corhooks when it is called."""
     tools = os.path.join(os.path.realpath(checkout), "tools")
     if not os.path.isfile(os.path.join(tools, "publish_entry.py")):
-        raise InputError("%s is not a checkout of the Registry (no tools/publish_entry.py)" % checkout, path=checkout)
-    if _loaded_from != tools:
-        for n in TOOL_MODULES:
-            sys.modules.pop(n, None)
-        if _loaded_from in sys.path:
-            sys.path.remove(_loaded_from)
+        raise RuntimeError("%s is not a checkout of the Registry (no tools/publish_entry.py)" % checkout)
+    before = dict(sys.modules)
+    for n in TOOL_MODULES:
+        sys.modules.pop(n, None)
+    try:
         sys.path.insert(0, tools)
-        _loaded_from = tools
-        importlib.invalidate_caches()
-    t = SimpleNamespace(**{n: importlib.import_module(n) for n in TOOL_MODULES})
-    if t.common.SIG_NAMESPACE != NAMESPACE:
-        raise InputError("the Registry signs under the namespace %r, this CLI knows %r" % (t.common.SIG_NAMESPACE, NAMESPACE))
-    return t
+        try:
+            importlib.invalidate_caches()
+            t = SimpleNamespace(**{n: importlib.import_module(n) for n in TOOL_MODULES})
+        finally:
+            sys.path[:] = [p for p in sys.path if os.path.realpath(p or ".") != tools]
+        if getattr(t.common, "SIG_NAMESPACE", None) != NAMESPACE:
+            raise RuntimeError("the Registry signs under the namespace %r, this CLI knows %r" % (getattr(t.common, "SIG_NAMESPACE", None), NAMESPACE))
+        yield t
+    finally:
+        for n in [n for n, m in list(sys.modules.items()) if before.get(n) is not m and (n in TOOL_MODULES or _inside(m, tools))]:
+            if n in before:
+                sys.modules[n] = before[n]
+            else:
+                del sys.modules[n]
+        for n in TOOL_MODULES:
+            if n in before:
+                sys.modules[n] = before[n]
 
 
 @contextlib.contextmanager
@@ -231,10 +288,10 @@ def default_key():
 
 
 def _keygen(args, **kw):
-    try:
-        return subprocess.run(["ssh-keygen"] + args, capture_output=True, text=True, timeout=120, **kw)
-    except FileNotFoundError:
+    exe = programs()["ssh-keygen"]
+    if not exe:
         raise InputError("ssh-keygen is not installed")
+    return subprocess.run([exe] + args, capture_output=True, text=True, timeout=120, **kw)
 
 
 def new_key(folder, login):
@@ -247,15 +304,20 @@ def new_key(folder, login):
 
 
 def public_key(keyfile):
-    """The public key line of a key (its .pub, else derived by ssh-keygen -y)."""
-    pub = keyfile + ".pub"
-    if os.path.isfile(pub):
-        with open(pub) as f:
-            return f.read().strip()
+    """The public key line of a key, derived from the private key by ssh-keygen -y; a .pub beside it must be the same key (its line, with its
+    comment, is then the one shown)."""
     r = _keygen(["-y", "-f", keyfile])
     if r.returncode != 0:
         raise InputError("cannot read the public key of %s: %s" % (keyfile, r.stderr.strip()[:200]), path=keyfile)
-    return r.stdout.strip()
+    derived = r.stdout.strip()
+    pub = keyfile + ".pub"
+    if os.path.isfile(pub):
+        with open(pub) as f:
+            line = f.read().strip()
+        if not same_key(line, derived):
+            raise InputError("%s is not the public half of %s: move the wrong one away" % (pub, keyfile), path=pub)
+        return line
+    return derived
 
 
 def fingerprint(pub):
@@ -305,11 +367,12 @@ def _asker(args):
 
 def _prerequisites(r, gh, args):
     """gh, ssh-keygen, the login, the token's scopes, the repository identity. The login, or None (a failed check was added)."""
+    programs()      # gh, git and ssh-keygen are found now, before any child process runs
     if not gh.installed():
         r.check("gh", FAILED, "the GitHub CLI `gh` is not installed (https://cli.github.com)")
         return None
     r.check("gh", OK, "the GitHub CLI is installed")
-    if shutil.which("ssh-keygen") is None:
+    if programs()["ssh-keygen"] is None:
         r.check("ssh-keygen", FAILED, "ssh-keygen is not installed: entries cannot be signed")
         return None
     r.check("ssh-keygen", OK, "ssh-keygen is installed")
@@ -343,17 +406,106 @@ def _prerequisites(r, gh, args):
     return login
 
 
-def _checkout(r, gh, args):
-    """The Registry's tools of its default branch, or None (a failed check names why)."""
-    try:
-        path, rev = (args.registry_checkout, "local") if args.registry_checkout else gh.checkout(args.registry)
-    except GitHubError as e:
-        r.check("registry-unreachable", FAILED, "the Registry cannot be reached (%s); nothing was changed, run the same command again later" % e)
+def _checkout(r, gh, args, stack):
+    """The Registry's tools (a fresh clone: its default branch's data, tools/ at REGISTRY_TESTED; or the --registry-checkout), loaded until the
+    command ends; None when the Registry cannot be reached (a failed check names why)."""
+    if args.registry_checkout:
+        if not os.path.isfile(os.path.join(args.registry_checkout, "tools", "publish_entry.py")):
+            raise InputError("%s is not a checkout of the Registry (no tools/publish_entry.py)" % args.registry_checkout, path=args.registry_checkout)
+        path, head = args.registry_checkout, None
+    else:
+        try:
+            path, head = gh.checkout(args.registry, REGISTRY_TESTED)
+        except GitHubError as e:
+            r.check("registry-unreachable", FAILED, "the Registry cannot be reached (%s); nothing was changed, run the same command again later" % e)
+            return None
+        stack.callback(shutil.rmtree, path, True)
+    t = stack.enter_context(tools_of(path))
+    if head is None:
+        r.check("registry", OK, "Registry %s: the tools and data of the local checkout %s" % (args.registry, path))
+    elif head == REGISTRY_TESTED:
+        r.check("registry", OK, "Registry %s at %s (the commit this CLI was tested with)" % (args.registry, head[:12]))
+    else:
+        r.check("registry", NOTICE, "the default branch of %s is at %s, past the commit %s this CLI was tested with: its data (maintainers, core ids, "
+                "entries) are read at the head, its tools run as of the tested commit; a newer trx64mc-cli knows the newer tools, "
+                "--registry-checkout runs the tools of a checkout you choose" % (args.registry, head[:12], REGISTRY_TESTED[:12]))
+    r.data["registry"] = {"repository": args.registry, "revision": head or "local", "tools": REGISTRY_TESTED if head else "local"}
+    return SimpleNamespace(path=path, revision=head or "local", tools=t)
+
+
+def _fork_of(gh, reg, login):
+    """(name, exists, problem) of login's fork of the Registry: problem names why a repository of that name cannot be used (it is no fork of the
+    Registry), else None."""
+    fork = "%s/%s" % (login, reg.split("/")[1])
+    cur = gh.call("GET", "repos/%s" % fork)
+    if cur and not (cur.get("fork") and str((cur.get("parent") or {}).get("full_name", "")).lower() == reg.lower()):
+        return fork, True, ("%s exists and is not a fork of %s (its parent: %s): rename or remove it, then run again; nothing was changed" % (
+            fork, reg, (cur.get("parent") or {}).get("full_name") or "none"))
+    return fork, bool(cur), None
+
+
+def _wait_for_fork(gh, reg, fork, base):
+    """A new fork appears asynchronously: wait until its default branch is there (as CoreExample registry_register.fork_ready)."""
+    for _ in range(FORK_TRIES):
+        if gh.call("GET", "repos/%s/git/ref/heads/%s" % (fork, base)):
+            return
+        time.sleep(FORK_WAIT)
+    raise GitHubError("the fork %s of %s did not appear within %d s" % (fork, reg, FORK_TRIES * FORK_WAIT))
+
+
+SETTINGS_STATES, SETTINGS_LISTED = ("maintained", "experimental", "orphaned"), ("hidden", "test", "stable")
+
+
+def project_settings(folder):
+    """What the entries say, from trx64.toml in folder as CoreExample's pipeline reads it (job registry_config): [registry] maintainer, state and
+    listed, [fork] cores (the ids state and listed apply to), [releases] repository (empty: the project's own releases). None without a trx64.toml."""
+    path = os.path.join(folder, "trx64.toml")
+    if not os.path.isfile(path):
         return None
-    t = load_tools(path)
-    r.check("registry", OK, "Registry %s at %s" % (args.registry, rev[:12]))
-    r.data["registry"] = {"repository": args.registry, "revision": rev}
-    return SimpleNamespace(path=path, revision=rev, tools=t)
+    d = tomlio.load(path)
+    reg, rel, fork = d.get("registry", {}), d.get("releases", {}), d.get("fork", {})
+    out = {"maintainer": reg.get("maintainer", ""), "state": reg.get("state", "experimental"), "listed": reg.get("listed", "stable"),
+           "release_repository": rel.get("repository", ""), "cores": fork.get("cores", [])}
+    for k, field in (("maintainer", "registry.maintainer"), ("state", "registry.state"), ("listed", "registry.listed"),
+                     ("release_repository", "releases.repository")):
+        if not isinstance(out[k], str):
+            raise InputError("trx64.toml %s must be text" % field, field=field, path=path)
+    if not (isinstance(out["cores"], list) and all(isinstance(c, str) for c in out["cores"])):
+        raise InputError("trx64.toml fork.cores must be a list of core ids", field="fork.cores", path=path)
+    if out["state"] not in SETTINGS_STATES:
+        raise InputError("trx64.toml registry.state is none of %s" % ", ".join(SETTINGS_STATES), field="registry.state", path=path)
+    if out["listed"] not in SETTINGS_LISTED:
+        raise InputError("trx64.toml registry.listed is none of %s" % ", ".join(SETTINGS_LISTED), field="registry.listed", path=path)
+    return out
+
+
+def _current_entries(ck):
+    """{id: dict} of the entries on the Registry's default branch (the checkout's cores/)."""
+    out, cdir = {}, os.path.join(ck.path, "cores")
+    for n in sorted(os.listdir(cdir)) if os.path.isdir(cdir) else []:
+        if n.endswith(".toml"):
+            d, _ = ck.tools.entry.parse(_read(os.path.join(cdir, n)).decode("utf-8", "replace"), n)
+            if isinstance(d, dict):
+                out[n[:-len(".toml")]] = d
+    return out
+
+
+def _command(name, body):
+    """A command over the Registry: the report. A failure of GitHub, of the Registry's code or of an import of it ends the command as a failed
+    check that names what broke, never as a traceback; bad input stays an InputError (exit 2). The clone and the loaded tools end with it."""
+    def run(args, gh=None, ask=None):
+        r = report.Report(name)
+        with contextlib.ExitStack() as stack:
+            try:
+                body(r, args, gh or GitHub(), ask or _asker(args), stack)
+            except InputError:
+                raise
+            except GitHubError as e:
+                r.check("github", FAILED, "GitHub did not answer as expected (%s); the command stopped here, run it again to continue" % e)
+            except (Exception, SystemExit) as e:
+                r.check("registry-failed", FAILED, "the Registry's tools failed (%s: %s); the command stopped here" % (type(e).__name__, str(e)[:300]))
+        return r
+    return run
 
 
 def _read(path):
@@ -416,91 +568,122 @@ def _with_maintainer(text, login, key, replace):
 
 
 def registration_state(tools, text, login, pub, gh, reg):
-    """("approved" | "key-differs" | "pending" | "none", url of the open pull request or None), by the Registry's own parser of maintainers.toml."""
+    """("approved" | "key-differs" | "pending" | "pending-key-differs" | "none", url of the open pull request or None, the key of that pull request
+    or None), by the Registry's own parser of maintainers.toml; a pending request is compared by the key its branch holds."""
     maint, _ = tools.mergepolicy.parse_maintainers(text)
     me = maint.get(login.lower())
     if me is not None:
-        return ("approved" if same_key(me["key"], pub) else "key-differs"), None
-    prs = gh.call("GET", "repos/%s/pulls?state=open&head=%s:register-%s" % (reg, login, login)) or []
-    return ("pending", prs[0].get("html_url")) if prs else ("none", None)
+        return ("approved" if same_key(me["key"], pub) else "key-differs"), None, None
+    branch = "register-" + login
+    prs = gh.call("GET", "repos/%s/pulls?state=open&head=%s:%s" % (reg, login, branch)) or []
+    if not prs:
+        return "none", None, None
+    cur = gh.call("GET", "repos/%s/%s/contents/maintainers.toml?ref=%s" % (login, reg.split("/")[1], branch))
+    have = _find_key(base64.b64decode(cur["content"]).decode("utf-8"), login) if cur else None
+    return ("pending" if have and same_key(have, pub) else "pending-key-differs"), prs[0].get("html_url"), have
 
 
-def register_cmd(args, gh=None, ask=None):
-    gh, ask = gh or GitHub(), ask or _asker(args)
-    r = report.Report("register")
+def _register(r, args, gh, ask, stack):
     login = _prerequisites(r, gh, args)
     if not login:
-        return r
-    ck = _checkout(r, gh, args)
+        return
+    ck = _checkout(r, gh, args, stack)
     if not ck:
-        return r
-    T = ck.tools
+        return
+    T, reg = ck.tools, args.registry
     keyfile = args.key or default_key()
-    with tempfile.TemporaryDirectory(prefix="t342-key-") as td:
-        fresh = not os.path.isfile(keyfile)
-        if fresh and os.path.exists(keyfile + ".pub"):
-            raise InputError("%s.pub exists without its private key; move it away or give --key" % keyfile, path=keyfile)
-        src = new_key(td, login) if fresh else keyfile
-        pub = public_key(src)
-        fp = fingerprint(pub)
-        r.check("key", OK, ("a new key will be made at %s" % keyfile if fresh else "the existing key %s is reused (never overwritten)" % keyfile)
-                + ", fingerprint %s" % fp)
-        r.data["key"] = {"path": keyfile, "new": fresh, "fingerprint": fp, "public": pub}
-        try:
-            state, url = registration_state(T, _read(os.path.join(ck.path, "maintainers.toml")).decode("utf-8"), login, pub, gh, args.registry)
-        except GitHubError as e:
-            r.check("registry-unreachable", FAILED, "the Registry or GitHub did not answer (%s); nothing was changed" % e)
-            return r
-        r.data["registration"] = state
-        if state == "approved":
-            r.check("registration", OK, "%s is in maintainers.toml with this key: approved" % login)
-            return r
-        if state == "pending":
-            r.check("registration", NOTICE, "the registration of %s is submitted and waits for the team: %s" % (login, url))
-            r.data["pull_request"] = url
-            return r
-        text = _read(os.path.join(ck.path, "maintainers.toml")).decode("utf-8")
-        new, action = _with_maintainer(text, login, pub, args.replace_key)
-        again, errs = T.mergepolicy.parse_maintainers(new)
-        if errs or login.lower() not in again or not same_key(again[login.lower()]["key"], pub):
-            raise InputError("the generated maintainers.toml does not pass the Registry's own parser: %s" % "; ".join(errs))
-        branch, fork = "register-" + login, "%s/%s" % (login, args.registry.split("/")[1])
-        plan = [{"method": m, "path": p, "what": w} for m, p, w in (
-            ("POST", "repos/%s/forks" % args.registry, "fork %s to %s (when missing)" % (args.registry, fork)),
-            ("PUT", "repos/%s/contents/maintainers.toml" % fork, "branch %s: %s the table of %s with the key %s" % (branch, action, login, fp)),
-            ("POST", "repos/%s/pulls" % args.registry, "open the pull request \"Register %s\" (the team approves it)" % login))]
-        r.data["plan"] = plan
-        r.check("destination", OK, "destination %s, branch %s of %s; remote writes: %s" % (args.registry, branch, fork, "; ".join(p["what"] for p in plan)))
-        report.say(REGISTER_EXPLAIN % args.registry)
-        if args.dry_run:
-            r.check("dry-run", NOTICE, "--dry-run: nothing was sent and no key was kept; run again without it to register")
-            r.data["state"] = "dry-run"
-            return r
-        if not ask("Register %s with key %s at %s?" % (login, fp, args.registry)):
-            r.check("cancelled", NOTICE, "cancelled: nothing was changed")
-            r.data["state"] = "cancelled"
-            return r
-        if fresh:
-            _place(src, keyfile, 0o600)
-            _place(src + ".pub", keyfile + ".pub", 0o644)
-        try:
-            url = _submit_registration(gh, args.registry, login, pub, args.replace_key, fp)
-        except GitHubError as e:
-            r.check("registration", FAILED, "the registration failed (%s); run the same command again, it continues where it stopped" % e)
-            return r
+    td = stack.enter_context(tempfile.TemporaryDirectory(prefix="t342-key-"))
+    fresh = not os.path.isfile(keyfile)
+    if fresh and os.path.exists(keyfile + ".pub"):
+        raise InputError("%s.pub exists without its private key; move it away or give --key" % keyfile, path=keyfile)
+    src = new_key(td, login) if fresh else keyfile
+    pub = public_key(src)
+    fp = fingerprint(pub)
+    if not fresh:
+        r.check("key", OK, "the existing key %s is reused (never overwritten), fingerprint %s" % (keyfile, fp))
+    elif args.dry_run:
+        r.check("key", OK, "no key at %s: registering makes a new one there; %s is the fingerprint of a key made for this preview only, the key "
+                "made when you register has its own" % (keyfile, fp))
+    else:
+        r.check("key", OK, "a new key is made at %s, fingerprint %s" % (keyfile, fp))
+    r.data["key"] = {"path": keyfile, "new": fresh, "preview": fresh and args.dry_run, "fingerprint": fp, "public": pub}
+    text = _read(os.path.join(ck.path, "maintainers.toml")).decode("utf-8")
+    try:
+        state, url, pr_key = registration_state(T, text, login, pub, gh, reg)
+    except GitHubError as e:
+        r.check("registry-unreachable", FAILED, "the Registry or GitHub did not answer (%s); nothing was changed" % e)
+        return
+    r.data["registration"] = state
+    if state == "approved":
+        r.check("registration", OK, "%s is in maintainers.toml with this key: approved" % login)
+        return
+    if state == "pending":
+        r.check("registration", NOTICE, "the registration of %s is submitted and waits for the team: %s" % (login, url))
+        r.data["pull_request"] = url
+        return
+    if state == "pending-key-differs" and not args.replace_key:
+        r.check("registration", NOTICE, "the open registration %s holds another key (%s) than %s (%s): --replace-key puts this key into that "
+                "pull request" % (url, fingerprint(pr_key) if pr_key else "none", keyfile, fp))
+        r.data["pull_request"] = url
+        r.step("run `trx64mc-cli register --replace-key` to submit this key instead")
+        return
+    new, action = _with_maintainer(text, login, pub, args.replace_key)
+    again, errs = T.mergepolicy.parse_maintainers(new)
+    if errs or login.lower() not in again or not same_key(again[login.lower()]["key"], pub):
+        raise InputError("the generated maintainers.toml does not pass the Registry's own parser: %s" % "; ".join(errs))
+    branch = "register-" + login
+    fork, fork_exists, problem = _fork_of(gh, reg, login)
+    if problem:
+        r.check("fork", FAILED, problem)
+        return
+    branch_exists = fork_exists and gh.call("GET", "repos/%s/git/ref/heads/%s" % (fork, branch))
+    plan = [("POST", "repos/%s/forks" % reg, "fork %s to %s" % (reg, fork))] if not fork_exists else []
+    plan.append(("POST", "repos/%s/merge-upstream" % fork, "bring the default branch of %s up to %s (a refusal is tolerated)" % (fork, reg)))
+    plan.append(("PATCH", "repos/%s/git/refs/heads/%s" % (fork, branch), "reset the branch %s to the Registry's head (forced: what it held is "
+                 "replaced)" % branch) if branch_exists else ("POST", "repos/%s/git/refs" % fork, "make the branch %s at the Registry's head" % branch))
+    plan.append(("PUT", "repos/%s/contents/maintainers.toml" % fork, "branch %s: %s the table of %s with the key %s" % (branch, action, login, fp)))
+    if not url:
+        plan.append(("POST", "repos/%s/pulls" % reg, "open the pull request \"Register %s\" (the team approves it)" % login))
+    plan = [{"method": m, "path": p, "what": w} for m, p, w in plan]
+    r.data["plan"] = plan
+    r.check("destination", OK, "destination %s, branch %s of %s; remote writes: %s%s" % (reg, branch, fork, "; ".join(p["what"] for p in plan),
+            ("; the open pull request %s is kept and shows the new branch" % url) if url else ""))
+    report.say(REGISTER_EXPLAIN % reg)
+    if args.dry_run:
+        r.check("dry-run", NOTICE, "--dry-run: nothing was sent and no key was kept; run again without it to register")
+        r.data["state"] = "dry-run"
+        return
+    if not ask("Register %s with key %s at %s?" % (login, fp, reg)):
+        r.check("cancelled", NOTICE, "cancelled: nothing was changed")
+        r.data["state"] = "cancelled"
+        return
+    if fresh:
+        _place(src, keyfile, 0o600)
+        _place(src + ".pub", keyfile + ".pub", 0o644)
+    try:
+        url = _submit_registration(gh, reg, login, pub, args.replace_key, fp, fork_exists)
+    except GitHubError as e:
+        r.check("registration", FAILED, "the registration failed (%s); run the same command again, it continues where it stopped" % e)
+        return
     r.check("registration", OK, "registration submitted: %s" % url)
     r.data.update({"state": "submitted", "registration": "pending", "pull_request": url})
     r.step("wait for the team to approve %s; then run `trx64mc-cli register` again to see it approved" % url)
-    return r
 
 
-def _submit_registration(gh, reg, login, pub, replace, fp):
-    """The writes (mirror of registry_register.run): the fork, its branch at the Registry's head, maintainers.toml, the pull request."""
+register_cmd = _command("register", _register)
+
+
+def _submit_registration(gh, reg, login, pub, replace, fp, fork_exists):
+    """The writes (mirror of registry_register.run): the fork (waited for), its branch at the Registry's head, maintainers.toml, the pull request."""
     base = gh.call("GET", "repos/%s" % reg)["default_branch"]
     fork, branch = "%s/%s" % (login, reg.split("/")[1]), "register-" + login
-    if not gh.call("GET", "repos/%s" % fork):
+    if not fork_exists:
         gh.call("POST", "repos/%s/forks" % reg, {"default_branch_only": True})
-    gh.call("POST", "repos/%s/merge-upstream" % fork, {"branch": base})
+        _wait_for_fork(gh, reg, fork, base)
+    try:
+        gh.call("POST", "repos/%s/merge-upstream" % fork, {"branch": base})
+    except GitHubError:
+        pass    # a missing `workflow` scope or a diverged fork (as publish_entry.pull_request): the branch below starts at the Registry's head anyway
     head = gh.call("GET", "repos/%s/git/ref/heads/%s" % (reg, base))["object"]["sha"]
     old = (gh.call("GET", "repos/%s/pulls?state=open&head=%s:%s" % (reg, login, branch)) or [None])[0]
     if gh.call("GET", "repos/%s/git/ref/heads/%s" % (fork, branch)):
@@ -524,25 +707,35 @@ def _submit_registration(gh, reg, login, pub, replace, fp):
 
 # ---------------------------------------------------------------- publish
 
-def _entries(r, ck, rel_api, args, person, project, repo):
-    """The entries of the release's files by the Registry's own publish_entry and checks, or None. Invalid bytes and an unavailable reader are told apart."""
+def _entries(r, ck, rel_api, args, person, project, repo, settings):
+    """The entries of the release's files by the Registry's own publish_entry and checks, or None. Invalid bytes and an unavailable reader are told
+    apart. State, listed and maintainer: trx64.toml as the pipeline passes them to publish_entry (Cfg maintained and listed), else the entry on the
+    Registry's default branch."""
     P, T = ck.tools.publish_entry, ck.tools
     hosts, _ = T.hookscheck.free_hosts(_read(os.path.join(ck.path, "free-sources.toml")).decode("utf-8"))
-    cfg = P.Cfg(args.release, repo, project, person, registry=args.registry)
     work = tempfile.mkdtemp(prefix="t342-rel-")
     try:
         with quiet(), reader(T, args.reader):
+            if settings:
+                cores = settings["cores"]
+                cfg = P.Cfg(args.release, repo, project, person, registry=args.registry,
+                            maintained=" ".join(cores) if settings["state"] == "maintained" else "",
+                            listed=" ".join("%s=%s" % (c, settings["listed"]) for c in cores) if settings["listed"] != "stable" else "")
+            else:
+                cfg = P.Cfg(args.release, repo, project, person, registry=args.registry)
             names = P.fetch(args.release, work, rel_api)
             entries = P.derive(cfg, args.release, work, names, hosts, say=report.say)
-            if args.id:
-                entries = [e for e in entries if e["id"] in args.id]
-            for e in entries:
-                e["state"] = args.state
-                if args.listed:
-                    e["listed"] = args.listed
+            if not settings:
+                current = _current_entries(ck)
+                for e in entries:
+                    cur = current.get(e["id"]) or {}
+                    e["state"] = cur.get("state") or e["state"]
+                    e["listed"] = cur.get("listed") or e["listed"]
+                    e["maintainer"] = cur.get("maintainer") or e["maintainer"]
             if not entries:
-                P.die("no .cor of %s qualifies%s" % (args.release, (" for the ids " + ", ".join(args.id)) if args.id else ""))
+                P.die("no .cor of %s qualifies" % args.release)
             P.checked(entries)
+            sdk = T.sdktools.facts()
     except T.sdktools.SdkError as e:
         r.check("reader-unavailable", FAILED, "the SDK reader of the .cor check is not available (%s); this says nothing about your file: "
                 "retry later or name another with --reader" % e)
@@ -556,13 +749,31 @@ def _entries(r, ck, rel_api, args, person, project, repo):
         return None
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    r.data["reader"] = sdk.get("release")
+    r.check("reader", OK, "the .cor check ran on the SDK reader %s (%s)" % (sdk.get("release"), sdk.get("repository")))
     for e in entries:
         v = args.release[1:] if args.release[:1] in ("v", "V") else args.release
         r.check("identity", OK if v == e["version"] else NOTICE,
                 "%s %s: url %s, size %d, sha256 %s, taken from the downloaded file%s" % (
                     e["id"], e["version"], e["url"], e["size"], e["sha256"], "" if v == e["version"] else " (the tag %s differs from the version)" % args.release))
-    r.data["entries"] = [{k: e[k] for k in ("id", "name", "part", "version", "url", "size", "sha256", "state", "maintainer", "repository")} for e in entries]
+    r.data["entries"] = [{k: e[k] for k in ("id", "name", "part", "version", "url", "size", "sha256", "state", "listed", "maintainer", "repository")}
+                         for e in entries]
     return entries
+
+
+def _release_repository(ck, settings, project):
+    """(owner/name that holds the releases, where that was read): trx64.toml [releases] repository; else the release url of the project's entry on
+    the Registry's default branch; else the project."""
+    if settings is not None:
+        return (settings["release_repository"] or project), "trx64.toml"
+    for d in _current_entries(ck).values():
+        if str(d.get("repository", "")).lower() != project.lower():
+            continue
+        for part in ck.tools.entry.parts_of(d):
+            rel = ck.tools.urlrule.release_of(d[part].get("url"))
+            if rel:
+                return "%s/%s" % rel[:2], "the Registry's entry of %s" % d.get("id")
+    return project, "the project"
 
 
 def _listed_state(gh, ck, reg, base, entries):
@@ -614,9 +825,16 @@ def _pr_state(gh, reg, pr):
     return "waiting", "checks are green; the team's review is needed"
 
 
-def _prediction(gh, ck, rel_api, files_data, me, base_branch):
+def _held_ids(gh, reg, pr):
+    """The core ids whose entry files a pull request changes."""
+    files = gh.call("GET", "repos/%s/pulls/%d/files?per_page=100" % (reg, pr["number"])) or []
+    return {m.group(1) for f in files for m in [re.fullmatch(r"cores/([^/]+)\.toml(?:\.sig)?", str(f.get("filename", "")))] if m}
+
+
+def _prediction(gh, ck, rel_api, files_data, me, base_branch, offline=True):
     """What the Registry's own check and merge decision say about the new files: its checkpr and mergepr on a copy of its checkout that holds them.
-    {"checks": [errors], "merge": bool, "reasons": [...]}"""
+    offline (the CLI): no second download and no second run of the SDK reader - the .cor, its digest and the release were checked by _entries under
+    the reader the user chose. {"checks": [errors], "merge": bool, "reasons": [...]}"""
     T = ck.tools
 
     def fetch(url):
@@ -641,24 +859,23 @@ def _prediction(gh, ck, rel_api, files_data, me, base_branch):
             with open(p, "wb") as f:
                 f.write(data)
         with quiet():
-            errs = T.checkpr.check(head, ck.path, files, fetch=fetch, release=lookup)
+            errs = T.checkpr.check(head, ck.path, files, fetch=fetch, offline=offline, release=lookup)
             merge, why = T.mergepr.decide(head, ck.path, files, me, base_branch, base_branch, checks_green=not errs)
     return {"checks": errs, "merge": merge, "reasons": why}
 
 
-def publish_cmd(args, gh=None, ask=None):
-    gh, ask = gh or GitHub(), ask or _asker(args)
-    r = report.Report("publish")
+def _publish(r, args, gh, ask, stack):
     login = _prerequisites(r, gh, args)
     if not login:
-        return r
+        return
     project = args.project or r.data.get("project")
     if not project:
         raise InputError("no project repository: give --project owner/name", field="project")
-    repo = args.release_repo or project
-    ck = _checkout(r, gh, args)
+    settings = project_settings(os.getcwd())
+    ck = _checkout(r, gh, args, stack)
     if ck is None:
         # the Registry is down: the release is a fact of its own repository and is never touched
+        repo = (settings or {}).get("release_repository") or project
         try:
             rel = Releases(gh, repo).release(args.release)
             if not (rel.get("draft") or rel.get("prerelease")):
@@ -667,32 +884,35 @@ def publish_cmd(args, gh=None, ask=None):
         except (RuntimeError, GitHubError) as e:
             r.check("release", FAILED, str(e))
         r.step("run the same command again when the Registry answers")
-        return r
+        return
     P = ck.tools.publish_entry
+    repo, where = _release_repository(ck, settings, project)
     rel_api = Releases(gh, repo, P.FetchError)
     try:
         rel = rel_api.release(args.release)
     except (P.FetchError, GitHubError) as e:
         r.check("release", FAILED, str(e))
-        return r
+        return
     if rel.get("draft") or rel.get("prerelease"):
         r.check("release", FAILED, "%s is a draft or pre-release; the Registry takes published full releases only" % args.release)
-        return r
+        return
     if "SHA256SUMS" not in {a["name"] for a in rel.get("assets", [])}:
         r.check("release", FAILED, "%s has no SHA256SUMS asset" % args.release)
-        return r
-    r.check("release", OK, "release %s of %s is published (full release, SHA256SUMS present); it is never written to" % (args.release, repo))
+        return
+    r.check("release", OK, "release %s of %s (from %s) is published (full release, SHA256SUMS present); it is never written to" % (args.release, repo, where))
     r.data["state"] = "published"
     me = login
     maint, _ = ck.tools.mergepolicy.parse_maintainers(_read(os.path.join(ck.path, "maintainers.toml")).decode("utf-8"))
     row = maint.get(me.lower())
-    person = args.maintainer or (row["person"] if row else me)
+    person = (settings or {}).get("maintainer") or (row["person"] if row else me)
+    r.check("settings", OK, "state, listed and maintainer: %s" % ("trx64.toml [registry]" if settings else
+            "no trx64.toml here, so the entry on the Registry's default branch (a new id: experimental, stable, you)"))
     r.check("maintainer", OK if row else NOTICE, "%s submits as maintainer %s%s" % (me, person, "" if row else
             " (not in maintainers.toml: the pull request waits for the team; `register` asks to be trusted)"))
     try:
-        entries = _entries(r, ck, rel_api, args, person, project, repo)
+        entries = _entries(r, ck, rel_api, args, person, project, repo, settings)
         if not entries:
-            return r
+            return
         reg = args.registry
         ids = sorted({e["id"] for e in entries})
         version, part = entries[0]["version"], entries[0]["part"]
@@ -703,18 +923,29 @@ def publish_cmd(args, gh=None, ask=None):
         if listed == "conflict":
             r.check("digest-conflict", FAILED, "the Registry lists %s %s with a different sha256: a different artifact for the same version needs the team's review; "
                     "nothing was signed or sent" % (", ".join(ids), version))
-            return r
+            return
         if listed == "same":
             idx = _indexed(gh, reg, entries)
             r.data["state"] = "indexed" if idx else "merged"
             r.check("listed", OK, "already listed: %s %s is in the Registry%s" % (", ".join(ids), version, " and in its index" if idx else " (not in the index yet)"))
-            return r
+            return
         branch = re.sub(r"[^A-Za-z0-9._-]", "-", "entry-%s-cores-1" % P.label_of([args.release]))
-        fork = "%s/%s" % (me, reg.split("/")[1])
+        fork, fork_exists, problem = _fork_of(gh, reg, me)
+        if problem:
+            r.check("fork", FAILED, problem)
+            return
         text = {c: P.toml(entries, c) for c in ids}
         prs = gh.call("GET", "repos/%s/pulls?state=all&head=%s:%s" % (reg, me, branch)) or []
         open_pr = next((p for p in prs if p.get("state") == "open"), None)
         if open_pr:
+            # the branch is named by the tag alone: another repository's release with the same tag uses it too
+            other = sorted(_held_ids(gh, reg, open_pr) - set(ids))
+            if other:
+                r.check("branch-in-use", FAILED, "your open pull request %s (branch %s) holds the entries of %s, which the release %s of %s does not "
+                        "make: it was opened for another release with the same tag, and submitting this one would rewrite it. Run again when it is "
+                        "merged or closed; nothing was sent" % (open_pr["html_url"], branch, ", ".join(other), args.release, repo))
+                r.data["pull_request"] = open_pr["html_url"]
+                return
             same = True
             for c in ids:
                 cur = gh.call("GET", "repos/%s/contents/cores/%s.toml?ref=%s" % (fork, c, branch))
@@ -727,7 +958,7 @@ def publish_cmd(args, gh=None, ask=None):
                         r.check("digest-conflict", FAILED, "the open pull request %s holds %s %s with another sha256 than this release: it needs review; "
                                 "nothing was re-signed" % (open_pr["html_url"], c, version))
                         r.data["pull_request"] = open_pr["html_url"]
-                        return r
+                        return
             if same:
                 st, detail = _pr_state(gh, reg, open_pr)
                 r.data.update({"state": st, "pull_request": open_pr["html_url"]})
@@ -735,87 +966,99 @@ def publish_cmd(args, gh=None, ask=None):
                         "the matching pull request %s is reused, nothing is sent again: %s (%s)" % (open_pr["html_url"], st, detail))
                 if st == "merged" and _indexed(gh, reg, entries):
                     r.data["state"] = "indexed"
-                return r
+                return
         if prs and prs[0].get("state") == "closed":
             st, detail = _pr_state(gh, reg, prs[0])
             r.check("earlier-submission", NOTICE, "an earlier pull request of this release (%s) is %s (%s); a new one is opened if you go on" % (
                 prs[0].get("html_url"), st, detail))
         # sign (locally), predict with the Registry's own checks, announce
-        with tempfile.TemporaryDirectory(prefix="t342-sign-") as td:
-            keyfile = args.key or default_key()
-            signed = os.path.isfile(keyfile)
-            files, files_data = [], {}
-            for c in ids:
-                p = os.path.join(td, c + ".toml")
-                with open(p, "w") as f:
-                    f.write(text[c])
-                files.append(("cores/%s.toml" % c, p))
-                files_data["cores/%s.toml" % c] = text[c].encode()
-                if signed:
-                    s = sign_file(p, keyfile)
-                    files.append(("cores/%s.toml.sig" % c, s))
-                    files_data["cores/%s.toml.sig" % c] = _read(s)
+        td = stack.enter_context(tempfile.TemporaryDirectory(prefix="t342-sign-"))
+        keyfile = args.key or default_key()
+        signed = os.path.isfile(keyfile)
+        files, files_data = [], {}
+        for c in ids:
+            p = os.path.join(td, c + ".toml")
+            with open(p, "w") as f:
+                f.write(text[c])
+            files.append(("cores/%s.toml" % c, p))
+            files_data["cores/%s.toml" % c] = text[c].encode()
             if signed:
-                r.check("signature", OK, "the exact entry is signed with %s (fingerprint %s, namespace %s)" % (keyfile, fingerprint(public_key(keyfile)), NAMESPACE))
-            else:
-                r.check("signature", NOTICE, "no key at %s: the entry goes unsigned and waits for the team (`register` makes a key)" % keyfile)
-            pred = _prediction(gh, ck, rel_api, files_data, me, base)
-            r.data["prediction"] = pred
-            if pred["checks"]:
-                r.check("registry-checks", FAILED, "the Registry's checks would refuse this: " + "; ".join(pred["checks"]))
-                r.data["state"] = "rejected"
-                return r
-            r.check("merge-prediction", OK if pred["merge"] else NOTICE,
-                    "the Registry would merge it by itself" if pred["merge"] else "the Registry would leave it for the team's review: " + "; ".join(pred["reasons"]))
-            plan = [{"method": m, "path": p, "what": w} for m, p, w in (
-                ("POST", "repos/%s/forks" % reg, "fork %s to %s (when missing)" % (reg, fork)),
-                ("POST", "repos/%s/git/refs" % fork, "branch %s at the Registry's head" % branch),
-                ("PUT", "repos/%s/contents/cores/<id>.toml" % fork, "the entry%s of %s" % (" and its signature" if signed else "", ", ".join(ids))),
-                ("POST", "repos/%s/pulls" % reg, "open the pull request for %s %s" % (", ".join(ids), version)))]
-            r.data.update({"plan": plan, "entry_text": text})
-            r.check("destination", OK, "destination %s; remote writes: %s" % (reg, "; ".join(p["what"] for p in plan)))
-            if args.dry_run:
-                r.check("dry-run", NOTICE, "--dry-run: nothing was sent; the release stays published")
-                return r
-            if not ask("Submit %s %s to %s?" % (", ".join(ids), version, reg)):
-                r.check("cancelled", NOTICE, "cancelled: nothing was sent")
-                return r
-            title = "%s %s (%s)" % (", ".join(ids), version, args.release)
-            body = "Entries of %s from the release `%s` of %s: %s. %s, submitted by `trx64mc-cli publish`." % (
-                ", ".join("`%s`" % c for c in ids), args.release, repo,
-                ", ".join("%s %d bytes sha256 `%s`" % (os.path.basename(e["url"]), e["size"], e["sha256"]) for e in entries),
-                ("Signed (namespace %s)" % NAMESPACE) if signed else "Unsigned")
-            with quiet():
-                url = P.pull_request(gh, reg, me, branch, title, body, files, pause=0)
+                s = sign_file(p, keyfile)
+                files.append(("cores/%s.toml.sig" % c, s))
+                files_data["cores/%s.toml.sig" % c] = _read(s)
+        if signed:
+            r.check("signature", OK, "the exact entry is signed with %s (fingerprint %s, namespace %s)" % (keyfile, fingerprint(public_key(keyfile)), NAMESPACE))
+        else:
+            r.check("signature", NOTICE, "no key at %s: the entry goes unsigned and waits for the team (`register` makes a key)" % keyfile)
+        pred = _prediction(gh, ck, rel_api, files_data, me, base)
+        r.data["prediction"] = pred
+        if pred["checks"]:
+            r.check("registry-checks", FAILED, "the Registry's checks would refuse this: " + "; ".join(pred["checks"]))
+            r.data["state"] = "rejected"
+            return
+        r.check("merge-prediction", OK if pred["merge"] else NOTICE,
+                "the Registry would merge it by itself" if pred["merge"] else "the Registry would leave it for the team's review: " + "; ".join(pred["reasons"]))
+        branch_exists = fork_exists and gh.call("GET", "repos/%s/git/ref/heads/%s" % (fork, branch))
+        plan = [("POST", "repos/%s/forks" % reg, "fork %s to %s" % (reg, fork))] if not fork_exists else []
+        plan.append(("POST", "repos/%s/merge-upstream" % fork, "bring the default branch of %s up to %s" % (fork, reg)))
+        plan.append(("PATCH", "repos/%s/git/refs/heads/%s" % (fork, branch), "reset the branch %s to the Registry's head (forced: what it held is "
+                     "replaced)" % branch) if branch_exists else ("POST", "repos/%s/git/refs" % fork, "make the branch %s at the Registry's head" % branch))
+        plan.append(("PUT", "repos/%s/contents/cores/<id>.toml" % fork, "the entry%s of %s" % (" and its signature" if signed else "", ", ".join(ids))))
+        if open_pr:
+            plan.append(("PATCH", "repos/%s/pulls/%d" % (reg, open_pr["number"]), "replace the title and text of the open pull request %s" % open_pr["html_url"]))
+        else:
+            plan.append(("POST", "repos/%s/pulls" % reg, "open the pull request for %s %s" % (", ".join(ids), version)))
+        plan = [{"method": m, "path": p, "what": w} for m, p, w in plan]
+        r.data.update({"plan": plan, "entry_text": text})
+        r.check("destination", OK, "destination %s; remote writes: %s" % (reg, "; ".join(p["what"] for p in plan)))
+        if args.dry_run:
+            r.check("dry-run", NOTICE, "--dry-run: nothing was sent; the release stays published")
+            return
+        if not ask("Submit %s %s to %s?" % (", ".join(ids), version, reg)):
+            r.check("cancelled", NOTICE, "cancelled: nothing was sent")
+            return
+        title = "%s %s (%s)" % (", ".join(ids), version, args.release)
+        body = "Entries of %s from the release `%s` of %s: %s. %s, submitted by `trx64mc-cli publish`." % (
+            ", ".join("`%s`" % c for c in ids), args.release, repo,
+            ", ".join("%s %d bytes sha256 `%s`" % (os.path.basename(e["url"]), e["size"], e["sha256"]) for e in entries),
+            ("Signed (namespace %s)" % NAMESPACE) if signed else "Unsigned")
+        with quiet():
+            url = P.pull_request(gh, reg, me, branch, title, body, files, pause=0)
     except SystemExit as e:
         msg = str(e).replace("publish_entry: ", "", 1)
         if isinstance(e, GitHubError):
             r.check("registry-unreachable", FAILED, "the Registry or GitHub did not answer (%s); the release stays published and untouched: run the same command again" % msg)
         else:
             r.check("submission", FAILED, msg)
-        return r
+        return
     if url is None:
         r.data["state"] = "merged"
         r.check("submission", OK, "the Registry already holds these files (a repeat after the merge): no pull request")
-        return r
+        return
     r.data.update({"state": "submitted", "pull_request": url})
     r.check("submission", OK, "submitted: %s (%s)" % (url, "expected to merge by itself" if pred["merge"] else "waits for the team's review"))
     r.step("run the same command again to see the state: published, submitted, waiting or rejected, merged, indexed")
-    return r
+
+
+publish_cmd = _command("publish", _publish)
 
 
 # ---------------------------------------------------------------- advisories (T342.06 §3.5; format and channel are decisions of this package, see the spec's §5)
 
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
+SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?")
 PRODUCTS = ("sdk", "kit", "tools")
 FENCE = re.compile(r"```json\n(.*?)\n```", re.S)
 
 
 def _ver(v):
-    m = SEMVER.match(v) if isinstance(v, str) else None
+    """The order key of a SemVer version: a pre-release sorts before its release ("1.0.0-rc1" < "1.0.0"), its numeric identifiers as numbers,
+    before alphanumeric ones; build metadata does not count."""
+    m = SEMVER.fullmatch(v) if isinstance(v, str) else None
     if not m:
-        raise InputError("not a version x.y.z: %r" % (v,), field="version")
-    return tuple(int(x) for x in m.groups())
+        raise InputError("not a version x.y.z[-pre]: %r" % (v,), field="version")
+    pre = m.group(4)
+    ids = tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre.split(".")) if pre else ()
+    return int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, ids
 
 
 def parse_advisory(text):
@@ -870,9 +1113,15 @@ def advisory_body(adv):
 
 
 def read_advisories(gh, repo):
-    """[advisory dicts] of the releases of `repo` whose tag starts advisory- (no draft); a release whose block does not parse is skipped."""
-    out = []
-    for rel in gh.call("GET", "repos/%s/releases?per_page=100" % repo) or []:
+    """[advisory dicts] of all releases of `repo` (every page) whose tag starts advisory- (no draft); a release whose block does not parse is skipped."""
+    out, page, rels = [], 1, []
+    while True:
+        batch = gh.call("GET", "repos/%s/releases?per_page=100&page=%d" % (repo, page)) or []
+        rels += batch
+        if len(batch) < 100:
+            break
+        page += 1
+    for rel in rels:
         if rel.get("draft") or not str(rel.get("tag_name", "")).startswith(ADVISORY_PREFIX):
             continue
         m = FENCE.search(rel.get("body") or "")
@@ -931,15 +1180,16 @@ def publish_advisory_cmd(args, gh=None, ask=None):
         if gh.call("GET", "repos/%s/releases/tags/%s" % (args.channel, tag)):
             r.check("published", NOTICE, "%s is published in %s already: nothing to do" % (tag, args.channel))
             return r
-        r.data["plan"] = [{"method": "POST", "path": "repos/%s/releases" % args.channel, "what": "publish the release %s" % tag}]
-        r.check("destination", OK, "remote write: publish the release %s in %s" % (tag, args.channel))
+        r.data["plan"] = [{"method": "POST", "path": "repos/%s/releases" % args.channel, "what": "publish the release %s (not marked as the latest release)" % tag}]
+        r.check("destination", OK, "remote write: publish the release %s in %s, not marked as the latest release" % (tag, args.channel))
         if args.dry_run:
             r.check("dry-run", NOTICE, "--dry-run: nothing was sent")
             return r
         if not ask("Publish the advisory %s in %s?" % (tag, args.channel)):
             r.check("cancelled", NOTICE, "cancelled: nothing was sent")
             return r
-        rel = gh.call("POST", "repos/%s/releases" % args.channel, {"tag_name": tag, "name": adv["title"], "body": advisory_body(adv), "draft": False, "prerelease": False})
+        rel = gh.call("POST", "repos/%s/releases" % args.channel, {"tag_name": tag, "name": adv["title"], "body": advisory_body(adv), "draft": False, "prerelease": False,
+                                                                     "make_latest": "false"})
     except GitHubError as e:
         r.check("channel", FAILED, "the release channel %s did not take it: %s" % (args.channel, e))
         return r
@@ -951,7 +1201,7 @@ def publish_advisory_cmd(args, gh=None, ask=None):
 
 def _common(p):
     p.add_argument("--registry", default=REGISTRY, help="the Registry repository (default %s)" % REGISTRY)
-    p.add_argument("--registry-checkout", help="a local checkout of the Registry instead of a clone (offline use)")
+    p.add_argument("--registry-checkout", help="a local checkout of the Registry instead of a fresh clone (offline use, or other tools than the tested commit's)")
     p.add_argument("--key", help="the private signing key (default %s)" % default_key())
     p.add_argument("--project", help="owner/name of the project repository (default: the repository here)")
     p.add_argument("--dry-run", action="store_true", help="show every remote write and stop before it")
@@ -962,14 +1212,10 @@ def register(sub):
     p = command.add(sub, "register", "register as a maintainer of the Registry (--dry-run shows every remote write first)", lambda a: register_cmd(a))
     _common(p)
     p.add_argument("--replace-key", action="store_true", help="replace the key of your table in maintainers.toml (never done silently)")
-    p = command.add(sub, "publish", "submit a published release to the Registry", lambda a: publish_cmd(a))
+    p = command.add(sub, "publish", "submit a published release to the Registry (state, listed, maintainer and the release repository: trx64.toml "
+                    "[registry] and [releases] here, else the Registry's current entry)", lambda a: publish_cmd(a))
     _common(p)
     p.add_argument("--release", required=True, metavar="TAG", help="the tag of your published full release")
-    p.add_argument("--release-repo", help="owner/name that holds the release (default: the project)")
-    p.add_argument("--maintainer", help="the person the entry names (default: you, or the person of your table in maintainers.toml)")
-    p.add_argument("--id", action="append", help="submit only this core id of the release (repeatable)")
-    p.add_argument("--state", choices=("experimental", "maintained"), default="experimental", help="the state of the entry (default experimental)")
-    p.add_argument("--listed", choices=("hidden", "test", "stable"), help="whether the board lists the entry (default: stable)")
     p.add_argument("--reader", metavar="TARBALL", help="check with this SDK reader (a trx64-sdk tarball or its folder) instead of the newest release, e.g. the next candidate")
     p = command.add(sub, "advisories", "list the SDK, kit and tools advisories of the release channel", lambda a: advisories_cmd(a))
     p.add_argument("--channel", default=CHANNEL, help="the repository whose releases carry advisories (default %s)" % CHANNEL)

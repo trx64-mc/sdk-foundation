@@ -3,7 +3,8 @@
 
 A fake GitHub (FakeGitHub: the adapter's methods over in-memory repositories, forks, pull requests and releases) stands in for GitHub; no live
 request is made and no credential is used; keys are made up in a temp folder. The Registry's own code does the checking: these tests need a
-CHECKOUT OF THE REGISTRY and its SDK reader, given by the environment (a test that needs them is skipped, with the reason, when they are absent):
+CHECKOUT OF THE REGISTRY and its SDK reader, given by the environment (a test that needs them is skipped, with the reason, when they are absent;
+TestS7Advisories and TestAdapterShape need neither and run in the foundation's CI):
 
     T342_REGISTRY_CHECKOUT   a checkout of trx64-mc/registry, with .sdk/ made by `python3 -I tools/sdktools.py --fetch .sdk`
     T342_SDK_OLD             a folder with an older trx64-sdk-X.Y.Z.tar.gz and a SHA256SUMS naming it (the "older SDK" of S5 and the next candidate)
@@ -19,8 +20,10 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import unittest
 import urllib.parse
+from unittest import mock
 
 import support
 from trx64mc import cli, registry
@@ -47,7 +50,11 @@ def setUpModule():
     shutil.copytree(CHECKOUT, work, ignore=shutil.ignore_patterns(".git", ".sdk", "tests", "__pycache__"))
     _work["path"] = work
     os.environ["REGISTRY_SDK_TARBALL"] = os.path.join(CHECKOUT, ".sdk")
-    t = registry.load_tools(work)
+    # the tests' own copy of the Registry's tools, loaded for the whole module (the fixtures import them by their short names); every command
+    # loads its own and gives these back when it ends
+    stack = contextlib.ExitStack()
+    _work["stack"] = stack
+    t = stack.enter_context(registry.tools_of(work))
     spec = importlib.util.spec_from_file_location("registry_fixtures", os.path.join(CHECKOUT, "tests", "fixtures.py"))
     fx = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fx)
@@ -55,6 +62,8 @@ def setUpModule():
 
 
 def tearDownModule():
+    if "stack" in _work:
+        _work["stack"].close()
     if "tmp" in _work:
         _work["tmp"].cleanup()
 
@@ -85,13 +94,19 @@ def silent(fn, *a, **kw):
 
 class FakeGitHub:
     """The adapter's methods over in-memory state. The default branch of the Registry is the work copy of the checkout (maintainers.toml,
-    core-ids.toml, cores/ may be changed by a test: restore_registry puts them back). Every write is recorded in `writes`."""
+    core-ids.toml, cores/ may be changed by a test: restore_registry puts them back). Every write is recorded in `writes`.
+
+    As GitHub does: a new fork appears asynchronously (its first `fork_delay` GETs answer 404, a write to it then is a 404 error); a GET of a
+    missing thing is None, a write to one is an error; `refuse_merge_upstream` and `no_commits` make GitHub refuse those calls (the latter
+    as the real adapter reports a 422: gh's status line plus errors[].message of the body)."""
 
     def __init__(self, login="alice", scopes=("public_repo", "workflow"), project="alice/demo"):
         self.login_name, self.scope_set, self.project = login, set(scopes), project
         self.writes, self.down, self.assets, self.releases = [], set(), {}, {}
         self.forks, self.prs, self.advisory_releases, self.index = {}, [], [], None
-        self.checks = {}
+        self.checks, self.repos, self.pending = {}, {}, {}
+        self.fork_delay, self.refuse_merge_upstream, self.no_commits = 0, None, False
+        self.clones, self.head = [], None
 
     # --- what the CLI asks of GitHub
     def installed(self):
@@ -106,10 +121,14 @@ class FakeGitHub:
     def repo_identity(self, cwd=None):
         return self.project
 
-    def checkout(self, repo):
+    def checkout(self, repo, tested):
         if repo in self.down:
             raise GitHubError("registry checkout: could not resolve host")
-        return _work["path"], "0123456789abcdef"
+        import tempfile
+        d = tempfile.mkdtemp(prefix="t342-clone-")       # a fresh folder per run, as the real one; the CLI removes it
+        shutil.copytree(_work["path"], d, dirs_exist_ok=True)
+        self.clones.append(d)
+        return d, self.head or tested
 
     def fetch(self, url):
         if url not in self.assets:
@@ -149,6 +168,11 @@ class FakeGitHub:
         p = os.path.join(_work["path"], path)
         return rd(p) if os.path.isfile(p) else None
 
+    def _missing(self, method, path):
+        if method == "GET":
+            return None
+        raise GitHubError("%s %s: gh: Not Found (HTTP 404)" % (method, path))
+
     def call(self, method, path, body=None):
         repo_part = path.split("?")[0]
         m = re.match(r"repos/([^/]+/[^/]+)", repo_part)
@@ -163,16 +187,28 @@ class FakeGitHub:
         if m is None:
             raise AssertionError("unknown call %s %s" % (method, path))
         repo, rest = m.group(1), base[len(m.group(0)):].lstrip("/")
+        if self.pending.get(repo):              # a fork GitHub is still making
+            if method == "GET":
+                self.pending[repo] -= 1
+            return self._missing(method, path)
         if rest == "" and method == "GET":
             if repo == REG:
                 return {"default_branch": "main"}
-            return {"default_branch": "main"} if repo in self.forks else None
+            if repo in self.forks:
+                return {"default_branch": "main", "fork": True, "parent": {"full_name": REG}}
+            return self.repos.get(repo)
         if rest == "forks":
-            self.forks.setdefault("%s/%s" % (self.login_name, repo.split("/")[1]), {"branches": {}})
+            fork = "%s/%s" % (self.login_name, repo.split("/")[1])
+            self.forks.setdefault(fork, {"branches": {}})
+            self.pending[fork] = self.fork_delay
             return {}
         if rest == "merge-upstream":
+            if self.refuse_merge_upstream:
+                raise GitHubError("POST %s: %s" % (base, self.refuse_merge_upstream))
             return {}
-        if rest == "git/ref/heads/main" and (repo == REG or repo in self.forks):
+        if repo != REG and repo not in self.forks and rest.startswith(("git/", "contents/")):
+            return self._missing(method, path)
+        if rest == "git/ref/heads/main":
             return {"object": {"sha": "head0"}}
         mm = re.fullmatch(r"git/ref/heads/(.+)", rest)
         if mm and method == "GET":
@@ -182,6 +218,8 @@ class FakeGitHub:
             return {}
         mm = re.fullmatch(r"git/refs/heads/(.+)", rest)
         if mm and method == "PATCH":
+            if mm.group(1) not in self.forks[repo]["branches"]:
+                return self._missing(method, path)
             self.forks[repo]["branches"][mm.group(1)] = {}
             return {}
         mm = re.fullmatch(r"contents/(.+)", rest)
@@ -196,11 +234,16 @@ class FakeGitHub:
             head, state = q.get("head", [None])[0], q.get("state", ["open"])[0]
             return [p for p in self.prs if (head is None or p["headref"] == head) and (state == "all" or p["state"] == state)]
         if rest == "pulls" and method == "POST":
+            if self.no_commits:
+                raise GitHubError("POST %s: gh: Validation Failed (HTTP 422); No commits between main and %s" % (base, body["head"]))
             n = len(self.prs) + 1
             pr = {"number": n, "state": "open", "merged": False, "html_url": "https://github.com/%s/pull/%d" % (repo, n), "headref": body["head"],
                   "head": {"sha": "pr%d" % n}, "title": body["title"], "body": body["body"]}
             self.prs.append(pr)
             return pr
+        mm = re.fullmatch(r"pulls/(\d+)/files", rest)
+        if mm and method == "GET":
+            return [{"filename": f, "status": "added"} for f in sorted(self.pr_files(int(mm.group(1))))]
         mm = re.fullmatch(r"pulls/(\d+)", rest)
         if mm:
             pr = self.prs[int(mm.group(1)) - 1]
@@ -219,12 +262,6 @@ class FakeGitHub:
                 if repo == r["repo"] and r["tag_name"] == tag:
                     return r
             return self.releases.get((repo, tag))
-        if rest == "releases" and method == "GET":
-            return [r for r in self.advisory_releases if r["repo"] == repo]
-        if rest == "releases" and method == "POST":
-            rel = {"repo": repo, "tag_name": body["tag_name"], "body": body["body"], "draft": False, "html_url": "https://github.com/%s/releases/tag/%s" % (repo, body["tag_name"])}
-            self.advisory_releases.append(rel)
-            return rel
         raise AssertionError("unknown call %s %s" % (method, path))
 
     # --- helpers of the tests
@@ -233,6 +270,32 @@ class FakeGitHub:
         pr = self.prs[n - 1]
         owner, branch = pr["headref"].split(":", 1)
         return dict(self.forks["%s/registry" % owner]["branches"][branch])
+
+
+class FakeChannel(FakeGitHub):
+    """A release channel (any repository's releases, paged as GitHub pages them), without the Registry."""
+
+    def call(self, method, path, body=None):
+        repo_part = path.split("?")[0]
+        m = re.match(r"repos/([^/]+/[^/]+)/(.*)", repo_part)
+        if m and m.group(1) in self.down:
+            raise GitHubError("%s %s: could not resolve host" % (method, repo_part))
+        if method != "GET":
+            self.writes.append((method, repo_part))
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+        repo, rest = m.group(1), m.group(2)
+        if rest == "releases" and method == "GET":
+            size, page = int(q.get("per_page", ["30"])[0]), int(q.get("page", ["1"])[0])
+            return [r for r in self.advisory_releases if r["repo"] == repo][(page - 1) * size:page * size]
+        if rest == "releases" and method == "POST":
+            rel = {"repo": repo, "tag_name": body["tag_name"], "body": body["body"], "draft": False, "make_latest": body.get("make_latest"),
+                   "html_url": "https://github.com/%s/releases/tag/%s" % (repo, body["tag_name"])}
+            self.advisory_releases.append(rel)
+            return rel
+        mm = re.fullmatch(r"releases/tags/(.+)", rest)
+        if mm and method == "GET":
+            return next((r for r in self.advisory_releases if r["repo"] == repo and r["tag_name"] == urllib.parse.unquote(mm.group(1))), None)
+        raise AssertionError("unknown call %s %s" % (method, path))
 
 
 def restore_registry():
@@ -261,18 +324,43 @@ def make_key(folder, login="alice", name="key"):
     return k, registry.public_key(k)
 
 
+def sdk_of(folder):
+    """sdk-X.Y.Z of the one SDK tarball in a folder."""
+    return "sdk-" + next(re.fullmatch(r"trx64-sdk-(.+)\.tar\.gz", n).group(1) for n in os.listdir(folder) if re.fullmatch(r"trx64-sdk-.+\.tar\.gz", n))
+
+
 def parse(argv):
     return cli.parser().parse_args(argv)
+
+
+def in_folder(test, folder):
+    """The test runs with folder as the current directory (where publish reads trx64.toml)."""
+    old = os.getcwd()
+    os.makedirs(folder, exist_ok=True)
+    os.chdir(folder)
+    test.addCleanup(os.chdir, old)
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         restore_registry()
         self.tmp = support.tempdir(self)
+        in_folder(self, os.path.join(self.tmp, "project"))
         self.gh = FakeGitHub()
         self.T = _work["tools"]
         self.fx = _work["fx"]
         self.keyfile, self.pub = make_key(self.tmp)
+        sleep = mock.patch("time.sleep")       # the waits for a new fork (this module's and publish_entry's)
+        self.sleeps = sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def settings(self, **registry_keys):
+        """A trx64.toml in the project folder, as CoreExample writes it: [fork] cores, [releases], [registry]."""
+        cores = registry_keys.pop("cores", ["demo"])
+        release_repo = registry_keys.pop("release_repository", "")
+        lines = ["[fork]", "cores = %s" % json.dumps(cores), "", "[releases]", "repository = %s" % json.dumps(release_repo), "", "[registry]",
+                 "publish = true", 'repository = "trx64-mc/registry"'] + ["%s = %s" % (k, json.dumps(v)) for k, v in registry_keys.items()]
+        wr(os.path.join(os.getcwd(), "trx64.toml"), "\n".join(lines) + "\n")
 
     def cor(self, cid="demo", version="1.0.0", **kw):
         return self.fx.make_cor(cid, version, **kw)
@@ -302,9 +390,15 @@ class TestS1Register(Base):
         self.assertTrue(d["key"]["new"])
         self.assertIn(REG, self.check(r, "destination")["message"])
         self.assertIn("public_repo", self.check(r, "permissions")["message"])
-        self.assertEqual([p["method"] for p in d["plan"]], ["POST", "PUT", "POST"])
+        # every remote write is listed: fork, sync, branch, file, pull request
+        self.assertEqual([(p["method"], p["path"]) for p in d["plan"]], [
+            ("POST", "repos/%s/forks" % REG), ("POST", "repos/alice/registry/merge-upstream"), ("POST", "repos/alice/registry/git/refs"),
+            ("PUT", "repos/alice/registry/contents/maintainers.toml"), ("POST", "repos/%s/pulls" % REG)])
         self.assertEqual(self.gh.writes, [])
         self.assertFalse(os.path.exists(key), "a dry run keeps no key")
+        # L1: the fingerprint is of a preview key, not of the key that will be registered
+        self.assertTrue(d["key"]["preview"])
+        self.assertIn("for this preview only", self.check(r, "key")["message"])
 
     def test_s01_cancellation_leaves_no_remote_change_and_no_key(self):
         key = os.path.join(self.tmp, "fresh", "k")
@@ -388,10 +482,11 @@ class PublishBase(Base):
         return blob
 
     def decide(self, files, author="alice", base=None):
-        """The Registry's own checkpr and mergepr on the files (a head made of the work copy plus the files)."""
+        """The Registry's own checkpr (with its downloads and release lookups, which the CLI leaves to its own checks) and mergepr on the files
+        (a head made of the work copy plus the files)."""
         gh = self.gh
         ck = type("C", (), {"path": _work["path"], "tools": self.T})()
-        return registry._prediction(gh, ck, registry.Releases(gh, gh.project, self.T.publish_entry.FetchError), files, author, "main")
+        return registry._prediction(gh, ck, registry.Releases(gh, gh.project, self.T.publish_entry.FetchError), files, author, "main", offline=False)
 
 
 @needs_registry
@@ -452,7 +547,8 @@ class TestS3Trusted(PublishBase):
         entry = gh.pr_files()["cores/ownedbyalice.toml"].decode()
         self.assertIn('maintainer = "alice"', entry)
 
-    def test_s03_the_registrys_merge_job_merges_the_head_the_checks_ran_on(self):
+    def test_s03_workflow_text_the_registrys_merge_job_names_the_head_the_checks_ran_on(self):
+        # a text assertion on the Registry's check.yml, not a run of it
         yml = rd(os.path.join(CHECKOUT, ".github", "workflows", "check.yml"), "r")
         self.assertIn('--match-head-commit "$PR_SHA"', yml)
         self.assertIn("PR_SHA: ${{ github.event.pull_request.head.sha }}", yml)
@@ -488,10 +584,12 @@ class TestS4Refused(PublishBase):
         restore_registry()
         self.listed_alice()
         self.release("demo")
-        r = self.run_publish("--dry-run", "--maintainer", "bob")
+        self.settings(maintainer="bob")
+        r = self.run_publish("--dry-run")
         self.assertFalse(r.data["prediction"]["merge"])
         self.assertIn("names maintainer bob, not alice", "\n".join(r.data["prediction"]["reasons"]))
         # revoked: the table is gone from the default branch
+        os.remove("trx64.toml")
         restore_registry()
         r = self.run_publish("--dry-run")
         self.assertIn("not in maintainers.toml", "\n".join(r.data["prediction"]["reasons"]))
@@ -516,7 +614,7 @@ class TestS4Refused(PublishBase):
         self.assertFalse(ok)
         self.assertIn("an entry of the kind host is Alex's", why)
 
-    def test_s04_a_different_head_is_a_different_merge_the_registry_pins_it(self):
+    def test_s04_workflow_text_a_different_head_is_a_different_merge_the_registry_pins_it(self):
         # the merge command of the Registry's workflow names the head sha the checks ran on; GitHub refuses it when the head moved (workflow text, not run here)
         yml = rd(os.path.join(CHECKOUT, ".github", "workflows", "check.yml"), "r")
         self.assertRegex(yml, r'gh pr merge "\$PR_NUMBER" --squash --delete-branch --match-head-commit "\$PR_SHA"')
@@ -595,8 +693,12 @@ class TestS5Readers(PublishBase):
         candidate = self.run_publish("--dry-run", "--reader", SDK_OLD, tag="v1.0.0")
         self.assertEqual((newest.exit_code(), candidate.exit_code()), (0, 0))
         self.assertEqual(newest.data["entries"], candidate.data["entries"])
+        # each ran on the reader it names: the newest (the checkout's .sdk) and the candidate (--reader)
+        self.assertEqual((newest.data["reader"], candidate.data["reader"]), (sdk_of(os.path.join(CHECKOUT, ".sdk")), sdk_of(SDK_OLD)))
+        self.assertNotEqual(newest.data["reader"], candidate.data["reader"], "the fixtures hold two different SDK versions")
         # the reader of a later check is the newest again
-        self.assertEqual(self.run_publish("--dry-run", tag="v1.0.0").exit_code(), 0)
+        later = self.run_publish("--dry-run", tag="v1.0.0")
+        self.assertEqual((later.exit_code(), later.data["reader"]), (0, newest.data["reader"]))
 
     def test_s05_an_unavailable_reader_is_not_reported_as_invalid_bytes_and_bad_bytes_are_not_a_reader_problem(self):
         self.release()
@@ -730,9 +832,165 @@ class TestS6Retry(PublishBase):
 
 
 @needs_registry
-class TestS7Advisories(Base):
+class TestReviewFindings(PublishBase):
+    """The findings of the independent review of T342.06 (H1-H3, M1-M6, L1-L3), each against the fake GitHub and the Registry's own code."""
+
+    def test_h1_a_command_leaves_no_tools_on_the_path_and_no_clone_behind(self):
+        self.release()
+        r = silent(registry.publish_cmd, parse(["publish", "--release", "v1.0.0", "--key", self.keyfile, "--dry-run"]), gh=self.gh)[0]
+        self.assertEqual(r.exit_code(), 0, r.to_dict())
+        self.assertEqual(self.check(r, "registry")["status"], "ok")
+        self.assertEqual(len(self.gh.clones), 1)
+        self.assertFalse(os.path.exists(self.gh.clones[0]), "the clone of the run is removed")
+        self.assertFalse([p for p in sys.path if os.path.basename(os.path.realpath(p or ".")) == "tools"], sys.path)
+        for n in registry.TOOL_MODULES:      # the names hold what they held before: this module's own copy
+            self.assertIs(sys.modules[n], getattr(self.T, n), n)
+
+    def test_m3_a_moved_default_branch_is_told_and_a_broken_tool_is_a_report(self):
+        self.release()
+        self.gh.head = "f" * 40
+        r = silent(registry.publish_cmd, parse(["publish", "--release", "v1.0.0", "--key", self.keyfile, "--dry-run"]), gh=self.gh)[0]
+        self.assertEqual((r.exit_code(), self.check(r, "registry")["status"]), (0, "notice"))
+        self.assertIn("past the commit %s" % registry.REGISTRY_TESTED[:12], self.check(r, "registry")["message"])
+        # a Registry whose tools do not import: a failed check that names it, no traceback
+        broken = os.path.join(self.tmp, "broken")
+        shutil.copytree(_work["path"], broken)
+        wr(os.path.join(broken, "tools", "mergepr.py"), "import nothing_of_this_name\n")
+        r = silent(registry.publish_cmd, parse(["publish", "--release", "v1.0.0", "--registry-checkout", broken, "--dry-run"]), gh=self.gh)[0]
+        self.assertEqual((r.exit_code(), self.check(r, "registry-failed")["status"]), (1, "failed"))
+        self.assertIn("nothing_of_this_name", self.check(r, "registry-failed")["message"])
+        self.assertIs(sys.modules["mergepr"], self.T.mergepr)
+
+    def test_h2_two_repositories_with_the_same_tag_never_rewrite_each_others_pull_request(self):
+        self.listed_alice()
+        self.gh.add_release("alice/demo", "v0.3.5", {"demo.cor": self.cor("demo", "0.3.5")})
+        r = self.run_publish(tag="v0.3.5")
+        self.assertEqual(r.data["state"], "submitted", r.to_dict())
+        before, writes = self.gh.pr_files(1), len(self.gh.writes)
+        self.gh.project = "alice/other"
+        self.gh.add_release("alice/other", "v0.3.5", {"othercore.cor": self.cor("othercore", "0.3.5")})
+        r = self.run_publish(tag="v0.3.5")
+        self.assertEqual((r.exit_code(), self.check(r, "branch-in-use")["status"]), (1, "failed"), r.to_dict())
+        self.assertIn("demo", self.check(r, "branch-in-use")["message"])
+        self.assertEqual((self.gh.pr_files(1), len(self.gh.writes), len(self.gh.prs)), (before, writes, 1))
+
+    def test_m1_state_listed_maintainer_and_release_repository_come_from_trx64_toml(self):
+        self.listed_alice()
+        self.settings(state="maintained", listed="test", maintainer="alice", release_repository="alice/builds", cores=["demo"])
+        self.gh.add_release("alice/builds", "v1.0.0", {"demo.cor": self.cor()})
+        r = self.run_publish("--dry-run")
+        e = r.data["entries"][0]
+        self.assertEqual((e["state"], e["listed"], e["maintainer"], e["repository"]), ("maintained", "test", "alice", "alice/demo"), r.to_dict())
+        self.assertTrue(e["url"].startswith("https://github.com/alice/builds/releases/download/v1.0.0/"))
+        self.assertIn('listed = "test"', r.data["entry_text"]["demo"])
+        self.assertIn("trx64.toml", self.check(r, "settings")["message"])
+        # an id that [fork] cores does not name stays experimental and stable, as the pipeline passes it; no [releases] repository: the project's
+        self.release()
+        self.settings(state="maintained", listed="test", cores=["another"])
+        e = self.run_publish("--dry-run").data["entries"][0]
+        self.assertEqual((e["state"], e["listed"], e["url"].split("/")[3:5]), ("experimental", "stable", ["alice", "demo"]))
+
+    def test_m1_without_trx64_toml_the_entry_on_the_default_branch_decides(self):
+        self.listed_alice()
+        self.release()
+        text = self.run_publish("--dry-run").data["entry_text"]["demo"]
+        text = text.replace('version = "1.0.0"', 'version = "0.9.0"').replace('state = "experimental"', 'state = "maintained"\nlisted = "test"')
+        wr(os.path.join(_work["path"], "cores", "demo.toml"), re.sub(r'maintainer = "[^"]*"', 'maintainer = "bob"', text))
+        r = self.run_publish("--dry-run")
+        e = r.data["entries"][0]
+        self.assertEqual((e["state"], e["listed"], e["maintainer"]), ("maintained", "test", "bob"), r.to_dict())
+        self.assertIn("names maintainer bob, not alice", "\n".join(r.data["prediction"]["reasons"]))
+
+    def test_h3_m4_a_fork_that_appears_later_is_waited_for_and_a_refused_sync_is_tolerated(self):
+        self.gh.fork_delay = 2
+        self.gh.refuse_merge_upstream = "gh: refusing to allow an OAuth App to create or update workflow `.github/workflows/check.yml` without `workflow` scope (HTTP 422)"
+        r = self.run_register()
+        self.assertEqual((r.exit_code(), r.data["state"]), (0, "submitted"), r.to_dict())
+        self.assertGreaterEqual(self.sleeps.call_count, 2)
+        gh = FakeGitHub()
+        gh.fork_delay, gh.refuse_merge_upstream = 2, "gh: There are merge conflicts (HTTP 409)"
+        r = self.run_register(gh=gh)
+        self.assertEqual(r.data["state"], "submitted", "a diverged fork: the branch starts at the Registry's head anyway")
+        # publish: publish_entry.pull_request waits for the fork itself
+        gh = FakeGitHub()
+        gh.fork_delay = 2
+        self.listed_alice()
+        self.release(gh=gh)
+        r = self.run_publish(gh=gh)
+        self.assertEqual(r.data["state"], "submitted", r.to_dict())
+
+    def test_m4_a_repository_named_like_the_fork_that_is_no_fork_of_the_registry_stops_before_any_write(self):
+        self.release()
+        for parent in (None, {"full_name": "someone/registry"}):
+            gh = FakeGitHub()
+            gh.repos["alice/registry"] = {"default_branch": "main", "fork": parent is not None, "parent": parent}
+            gh.releases, gh.assets = self.gh.releases, self.gh.assets
+            for r in (self.run_register(gh=gh), self.run_publish(gh=gh)):
+                self.assertEqual((r.exit_code(), self.check(r, "fork")["status"]), (1, "failed"), r.to_dict())
+            self.assertEqual(gh.writes, [])
+
+    def test_m4_no_commits_between_is_a_repeat_after_the_merge(self):
+        self.listed_alice()
+        self.release()
+        self.gh.no_commits = True
+        r = self.run_publish()
+        self.assertEqual((r.exit_code(), r.data["state"]), (0, "merged"), r.to_dict())
+        self.assertIn("already holds these files", self.check(r, "submission")["message"])
+
+    def test_m5_an_unavailable_newest_reader_does_not_touch_a_check_on_the_chosen_reader(self):
+        self.release()
+        with mock.patch.dict(os.environ, {"REGISTRY_SDK_TARBALL": os.path.join(self.tmp, "nowhere")}):
+            r = self.run_publish("--dry-run", "--reader", os.path.join(CHECKOUT, ".sdk"))
+        self.assertEqual(r.exit_code(), 0, r.to_dict())
+        self.assertEqual(r.data["prediction"]["checks"], [])
+        for bad in ("reader-unavailable", "registry-checks", "artifact-invalid"):
+            self.assertIsNone(self.check(r, bad), bad)
+
+    def test_m6_the_preview_names_the_rewrite_of_an_open_pull_request(self):
+        self.listed_alice()
+        self.release()
+        url = self.run_publish().data["pull_request"]
+        self.settings(listed="test")           # the same release, another entry text: the open pull request is rewritten
+        r = self.run_publish("--dry-run")
+        self.assertEqual([(p["method"], p["path"]) for p in r.data["plan"]], [
+            ("POST", "repos/alice/registry/merge-upstream"), ("PATCH", "repos/alice/registry/git/refs/heads/entry-v1.0.0-cores-1"),
+            ("PUT", "repos/alice/registry/contents/cores/<id>.toml"), ("PATCH", "repos/%s/pulls/1" % REG)])
+        self.assertIn(url, self.check(r, "destination")["message"])
+
+    def test_l3_m6_a_pending_request_with_another_key_is_told_and_replaced_only_with_replace_key(self):
+        first = os.path.join(self.tmp, "first", "k")
+        url = self.run_register(key=first).data["pull_request"]
+        writes = len(self.gh.writes)
+        r = self.run_register(key=self.keyfile)
+        self.assertEqual((r.data["registration"], self.check(r, "registration")["status"]), ("pending-key-differs", "notice"))
+        self.assertIn("--replace-key", self.check(r, "registration")["message"])
+        self.assertEqual(len(self.gh.writes), writes)
+        r = self.run_register("--replace-key", "--dry-run", key=self.keyfile)
+        self.assertEqual([(p["method"], p["path"]) for p in r.data["plan"]], [
+            ("POST", "repos/alice/registry/merge-upstream"), ("PATCH", "repos/alice/registry/git/refs/heads/register-alice"),
+            ("PUT", "repos/alice/registry/contents/maintainers.toml")])
+        r = self.run_register("--replace-key", key=self.keyfile)
+        self.assertEqual((r.data["state"], r.data["pull_request"], len(self.gh.prs)), ("submitted", url, 1))
+        maint = self.T.mergepolicy.parse_maintainers(self.gh.pr_files()["maintainers.toml"].decode())[0]
+        self.assertTrue(registry.same_key(maint["alice"]["key"], self.pub))
+        self.assertEqual(self.run_register(key=self.keyfile).data["registration"], "pending")
+
+    def test_l2_a_pub_that_is_not_the_half_of_the_private_key_is_refused(self):
+        _, otherpub = make_key(self.tmp, name="other")
+        wr(self.keyfile + ".pub", otherpub + "\n")
+        with self.assertRaises(InputError):
+            self.run_register("--dry-run", key=self.keyfile)
+        self.assertEqual(self.gh.writes, [])
+
+
+class TestS7Advisories(unittest.TestCase):
+    """No Registry needed: advisories are releases of the channel (runs in the foundation's CI)."""
     ADV = {"schema": 1, "id": "sdk-2026-12-21-1", "product": "sdk", "title": "Synthetic SDK advisory", "affected": {"min": "0.6.0", "max": "0.6.7"},
            "fixed_in": "0.6.8", "services": ["registry"], "migration": "Run `trx64mc-cli update` and rebuild."}
+
+    def setUp(self):
+        self.tmp = support.tempdir(self)
+        self.gh = FakeChannel()
 
     def write_adv(self, adv=None):
         p = os.path.join(self.tmp, "adv.json")
@@ -755,6 +1013,7 @@ class TestS7Advisories(Base):
         self.assertEqual((pub.exit_code(), self.gh.writes), (0, [("POST", "repos/%s/releases" % registry.CHANNEL)]))
         tag = self.gh.advisory_releases[0]["tag_name"]
         self.assertEqual(tag, "advisory-sdk-2026-12-21-1")
+        self.assertEqual(self.gh.advisory_releases[0]["make_latest"], "false", "an advisory never becomes the channel's latest release")
         self.assertIn("Watch", self.gh.advisory_releases[0]["body"])
         # again: nothing more
         again = silent(registry.publish_advisory_cmd, parse(["publish-advisory", self.write_adv(), "--yes"]), gh=self.gh)[0]
@@ -782,6 +1041,22 @@ class TestS7Advisories(Base):
         r = silent(registry.publish_advisory_cmd, parse(["publish-advisory", self.write_adv()]), gh=self.gh, ask=lambda q: False)[0]
         self.assertEqual(self.gh.writes, [])
 
+    def test_s07_every_page_of_the_channel_is_read(self):
+        for n in range(130):
+            self.gh.advisory_releases.append({"repo": registry.CHANNEL, "tag_name": "sdk-0.6.%d" % n, "body": "", "draft": False})
+        silent(registry.publish_advisory_cmd, parse(["publish-advisory", self.write_adv(), "--yes"]), gh=self.gh)
+        self.assertEqual([a["id"] for a in registry.read_advisories(self.gh, registry.CHANNEL)], ["sdk-2026-12-21-1"], "the advisory is on page 2")
+
+    def test_s07_a_pre_release_sorts_before_its_release(self):
+        adv = dict(self.ADV, affected={"min": "1.0.0", "max": "2.0.0"})
+        self.assertEqual([registry.relevant(adv, {"sdk": v}) for v in ("1.0.0-rc1", "1.0.0", "2.0.0-rc.2", "2.0.0", "2.0.1-rc1")],
+                         [False, True, True, True, False])
+        self.assertLess(registry._ver("1.0.0-rc.2"), registry._ver("1.0.0-rc.10"))
+        self.assertLess(registry._ver("1.0.0-alpha"), registry._ver("1.0.0-alpha.1"))
+        self.assertLess(registry._ver("1.0.0-1"), registry._ver("1.0.0-alpha"))
+        with self.assertRaises(InputError):
+            registry._ver("1.0.0junk")
+
     def test_s07_a_channel_that_does_not_answer_is_reported(self):
         self.gh.down.add(registry.CHANNEL)
         r = silent(registry.advisories_cmd, parse(["advisories"]), gh=self.gh)[0]
@@ -803,22 +1078,85 @@ class TestAdapterShape(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, stdout='{"login": "x"}', stderr="")
         gh = registry.GitHub(run=run)
         self.assertEqual(gh.call("PUT", "repos/a/b/contents/f", {"content": "x"}), {"login": "x"})
-        self.assertEqual(calls[0][0][:4], ["gh", "api", "-X", "PUT"])
+        self.assertEqual((os.path.basename(calls[0][0][0]), calls[0][0][1:4]), ("gh", ["api", "-X", "PUT"]))
         self.assertFalse(any("token" in " ".join(c[0]).lower() for c in calls))
 
-    def test_a_404_is_none_and_other_errors_are_github_errors(self):
+    def test_a_404_is_none_for_a_get_only_and_other_errors_are_github_errors(self):
         def run(cmd, **kw):
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=kw.get("_err", "gh: Not Found (HTTP 404)"))
+            return subprocess.CompletedProcess(cmd, 1, stdout='{"message": "Not Found"}', stderr="gh: Not Found (HTTP 404)")
         self.assertIsNone(registry.GitHub(run=run).call("GET", "repos/a/b"))
+        for method in ("POST", "PUT", "PATCH"):
+            with self.assertRaises(GitHubError, msg=method):
+                registry.GitHub(run=run).call(method, "repos/a/b/merge-upstream", {})
 
         def boom(cmd, **kw):
             return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="dial tcp: no such host")
         with self.assertRaises(GitHubError):
             registry.GitHub(run=boom).call("GET", "repos/a/b")
 
+    def test_a_422_carries_githubs_error_messages(self):
+        body = {"message": "Validation Failed", "errors": [{"resource": "PullRequest", "code": "custom", "message": "No commits between main and a:b"}]}
+
+        def run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 1, stdout=json.dumps(body), stderr="gh: Validation Failed (HTTP 422)")
+        with self.assertRaises(GitHubError) as e:
+            registry.GitHub(run=run).call("POST", "repos/a/b/pulls", {"title": "t"})
+        self.assertIn("Validation Failed (HTTP 422)", str(e.exception))
+        self.assertIn("No commits between main and a:b", str(e.exception), "publish_entry.pull_request looks for this text")
+
+    def test_login_is_the_active_account_and_another_accounts_problem_does_not_count(self):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd[1:])
+            if cmd[1:3] == ["auth", "status"]:       # an inactive account with an expired token
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="X Failed to log in to github.com account other")
+            return subprocess.CompletedProcess(cmd, 0, stdout="alice\n", stderr="")
+        self.assertEqual(registry.GitHub(run=run).login(), "alice")
+        self.assertNotIn(["auth", "status"], [c[:2] for c in calls])
+
+        def signed_out(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 4, stdout="", stderr="To get started with GitHub CLI, please run:  gh auth login")
+        self.assertIsNone(registry.GitHub(run=signed_out).login())
+
+        def offline(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="dial tcp: lookup api.github.com: no such host")
+        with self.assertRaises(GitHubError):
+            registry.GitHub(run=offline).login()
+
+    def test_the_registry_is_a_fresh_clone_per_run_with_the_tools_of_the_tested_commit(self):
+        base = support.tempdir(self)
+        src = support.git_repo(os.path.join(base, "trx64-mc", "registry"), {"tools/marker": b"tested\n", "maintainers.toml": b"old\n"})
+        tested = support.git(src, "rev-parse", "HEAD").strip()
+        support.write(src, "tools/marker", b"newer\n")
+        support.write(src, "tools/extra.py", b"x = 1\n")
+        support.write(src, "maintainers.toml", b"new\n")
+        support.git(src, "add", "-A")
+        support.git(src, "commit", "-q", "-m", "later")
+        support.git(src, "config", "uploadpack.allowReachableSHA1InWant", "true")     # as GitHub serves a commit by its sha
+        with mock.patch.object(registry, "CLONE_URL", "file://" + base + "/%s"):
+            gh = registry.GitHub()
+            d1, head = gh.checkout("trx64-mc/registry", tested)
+            self.addCleanup(shutil.rmtree, d1, True)
+            self.assertNotEqual(head, tested)
+            self.assertEqual((rd(os.path.join(d1, "tools", "marker")), rd(os.path.join(d1, "maintainers.toml"))), (b"tested\n", b"new\n"),
+                             "tools as of the tested commit, data of the head")
+            self.assertFalse(os.path.exists(os.path.join(d1, "tools", "extra.py")))
+            support.write(d1, "tools/entry.py", b"planted = True\n")
+            d2, _ = gh.checkout("trx64-mc/registry", tested)
+            self.addCleanup(shutil.rmtree, d2, True)
+            self.assertNotEqual(d1, d2)
+            self.assertFalse(os.path.exists(os.path.join(d2, "tools", "entry.py")), "nothing of an earlier run is reused")
+            d3, head3 = gh.checkout("trx64-mc/registry", head)
+            self.addCleanup(shutil.rmtree, d3, True)
+            self.assertEqual((head3, rd(os.path.join(d3, "tools", "marker"))), (head, b"newer\n"))
+
     def test_register_and_publish_are_commands_with_their_options(self):
         a = parse(["publish", "--release", "v1", "--dry-run", "--reader", "x"])
         self.assertEqual((a.command, a.release, a.dry_run, a.reader), ("publish", "v1", True, "x"))
+        for gone in ("--maintainer", "--release-repo", "--id", "--state", "--listed"):      # trx64.toml or the Registry's entry says these
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                parse(["publish", "--release", "v1", gone, "x"])
         self.assertTrue(parse(["register", "--replace-key"]).replace_key)
 
 
