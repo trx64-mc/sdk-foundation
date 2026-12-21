@@ -1161,9 +1161,10 @@ def apply_import(root, plan, store):
 # What adoption breaks in the adopting repository's own legacy tools (their owner is that repository; T342.05's migration replaces them).
 LEGACY_TOOLS = (
     ("tools/build_core.sh", "tools/build_core.sh {core} stops (no cores/{core}/blocks.lock): the adopted core needs T342.05's build"),
-    ("tools/layer2_ports.py", "tools/layer2_ports.py check {core} stops: it reads contract/layer2_ports.txt through cores/{core}/blocks.lock"),
+    ("tools/layer2_ports.py", "tools/layer2_ports.py check {core} stops: it reads contract/layer2_ports.txt through cores/{core}/blocks.lock "
+                              "and blocks.pin"),
     ("tools/check_no_copies.py", "tools/check_no_copies.py is red for the whole repository, every core: each adopted file is a byte copy of a "
-                                 "foundation block"),
+                                 "foundation block (without blocks.pin it stops)"),
     ("ci/keys.py", "ci/keys.py keys {core} on cores/{core}/ and the build scripts: without blocks.lock no key of {core} covers the adopted "
                    "files outside cores/{core}/"),
     ("ci/lint.sh", "ci/lint.sh: core:{core} runs the stage and the port check above, the tree step check_no_copies.py: red"),

@@ -891,6 +891,16 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(lg.read("host/top.v"), TOP_B)
         self.assertEqual([(f.to, f.from_) for f in lg.scope("b")["host/top"].files], [("host/top.v", "blocks/host/top/variants/b/top.v")])
 
+    def test_collision_asks_on_a_terminal(self):
+        lg = Legacy(self, b_variant=True)
+        out = io.StringIO()
+        with mock.patch.object(updates, "_interactive", return_value=True), mock.patch.object(updates, "say"), \
+                mock.patch.object(updates, "_ask", return_value="") as ask, contextlib.redirect_stdout(out):
+            rc = cli.main(["adopt", "--core", "a", "--root", lg.root, "--store", lg.store, "--json"])
+        self.assertEqual((rc, ask.call_count), (0, 1), out.getvalue())                   # empty answer: the suggested destination
+        self.assertEqual(json.loads(out.getvalue())["data"]["mappings"], {"host/top.v": "cores/a/host/top.v"})
+        self.assertEqual(lg.read("cores/a/host/top.v"), TOP)
+
     def test_refusals_write_nothing(self):
         cases = []
         lg = Legacy(self)                                                                 # a folder blocks.pin does not name
