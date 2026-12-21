@@ -13,7 +13,7 @@ takes a newer version; it builds without this repository.
 
 ## Start a core with `trx64mc-cli`
 
-You need Python 3.11 or newer, git and, for the build, Linux on x86-64 with docker and your own `vivado-env:2024.1` image.
+You need Python 3.11 or newer, git, a C++ compiler for the app tests and, for the build, Linux on x86-64 with docker and your own `vivado-env:2024.1` image.
 
 ```
 pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.1.0/trx64mc_cli-0.1.0-py3-none-any.whl
