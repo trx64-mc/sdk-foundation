@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Review, apply or abandon updates of what a project took from the platform (T342.04). Owner: Claude (MultiCore docs/specs/T342-00-coordination.md).
 
-    trx64mc-cli outdated                 newer releases of every tracked selection, the pinned SDK's requirements; writes nothing
+    trx64mc-cli outdated [--advisories]  newer releases of every tracked selection, the pinned SDK's requirements; writes nothing
+                                         (--advisories: also the advisories of the release channel that concern the installed SDK and kit)
     trx64mc-cli diff ID                  the plan of one selection with its previews; writes nothing, exit 0
     trx64mc-cli update [ID ...]          plan, then apply from a clean git checkout (--dry-run: plan only); never stages or commits
     trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history;
@@ -79,6 +80,9 @@ def _link_on_path(root, path):
 def register(sub):
     p = command.add(sub, "outdated", "list newer releases of what the project tracks; writes nothing", _outdated)
     _common(p)
+    p.add_argument("--advisories", action="store_true",
+                   help="also read the advisories of the release channel (asks GitHub through gh) and show those that concern the installed versions")
+    p.add_argument("--channel", default=None, help="the repository whose releases carry advisories (default: the registry command's channel)")
     p = command.add(sub, "diff", "show the incoming change of one selection; writes nothing", _diff)
     p.add_argument("id", help="a catalog id, template:<group>, sdk, tools or ci")
     _common(p)
@@ -1098,6 +1102,57 @@ def _yes(question):
     return _ask(question + " [y/N]").lower() in ("y", "yes")
 
 
+def _installed_versions(root, items):
+    """{product: [versions]} of the SDK, kit and tools releases the project holds (release names kit-1.2.0, tools-0.1.0; the pin's version)."""
+    out = {}
+    for it in items:
+        if it["id"] == "sdk":
+            pin = os.path.join(root, PIN)
+            with open(pin, "rb") as f:
+                v = _pin_fields(f.read()).get("sdk_version") or ""
+            product = "sdk"
+        else:
+            prefix, nums = _vkey(it["current"])
+            product, v = prefix.rstrip("-"), ".".join(str(n) for n in nums)
+        if product in ("sdk", "kit") and v not in out.setdefault(product, []):
+            out[product].append(v)
+    return out
+
+
+def _advisories(args, root, items, r):
+    """The advisories that concern the installed versions (registry.read_advisories and registry.relevant), as notices. Only with
+    --advisories: the one network call of outdated. An unreachable channel is a notice."""
+    from . import registry
+    channel = args.channel or registry.CHANNEL
+    try:
+        found = registry.read_advisories(registry.GitHub(), channel)
+    except registry.GitHubError as e:
+        r.check("advisories-unreachable", NOTICE, "the advisories of %s cannot be read, so none are shown: %s" % (channel, e))
+        return
+    installed, hits, unknown = _installed_versions(root, items), [], set()
+    for a in found:
+        for v in installed.get(a["product"], []):
+            try:
+                hit = registry.relevant(a, {a["product"]: v})
+            except InputError:              # the installed version cannot be compared: no all-clear for it
+                unknown.add((a["product"], v))
+                continue
+            if hit:
+                hits.append(dict(a, installed=v))
+                break
+    for a in hits:
+        aff = a["affected"]
+        r.check("advisory-" + a["id"], NOTICE, "%s: %s (%s %s affected: %s; fixed in %s; %s)" % (
+            a["id"], a["title"], a["product"], a["installed"], "%s..%s" % (aff.get("min", ""), aff.get("max", "")),
+            a.get("fixed_in", "no fixed version yet"), a.get("url") or "no URL"))
+    for product, v in sorted(unknown):
+        r.check("advisories-unknown", NOTICE, "the installed %s version %r is not x.y.z, so whether the advisories of %s concern it is "
+                "unknown: read them by hand (trx64mc-cli advisories)" % (product, v, channel))
+    if not hits and not unknown:
+        r.check("advisories", OK, "none of the %d advisories of %s concerns the installed versions" % (len(found), channel))
+    r.data["advisories"] = hits
+
+
 def _outdated(args):
     root, rel = _args_root(args), _args_store(args)
     r = Report("outdated")
@@ -1137,6 +1192,8 @@ def _outdated(args):
     if not items:
         r.check("nothing-tracked", NOTICE, "the project tracks no source history and no sdk.pin: nothing can be updated")
     r.data = {"store": rel.directory, "items": items}
+    if getattr(args, "advisories", False):
+        _advisories(args, root, items, r)
     if any(it["latest"] != it["current"] for it in items):
         r.step("preview one: trx64mc-cli diff ID; apply: trx64mc-cli update ID ... (from a clean git checkout)")
     return r
