@@ -1,7 +1,8 @@
 name: trx64mc-cli
 
 # The developer CLI (MultiCore T342): the unit tests of platform/trx64mc on Python 3.11, the CLI's floor (the SDK's build container has
-# 3.10, without tomllib). Only a change of the CLI or its tests starts it, and the SDK lane (sdk.yml) ignores these paths.
+# 3.10, without tomllib). A change of the CLI, its tests or blocks/ starts it (blocks/ for the Standard starter job below); the SDK
+# lane (sdk.yml) ignores the CLI's paths.
 # Synthetic and local: temporary git repositories, made-up kit releases, no network, no credentials. setuptools and wheel are installed
 # so that S1 of T342.01 (build the wheel, install it offline into a fresh venv) runs; with CI set it fails instead of skipping.
 on:
