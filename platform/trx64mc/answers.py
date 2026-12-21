@@ -17,10 +17,12 @@ Replays project creation only (T342.01 §3); later changes go through the projec
     tools = "tools-0.1.0"          # the template release; "" = the installed CLI's own templates, not under source history
     hdl = ""                       # custom: a folder of the developer's HDL, copied into cores/<id>/rtl/
     app_source = ""                # app = "custom": a folder copied into cores/<id>/app/
+    cli = "0.1.0"                  # the trx64mc-cli VERSION that wrote the file; a replay with another version gives a NOTICE
     [bindings]                     # a need of a component -> "local" (the project wires it) or the catalog id that provides it
     "clock:enable" = "local"
 
-Optional keys added within schema 1 (absent = empty): bindings, hdl, app_source. A file without them reads as before.
+Optional keys added within schema 1 (absent = empty): bindings, hdl, app_source, cli. A file without them reads as before. A key outside
+KEYS is not an error; init reports it as a NOTICE (unknown_keys).
 """
 import re
 from dataclasses import dataclass, field
@@ -37,8 +39,11 @@ PROFILES = ("standard", "custom")
 APPS = ("standard", "custom", "none")
 CIS = ("none", "github")
 COMPONENT = re.compile(r"^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*$")
-# a display name goes into TOML strings and HDL comments of the generated project: no quote, backslash or control character
-NAME = re.compile(r'^[^"\\\x00-\x1f\x7f]{1,40}$')
+# a display name goes into TOML strings and HDL comments of the generated project: no quote, backslash or control character; no @, since
+# the template tokens (@CORE_NAME@, ...) are rendered one after another and a name holding one would be rendered again
+NAME = re.compile(r'^[^"\\@\x00-\x1f\x7f]{1,40}$')
+KEYS = ("schema", "id", "name", "target", "profile", "components", "app", "ci", "git", "kit", "sdk", "tools", "hdl", "app_source", "cli",
+        "bindings")
 
 
 @dataclass
@@ -57,6 +62,7 @@ class Answers:
     hdl: str = ""
     app_source: str = ""
     bindings: dict = field(default_factory=dict)
+    cli: str = ""
     schema: int = SCHEMA
 
 
@@ -77,7 +83,7 @@ def from_dict(d):
         raise InputError("id must match %s" % ID.pattern, field="id")
     name = d.get("name")
     if not isinstance(name, str) or not name.strip() or not NAME.match(name):
-        raise InputError("name must be 1-40 characters without a quote, backslash or control character", field="name")
+        raise InputError("name must be 1-40 characters without a quote, backslash, @ or control character", field="name")
     comps = d.get("components", [])
     if not isinstance(comps, list) or not all(isinstance(c, str) and COMPONENT.match(c) for c in comps):
         raise InputError("components must be a list of catalog ids (group/name)", field="components")
@@ -91,7 +97,7 @@ def from_dict(d):
                                                   for k, v in bindings.items()):
         raise InputError("bindings must map a need to \"local\" or a catalog id (group/name)", field="bindings")
     vals = {}
-    for k in ("kit", "sdk", "tools", "hdl", "app_source"):
+    for k in ("kit", "sdk", "tools", "hdl", "app_source", "cli"):
         v = d.get(k, "")
         if not isinstance(v, str):
             raise InputError("%s must be a string" % k, field=k)
@@ -104,7 +110,12 @@ def from_dict(d):
 def to_dict(a):
     return {"schema": a.schema, "id": a.id, "name": a.name, "target": a.target, "profile": a.profile, "components": list(a.components),
             "app": a.app, "ci": a.ci, "git": a.git, "kit": a.kit, "sdk": a.sdk, "tools": a.tools, "hdl": a.hdl, "app_source": a.app_source,
-            "bindings": dict(sorted(a.bindings.items()))}
+            "cli": a.cli, "bindings": dict(sorted(a.bindings.items()))}
+
+
+def unknown_keys(d):
+    """The keys of an answers table that schema 1 does not know (sorted)."""
+    return sorted(k for k in d if k not in KEYS) if isinstance(d, dict) else []
 
 
 def load(path):
