@@ -45,6 +45,8 @@ struct UiAppPlatform {
     void (*sleep_ms)(int ms);
     int (*entropy)(uint8_t *out, int n);
     void (*shell)(MenuCtl *m, UiShell *out);      // the screen's own top bar (ui.cc); null in a bench: the snapshot leaves the bar out
+    // Starts `body` as a task of its own, at the UI task's priority; false: none started. Null in a bench: the UI task reads the token file itself.
+    bool (*background)(const char *name, void (*body)(void));
 };
 const UiAppPlatform *uiapp_board_platform();     // uiapp_board.cc: FreeRTOS
 

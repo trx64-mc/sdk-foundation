@@ -59,13 +59,77 @@ bool token_path(char *out, int n)
     return snprintf(out, n, "%s/%s", dir, TOKEN_FILE_NAME) < n;
 }
 
-int p_load(void *, char *buf, int cap)
+int token_read(char *buf, int cap)
 {
     char path[HANDOVER_PATH_MAX + 20];
     if (!token_path(path, sizeof(path))) {
         return -1;
     }
     return g_ctx->fs->load(path, buf, (uint32_t)cap);
+}
+
+// The token file is on the medium of the .cor, and a read of it on a USB stick took about 130 ms (measured with the A1200 core, 2026-12-21). uic_service looks every two
+// seconds, on the UI task, which is also the task that flips the core's frame buffers (Video::poll): the picture stood still for six frames every two seconds
+// (TRX64U-MultiCore #426). So a task of its own reads the file: a look takes the result of the read the look before asked for, and asks for the next one. The service
+// counts the misses, one per read as before, and while it is quiet no read is asked for. A grant reads and writes the file itself; `gen` drops a read that began before the write.
+#define TOKEN_TASK_MS 100
+struct TokenFile {
+    bool bg;                                               // the task runs; false: the UI task reads the file itself
+    bool want, fresh;                                      // a look asked for a read; a read's result no look has taken yet
+    uint32_t gen;
+    int n;                                                 // the length, -1: no file
+    char b[80];                                            // uic_svc.cc reads as much
+} g_tokf;
+
+void token_task()
+{
+    for (;;) {
+        g_plat.sleep_ms(TOKEN_TASK_MS);
+        g_plat.lock();
+        bool want = g_tokf.want;
+        uint32_t gen = g_tokf.gen;
+        g_tokf.want = false;
+        g_plat.unlock();
+        if (!want) {
+            continue;
+        }
+        char b[sizeof(g_tokf.b)] = { 0 };
+        int n = token_read(b, sizeof(b));
+        g_plat.lock();
+        if (gen == g_tokf.gen) {
+            g_tokf.n = n;
+            g_tokf.fresh = true;
+            memcpy(g_tokf.b, b, sizeof(b));
+        }
+        g_plat.unlock();
+    }
+}
+
+// The UI task wrote or removed the file: what the task has read or is reading is older.
+void token_newer()
+{
+    g_plat.lock();
+    g_tokf.gen++;
+    g_tokf.fresh = false;
+    g_plat.unlock();
+}
+
+int p_load(void *, char *buf, int cap) { return token_read(buf, cap); }   // a grant's own look; a refused one must not drop the task's results (a deleted token would live on)
+
+int p_poll(void *, char *buf, int cap)
+{
+    if (!g_tokf.bg) {
+        return token_read(buf, cap);
+    }
+    g_plat.lock();
+    int n = g_tokf.fresh ? g_tokf.n : UIC_POLL_SAME;
+    if (n > 0) {
+        memcpy(buf, g_tokf.b, cap < (int)sizeof(g_tokf.b) ? cap : (int)sizeof(g_tokf.b));
+    }
+    g_tokf.fresh = false;
+    g_tokf.want = true;
+    g_plat.unlock();
+    return n;
 }
 
 bool p_save(void *, const char *buf, int n)
@@ -75,13 +139,17 @@ bool p_save(void *, const char *buf, int n)
         return false;
     }
     corefolder_ensure(g_ctx->fs, g_ctx->cor_path);
-    return g_ctx->fs->save(path, buf, (uint32_t)n);
+    bool ok = g_ctx->fs->save(path, buf, (uint32_t)n);
+    token_newer();
+    return ok;
 }
 
 bool p_remove(void *)
 {
     char path[HANDOVER_PATH_MAX + 20];
-    return token_path(path, sizeof(path)) && g_ctx->fs->remove(path);
+    bool ok = token_path(path, sizeof(path)) && g_ctx->fs->remove(path);
+    token_newer();
+    return ok;
 }
 
 // ---- the keys ------------------------------------------------------------------------------------------------------------------------------
@@ -1154,13 +1222,22 @@ void uiapp_init(CoreCtx *c, const UiAppEnv *env, const UiAppPlatform *plat)
     }
     g_ctx = c;
     g_plat = *plat;
-    static const UicPort port = { 0, p_now, p_lock, p_unlock, p_sleep, p_ui, p_entropy, p_load, p_save, p_remove, p_log };
+    static const UicPort port = { 0, p_now, p_lock, p_unlock, p_sleep, p_ui, p_entropy, p_load, p_save, p_remove, p_log, p_poll };
     UicPort p = port;
     char probe[HANDOVER_PATH_MAX + 20];
     if (!token_path(probe, sizeof(probe))) {
         p.file_save = 0;                              // no core folder (JTAG, developer): no token file, no authentication (T192.1 §5)
         p.file_load = 0;
         p.file_remove = 0;
+    }
+    if (p.file_load && g_plat.background) {               // before the service: its first look finds the file as it is now
+        g_tokf.n = token_read(g_tokf.b, sizeof(g_tokf.b));
+        g_tokf.fresh = true;
+        g_tokf.want = false;
+        g_tokf.bg = g_plat.background("Token file", token_task);
+        if (!g_tokf.bg) {
+            printf("[ui] no task for the token file: the UI task reads it\n");
+        }
     }
     uic_init(&g_svc, &p, &g_dom, g_snap, sizeof(g_snap));
     MenuCtl::entry_hook = entry_done;
@@ -1180,6 +1257,7 @@ void uiapp_reset_for_test()
     g_ev_dirty = -1;
     g_ev_media = 0;
     g_up = false;
+    g_tokf.bg = false;
     g_ndest = 0;
     g_pend.used = false;
     memset(g_rec, 0, sizeof(g_rec));
