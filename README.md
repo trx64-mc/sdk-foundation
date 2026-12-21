@@ -8,6 +8,13 @@ State: being set up. The SDK sources are here (below) and the gateware building 
 block, and how a block is described). Both were copied from [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) on 2026-12-20; until the
 first SDK release here, the SDK releases come from there.
 
+## The developer CLI (`platform/`)
+
+`platform/` is `trx64mc-cli`, the CLI a developer installs to create, update, build and register an independent core repository
+(MultiCore T342; `pipx install ./platform`, Python 3.11 or newer, no third-party dependency). Its tests are `tests/platform/`
+(`python3 -m unittest discover -s tests/platform -p 'test_*.py'`), run by the job `platform` of `.github/workflows/sdk.yml`. Being built:
+the commands answer "not implemented" until their work package delivers them.
+
 ## How the SDK is built and released here
 
 The SDK sources keep the paths they have in TRX64U-MultiCore (`coreapp/`, `uicore/`, `app/`, `host-app/`, `tools/`, `ci/`, `tests/`, and the

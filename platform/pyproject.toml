@@ -1,0 +1,22 @@
+# trx64mc-cli: the developer CLI of the TRX64 MultiCore platform (MultiCore T342). Install in isolation: pipx install ./platform
+# Python 3.11 or newer (tomllib); no third-party dependency.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trx64mc-cli"
+version = "0.1.0.dev0"
+description = "Create, update, build and register an independent TRX64 MultiCore core repository"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+dependencies = []
+
+[project.scripts]
+trx64mc-cli = "trx64mc.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["trx64mc*"]
+
+[tool.setuptools.package-data]
+trx64mc = ["templates/**/*"]
