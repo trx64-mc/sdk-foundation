@@ -145,7 +145,7 @@ class TestSources(unittest.TestCase):
 class TestAnswers(unittest.TestCase):
     def test_round_trip(self):
         root = support.tempdir(self)
-        a = answers.Answers(id="mycore", name="My Core", components=["cpus/cpu-6502-skibo"], kit="kit-1.0.0", sdk="sdk-0.7.3", tools="0.1.0")
+        a = answers.Answers(id="mycore", name="My Core", components=["cpus/cpu-6502-skibo"], kit="kit-1.0.0", sdk="sdk-0.7.3")
         p = os.path.join(root, "answers.toml")
         answers.write(p, a)
         self.assertEqual(answers.load(p), a)

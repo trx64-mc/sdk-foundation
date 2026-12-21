@@ -8,12 +8,12 @@
                                                              wiring and paths; provisions nothing
 
 DIR (default ./<id>) must not exist or be an empty folder. Releases come from one store folder (--store DIR or $TRX64MC_STORE, the
-layout of T342.04): <kit>.kit-index.json beside its archive, <tools>.kit-index.json (template groups templates/<g>), <sdk>.sdk.pin.
+layout of T342.04): <kit>.kit-index.json beside its archive, <sdk>.sdk.pin.
 
 init resolves the components with gateware.resolve (root scope: blocks/<group>/<name>/...), stages the whole project in a temporary folder
-beside DIR (the skeleton of templates/project/tree, the components and template groups through updates.apply_import with their source
-history, sdk.pin, trx64.toml, cores/<id>/stage.toml, the resolved answers), then moves it into place. git = true runs `git init` only: no
-commit, no remote, no push. The skeleton is the developer's from then on; no update touches it.
+beside DIR (the skeleton of templates/project/tree, the components through updates.apply_import with their source
+history, the scripts and the CI workflow of the installed CLI (copied once), sdk.pin, trx64.toml, cores/<id>/stage.toml, the resolved answers), then moves it into place. git = true runs `git init` only: no
+commit, no remote, no push. The skeleton, the scripts and the workflow are the developer's from then on; no update touches them.
 
 cores/<id>/stage.toml (coordination §6): `[files]` maps each legacy stage path to the file of the project the large-core build stages
 there. A kit file's stage path comes from the Standard map (templates/project/standard.toml [stage], made from core-example's
@@ -155,7 +155,7 @@ def copy_folder(src, dest_prefix, field):
 
 
 def releases_of(store, kind):
-    """Release names of one kind in the store: kit-*, tools-* (a .kit-index.json) or sdk-* (a .sdk.pin), newest first."""
+    """Release names of one kind in the store: kit-* (a .kit-index.json) or sdk-* (a .sdk.pin), newest first."""
     if not store or not os.path.isdir(store):
         return []
     suffix = ".sdk.pin" if kind == "sdk" else "." + kitindex.NAME
@@ -193,7 +193,7 @@ def check_answers(a):
         raise InputError("app_source is used only with app = \"custom\"", field="app_source")
     if a.components and not a.kit:
         raise InputError("components come from a kit release: set kit", field="kit")
-    for k in ("kit", "sdk", "tools"):
+    for k in ("kit", "sdk"):
         v = getattr(a, k)
         if v and not re.match(r"^%s-[0-9]+(\.[0-9]+)*$" % k, v):
             raise InputError("%s must be a release name %s-X.Y.Z" % (k, k), field=k)
@@ -277,9 +277,6 @@ def ask(base, store, target_of=None):
     sdks = releases_of(store, "sdk")
     out["sdk"] = _prompt("App SDK release (%s; empty: no TRX64 SDK)" % (", ".join(sdks) or "none in the store"),
                          d.get("sdk") or (sdks[0] if sdks and out["app"] == "standard" else ""))
-    tools = releases_of(store, "tools")
-    out["tools"] = _prompt("Template release (%s; empty: the CLI's own templates, no update history)" % (", ".join(tools) or "none in the store"),
-                           d.get("tools") or (tools[0] if tools else ""))
     out["ci"] = _prompt("CI workflow: none or github (a workflow file only; no repository is created)", d.get("ci", "none"), _one(answers_mod.CIS))
     out["git"] = _prompt("git init the new folder (no commit, no remote)? yes/no", "yes" if d.get("git", True) else "no",
                          _one(("yes", "no"))) == "yes"
@@ -298,9 +295,8 @@ class Plan:
 
     def __init__(self, a, store, interactive):
         self.a, self.store = a, store
-        self.files = {}                 # project path -> (bytes, mode): skeleton, generated files, the CLI's own templates
+        self.files = {}                 # project path -> (bytes, mode): skeleton, generated files, the CLI's own scripts and workflow
         self.imports = plans.ImportPlan()
-        self.render = []                # destinations of imported template files, rendered after the import
         self.wiring = []                # what the developer still has to wire, listed before the build
         self.notices = []               # (check id, text)
         self.toks = tokens(a)
@@ -393,30 +389,10 @@ class Plan:
             self._add({"cores/%s/%s" % (a.id, STAGE): (tomlio.dumps({"schema": 1, "files": dict(sorted(smap.items()))}).encode(), "100644")})
 
     def _templates(self):
-        a = self.a
-        groups = ["tools"] + (["ci"] if a.ci == "github" else [])
-        if not a.tools:
-            self.notices.append(("templates", "the templates are the CLI's own, not under source history (no tools release): "
-                                              "`trx64mc-cli update` cannot update tools/ or the workflow"))
-            toks = {k: self.toks[k] for k in TEMPLATE_TOKENS}
-            for g in groups:
-                self._add({TEMPLATES[g] + rel: v for rel, v in
-                           tree_files(os.path.join(TEMPLATE_DIR, g), toks, lambda p: "100755" if p.endswith(".sh") else None).items()})
-            return
-        index = self._index(a.tools, "tools")
-        for g in groups:
-            c = index.get("templates/" + g)
-            if not c:
-                raise InputError("%s holds no template group templates/%s" % (a.tools, g), field="tools")
-            base = "blocks/templates/%s/" % g
-            files = []
-            for f in c.files:
-                if not f.path.startswith(base):
-                    raise InputError("%s: %s is outside %s" % (a.tools, f.path, base), field="tools", path=f.path)
-                files.append(plans.PlannedFile(f.path, TEMPLATES[g] + f.path[len(base):], f.sha256, f.mode))
-            self.imports.components.append(plans.PlannedComponent("template:" + g, index.release, index.repository, index.commit,
-                                                                  index.archive, index.archive_sha256, "", files))
-            self.render += [f.to for f in files]
+        toks = {k: self.toks[k] for k in TEMPLATE_TOKENS}
+        for g in ["tools"] + (["ci"] if self.a.ci == "github" else []):
+            self._add({TEMPLATES[g] + rel: v for rel, v in
+                       tree_files(os.path.join(TEMPLATE_DIR, g), toks, lambda p: "100755" if p.endswith(".sh") else None).items()})
 
     def _skeleton(self):
         a, t = self.a, self.toks
@@ -597,14 +573,6 @@ def _init(args):
                 r.checks += [c for c in res.checks if c["status"] == FAILED]
                 r.step("nothing was created")
                 return r
-            for rel in plan.render:
-                full = paths.contained(stage, rel)
-                with open(full, "rb") as f:
-                    data = f.read()
-                out = render(data, {k: plan.toks[k] for k in TEMPLATE_TOKENS})
-                if out != data:
-                    with open(full, "wb") as f:
-                        f.write(out)
         _write(stage, {ANSWERS: (plan.answers_bytes(), "100644")})
         if args.dry_run:
             if not args.json:
@@ -826,7 +794,7 @@ def _doctor_caches(r, root, store):
         r.check("sdk", NOTICE, "no sdk.pin: the project uses no TRX64 SDK")
     if store and os.path.isdir(store):
         r.check("store", OK, "release store %s" % store, path=store)
-        r.step("trx64mc-cli outdated   (newer kit, SDK and template releases; `update` checks an SDK's service requirements)")
+        r.step("trx64mc-cli outdated   (newer kit and SDK releases; `update` checks an SDK's service requirements)")
     elif store:
         r.check("store", FAILED, "the release store %s does not exist" % store, field="store", path=store)
     else:

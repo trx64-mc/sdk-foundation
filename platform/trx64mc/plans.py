@@ -18,7 +18,7 @@ class PlannedFile:
 
 @dataclass
 class PlannedComponent:
-    id: str             # group/name, or template:<group>
+    id: str             # group/name
     release: str
     repository: str
     commit: str

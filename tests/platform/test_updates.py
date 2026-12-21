@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """T342.04: review, apply or abandon independent updates from a clean git checkout (S1-S8), with apply_import and the adoption of a
-legacy pin-model repository. Synthetic and local: temporary git repositories, made-up kit, template and SDK releases in a store folder.
+legacy pin-model repository. Synthetic and local: temporary git repositories, made-up kit and SDK releases in a store folder.
 
 sdk.requirements/sdk.check (T342.03) and gateware.resolve (T342.02) are the real ones: an SDK release's requirements are a
 <release>.requirements.toml in the store, as 03 publishes them."""
@@ -43,7 +43,6 @@ def pin_text(release):
             % (v, release, REPO, v, sha(release), sha(release)[:40], sha("headers " + release), sha("base " + release))).encode()
 
 
-SCRIPT = b"#!/bin/sh\necho build\n"
 WORKFLOW = b"name: build\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
 LOGO = b"\x00\x01\x02\x03logo"
 
@@ -59,10 +58,6 @@ def kit_components(cpu_bytes=None, extra=None, vid=b"module vid; endmodule\n", l
     return comps
 
 
-def tools_components(script=SCRIPT, workflow=WORKFLOW):
-    return {"templates/tools": {"files": {"tools/build.sh": script}}, "templates/ci": {"files": {"build.yml": workflow}}}
-
-
 def set_mode(store, release, path, mode):
     p = os.path.join(store, release + ".kit-index.json")
     with open(p) as f:
@@ -76,14 +71,13 @@ def set_mode(store, release, path, mode):
 
 
 def import_plan(index, mapping, scope=""):
-    """A hand-made ImportPlan (02's resolve is not delivered): {component id: destination folder}; templates/<g> becomes template:<g>."""
+    """A hand-made ImportPlan (02's resolve is not delivered): {component id: destination folder}."""
     comps = []
     for cid, dest in mapping.items():
         c = index.get(cid)
         base = "blocks/%s/" % cid
         files = [plans.PlannedFile(f.path, (dest + "/" if dest else "") + f.path[len(base):], f.sha256, f.mode) for f in c.files]
-        sid = "template:" + cid.split("/", 1)[1] if cid.startswith("templates/") else cid
-        comps.append(plans.PlannedComponent(sid, index.release, index.repository, index.commit, index.archive, index.archive_sha256,
+        comps.append(plans.PlannedComponent(cid, index.release, index.repository, index.commit, index.archive, index.archive_sha256,
                                             scope, files))
     return plans.ImportPlan(comps)
 
@@ -126,17 +120,14 @@ def changed(a, b):
 
 
 class Fixture:
-    """A project with a core `demo` (CPU and video components), the template groups tools and ci, and sdk.pin, imported with
-    apply_import from kit-1.0.0, tools-1.0.0 and sdk-1.0.0 and committed."""
+    """A project with a core `demo` (CPU and video components) and sdk.pin, imported with
+    apply_import from kit-1.0.0 and sdk-1.0.0 and committed."""
 
     def __init__(self, test, commit=True, files=None, kit=None):
         self.t = test
         d = support.tempdir(test)
         self.store, self.root = os.path.join(d, "store"), os.path.join(d, "proj")
         self.kit_a = support.make_kit(self.store, "kit-1.0.0", kit or kit_components())
-        self.tools_a = support.make_kit(self.store, "tools-1.0.0", tools_components())
-        set_mode(self.store, "tools-1.0.0", "blocks/templates/tools/tools/build.sh", "100755")
-        self.tools_a = updates.Releases(self.store).find("tools-1.0.0", REPO)
         self.sdk("sdk-1.0.0")
         base = {"README.md": "demo\n", "sdk.pin": pin_text("sdk-1.0.0"), ".gitignore": "build/\n",
                 "cores/demo/core.toml": 'id = "demo"\nrtl = ["rtl/cpu/cpu6502.v", "rtl/vid/vid.v"]\n'}
@@ -149,10 +140,8 @@ class Fixture:
             for k, v in base.items():
                 support.write(self.root, k, v)
         store = LocalStore(self.store)
-        for plan in (import_plan(self.kit_a, {"cpus/cpu-test": "cores/demo/rtl/cpu", "video/vid": "cores/demo/rtl/vid"}, "demo"),
-                     import_plan(self.tools_a, {"templates/tools": "", "templates/ci": ".github/workflows"}, "")):
-            r = updates.apply_import(self.root, plan, store)
-            test.assertEqual(r.status, "ok", r.to_dict())
+        r = updates.apply_import(self.root, import_plan(self.kit_a, {"cpus/cpu-test": "cores/demo/rtl/cpu", "video/vid": "cores/demo/rtl/vid"}, "demo"), store)
+        test.assertEqual(r.status, "ok", r.to_dict())
         if commit:
             self.commit("import")
 
@@ -233,19 +222,18 @@ class TestUpdates(unittest.TestCase):
     OLD = "cores/demo/rtl/cpu/old.v"
 
     def test_s01_update_only_the_cpu(self):
-        fx = Fixture(self)
+        # the project's own copies of the scripts and the workflow, locally changed: no update touches them (the snapshots below)
+        fx = Fixture(self, files={"tools/build.sh": "#!/bin/sh\necho my build\n", "tools/tools.toml": '[tools]\nversion = "0.0.1"\n',
+                                  ".github/workflows/checks.yml": "name: mine\n"})
         fx.publish("kit-1.1.0", kit_components(cpu_bytes=cpu({LAST: "  wire w27 = 1'b1;"}), vid=b"module vid2; endmodule\n"))
-        fx.publish("tools-1.1.0", tools_components(script=SCRIPT + b"echo more\n", workflow=WORKFLOW + b"# v2\n"))
         fx.sdk("sdk-1.1.0")
         before = fx.snapshot()
         rc, d = fx.run("outdated")
         self.assertEqual(rc, 0, d)
         newer = {i["id"] for i in d["data"]["items"] if i["latest"] != i["current"]}
-        self.assertEqual(newer, {"cpus/cpu-test", "video/vid", "template:tools", "template:ci", "sdk"})
+        self.assertEqual(newer, {"cpus/cpu-test", "video/vid", "sdk"})
         rc, d = fx.run("update", "--non-interactive")                     # a bare update shows the choices
-        self.assertEqual((rc, {c["id"] for c in d["data"]["choices"]}, check_ids(d, "notice")), (0, newer, ["choice"] * 5))
-        rc, d = fx.run("diff", "ci")
-        self.assertEqual((rc, paths_of(d)[".github/workflows/build.yml"]["action"]), (0, "update"))
+        self.assertEqual((rc, {c["id"] for c in d["data"]["choices"]}, check_ids(d, "notice")), (0, newer, ["choice"] * 3))
         rc, d = fx.run("diff", "cpus/cpu-test")
         self.assertEqual(rc, 0, d)
         self.assertEqual(paths_of(d)[self.CPU]["action"], "update")
@@ -259,19 +247,18 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(fx.read(self.CPU), cpu({LAST: "  wire w27 = 1'b1;"}))
         self.assertEqual(fx.source("cores/demo", "cpus/cpu-test").release, "kit-1.1.0")
         self.assertEqual(fx.source("cores/demo", "video/vid").release, "kit-1.0.0")
-        self.assertTrue(after["files"]["tools/build.sh"][1])                                      # the executable bit stays
 
-    def test_tools_update_keeps_the_executable_bit(self):
-        fx = Fixture(self)
-        fx.publish("tools-1.1.0", tools_components(script=SCRIPT + b"echo more\n"))
-        set_mode(fx.store, "tools-1.1.0", "blocks/templates/tools/tools/build.sh", "100755")
-        before = fx.snapshot()
-        rc, d = fx.run("update", "tools", "--non-interactive")
-        self.assertEqual(rc, 0, d)
-        after = fx.snapshot()
-        self.assertEqual(changed(before, after), {"tools/build.sh", "trx64.sources.toml"})
-        self.assertTrue(after["files"]["tools/build.sh"][1])
-        self.assertEqual(fx.source("", "template:ci").release, "tools-1.0.0")
+    def test_a_selection_named_twice_is_one_selection(self):
+        runs = []
+        for ids in (["cpus/cpu-test", "sdk"], ["cpus/cpu-test", "sdk", "cpus/cpu-test", "sdk"]):
+            fx = Fixture(self)
+            fx.publish("kit-1.1.0", kit_components(cpu_bytes=cpu({LAST: "  wire w27 = 1'b1;"})))
+            fx.sdk("sdk-1.1.0")
+            before = fx.snapshot()
+            rc, d = fx.run("update", *ids, "--non-interactive")
+            self.assertEqual(rc, 0, d)
+            runs.append((d["data"]["plan"], changed(before, fx.snapshot())))
+        self.assertEqual(runs[0], runs[1])
 
     def test_upstream_mode_change(self):
         fx = Fixture(self)
@@ -497,6 +484,20 @@ class TestUpdates(unittest.TestCase):
         self.assertIn("abi_major", [c for c in d["checks"] if c["id"] == "sdk"][0]["message"])
         self.assertEqual(fx.snapshot(), before)
 
+    def test_outdated_reports_the_tools_version_and_changes_no_file(self):
+        fx = Fixture(self)
+        before = fx.snapshot()
+        rc, d = fx.run("outdated")                                   # a project without tools/tools.toml: usable, nothing said
+        self.assertEqual((rc, [c for c in d["checks"] if c["id"] == "tools-version"]), (0, []), d)
+        self.assertEqual(fx.snapshot(), before)
+        fx.write("tools/tools.toml", '[tools]\nversion = "0.0.1"\n')   # older than the CLI's bundled tools
+        before = fx.snapshot()
+        rc, d = fx.run("outdated")
+        c = [c for c in d["checks"] if c["id"] == "tools-version"]
+        self.assertEqual((rc, [x["status"] for x in c]), (0, ["notice"]), d)
+        self.assertIn("installed CLI templates", c[0]["message"])
+        self.assertEqual(fx.snapshot(), before)
+
     def test_sdk_requirements_per_core(self):
         two = {"cores/second/core.toml": 'id = "second"\nrtl = ["rtl/s.v"]\n', "cores/second/rtl/s.v": "module s; endmodule\n",
                "cores/common/x.v": "module x; endmodule\n"}                     # cores/common: a folder, no core
@@ -611,16 +612,14 @@ class TestUpdates(unittest.TestCase):
         for corrupt in (False, True):
             fx = Fixture(self)
             fx.publish("kit-1.1.0", kit_components(cpu_bytes=cpu({LAST: "x"})))
-            fx.publish("tools-1.1.0", tools_components(workflow=WORKFLOW + b"# v2\n"))       # ci alone could be written
             a = os.path.join(fx.store, "trx64-kit-1.0.0.tar.gz")
             if corrupt:
                 with open(a, "ab") as f:
                     f.write(b"garbage")
             else:
                 os.remove(a)
-            d = self.blocked(fx, None, block="base", ids=("cpus/cpu-test", "video/vid", "ci"))
+            d = self.blocked(fx, None, block="base", ids=("cpus/cpu-test", "video/vid"))
             self.assertTrue(any("detach" in c["message"] for c in d["checks"] if c["id"] == "base"))
-            self.assertEqual(paths_of(d)[".github/workflows/build.yml"]["action"], "update")
 
     def test_s05_new_path_occupied_by_ignored_file(self):
         extra = "cores/demo/rtl/cpu/extra.v"
@@ -647,8 +646,8 @@ class TestUpdates(unittest.TestCase):
 
     def test_scope_file_git_does_not_track(self):
         fx = Fixture(self, files={".gitignore": "build/\ntrx64.sources.toml\n"})
-        fx.publish("tools-1.1.0", tools_components(workflow=WORKFLOW + b"# v2\n"))
-        self.blocked(fx, None, block="scope", ids=("ci",))
+        fx.publish("kit-1.1.0", kit_components(cpu_bytes=cpu({LAST: "x"})))
+        self.blocked(fx, None, block="scope", ids=("cpus/cpu-test",))
 
     def test_reserved_destinations(self):
         fx = Fixture(self)
@@ -784,7 +783,7 @@ class Legacy:
     a workflow changed after it was copied, one sdk.pin. b_variant: core b stages its own variant of host/top.v (a collision);
     kit_variant False: the kit release does not carry that variant, only the legacy cache does; kit False: no kit release at all."""
 
-    def __init__(self, test, original_workflow=True, b_variant=False, kit_variant=True, kit=True):
+    def __init__(self, test, b_variant=False, kit_variant=True, kit=True):
         self.t = test
         d = support.tempdir(test)
         self.store, self.root, self.cache = os.path.join(d, "store"), os.path.join(d, "legacy"), os.path.join(d, "cache")
@@ -802,7 +801,7 @@ class Legacy:
         for ff, b in self.files.items():
             if ff not in in_kit or not kit:
                 support.write(self.cache, PIN_COMMIT + "/blocks/" + ff, b)
-        support.make_kit(self.store, "tools-1.0.0", tools_components())
+        os.makedirs(self.store, exist_ok=True)
         with open(os.path.join(self.store, "sdk-1.0.0.sdk.pin"), "wb") as f:
             f.write(pin_text("sdk-1.0.0"))
         b_top = ("host/top.v", "host/top/variants/b/top.v", TOP_B) if b_variant else ("host/top.v", "host/top/top.v", TOP)
@@ -818,7 +817,7 @@ class Legacy:
             "cores/b/core.toml": 'id = "b"\nrtl = ["rtl/b1.v"]\n', "cores/b/layer2_b.v": "module layer2_b; endmodule\n",
             "cores/b/rtl/b1.v": "module b1; endmodule\n",
             "cores/b/blocks.lock": lock_text([("cores/common/shared.v", "svc/bus/shared.v", SHARED), b_top]),
-            ".github/workflows/build.yml": WORKFLOW if original_workflow else WORKFLOW + b"# custom from the start\n",
+            ".github/workflows/build.yml": WORKFLOW,
         }
         support.git_repo(self.root, files)
         support.write(self.root, ".github/workflows/build.yml", WORKFLOW + b"  # my own step\n")
@@ -939,8 +938,7 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(shared_of(d), {"cores/common/shared.v": (["a", "b"], sources.NAME), "host/top.v": (["a", "b"], sources.NAME)})
         root_src = lg.scope()
         self.assertEqual({k: [f.to for f in s.files] for k, s in root_src.items()},
-                         {"host/top": ["host/top.v"], "svc/bus": ["cores/common/shared.v"], "template:ci": [".github/workflows/build.yml"]})
-        self.assertEqual(root_src["template:ci"].files[0].sha256, sha(WORKFLOW))
+                         {"host/top": ["host/top.v"], "svc/bus": ["cores/common/shared.v"]})
         self.assertEqual(d["data"]["sdk"], {"release": "sdk-1.0.0", "consumers": ["a", "b"]})
         self.assertEqual(lg.read(".github/workflows/build.yml"), WORKFLOW + b"  # my own step\n")
         self.assertFalse(lg.exists("cores/a/blocks.lock") or lg.exists("cores/a/override"))
@@ -950,6 +948,7 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(sorted(d["data"]["recovery"]["remove"]),
                          sorted(d["data"]["writes"] + ["cores/a/" + sources.NAME, "cores/a/stage.toml", sources.NAME]))
         self.assertFalse(any(s.endswith(" -- .") for s in d["next_steps"]))
+        self.assertTrue(any("stage_core.py" in s and "cores/a/stage.toml" in s for s in d["next_steps"]), d["next_steps"])
         # the adopted core takes a managed update against the pristine base: upstream's distant edit merges with the override
         lg.commit("adopt core a")
         support.make_kit(lg.store, "kit-1.1.0", {"svc/bus": {"files": {"bus.v": BUS.replace(b"wire e;", b"wire e; // fix"), "shared.v": SHARED}},
@@ -959,12 +958,10 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(lg.read("cores/common/bus.v"), BUS_OVR.replace(b"wire e;", b"wire e; // fix"))
 
     def test_s08_unmanaged_repeat_and_rollback(self):
-        lg = Legacy(self, original_workflow=False)
+        lg = Legacy(self)
         before_a, before_b = lg.stage("a"), lg.stage("b")
         rc, d = lg.adopt("a")
         self.assertEqual(rc, 0, d)
-        self.assertIn(".github/workflows/build.yml", unmanaged_paths(d))                  # missing original template: listed, not mapped
-        self.assertNotIn("template:ci", lg.scope())
         c1 = lg.commit("adopt a")
         rc, d = lg.adopt("b")                                                             # its files are a's shared ones, in the root scope
         self.assertEqual(rc, 0, d)

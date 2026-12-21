@@ -102,7 +102,7 @@ def from_dict(d):
     for i, c in enumerate(_list(d.get("components"), "components", "kit index", dict)):
         w = "kit index component[%d]" % i
         cid = _str(c, "id", w)
-        if not SOURCE_ID.match(cid) or cid.startswith("template:"):
+        if not SOURCE_ID.match(cid):
             raise InputError("%s: id %r is not group/name" % (w, cid), field="id")
         if cid in ids:
             raise InputError("%s: id %s twice" % (w, cid), field="id")
