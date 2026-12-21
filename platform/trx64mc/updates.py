@@ -1523,21 +1523,22 @@ class Adoption:
         return out
 
     def preflight(self, tracked):
-        """git restore must bring back every path adoption removes: tracked, and not flagged skip-worktree or assume-unchanged (their
-        working bytes may differ from the index unseen). No path it creates may be ignored by git: it could never be committed."""
+        """git restore must bring back every existing path adoption removes or rewrites: tracked, and not flagged skip-worktree or
+        assume-unchanged (their working bytes may differ from the index unseen). No path it creates may be ignored by git: it could never
+        be committed."""
         if tracked is None:
             return
         flagged = _flagged(self.root)
-        for p in self.removes:
+        touched = [(p, "removed") for p in self.removes]
+        if self.root_sources and self.root_existed:
+            touched.append((sources.NAME, "changed"))
+        for p, how in touched:
             if p not in tracked:
-                self.fail("untracked", "%s would be removed, but git does not track it (ignored?), so git restore could not bring it back: "
-                          "commit it, or move it out of the way, then rerun" % p, p)
+                self.fail("untracked", "%s would be %s, but git does not track it (ignored?), so git restore could not bring it back: "
+                          "commit it, or move it out of the way, then rerun" % (p, how), p)
             elif p in flagged:
-                self.fail("flagged", "%s would be removed, but it is flagged skip-worktree or assume-unchanged, so git restore might not "
-                          "bring back its bytes: clear the flag (git update-index --no-skip-worktree --no-assume-unchanged) first" % p, p)
-        if self.root_sources and self.root_existed and sources.NAME not in tracked:
-            self.fail("untracked", "%s would be changed, but git does not track it, so git restore could not bring it back" % sources.NAME,
-                      sources.NAME)
+                self.fail("flagged", "%s would be %s, but it is flagged skip-worktree or assume-unchanged, so git restore might not "
+                          "bring back its bytes: clear the flag (git update-index --no-skip-worktree --no-assume-unchanged) first" % (p, how), p)
         for p in sorted(_ignored(self.root, self.created())):
             self.fail("ignored", "git ignores %s: adoption would write it, but it could never be committed" % p, p)
 

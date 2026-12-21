@@ -1007,6 +1007,14 @@ class TestAdoption(unittest.TestCase):
         lg = Legacy(self)                                                                 # a flagged lock: git restore may not bring it back
         support.git(lg.root, "update-index", "--skip-worktree", "cores/a/blocks.lock")
         cases.append((lg, "a", (), 1, "flagged"))
+        for flag in ("--assume-unchanged", "--skip-worktree"):                            # a flagged root scope adoption rewrites, with
+            lg = Legacy(self)                                                             # local bytes git restore would not bring back
+            sources.write(os.path.join(lg.root, sources.NAME), sources.Sources())
+            lg.commit("root scope")
+            support.git(lg.root, "update-index", flag, sources.NAME)
+            with open(os.path.join(lg.root, sources.NAME), "a") as f:
+                f.write("# local notes\n")
+            cases.append((lg, "a", (), 1, "flagged"))
         lg = Legacy(self)                                                                 # a new destination git ignores
         support.write(lg.root, ".gitignore", "build/\ncores/common/sub/\n")
         lg.commit("ignore cores/common/sub")
