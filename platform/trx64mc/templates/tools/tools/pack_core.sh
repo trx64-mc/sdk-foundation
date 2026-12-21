@@ -3,6 +3,9 @@
 # Adapted from trx64-mc/core-example tools/pack_core.sh at ab7db40.
 # Restore sdk.pin before building. Use local RISC-V tools or an already cached build image.
 set -euo pipefail
+if [[ $# == 1 && $1 == --version ]]; then
+    exec "${PYTHON:-python3}" -I "$(dirname "$0")/tools_version.py"
+fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 id="${1:?usage: tools/pack_core.sh <core id> --bit <id.bit> [--version <v>] [--bit-commit <sha8>] [--out <file.cor>] [--app-only]}"; shift
 [[ $id =~ ^[a-z][a-z0-9_]{1,23}$ ]] || { echo "Invalid core ID" >&2; exit 2; }

@@ -222,3 +222,45 @@ printf 'WNS(ns)\\n-----\\n%s\\n' "$(cat slack)" >build/demo/out/timing.rpt
         self.assertEqual(result.returncode, 1)
         self.assertIn("missing SDK 1.2.3", result.stderr)
         self.assertIn("trx64mc-cli restore", result.stderr)
+
+    def test_tools_version_from_outside_project(self):
+        self.render()
+        tools = self.root / "tools"
+        cfg = tools / "tools.toml"
+        cfg.write_text('[tools]\nversion = "1.2.3"\n')
+        before = list(self.root.iterdir())
+        for cmd in sorted(tools.iterdir()):
+            if cmd.suffix not in (".sh", ".py"):
+                continue
+            with self.subTest(tool=cmd.name):
+                result = subprocess.run(["bash" if cmd.suffix == ".sh" else sys.executable, cmd, "--version"],
+                                        env=dict(os.environ, PYTHON=sys.executable), text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "TRX64 MultiCore Tools 1.2.3\n")
+        self.assertEqual(list(self.root.iterdir()), before)
+        cfg.write_text('[tools]\nversion = "invalid"\n')
+        result = subprocess.run(["bash", tools / "build.sh", "--version"], env=dict(os.environ, PYTHON=sys.executable),
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("tools.toml", result.stderr)
+
+    def test_tools_comparison_is_informational(self):
+        from trx64mc import delivery, report
+        result = report.Report("outdated")
+        delivery.check_tools(self.root, result)
+        self.assertFalse(result.checks)
+        self.render()
+        delivery.check_tools(self.root, result)
+        self.assertFalse(result.checks[-1]["newer"])
+        cfg = self.root / "tools/tools.toml"
+        for version, reference, newer in (("1.2.0", "1.10.0", True), ("2.0.0", "1.9.9", False)):
+            data = f'[tools]\nversion="{version}"\n'
+            cfg.write_text(data)
+            delivery.check_tools(self.root, result, reference)
+            self.assertEqual(result.checks[-1]["newer"], newer)
+            self.assertEqual(result.checks[-1]["status"], report.NOTICE if newer else report.OK)
+            self.assertEqual(cfg.read_text(), data)
+        cfg.write_text("invalid")
+        delivery.check_tools(self.root, result)
+        self.assertEqual(result.checks[-1]["status"], report.NOTICE)
+        self.assertEqual(result.exit_code(), 0)

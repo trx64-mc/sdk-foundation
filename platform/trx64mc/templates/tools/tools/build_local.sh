@@ -3,6 +3,9 @@
 # Adapted from trx64-mc/core-example tools/build_local.sh at ab7db40.
 # The project owns its HDL flow. No remote staging, publication or implicit image pull.
 set -euo pipefail
+if [[ $# == 1 && $1 == --version ]]; then
+    exec "${PYTHON:-python3}" -I "$(dirname "$0")/tools_version.py"
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 id="${1:?usage: build_local.sh ID [--image IMAGE] [--bit FILE | --stage-only]}"; shift

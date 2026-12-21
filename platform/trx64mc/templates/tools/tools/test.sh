@@ -3,6 +3,9 @@
 # The checkout checks need only Python. --require-sdk also requires the app tests
 # on cold machines. A restored SDK always enables the Standard host tests.
 set -euo pipefail
+if [[ $# == 1 && $1 == --version ]]; then
+    exec "${PYTHON:-python3}" -I "$(dirname "$0")/tools_version.py"
+fi
 cd "$(dirname "$0")/.."
 py="${PYTHON:-python3}"
 "$py" -m unittest discover -s tests -p 'test_*.py'

@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 
@@ -104,6 +105,8 @@ def stage(cid, image):
 
 
 def main():
+    if sys.argv[1:] == ["--version"]:
+        os.execv(sys.executable, [sys.executable, "-I", str(Path(__file__).with_name("tools_version.py"))])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("id")
     parser.add_argument("--image", required=True)

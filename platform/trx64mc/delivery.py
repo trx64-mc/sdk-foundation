@@ -2,6 +2,7 @@
 """Run developer-owned project commands and preview Vivado setup."""
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 
@@ -10,6 +11,41 @@ from .report import InputError
 
 
 TEMPLATES = {"tools": "", "ci": ".github/workflows/"}
+
+
+def _tools_version(path):
+    data = tomlio.load(path).get("tools")
+    return data.get("version") if isinstance(data, dict) else None
+
+
+def _version_key(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+        raise ValueError("expected [tools] version X.Y.Z")
+    return tuple(map(int, value.split(".")))
+
+
+def check_tools(root, result, public_version=None):
+    """Informational only. The caller may supply a public version after an explicit online check."""
+    rel = "tools/tools.toml"
+    local = Path(root) / rel
+    if not local.is_file():
+        return
+    try:
+        version = _tools_version(local)
+        reference = public_version
+        source = "public Foundation repository"
+        if reference is None:
+            reference = _tools_version(Path(__file__).parent / "templates/tools" / rel)
+            source = "installed CLI templates"
+        newer = _version_key(version) < _version_key(reference)
+    except (OSError, ValueError, InputError) as e:
+        result.check("tools-version", report.NOTICE, f"Cannot compare tools versions: {e}", path=rel)
+        return
+    message = f"Local tools {version}, {source} {reference}."
+    if newer:
+        message += " Review the public scripts and copy any changes you want."
+    result.check("tools-version", report.NOTICE if newer else report.OK, message,
+                 path=rel, installed=version, reference=reference, source=source, newer=newer)
 
 
 def register(sub):

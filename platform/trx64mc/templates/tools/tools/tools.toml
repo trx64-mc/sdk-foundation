@@ -1,0 +1,3 @@
+# Version of the copied tool set. Keep local changes in your own Git history.
+[tools]
+version = "0.1.0"
