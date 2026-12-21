@@ -447,7 +447,8 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(checks(doc, "stage")[0]["status"], "ok")
         self.assertEqual(checks(doc, "build")[0]["status"], "failed")
         self.assertIn("does not stage from cores/mycore/stage.toml", checks(doc, "build")[0]["message"])
-        image = bootstrap.PACK_IMAGE.search(open(os.path.join(proj, "tools/pack_core.sh")).read()).group(1)
+        with open(os.path.join(proj, "tools/pack_core.sh")) as f:
+            image = bootstrap.PACK_IMAGE.search(f.read()).group(1)
         self.assertEqual(checks(doc, "build-image")[0]["status"], "failed")
         self.assertIn(image, checks(doc, "build-image")[0]["message"])
         with open(log) as f:
