@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tomllib
@@ -12,7 +13,7 @@ import unittest
 import zipfile
 
 import support
-from trx64mc import bootstrap
+from trx64mc import VERSION, bootstrap
 
 REPO = "trx64-mc/sdk-foundation"
 TEMPLATES = os.path.join(support.PLATFORM, "trx64mc", "templates")
@@ -112,6 +113,39 @@ def checks(d, cid=None):
     return [c for c in d["checks"] if cid is None or c["id"] == cid]
 
 
+def umask():
+    u = os.umask(0o022)
+    os.umask(u)
+    return u
+
+
+# S1's child: the installed CLI under an audit hook that records every path the process opens or lists (Python's own reads included)
+AUDIT = """import json, os, sys
+seen = []
+def hook(event, args):
+    if event in ("open", "os.listdir", "os.scandir") and args and isinstance(args[0], (str, bytes)):
+        seen.append(os.path.realpath(os.fsdecode(args[0])))
+sys.addaudithook(hook)
+from trx64mc.cli import main
+rc = main(sys.argv[2:])
+data = json.dumps(seen)
+with open(sys.argv[1], "w") as f:
+    f.write(data)
+sys.exit(rc)
+"""
+
+
+def fake_bin(test, docker_rc):
+    """A PATH folder with git and bash (links to the real ones) and a docker that logs its arguments and exits docker_rc."""
+    b = os.path.join(support.tempdir(test), "bin")
+    os.makedirs(b)
+    for tool in ("git", "bash"):
+        os.symlink(shutil.which(tool), os.path.join(b, tool))
+    log = os.path.join(b, "docker.log")
+    support.write(b, "docker", "#!/bin/sh\necho \"$*\" >> '%s'\nexit %d\n" % (log, docker_rc), 0o755)
+    return b, log
+
+
 class Bootstrap(unittest.TestCase):
     def init(self, cwd, answers, target, store, *more, expected=0):
         rc, out, err = support.run_cli(["init", "--answers", answers, "--non-interactive", "--store", store, target, "--json", *more], cwd=cwd)
@@ -121,15 +155,18 @@ class Bootstrap(unittest.TestCase):
     def test_s01_wheel_in_isolation_standard_without_ci(self):
         """Build the wheel, install it into a fresh venv offline, run init outside any checkout: Standard, CI off, git init only."""
         d = support.tempdir(self)
+
+        def cannot(why):                    # CI (platform.yml) provides setuptools, wheel and venv: there S1 must run
+            (self.fail if os.environ.get("CI") else self.skipTest)(why)
         try:
             import setuptools  # noqa: F401
         except ImportError:
-            self.skipTest("no setuptools in this Python to build the wheel offline (S1 runs in python:3.11-slim)")
+            cannot("no setuptools in this Python to build the wheel offline (S1 runs in python:3.11-slim)")
         build = os.path.join(d, "src")
         shutil.copytree(support.PLATFORM, build, ignore=shutil.ignore_patterns("__pycache__", "build", "*.egg-info"))
         r = run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "-q", "-w", os.path.join(d, "dist"), build], d)
         if r.returncode and "No module named pip" in r.stderr:
-            self.skipTest("no pip in this Python")
+            cannot("no pip in this Python")
         self.assertEqual(r.returncode, 0, r.stderr)
         whl = [os.path.join(d, "dist", n) for n in os.listdir(os.path.join(d, "dist")) if n.endswith(".whl")]
         self.assertEqual(len(whl), 1)
@@ -143,20 +180,36 @@ class Bootstrap(unittest.TestCase):
         venv = os.path.join(d, "venv")
         r = run([sys.executable, "-m", "venv", venv], d)
         if r.returncode:
-            self.skipTest("no venv with pip on this Python: " + r.stderr.strip()[-200:])
+            cannot("no venv with pip on this Python: " + r.stderr.strip()[-200:])
         vbin = os.path.join(venv, "bin")
         r = run([os.path.join(vbin, "python"), "-m", "pip", "install", "-q", "--no-index", "--no-deps", whl[0]], d)
         self.assertEqual(r.returncode, 0, r.stderr)
         store = store_with_all(self)
-        work = os.path.join(d, "work")
-        os.makedirs(work)
-        answers = write_answers(os.path.join(work, "answers.toml"), ci="none", git=True)
-        env = {"PATH": vbin + os.pathsep + "/usr/bin:/bin", "HOME": work, "TRX64MC_STORE": store, "LANG": "C.UTF-8"}
-        r = subprocess.run([os.path.join(vbin, "trx64mc-cli"), "init", "--answers", answers, "--non-interactive", "proj", "--json"],
-                           cwd=work, env=env, capture_output=True, text=True)
+        # CoreExample checkouts where a developer has them, beside the empty working and home folders: init must reach none of them
+        decoys = [support.write(os.path.join(d, n), "core.toml", "decoy\n") for n in ("TRX64U-MC-CoreExample", "core-example")]
+        work, home, aux = os.path.join(d, "work"), os.path.join(d, "home"), os.path.join(d, "aux")
+        for x in (work, home, aux):
+            os.makedirs(x)
+        answers = write_answers(os.path.join(aux, "answers.toml"), ci="none", git=True)
+        support.write(aux, "audit.py", AUDIT)
+        env = {"PATH": vbin + os.pathsep + "/usr/bin:/bin", "HOME": home, "TRX64MC_STORE": store, "LANG": "C.UTF-8"}
+        log = os.path.join(aux, "opened.json")
+        argv = [os.path.join(vbin, "python"), "-I", os.path.join(aux, "audit.py"), log, "init", "--answers", answers, "--non-interactive",
+                "proj", "--json"]
+        r = subprocess.run(argv, cwd=work, env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(json.loads(r.stdout)["status"], "ok", r.stdout)
+        self.assertEqual(json.loads(r.stdout)["status"], "notice", r.stdout)     # notice: no build flow yet (H1)
         proj = os.path.join(work, "proj")
+        with open(log) as f:
+            opened = sorted(set(json.load(f)))
+        real = os.path.realpath
+        allowed = [real(p) + os.sep for p in (work, store, venv, sys.base_prefix)] + [real(answers), os.devnull]
+        outside = [p for p in opened if not any(p == a or p.startswith(a) for a in allowed)]
+        self.assertEqual(outside, [], "init read outside the target, the store, the answers and its own Python")
+        self.assertFalse([p for p in opened if real(work) + os.sep in p and not p.startswith(real(proj)) and
+                          ".trx64mc-init-" not in p], "init read in the working folder outside the target and its stage")
+        self.assertFalse([x for x in argv + list(env.values()) if "CoreExample" in x or "core-example" in x], "no path to a checkout given")
+        self.assertEqual(os.listdir(home), [], "nothing in HOME")
         files = tree(proj)
         for rel in ("cores/mycore/core.toml", "cores/mycore/layer2_mycore.v", "cores/mycore/stage.toml", "cores/mycore/app/desc.toml",
                     "cores/mycore/app/sdk.toml", "tests/test_project.py", "tools/build.sh", "tools/test.sh", "tools/lint.sh",
@@ -171,7 +224,10 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(support.git(proj, "branch", "--all").strip(), "", "no commit, so no branch (no vendor branch)")
         for rel in files:
             with open(os.path.join(proj, rel), "rb") as f:
-                self.assertNotIn(b"TRX64U-MC-CoreExample", f.read(), rel)
+                data = f.read()
+            for bad in [b"TRX64U-MC-CoreExample", home.encode(), aux.encode()] + [os.path.dirname(x).encode() for x in decoys]:
+                self.assertNotIn(bad, data, rel)
+        self.assertEqual(stat.S_IMODE(os.stat(proj).st_mode), 0o777 & ~umask(), "the project root has the umask's mode, not mkdtemp's")
         r = run(["bash", "tools/test.sh"], proj, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
@@ -221,8 +277,9 @@ class Bootstrap(unittest.TestCase):
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
             self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), ["buses/bus-z", "cpus/cpu-x", "template:tools"])
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj])
-        self.assertEqual(rc, 0, out)
-        self.assertEqual([c["message"] for c in checks(json.loads(out), "unresolved")], wiring)
+        doc = json.loads(out)
+        self.assertEqual([c["message"] for c in checks(doc, "unresolved")], wiring)
+        self.assertEqual((rc, checks(doc, "build")[0]["status"]), (1, "failed"), out)      # no build flow for a custom core either
 
     def test_s03_replay_is_identical(self):
         store = store_with_all(self)
@@ -246,31 +303,135 @@ class Bootstrap(unittest.TestCase):
         d = support.tempdir(self)
         parent = os.path.join(d, "parent")
         os.makedirs(parent)
-        # cancel at the confirmation: every default taken, then "no"
-        p = subprocess.run([sys.executable, "-m", "trx64mc", "init", "--store", store, "--json", "proj"], cwd=parent,
-                           env=dict(os.environ, PYTHONPATH=support.PLATFORM), input="mycore\n" + "\n" * 9 + "no\n", capture_output=True, text=True)
+        support.write(parent, "taken/keep.txt", "mine\n")
+        # cancel at the confirmation: an occupied ./<id> is refused right after the id, then every default taken, then "no"
+        p = subprocess.run([sys.executable, "-m", "trx64mc", "init", "--store", store, "--json"], cwd=parent,
+                           env=dict(os.environ, PYTHONPATH=support.PLATFORM), input="taken\nmycore\n" + "\n" * 9 + "no\n",
+                           capture_output=True, text=True)
         res = json.loads(p.stdout)                                          # stdout is the report alone; the prompts are on stderr
         self.assertEqual((p.returncode, res["status"]), (1, "failed"), p.stderr)
-        self.assertEqual(os.path.basename(checks(res, "cancelled")[0]["path"]), "proj")
-        self.assertIn("Core id", p.stderr)
+        self.assertEqual(os.path.basename(checks(res, "cancelled")[0]["path"]), "mycore")
         self.assertIn("Create it?", p.stderr)
-        self.assertEqual(os.listdir(parent), [], "nothing created, no stage left behind")
-        # an occupied folder
+        self.assertLess(p.stderr.index("taken is not empty"), p.stderr.index("Display name"), "the target is checked before the next question")
+        self.assertEqual(p.stderr.count("Core id"), 2)
+        self.assertEqual(sorted(os.listdir(parent)), ["taken"], "nothing created, no stage left behind")
+        self.assertEqual(tree(os.path.join(parent, "taken")), {"keep.txt": (sha(b"mine\n"), False)})
+        # an occupied path given on the command line: refused before the first question
+        p = subprocess.run([sys.executable, "-m", "trx64mc", "init", "--store", store, "--json", "taken"], cwd=parent,
+                           env=dict(os.environ, PYTHONPATH=support.PLATFORM), input="", capture_output=True, text=True)
+        self.assertEqual((p.returncode, json.loads(p.stdout)["checks"][0]["field"]), (2, "path"), p.stdout)
+        self.assertNotIn("Core id", p.stderr)
+        # occupied, a file, a link to an empty folder, a missing parent: batch mode, nothing changes
+        a = write_answers(os.path.join(d, "a.toml"))
         occ = os.path.join(d, "occ")
         support.write(occ, "keep.txt", "mine\n")
-        res = self.init(d, write_answers(os.path.join(d, "a.toml")), occ, store, expected=2)
-        self.assertEqual((res["checks"][0]["field"], res["checks"][0]["path"]), ("path", occ))
+        afile = support.write(d, "afile", "mine\n")
+        os.makedirs(os.path.join(d, "empty"))
+        link = os.path.join(d, "link")
+        os.symlink(os.path.join(d, "empty"), link)
+        for target, named in ((occ, occ), (afile, afile), (link, link), (os.path.join(d, "no", "proj"), os.path.join(d, "no"))):
+            with self.subTest(target=os.path.basename(target)):
+                res = self.init(d, a, target, store, expected=2)
+                self.assertEqual((res["checks"][0]["field"], res["checks"][0]["path"]), ("path", named))
         self.assertEqual(tree(occ), {"keep.txt": (sha(b"mine\n"), False)})
-        # an invalid id in batch mode
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.listdir(os.path.join(d, "empty")), [])
+        with open(afile) as f:
+            self.assertEqual(f.read(), "mine\n")
+        # an invalid id: one the answers file refuses, and one valid in the file but too long for the standard app (M1)
         res = self.init(d, write_answers(os.path.join(d, "bad.toml"), id="9bad"), "bad", store, expected=2)
         self.assertEqual(res["checks"][0]["field"], "id")
-        self.assertEqual(sorted(os.listdir(d)), ["a.toml", "bad.toml", "occ", "parent"], "no folder, no repository created")
+        res = self.init(d, write_answers(os.path.join(d, "long.toml"), id="a234567890123456"), "long", store, expected=2)
+        self.assertEqual(res["checks"][0]["field"], "id")
+        self.assertIn("at most 15", res["checks"][0]["message"])
+        # a display name with @ (tokens are rendered one after another)
+        res = self.init(d, write_answers(os.path.join(d, "at.toml"), name="My @CORE_ID@"), "at", store, expected=2)
+        self.assertEqual(res["checks"][0]["field"], "name")
+        self.assertEqual(sorted(os.listdir(d)), ["a.toml", "afile", "at.toml", "bad.toml", "empty", "link", "long.toml", "occ", "parent"],
+                         "no folder, no repository created")
 
-    def test_s05_generated_standard_runs_its_own_checks(self):
-        """The generated-Standard half of S5: lint, tests and doctor of a fresh project through its own scripts and the CLI."""
+    def test_s04_write_errors_and_the_move(self):
+        """M3: an OSError while staging or moving is a FAILED check naming the path (JSON, exit 1), and nothing stays behind. M4: an
+        empty target folder is replaced by one rename of the stage. L1: the root gets the umask's mode."""
         store = store_with_all(self)
         d = support.tempdir(self)
-        self.init(d, write_answers(os.path.join(d, "a.toml"), ci="github"), "proj", store)
+        a = write_answers(os.path.join(d, "a.toml"), git=False)
+        # the move fails: a target name longer than the file system allows
+        long_target = os.path.join(d, "x" * 300)
+        res = self.init(d, a, long_target, store, expected=1)
+        self.assertEqual(checks(res, "write")[0]["status"], "failed", res)
+        self.assertEqual(checks(res, "write")[0]["path"], long_target)
+        self.assertFalse(res["data"]["created"])
+        self.assertEqual(sorted(os.listdir(d)), ["a.toml"], "the stage is removed")
+        # staging fails: the parent folder is not writable (root writes anyway)
+        ro = os.path.join(d, "ro")
+        os.makedirs(ro)
+        os.chmod(ro, 0o555)
+        self.addCleanup(os.chmod, ro, 0o755)
+        if os.geteuid() != 0:
+            res = self.init(d, a, os.path.join(ro, "proj"), store, expected=1)
+            self.assertTrue(checks(res, "write")[0]["path"].startswith(ro + os.sep), res)
+            self.assertEqual(os.listdir(ro), [])
+        # an existing empty folder: replaced by the stage in one rename (a new folder), with the umask's mode
+        empty = os.path.join(d, "empty")
+        os.makedirs(empty)
+        os.chmod(empty, 0o700)
+        ino = os.stat(empty).st_ino
+        self.init(d, a, empty, store)
+        self.assertNotEqual(os.stat(empty).st_ino, ino, "the target folder is the stage, renamed once")
+        self.assertEqual(stat.S_IMODE(os.stat(empty).st_mode), 0o777 & ~umask())
+        self.assertIn("cores/mycore/core.toml", tree(empty))
+        self.assertFalse([n for n in os.listdir(d) if n.startswith(".trx64mc-init-")])
+
+    def test_s03_answers_version_unknown_keys_dry_run_text(self):
+        """M2: the CLI version is saved, and a replay by another version gives a NOTICE; L8: unknown keys give a NOTICE; L2: --dry-run in
+        text mode shows the plan; L9: the plan says only stage.toml's files are built."""
+        store = store_with_all(self)
+        d = support.tempdir(self)
+        a = write_answers(os.path.join(d, "a.toml"), cli="0.0.1", colour="blue")
+        res = self.init(d, a, "proj", store)
+        self.assertEqual(checks(res, "answers")[0]["field"], "colour")
+        self.assertEqual((checks(res, "answers")[1]["field"], checks(res, "answers")[1]["status"]), ("cli", "notice"))
+        self.assertIn("0.0.1", checks(res, "answers")[1]["message"])
+        self.assertIn("only the files cores/mycore/stage.toml lists are built", checks(res, "build-inputs")[0]["message"])
+        with open(os.path.join(d, "proj", bootstrap.ANSWERS), "rb") as f:
+            saved = tomllib.load(f)
+        self.assertEqual(saved["cli"], VERSION)
+        self.assertNotIn("colour", saved)
+        res = self.init(d, os.path.join(d, "proj", bootstrap.ANSWERS), "again", store, "--dry-run")
+        self.assertEqual(checks(res, "answers"), [], "the same version replays without a notice")
+        rc, out, err = support.run_cli(["init", "--answers", a, "--non-interactive", "--store", store, "again", "--dry-run"], cwd=d)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("Plan: %s" % os.path.join(d, "again"), err)
+        self.assertIn("import host-platform/large-core-host", err)
+        self.assertFalse(os.path.exists(os.path.join(d, "again")))
+
+    def test_s02_custom_folders_copy_regular_files_only(self):
+        """L3: a .git folder of the developer's HDL is left out; a FIFO is refused naming it."""
+        store = store_with_all(self)
+        d = support.tempdir(self)
+        hdl = os.path.join(d, "hdl")
+        support.write(hdl, "top.v", "module top; endmodule\n")
+        support.write(hdl, ".git/config", "[core]\n")
+        support.write(hdl, "sub/.git", "gitdir: elsewhere\n")
+        base = dict(profile="custom", app="none", sdk="", kit="", tools="", hdl=hdl)
+        self.init(d, write_answers(os.path.join(d, "a.toml"), **base), "p", store)
+        self.assertEqual(sorted(p for p in tree(os.path.join(d, "p")) if p.startswith("cores/mycore/rtl/")), ["cores/mycore/rtl/top.v"])
+        fifo = os.path.join(hdl, "pipe.v")
+        os.mkfifo(fifo)
+        res = self.init(d, write_answers(os.path.join(d, "b.toml"), **base), "q", store, expected=2)
+        self.assertEqual((res["checks"][0]["field"], res["checks"][0]["path"]), ("hdl", fifo))
+        self.assertFalse(os.path.exists(os.path.join(d, "q")))
+
+    def test_s05_generated_standard_runs_its_own_checks(self):
+        """The generated-Standard half of S5: lint, tests and doctor of a fresh project through its own scripts and the CLI. The
+        CoreExample half is the pilot (T342.05) and is not here; platform.yml's job standard-from-checkout runs this half on the real kit."""
+        store = store_with_all(self)
+        d = support.tempdir(self)
+        res = self.init(d, write_answers(os.path.join(d, "a.toml"), ci="github"), "proj", store)
+        # no build flow in the templates yet (05's stage.toml staging): init does not offer the build
+        self.assertEqual(checks(res, "build")[0]["status"], "notice")
+        self.assertNotIn("bash tools/build.sh", res["next_steps"])
         proj = os.path.join(d, "proj")
         for stage in ("lint", "test"):
             r = run(["bash", "tools/%s.sh" % stage], proj)
@@ -279,14 +440,32 @@ class Bootstrap(unittest.TestCase):
             self.assertEqual((rc, json.loads(out)["data"]["exit_code"]), (0, 0), err)
         with open(os.path.join(proj, ".github/workflows/checks.yml")) as f:
             self.assertIn("bash tools/test.sh", f.read())
-        rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store])
+        b, log = fake_bin(self, 1)
+        rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         doc = json.loads(out)
-        self.assertEqual(rc, 0, out)
+        self.assertEqual(rc, 1, out)
         self.assertEqual(checks(doc, "stage")[0]["status"], "ok")
-        self.assertEqual(checks(doc, "history")[0]["status"], "ok")
+        self.assertEqual(checks(doc, "build")[0]["status"], "failed")
+        self.assertIn("does not stage from cores/mycore/stage.toml", checks(doc, "build")[0]["message"])
+        image = bootstrap.PACK_IMAGE.search(open(os.path.join(proj, "tools/pack_core.sh")).read()).group(1)
+        self.assertEqual(checks(doc, "build-image")[0]["status"], "failed")
+        self.assertIn(image, checks(doc, "build-image")[0]["message"])
+        with open(log) as f:
+            calls = f.read().splitlines()
+        self.assertIn("image inspect " + image, calls)
+        self.assertFalse([c for c in calls if "pull" in c], "doctor never pulls")
+        self.assertEqual(checks(doc, "history"), [], "the source history is the project's own test (test_source_history)")
+        self.assertEqual(checks(doc, "requirements"), [], "the SDK's requirements are `outdated`'s")
         self.assertEqual(checks(doc, "sdk")[0]["status"], "notice")         # not restored: doctor provisions nothing
         self.assertIn("trx64mc-cli restore", doc["next_steps"])
+        self.assertTrue(any(s.startswith("trx64mc-cli outdated") for s in doc["next_steps"]))
         self.assertFalse(os.path.exists(os.path.join(proj, ".sdk")))
+        # a build flow of the project's own and the image there: both checks pass
+        support.write(proj, "tools/build_core.sh", "#!/usr/bin/env bash\n")
+        b, _ = fake_bin(self, 0)
+        rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
+        doc = json.loads(out)
+        self.assertEqual((rc, checks(doc, "build")[0]["status"], checks(doc, "build-image")[0]["status"]), (0, "ok", "ok"), out)
         with open(os.path.join(proj, "cores/mycore/stage.toml"), "rb") as f:
             smap = tomllib.load(f)
         self.assertEqual(smap["schema"], 1)

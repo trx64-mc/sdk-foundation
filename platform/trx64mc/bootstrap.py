@@ -4,7 +4,7 @@
     trx64mc-cli init [DIR]                                   ask the answers (prompts on stderr), show the plan, create DIR after a yes
     trx64mc-cli init --answers FILE --non-interactive [DIR]   the answers file is the acceptance; nothing is asked
     trx64mc-cli init ... --dry-run                           the plan only; DIR is not created
-    trx64mc-cli doctor [--root DIR]                          tools, caches, unresolved requirements and paths; provisions nothing
+    trx64mc-cli doctor [--root DIR]                          tools, caches, the build flow, unresolved wiring and paths; provisions nothing
 
 DIR (default ./<id>) must not exist or be an empty folder. Releases come from one store folder (--store DIR or $TRX64MC_STORE, the
 layout of T342.04): <kit>.kit-index.json beside its archive, <tools>.kit-index.json (template groups templates/<g>), <sdk>.sdk.pin.
@@ -17,7 +17,12 @@ commit, no remote, no push. The skeleton is the developer's from then on; no upd
 cores/<id>/stage.toml (coordination §6): `[files]` maps each legacy stage path to the file of the project the large-core build stages
 there. A kit file's stage path comes from the Standard map (templates/project/standard.toml [stage], made from core-example's
 blocks.lock, the rows tools/blocks_pin.py wrote), with the file's imported place. A kit file the map does not name has no stage path;
-init lists it as wiring to do (cores/<id>/wiring.toml), and doctor lists that file's lines as unresolved.
+init lists it as wiring to do (cores/<id>/wiring.toml), and doctor lists that file's lines as unresolved. Only the files stage.toml lists
+are built: the rest of an imported component (its variants, its other files) is there for reference until a row maps it.
+
+The Standard starter builds once tools/build_local.sh stages from stage.toml (T342.05, coordination §6). Until the project's build_local.sh
+does, init does not offer `bash tools/build.sh` as a next step and doctor reports the missing build flow as FAILED. The SDK's service
+requirements are `trx64mc-cli outdated`'s (T342.04); doctor does not repeat that check.
 """
 import os
 import re
@@ -26,8 +31,9 @@ import subprocess
 import sys
 import tempfile
 
+from . import VERSION
 from . import answers as answers_mod
-from . import command, gateware, kitindex, paths, plans, sdk, sources, tomlio, updates
+from . import command, gateware, kitindex, paths, plans, sources, tomlio, updates
 from .delivery import TEMPLATES
 from .report import FAILED, NOTICE, OK, InputError, Report, say
 from .store import LocalStore
@@ -39,6 +45,9 @@ PROJECT_DIR = os.path.join(TEMPLATE_DIR, "project")
 ANSWERS = "trx64.answers.toml"
 STAGE = updates.STAGE_MAP     # cores/<id>/stage.toml, the schema of T342.04 (updates.py docstring)
 WIRING = "wiring.toml"
+STANDARD_ID_MAX = 15            # the SDK's limit for the app's name (descrec.py: [a-z0-9_]{1,15}; cor_pack.py), which the standard app takes from the id
+# the build image tools/pack_core.sh links the app in when there is no riscv32-unknown-elf-g++ (its BUILD_IMAGE default)
+PACK_IMAGE = re.compile(r"BUILD_IMAGE:-([^}\s\"']+)\}")
 TEMPLATE_TOKENS = ("@CORE_ID@", "@CORE_NAME@", "@TARGET@")     # coordination §3: the tokens of the shared template groups
 
 
@@ -107,17 +116,22 @@ def tree_files(folder, toks, mode=None):
 
 
 def copy_folder(src, dest_prefix, field):
-    """{dest_prefix + path: (bytes, mode)} of a developer's folder: regular files only (a link is refused, never followed)."""
+    """{dest_prefix + path: (bytes, mode)} of a developer's folder: regular files only (a link, FIFO, device or socket is refused, never
+    followed or read); a .git folder or file is left out."""
     if not os.path.isdir(src):
         raise InputError("%s is not a folder" % src, field=field, path=src)
     out = {}
     for dp, dns, fns in os.walk(src):
-        dns.sort()
+        dns[:] = sorted(d for d in dns if d.lower() != ".git")
+        fns = [f for f in fns if f.lower() != ".git"]
         for n in sorted(dns + fns):
             full = os.path.join(dp, n)
             if os.path.islink(full):
                 raise InputError("%s is a symbolic link; init copies regular files only" % full, field=field, path=full)
             if n in fns:
+                if not os.path.isfile(full):
+                    raise InputError("%s is not a regular file (a FIFO, device or socket); init copies regular files only" % full,
+                                     field=field, path=full)
                 rel = paths.check_rel(os.path.relpath(full, src).replace(os.sep, "/"), field)
                 with open(full, "rb") as f:
                     out[dest_prefix + rel] = (f.read(), paths.git_mode(full))
@@ -135,7 +149,17 @@ def releases_of(store, kind):
         return []
     suffix = ".sdk.pin" if kind == "sdk" else "." + kitindex.NAME
     names = [n[:-len(suffix)] for n in os.listdir(store) if n.endswith(suffix) and n.startswith(kind + "-")]
-    return sorted(names, key=lambda r: updates._vkey(r)[1], reverse=True)
+    return sorted(names, key=lambda r: tuple(int(x) for x in re.findall(r"[0-9]+", r)), reverse=True)
+
+
+def pin_fields(data):
+    """The key=value lines of an sdk.pin (bytes)."""
+    out = {}
+    for line in data.decode("utf-8", "replace").splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
 
 
 def check_answers(a):
@@ -149,6 +173,9 @@ def check_answers(a):
             raise InputError("the standard profile imports the Standard components: kit names their release", field="kit")
     if a.app == "standard" and not a.sdk:
         raise InputError("the standard app links against the App SDK: sdk names its release", field="sdk")
+    if a.app == "standard" and len(a.id) > STANDARD_ID_MAX:
+        raise InputError("with the standard app the id is at most %d characters (the SDK's limit for the app's name)" % STANDARD_ID_MAX,
+                         field="id")
     if a.app == "custom" and not a.app_source:
         raise InputError("app = \"custom\" copies app_source into cores/<id>/app/", field="app_source")
     if a.app != "custom" and a.app_source:
@@ -166,6 +193,7 @@ def check_answers(a):
 
 
 def from_file(path):
+    """(Answers, the keys schema 1 does not know)."""
     try:
         d = tomlio.load(path)
     except OSError as e:
@@ -174,7 +202,7 @@ def from_file(path):
     for k in ("hdl", "app_source"):
         if isinstance(d.get(k), str) and d[k] and not os.path.isabs(d[k]):
             d[k] = os.path.normpath(os.path.join(base, d[k]))
-    return answers_mod.from_dict(d)
+    return answers_mod.from_dict(d), answers_mod.unknown_keys(d)
 
 
 def _prompt(question, default, check=None):
@@ -200,14 +228,20 @@ def _ids(text):
     return [c.strip() for c in text.split(",") if c.strip()]
 
 
-def ask(base, store):
-    """The answers, asked one by one; base (from --answers) gives the defaults."""
+def ask(base, store, target_of=None):
+    """The answers, asked one by one; base (from --answers) gives the defaults. target_of(id) -> an error text when the folder the id
+    names (./<id>) cannot be the new project: checked right after the id, before the other questions."""
     d = answers_mod.to_dict(base) if base else {}
     out = {"schema": 1}
-    out["id"] = _prompt("Core id (a-z, 0-9, _; 2-24 characters, a letter first)", d.get("id"),
-                        lambda v: None if answers_mod.ID.match(v) else "not a core id")
+
+    def check_id(v):
+        if not answers_mod.ID.match(v):
+            return "not a core id"
+        return target_of(v) if target_of else None
+    out["id"] = _prompt("Core id (a-z, 0-9, _; 2-24 characters, a letter first; at most %d with the standard app)" % STANDARD_ID_MAX,
+                        d.get("id"), check_id)
     out["name"] = _prompt("Display name", d.get("name") or out["id"].replace("_", " ").title(),
-                          lambda v: None if answers_mod.NAME.match(v) else "1-40 characters, no quote, backslash or control character")
+                          lambda v: None if answers_mod.NAME.match(v) else "1-40 characters, no quote, backslash, @ or control character")
     out["target"] = _prompt("Board (%s)" % ", ".join("%s = %s" % kv for kv in answers_mod.TARGETS.items()), d.get("target", "c64u"),
                             _one(tuple(answers_mod.TARGETS)))
     out["profile"] = _prompt("Profile: standard (a working full design) or custom (your HDL)", d.get("profile", "standard"),
@@ -257,7 +291,7 @@ class Plan:
         self.imports = plans.ImportPlan()
         self.render = []                # destinations of imported template files, rendered after the import
         self.wiring = []                # what the developer still has to wire, listed before the build
-        self.notices = []
+        self.notices = []               # (check id, text)
         self.toks = tokens(a)
         check_answers(a)
         self._kit(interactive)
@@ -313,6 +347,9 @@ class Plan:
                              field="components")
         a.components = comps + [c for c in additions if c not in comps]
         self.imports.components += plan.components
+        self.notices.append(("build-inputs", "only the files cores/%s/%s lists are built; the other files of an imported component "
+                             "(variants and the rest) are there for reference, and editing them has no effect until a row of %s maps them"
+                             % (a.id, STAGE, STAGE)))
         wired = set(std["components"]) if std else set()       # the Standard skeleton wires its own components
         self.wiring += [n for n in plan.notes if n.split(":", 1)[0] not in wired]
         # the stage map: each kit file the Standard map names, at its imported place
@@ -336,8 +373,8 @@ class Plan:
         a = self.a
         groups = ["tools"] + (["ci"] if a.ci == "github" else [])
         if not a.tools:
-            self.notices.append("the templates are the CLI's own, not under source history (no tools release): `trx64mc-cli update` "
-                                "cannot update tools/ or the workflow")
+            self.notices.append(("templates", "the templates are the CLI's own, not under source history (no tools release): "
+                                              "`trx64mc-cli update` cannot update tools/ or the workflow"))
             toks = {k: self.toks[k] for k in TEMPLATE_TOKENS}
             for g in groups:
                 for rel, v in tree_files(os.path.join(TEMPLATE_DIR, g), toks, lambda p: "100755" if p.endswith(".sh") else None).items():
@@ -391,7 +428,7 @@ class Plan:
         if a.sdk:
             with open(self._store_file(a.sdk + ".sdk.pin", "sdk"), "rb") as f:
                 pin = f.read()
-            if updates._pin_fields(pin).get("sdk_release") != a.sdk:
+            if pin_fields(pin).get("sdk_release") != a.sdk:
                 raise InputError("%s.sdk.pin names another release" % a.sdk, field="sdk")
             self.files["sdk.pin"] = (pin, "100644")
         cfg = ("# Repository settings (the sections core-example's tools/trx64cfg.py knows; a missing key takes its default).\n" +
@@ -422,16 +459,26 @@ class Plan:
 # ---------------------------------------------------------------------------------------------------------------- init
 
 
-def _target(args, a):
-    path = os.path.abspath(args.path or a.id)
-    if os.path.lexists(path):
-        if os.path.islink(path) or not os.path.isdir(path):
-            raise InputError("%s exists and is not a folder" % path, field="path", path=path)
-        if os.listdir(path):
-            raise InputError("%s is not empty; init never writes into an occupied folder" % path, field="path", path=path)
+def _target_error(path):
+    """(why path cannot be the new project's folder, the path to name) or None: it must not exist or be an empty folder in a folder."""
+    try:
+        if os.path.lexists(path):
+            if os.path.islink(path) or not os.path.isdir(path):
+                return "%s exists and is not a folder" % path, path
+            if os.listdir(path):
+                return "%s is not empty; init never writes into an occupied folder" % path, path
+    except OSError as e:
+        return "%s cannot be read: %s" % (path, e.strerror or e), path
     parent = os.path.dirname(path)
     if not os.path.isdir(parent):
-        raise InputError("the parent folder %s does not exist" % parent, field="path", path=parent)
+        return "the parent folder %s does not exist" % parent, parent
+    return None
+
+
+def _target(path):
+    err = _target_error(path)
+    if err:
+        raise InputError(err[0], field="path", path=err[1])
     return path
 
 
@@ -442,6 +489,34 @@ def _write(root, files):
         with open(full, "xb") as f:
             f.write(data)
         os.chmod(full, 0o755 if mode == "100755" else 0o644)
+
+
+def _umask():
+    u = os.umask(0o022)
+    os.umask(u)
+    return u
+
+
+def _exists(root, rel):
+    return os.path.isfile(os.path.join(root, *rel.split("/")))
+
+
+def build_flow(root, cid):
+    """(the flow `bash tools/build.sh` runs for the core, None) or (None, why it has none). tools/build_local.sh (05's template) runs
+    tools/build_core.sh or cores/<id>/build.tcl when the project has one; the large-core build of a generated or adopted core needs
+    build_local.sh to stage from cores/<id>/stage.toml (coordination §6), recognised by the name stage.toml in the script."""
+    if _exists(root, "tools/build_core.sh"):
+        return "tools/build_core.sh", None
+    if _exists(root, "cores/%s/build.tcl" % cid):
+        return "cores/%s/build.tcl" % cid, None
+    try:
+        with open(os.path.join(root, "tools", "build_local.sh"), encoding="utf-8", errors="replace") as f:
+            if "stage.toml" in f.read():
+                return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
+    except OSError:
+        pass
+    return None, ("no build flow for %s: tools/build_local.sh does not stage from cores/%s/%s, and there is no tools/build_core.sh or "
+                  "cores/%s/build.tcl, so `bash tools/build.sh` stops before Vivado" % (cid, cid, STAGE, cid))
 
 
 def _show(plan, target):
@@ -456,7 +531,7 @@ def _show(plan, target):
         say("  import %s %s (%d files)%s" % (c.id, c.release, len(c.files), "" if c.requested else "  [needed by the selection]"))
     for w in plan.wiring:
         say("  to wire: " + w)
-    for n in plan.notices:
+    for _, n in plan.notices:
         say("  notice: " + n)
     say("  git: %s" % ("git init only (no commit, no remote)" if a.git else "no repository"))
 
@@ -464,22 +539,34 @@ def _show(plan, target):
 def _init(args):
     store = args.store or os.environ.get("TRX64MC_STORE") or None
     interactive = not args.non_interactive
-    base = from_file(args.answers) if args.answers else None
+    base, unknown = from_file(args.answers) if args.answers else (None, [])
     if not interactive and base is None:
         raise InputError("--non-interactive needs --answers FILE", field="answers")
-    a = ask(base, store) if interactive else base
-    target = _target(args, a)
-    plan = Plan(a, store, interactive)
+    if args.path:
+        _target(os.path.abspath(args.path))            # before the first question
+    if interactive:
+        a = ask(base, store, None if args.path else lambda cid: (_target_error(os.path.abspath(cid)) or (None,))[0])
+    else:
+        a = base
+    target = _target(os.path.abspath(args.path or a.id))
     r = Report(args.command)
+    if unknown:
+        r.check("answers", NOTICE, "unknown keys in the answers, ignored: " + ", ".join(unknown), field=unknown[0])
+    if base and base.cli and base.cli != VERSION:
+        r.check("answers", NOTICE, "the answers were written by trx64mc-cli %s, this is %s: the project can differ from the one they made"
+                % (base.cli, VERSION), field="cli")
+    a.cli = VERSION
+    plan = Plan(a, store, interactive)
     r.data = {"root": target, "answers": answers_mod.to_dict(a), "files": plan.all_paths(), "wiring": list(plan.wiring),
               "components": [{"id": c.id, "release": c.release, "requested": c.requested, "files": len(c.files)}
                              for c in plan.imports.components], "created": False}
-    for n in plan.notices:
-        r.check("templates", NOTICE, n)
+    for cid, n in plan.notices:
+        r.check(cid, NOTICE, n)
     for w in plan.wiring:
         r.check("wiring", NOTICE, w)
-    stage = tempfile.mkdtemp(prefix=".trx64mc-init-", dir=os.path.dirname(target))
+    stage = None
     try:
+        stage = tempfile.mkdtemp(prefix=".trx64mc-init-", dir=os.path.dirname(target))
         _write(stage, plan.files)
         if plan.imports.components:
             res = updates.apply_import(stage, plan.imports, LocalStore(store))
@@ -497,6 +584,8 @@ def _init(args):
                         f.write(out)
         _write(stage, {ANSWERS: (plan.answers_bytes(), "100644")})
         if args.dry_run:
+            if not args.json:
+                _show(plan, target)
             r.check("plan", OK, "%d files for %s; nothing was created (--dry-run)" % (len(plan.all_paths()), target))
             return r
         if interactive:
@@ -504,16 +593,28 @@ def _init(args):
             if _prompt("Create it? yes/no", "no", _one(("yes", "no", "y", "n"))) not in ("yes", "y"):
                 r.check("cancelled", FAILED, "init was cancelled; nothing was created", path=target)
                 return r
-        if os.path.isdir(target):
-            if os.listdir(target):
-                raise InputError("%s is not empty any more" % target, field="path", path=target)
-            for n in sorted(os.listdir(stage)):
-                os.rename(os.path.join(stage, n), os.path.join(target, n))
-        else:
+        os.chmod(stage, 0o777 & ~_umask())             # mkdtemp made it 0700; the project root gets the usual mode
+        # one rename of the whole tree: an empty target folder is removed first (rmdir refuses a folder that is no longer empty, and a link)
+        removed = False
+        if os.path.lexists(target):
+            os.rmdir(target)
+            removed = True
+        try:
             os.rename(stage, target)
+        except OSError:
+            if removed:
+                try:
+                    os.mkdir(target)
+                except OSError:
+                    pass
+            raise
+    except OSError as e:
+        where = e.filename2 or e.filename or target
+        r.check("write", FAILED, "%s: %s; nothing was created" % (where, e.strerror or e), path=str(where))
+        return r
     finally:
-        if os.path.isdir(stage):
-            shutil.rmtree(stage)
+        if stage and os.path.isdir(stage):
+            shutil.rmtree(stage, ignore_errors=True)
     r.data["created"] = True
     r.check("created", OK, "%d files in %s" % (len(plan.all_paths()), target), path=target)
     if a.git:
@@ -533,11 +634,26 @@ def _init(args):
         r.step("trx64mc-cli restore")
     if plan.wiring:
         r.step("wire what cores/%s/%s lists, then delete its entries" % (a.id, WIRING))
-    r.step("bash tools/build.sh")
+    r.step("bash tools/lint.sh && bash tools/test.sh")
+    flow, gap = build_flow(target, a.id)
+    if flow:
+        r.step("bash tools/build.sh")
+    else:
+        r.check("build", NOTICE, gap, path="tools/build_local.sh")
+        r.step("no Vivado build yet: a tools release whose tools/build_local.sh stages from cores/%s/%s (`trx64mc-cli outdated`), "
+               "or your own tools/build_core.sh; `trx64mc-cli doctor` says when the flow is there" % (a.id, STAGE))
     return r
 
 
 # ---------------------------------------------------------------------------------------------------------------- doctor
+
+
+def _docker_has(image):
+    """docker image inspect (never a pull)."""
+    try:
+        return subprocess.run(["docker", "image", "inspect", str(image)], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def _doctor(args):
@@ -566,23 +682,18 @@ def _doctor(args):
     viv = cfg.get("vivado") if isinstance(cfg.get("vivado"), dict) else {}
     image = viv.get("image", "vivado-env:2024.1")
     if shutil.which("docker"):
-        try:
-            have = subprocess.run(["docker", "image", "inspect", str(image)], capture_output=True, timeout=30).returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
-            have = False
+        have = _docker_has(image)
         r.check("vivado-image", OK if have else NOTICE,
                 "%s %s" % (image, "is there" if have else "is not there: no local bitstream (trx64mc-cli setup vivado --dry-run)"))
     rv = shutil.which("riscv32-unknown-elf-g++")
     r.check("tool:riscv", OK if rv else NOTICE, "riscv32-unknown-elf-g++ on the PATH" if rv else
             "no riscv32-unknown-elf-g++: tools/pack_core.sh links the app in its build image instead")
     cores = _doctor_paths(r, root, cfg)
+    if not rv:
+        _doctor_pack_image(r, root, cores)
     _doctor_caches(r, root, store)
-    _doctor_requirements(r, root, cfg, cores, store)
+    _doctor_wiring(r, root, cores)
     return r
-
-
-def _exists(root, rel):
-    return os.path.isfile(os.path.join(root, *rel.split("/")))
 
 
 def _doctor_paths(r, root, cfg):
@@ -617,6 +728,13 @@ def _doctor_paths(r, root, cfg):
                 r.check("stage", FAILED, str(e), path=core + STAGE)
         else:
             r.check("stage", NOTICE, "no %s: the large-core build stages the core's own files only" % (core + STAGE), path=core + STAGE)
+        flow, gap = build_flow(root, cid)
+        if flow:
+            r.check("build", OK, "%s: %s" % (cid, flow))
+        else:
+            r.check("build", FAILED, gap, path="tools/build_local.sh")
+            r.step("a build flow for %s: tools/build_local.sh staging from %s%s (`trx64mc-cli outdated`), or tools/build_core.sh"
+                   % (cid, core, STAGE))
         for rel in ("app/sdk.toml", "app/desc.toml"):
             if not _exists(root, core + rel):
                 r.check("app", NOTICE, "%s%s is missing: no .cor without an app" % (core, rel), path=core + rel)
@@ -631,29 +749,40 @@ def _doctor_paths(r, root, cfg):
     for want in ("/.sdk/", "/build/"):
         if want not in ignore:
             r.check("gitignore", NOTICE, ".gitignore lacks %s: the cache shows as untracked and blocks `update`" % want, path=".gitignore")
-    try:
-        scopes = sources.load_all(root)
-    except InputError as e:
-        r.check("history", FAILED, str(e), path=e.path)
-        return cores
-    n = 0
-    for s in scopes.values():
-        for src in s.sources:
-            for f in src.files:
-                n += 1
-                if not os.path.lexists(os.path.join(root, *f.to.split("/"))):
-                    r.check("history", FAILED, "%s of %s is missing (git restore it, or `trx64mc-cli detach %s`)" % (f.to, src.id, src.id),
-                            path=f.to)
-    if scopes:
-        r.check("history", OK, "%d tracked files in %d scope files" % (n, len(scopes)))
     return cores
+
+
+def _doctor_pack_image(r, root, cores):
+    """No RISC-V compiler: tools/pack_core.sh links the app in its build image ($BUILD_IMAGE or the script's default), never pulled."""
+    if not any(_exists(root, "cores/%s/app/sdk.toml" % c) for c in cores):
+        return
+    image = os.environ.get("BUILD_IMAGE")
+    if not image:
+        try:
+            with open(os.path.join(root, "tools", "pack_core.sh"), encoding="utf-8", errors="replace") as f:
+                m = PACK_IMAGE.search(f.read())
+            image = m.group(1) if m else None
+        except OSError:
+            image = None
+    if not image:
+        r.check("build-image", FAILED, "no riscv32-unknown-elf-g++, and tools/pack_core.sh names no build image: the app cannot be linked",
+                path="tools/pack_core.sh")
+    elif not shutil.which("docker"):
+        r.check("build-image", FAILED, "no riscv32-unknown-elf-g++ and no docker: tools/pack_core.sh cannot link the app (its image is %s)"
+                % image)
+    elif _docker_has(image):
+        r.check("build-image", OK, "%s is there (tools/pack_core.sh links the app in it)" % image)
+    else:
+        r.check("build-image", FAILED, "%s is not on this machine, and tools/pack_core.sh never pulls (--pull=never): the app cannot be "
+                "linked" % image)
+        r.step("docker pull %s   (or put riscv32-unknown-elf-g++ on the PATH)" % image)
 
 
 def _doctor_caches(r, root, store):
     pin_path = os.path.join(root, "sdk.pin")
     if os.path.isfile(pin_path):
         with open(pin_path, "rb") as f:
-            pin = updates._pin_fields(f.read())
+            pin = pin_fields(f.read())
         digest, version = pin.get("sdk_tarball_sha256", ""), pin.get("sdk_version", "")
         if not paths.SHA256.match(digest) or not re.match(r"^[0-9]+\.[0-9]+\.[0-9]+$", version):
             r.check("sdk", FAILED, "sdk.pin has no valid sdk_version and sdk_tarball_sha256", path="sdk.pin")
@@ -666,13 +795,14 @@ def _doctor_caches(r, root, store):
         r.check("sdk", NOTICE, "no sdk.pin: the project uses no TRX64 SDK")
     if store and os.path.isdir(store):
         r.check("store", OK, "release store %s" % store, path=store)
+        r.step("trx64mc-cli outdated   (newer kit, SDK and template releases; `update` checks an SDK's service requirements)")
     elif store:
         r.check("store", FAILED, "the release store %s does not exist" % store, field="store", path=store)
     else:
         r.check("store", NOTICE, "no release store (--store DIR or $TRX64MC_STORE): `outdated` and `update` need one")
 
 
-def _doctor_requirements(r, root, cfg, cores, store):
+def _doctor_wiring(r, root, cores):
     for cid in cores:
         rel = "cores/%s/%s" % (cid, WIRING)
         if _exists(root, rel):
@@ -683,36 +813,3 @@ def _doctor_requirements(r, root, cfg, cores, store):
                 continue
             for w in items:
                 r.check("unresolved", NOTICE, str(w), path=rel)
-    pin_path = os.path.join(root, "sdk.pin")
-    if not (store and os.path.isdir(store) and os.path.isfile(pin_path)):
-        return
-    with open(pin_path, "rb") as f:
-        release = updates._pin_fields(f.read()).get("sdk_release", "")
-    req = os.path.join(store, release + ".requirements.toml")
-    if not os.path.isfile(req):
-        r.check("requirements", NOTICE, "%s: no requirements metadata in the store, coverage unknown" % release)
-        return
-    try:
-        reqs = sdk.requirements(req)
-        rel = updates.Releases(store)
-        provided = []
-        for s in sources.load_all(root).values():
-            for src in s.sources:
-                k = rel.find(src.release, src.repository, src.archive_sha256)
-                c = k.get(src.id) if k else None
-                if c:
-                    provided += updates._parse_provides(c.provides)
-        for t in cfg.get("provides", []) if isinstance(cfg.get("provides"), list) else []:
-            if isinstance(t, dict) and isinstance(t.get("id"), str):
-                provided.append({"id": t["id"], "major": t.get("major"), "minor": t.get("minor")})
-        gaps = [g for q in reqs for g in updates._gaps(q, provided)]
-    except InputError as e:
-        r.check("requirements", FAILED, str(e), path=e.path or req)
-        return
-    for g in gaps:
-        need, have = g["need"], g["have"]
-        r.check("unresolved", FAILED, "%s requires %s%s; the project provides %s" % (
-            release, need["id"], " %d.%d or newer" % (need["major"], need["min_minor"]) if "major" in need else "",
-            "%s.%s" % (have.get("major"), have.get("minor")) if have else "nothing"))
-    if not gaps:
-        r.check("requirements", OK, "%s: %d service requirements met" % (release, len(reqs)))
