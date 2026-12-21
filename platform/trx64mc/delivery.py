@@ -9,12 +9,14 @@ from . import command, report, tomlio
 from .report import InputError
 
 
+TEMPLATES = {"tools": "", "ci": ".github/workflows/"}
+
+
 def register(sub):
     for stage in ("build", "lint", "test", "package"):
         p = command.add(sub, stage, "run the project's " + stage + " command", _run)
         if stage == "package":
             p.add_argument("--check", metavar="FILE", help="check an existing .cor without rebuilding")
-            p.add_argument("--checker", default="tools/cor_pack.py", help="path to the local cor_pack.py")
     p = command.add(sub, "setup", "preview developer-owned Vivado infrastructure", _setup)
     p.add_argument("tool", choices=["vivado"])
     p.add_argument("--host", choices=["none", "local", "ephemeral"])
@@ -33,14 +35,9 @@ def _settings():
 def _run(args):
     r = report.Report(args.command)
     if getattr(args, "check", None):
-        argv = [sys.executable, "-I", args.checker, "check", str(Path(args.check).absolute())]
+        argv = ["bash", "tools/check_cor.sh", args.check]
     else:
-        commands = _settings().get("commands", {})
-        if not isinstance(commands, dict):
-            raise InputError("expected a commands table", field="commands")
-        argv = commands.get(args.command, ["bash", "tools/" + args.command + ".sh"])
-        if not isinstance(argv, list) or not argv or not all(isinstance(s, str) and s and "\0" not in s for s in argv):
-            raise InputError("expected a nonempty argument list", field="commands." + args.command)
+        argv = ["bash", "tools/" + args.command + ".sh"]
     try:
         env = dict(os.environ)
         env.setdefault("PYTHON", sys.executable)
