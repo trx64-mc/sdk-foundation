@@ -507,19 +507,19 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(rc, 1, out + err)
         self.assertEqual([(c["status"], c["path"], c["field"]) for c in checks(json.loads(out), "cores")],
                          [("failed", "trx64.toml", "fork.cores")])
-        support.write(d, "trx64.toml", '[fork]\ncores = ["x"]\n')
-        support.write(d, "cores/x/core.toml", "rtl = 1\n")
-        support.write(d, "cores/x/layer2_x.v", "module layer2_x; endmodule\n")
-        support.write(d, "cores/x/stage.toml", "schema = 1\nfiles = 1\n")
-        support.write(d, "cores/x/wiring.toml", "open = 1\n")
+        support.write(d, "trx64.toml", '[fork]\ncores = ["xc"]\n')
+        support.write(d, "cores/xc/core.toml", "rtl = 1\n")
+        support.write(d, "cores/xc/layer2_xc.v", "module layer2_xc; endmodule\n")
+        support.write(d, "cores/xc/stage.toml", "schema = 1\nfiles = 1\n")
+        support.write(d, "cores/xc/wiring.toml", "open = 1\n")
         rc, out, err = support.run_cli(["doctor", "--json", "--root", d])
         self.assertEqual(rc, 1, out + err)
         doc = json.loads(out)
         failed = {(c["id"], c.get("path"), c.get("field")) for c in doc["checks"] if c["status"] == "failed"}
-        for want in (("path", "cores/x/core.toml", "rtl"), ("stage", "cores/x/stage.toml", "files"), ("wiring", "cores/x/wiring.toml", "open")):
+        for want in (("path", "cores/xc/core.toml", "rtl"), ("stage", "cores/xc/stage.toml", "files"), ("wiring", "cores/xc/wiring.toml", "open")):
             self.assertIn(want, failed, out)
         self.assertEqual(checks(doc, "cores"), [])
-        support.write(d, "cores/x/stage.toml", "schema = 1\n")           # no [files] at all: not "0 staged files, OK"
+        support.write(d, "cores/xc/stage.toml", "schema = 1\n")           # no [files] at all: not "0 staged files, OK"
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", d])
         self.assertEqual([(c["status"], c["field"]) for c in checks(json.loads(out), "stage")], [("failed", "files")], out)
 
