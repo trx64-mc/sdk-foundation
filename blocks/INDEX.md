@@ -180,12 +180,10 @@ Whole chipsets that are more than one chip: the Amiga chipset, the C64 skeleton.
   - part `trx-tops`: The tops of TRX64U-MC-GameBoy: TrxGameboy, TrxGba with its pacing, TrxCartridge and TrxMbc1, Generate, build.mill and generate.sh.
   - part `generated`: The generated Verilog of both machines, one file per top, as Vivado builds them.
 
-### reference-machines (17)
+### reference-machines (15)
 
 One block per core of TRX64U MultiCore: the machine's own glue and build scripts, with the list of component blocks it is made of.
 
-- [`amiga-a1200`](reference-machines/amiga-a1200/block.toml): Amiga 1200 (AGA, 68020): NanoMig with a TG68K 68020, layer2 glue (the amiga_*.v are forks of the A500 glue, with .diff files against it), SD controller VHDL, build scripts.
-- [`amiga-a500`](reference-machines/amiga-a500/block.toml): Amiga 500 (OCS/ECS, 68000) from NanoMig/Minimig-AGA: layer2_amiga.v, the TRX glue (memory in DDR2, frame buffer, audio, SD, RTC, input), build scripts and the core descriptor.
 - [`c128`](reference-machines/c128/block.toml): Commodore 128: C64 skeleton forks, MMU, VDC and Z80 side, own large-core top (mono/top.v fork of the host top with its diff), analogue A/V path (c128_avout.v), stubs.
 - [`c264`](reference-machines/c264/block.toml): Commodore 16/116/Plus4 (TED) from C16Nano: layer2, the TRX glue (cpu, memory, audio, keys, pixel writer), build scripts.
 - [`c64scpu`](reference-machines/c64scpu/block.toml): C64 with SuperCPU (65816): C64 skeleton forks, SuperCPU register block, cache, memory and config table, own large-core top fork, analogue A/V path, a trial build (trial/, build scripts only).
