@@ -24,9 +24,13 @@ commit's `tools/new_core.py zzcoreid --name Zzcorename --four-cc ZQXJ` in a disp
 
 - left out: `blocks.lock` (a generated project has `stage.toml`), `rtl/FROM` (this section replaces it), `sim/l2/` (needs Verilator and
   the host's top, which the project does not provide as a bench);
-- `core.toml` rewritten: no `template` hash (core-example's lint), the comments name `stage.toml` and the scripts of a generated project;
-- comments that named core-example tools a generated project lacks now say whose they are (`layer2_@CORE_ID@.v`, `rtl/@CORE_ID@_pixw.v`,
-  `app/tests/test_@CORE_ID@.cc`).
+- `core.toml` rewritten: no `template` hash (core-example's lint), the comments name `stage.toml` and `tools/build.sh` instead of
+  core-example's `stage.txt` and `build.tcl`;
+- comments that named core-example tools a generated project lacks now say whose they are (`layer2_@CORE_ID@.v`: the large-core build
+  renames the module; `rtl/@CORE_ID@_pixw.v`, `app/tests/test_@CORE_ID@.cc`).
+
+The Standard starter builds only once the project's `tools/build_local.sh` stages from `cores/<id>/stage.toml` (T342.05, coordination §6).
+Until then `init` does not offer `bash tools/build.sh` as a next step and `doctor` reports the build flow as FAILED.
 
 `standard.toml [stage]` is core-example's `cores/example/blocks.lock` at the same commit: the same 201 stage paths, each from the same
 bytes; two rows take a file of the Standard set instead of a component outside it (`host/hdmi_enc/hdmi.v`: the vc20 variant of
