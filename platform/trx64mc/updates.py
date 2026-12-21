@@ -16,6 +16,23 @@ Per path the plan compares the pristine base (provenance), the committed local f
 text goes through `git merge-file -p LOCAL BASE INCOMING` on temporary copies. Any unresolved path blocks the whole selection before one
 byte is written. Working files are written first, then sdk.pin, then each scope's trx64.sources.toml, which records the pristine incoming
 hashes. No transaction engine: an interrupted write is recovered by hand with git, as the output says.
+
+The SDK's requirements are checked per SDK consumer (every cores/<id> with a core.toml): against the services of the components in its
+own scope (cores/<id>/trx64.sources.toml) plus the shared ones (the root scope and the root trx64.toml [[provides]]). A sibling core's
+components never count. A store's <release>.requirements.toml that is present but malformed is invalid input (exit 2); the candidate sdk.pin passes
+sdk.restore's checks before it replaces the old one.
+
+Adoption writes cores/<id>/stage.toml, the core's build input map (T342.00 §6; read by T342.05's build, written for a generated project by
+T342.01's init), independent of trx64.sources.toml:
+
+    schema = 1
+    [files]
+    "host/top.v" = "cores/a/host/top.v"        # legacy stage path = repository-relative local path; a mapped file (--map)
+    "cores/common/bus.v" = "cores/common/bus.v"  # identity rows: inputs that stay at their stage path, shared ones and overrides included
+
+One row per staged input of blocks.lock and override/ (variants, cache-only and override-added files included); values are unique. The
+build stages each row's file at its key, the core's own files (cores/<id>/, without app/, sim/, trx64.sources.toml, stage.toml and the
+files a row names) at their paths, and each core.toml data_files entry as host/<basename>.
 """
 import copy
 import difflib
@@ -39,11 +56,13 @@ UNRESOLVED_OPS = (("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick
                   ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or am"), ("BISECT_LOG", "a bisect"),
                   ("sequencer", "a cherry-pick or revert sequence"))
 SCOPE_FILE = re.compile(r"^(cores/[^/]+/)?" + re.escape(sources.NAME) + "$")
+STAGE_MAP = "stage.toml"
+STAGE_FILE = re.compile(r"^cores/[^/]+/" + re.escape(STAGE_MAP) + "$")
 
 
 def _reserved(path):
-    """sdk.pin and the scope files have one owner, the update itself: never a component's destination."""
-    return path == PIN or bool(SCOPE_FILE.match(path))
+    """sdk.pin, the scope files and the stage maps have one owner, the CLI itself: never a component's destination."""
+    return path == PIN or bool(SCOPE_FILE.match(path)) or bool(STAGE_FILE.match(path))
 
 
 def _link_on_path(root, path):
@@ -258,6 +277,12 @@ def _managed(root):
     return out
 
 
+def _flagged(root):
+    """The paths flagged skip-worktree or assume-unchanged (git ls-files -v: S, or a lowercase tag)."""
+    ls = _git(root, "ls-files", "-v", "-z").stdout.split("\0")
+    return {e[2:] for e in ls if len(e) > 2 and (e[0] == "S" or e[0].islower())}
+
+
 def precondition(root, managed=()):
     """The reasons an update may not write (T342.04 §3 Git precondition); empty = clean committed worktree. managed: paths that must
     not be flagged skip-worktree or assume-unchanged (git status would not show their changes)."""
@@ -278,8 +303,7 @@ def precondition(root, managed=()):
     elif st.stdout.strip():
         probs.append("the working tree is not clean (git status --porcelain=v1 --untracked-files=all at %s):\n%s" % (top, st.stdout.rstrip()))
     if managed:
-        ls = _git(root, "ls-files", "-v", "-z").stdout.split("\0")
-        flagged = sorted(e[2:] for e in ls if len(e) > 2 and (e[0] == "S" or e[0].islower()) and e[2:] in managed)
+        flagged = sorted(_flagged(root) & set(managed))
         if flagged:
             probs.append("managed paths are flagged skip-worktree or assume-unchanged, so git status cannot show their changes: %s "
                          "(clear it with git update-index --no-skip-worktree --no-assume-unchanged)" % ", ".join(flagged))
@@ -1300,6 +1324,7 @@ class Adoption:
         self.writes, self.removes, self.others, self.taken = [], [], [], set()
         self.core_sources, self.root_sources, self.root_existed = Sources(), None, False
         self.kit, self.under_history = None, 0
+        self.stage_map, self.stage_path = {}, "cores/%s/%s" % (core, STAGE_MAP)
 
     def fail(self, cid, message, path=None):
         self.failures.append({"id": cid, "message": message, "path": path})
@@ -1476,6 +1501,45 @@ class Adoption:
             p = os.path.join(root, "cores", core, *str(f).split("/"))
             self.data_files.append({"path": "cores/%s/%s" % (core, f), "stage": "host/" + os.path.basename(str(f)),
                                     "sha256": sha256_file(p) if os.path.isfile(p) else None})
+        self.make_stage_map()
+        self.preflight(tracked)
+
+    def make_stage_map(self):
+        """cores/<id>/stage.toml's [files]: every input's stage path -> its destination; one stage path per destination."""
+        by_dest = {}
+        for i in self.inputs:
+            if i["dest"] in by_dest:
+                self.fail("stage-map", "%s and %s would both be staged from %s" % (by_dest[i["dest"]], i["stage"], i["dest"]), i["dest"])
+            by_dest[i["dest"]] = i["stage"]
+            self.stage_map[i["stage"]] = i["dest"]
+        if os.path.lexists(os.path.join(self.root, *self.stage_path.split("/"))):
+            self.fail("stage-map", "%s exists already: adoption writes it; move it away by hand" % self.stage_path, self.stage_path)
+
+    def created(self):
+        """The paths adoption creates: the written inputs, the stage map, the core's scope file and a new root scope file."""
+        out = [w[0] for w in self.writes] + [self.stage_path, "cores/%s/%s" % (self.core, sources.NAME)]
+        if self.root_sources and not self.root_existed:
+            out.append(sources.NAME)
+        return out
+
+    def preflight(self, tracked):
+        """git restore must bring back every path adoption removes: tracked, and not flagged skip-worktree or assume-unchanged (their
+        working bytes may differ from the index unseen). No path it creates may be ignored by git: it could never be committed."""
+        if tracked is None:
+            return
+        flagged = _flagged(self.root)
+        for p in self.removes:
+            if p not in tracked:
+                self.fail("untracked", "%s would be removed, but git does not track it (ignored?), so git restore could not bring it back: "
+                          "commit it, or move it out of the way, then rerun" % p, p)
+            elif p in flagged:
+                self.fail("flagged", "%s would be removed, but it is flagged skip-worktree or assume-unchanged, so git restore might not "
+                          "bring back its bytes: clear the flag (git update-index --no-skip-worktree --no-assume-unchanged) first" % p, p)
+        if self.root_sources and self.root_existed and sources.NAME not in tracked:
+            self.fail("untracked", "%s would be changed, but git does not track it, so git restore could not bring it back" % sources.NAME,
+                      sources.NAME)
+        for p in sorted(_ignored(self.root, self.created())):
+            self.fail("ignored", "git ignores %s: adoption would write it, but it could never be committed" % p, p)
 
     def adopt_templates(self, tracked, new_root):
         """Root template groups, mapped only from a proven baseline: a committed version of the file equals the template's pristine bytes.
@@ -1571,9 +1635,8 @@ def _adopt(args):
         r.check("shared", NOTICE, "staged with the same bytes by %s: recorded once, in %s" % (", ".join(s["consumers"]), s["scope"]),
                 path=s["path"])
     for stage, dest in sorted(mapping.items()):
-        r.check("map", NOTICE, "%s goes to %s: the build reads it at %s, so the build of %s must stage %s as %s (T342.05); "
-                "tools/build_core.sh's Tcl reads the host files by name in the stage's host/" % (stage, dest, stage, core, dest, stage),
-                path=dest)
+        r.check("map", NOTICE, "%s goes to %s; %s maps it back to %s for the build of %s (T342.05)" % (stage, dest, a.stage_path, stage,
+                                                                                                  core), path=dest)
     for u in a.unmanaged:
         r.check("unmanaged", NOTICE, u["reason"], path=u["path"] or None)
     broken = [(t, msg.format(core=core)) for t, msg in LEGACY_TOOLS if os.path.isfile(os.path.join(root, t))]
@@ -1581,18 +1644,19 @@ def _adopt(args):
         r.check("legacy-tool", NOTICE, msg, path=t)
     head = _git(root, "rev-parse", "HEAD")
     sdk_release = _current_sdk(root)
-    consumers = [c for c in _cores(root) if os.path.isfile(os.path.join(root, "cores", c, "core.toml"))]
+    consumers = _consumers(root)
     r.data = {"core": core, "old_revision": head.stdout.strip() if head.returncode == 0 else None,
               "kit": a.kit.release if a.kit else None, "sdk": {"release": sdk_release, "consumers": consumers} if sdk_release else None,
-              "inputs": a.inputs, "data_files": a.data_files, "writes": [w[0] for w in a.writes], "removes": a.removes,
+              "inputs": a.inputs, "data_files": a.data_files, "stage_map": {"path": a.stage_path, "files": a.stage_map},
+              "writes": [w[0] for w in a.writes], "removes": a.removes,
               "under_history": a.under_history, "unmanaged": a.unmanaged, "shared": a.shared, "collisions": a.collisions,
               "mappings": mapping, "legacy_tools": [{"path": t, "breaks": m} for t, m in broken], "blocks_pin_readers": a.others,
               "sources": {_rel(root, scope): sources.to_dict(a.core_sources)}}
     if a.root_sources:
         r.data["sources"][sources.NAME] = sources.to_dict(a.root_sources)
     if r.status == FAILED:
-        r.step("nothing was written: provide the missing base, map the colliding paths (--map STAGE_PATH=DEST) or accept cache-only "
-               "files with --allow-unmanaged, then rerun")
+        r.step("nothing was written: settle the paths named above (provide the missing base, map the colliding paths with --map "
+               "STAGE_PATH=DEST, accept cache-only files with --allow-unmanaged, commit or move untracked files), then rerun")
         return r
     if args.dry_run:
         r.check("dry-run", NOTICE, "nothing written (--dry-run)")
@@ -1611,6 +1675,9 @@ def _adopt(args):
         for d in sorted((dp for dp, _, _ in os.walk(odir)), key=lambda p: p.count(os.sep), reverse=True):
             if not os.listdir(d):
                 os.rmdir(d)
+        cur = a.stage_path
+        tomlio.write(contained(root, cur), {"schema": 1, "files": dict(sorted(a.stage_map.items()))})
+        created.append(cur)
         cur = _rel(root, scope)
         sources.write(scope, a.core_sources)
         created.append(cur)

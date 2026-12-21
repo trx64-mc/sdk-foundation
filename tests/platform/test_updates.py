@@ -724,6 +724,7 @@ class Legacy:
     kit_variant False: the kit release does not carry that variant, only the legacy cache does; kit False: no kit release at all."""
 
     def __init__(self, test, original_workflow=True, b_variant=False, kit_variant=True, kit=True):
+        self.t = test
         d = support.tempdir(test)
         self.store, self.root, self.cache = os.path.join(d, "store"), os.path.join(d, "legacy"), os.path.join(d, "cache")
         self.files = {"svc/bus/bus.v": BUS, "svc/bus/shared.v": SHARED, "host/top/top.v": TOP, "host/top/run.tcl": TCL,
@@ -799,23 +800,26 @@ class Legacy:
                     out["host/" + os.path.basename(df)] = sha(g.read())
         return out
 
-    def adopted_stage(self, core, d):
-        """What the adopted core's build has to stage, read from the repository after adoption: every input at its destination, the
-        data files, the core folder (without app/, sim/, the scope file and the mapped destinations)."""
-        out = {}
-        for i in d["data"]["inputs"]:
-            out[i["stage"]] = sha(self.read(i["dest"]))
-        for df in d["data"]["data_files"]:
-            out[df["stage"]] = sha(self.read(df["path"]))
-        dests = {i["dest"] for i in d["data"]["inputs"]}
+    def adopted_stage(self, core):
+        """The adopted core's build stage, from disk only (no command report, no trx64.sources.toml): each row of cores/<core>/stage.toml
+        at its stage path, each core.toml data_files entry as host/<basename>, the core's own files (without app/, sim/, the scope file,
+        the stage map and the files a row names)."""
+        with open(os.path.join(self.root, "cores", core, "stage.toml"), "rb") as f:
+            m = tomllib.load(f)
+        self.t.assertEqual(m["schema"], 1)
+        out = {st: sha(self.read(local)) for st, local in m["files"].items()}
         cdir = os.path.join(self.root, "cores", core)
+        with open(os.path.join(cdir, "core.toml"), "rb") as f:
+            for df in tomllib.load(f).get("data_files", []):
+                out["host/" + os.path.basename(df)] = sha(self.read("cores/%s/%s" % (core, df)))
         for dp, dns, fns in os.walk(cdir):
             if dp == cdir:
                 dns[:] = [x for x in dns if x not in ("app", "sim")]
             for fn in fns:
-                r = os.path.relpath(os.path.join(dp, fn), cdir).replace(os.sep, "/")
-                if r != sources.NAME and "cores/%s/%s" % (core, r) not in dests:
-                    out["cores/%s/%s" % (core, r)] = sha(self.read("cores/%s/%s" % (core, r)))
+                rel = os.path.relpath(os.path.join(dp, fn), cdir).replace(os.sep, "/")
+                r = "cores/%s/%s" % (core, rel)
+                if rel not in (sources.NAME, "stage.toml") and r not in m["files"].values():
+                    out[r] = sha(self.read(r))
         return out
 
     def read(self, rel):
@@ -860,7 +864,7 @@ class TestAdoption(unittest.TestCase):
         head = support.git(lg.root, "rev-parse", "HEAD")
         rc, d = lg.adopt("a")
         self.assertEqual(rc, 0, d)
-        self.assertEqual(lg.adopted_stage("a", d), before_a)                             # the real legacy stage, data_files included
+        self.assertEqual(lg.adopted_stage("a"), before_a)                             # the real legacy stage, data_files included
         self.assertEqual(d["data"]["data_files"], [{"path": "cores/a/rtl/a.uc", "stage": "host/a.uc", "sha256": sha(UC)}])
         self.assertEqual(lg.stage("b"), before_b)                                        # the other core: same inputs, same build path
         self.assertEqual((lg.rtl("a"), lg.rtl("b")), (rtl_a, rtl_b))                     # compile order
@@ -882,7 +886,8 @@ class TestAdoption(unittest.TestCase):
         self.assertTrue(lg.exists("cores/b/blocks.lock") and lg.exists("blocks.pin"))   # b still builds from them
         self.assertEqual(d["data"]["recovery"]["restore"], ["cores/a/blocks.lock", "cores/a/override/common/bus.v",
                                                             "cores/a/override/common/sub/extra.v"])
-        self.assertEqual(sorted(d["data"]["recovery"]["remove"]), sorted(d["data"]["writes"] + ["cores/a/" + sources.NAME, sources.NAME]))
+        self.assertEqual(sorted(d["data"]["recovery"]["remove"]),
+                         sorted(d["data"]["writes"] + ["cores/a/" + sources.NAME, "cores/a/stage.toml", sources.NAME]))
         self.assertFalse(any(s.endswith(" -- .") for s in d["next_steps"]))
         # the adopted core takes a managed update against the pristine base: upstream's distant edit merges with the override
         lg.commit("adopt core a")
@@ -905,7 +910,7 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(shared_of(d), {"cores/common/shared.v": (["b"], sources.NAME), "host/top.v": (["b"], sources.NAME)})
         self.assertEqual(d["data"]["under_history"], 2)
         self.assertEqual(d["data"]["writes"], [])
-        self.assertEqual(lg.adopted_stage("b", d), before_b)
+        self.assertEqual(lg.adopted_stage("b"), before_b)
         self.assertFalse(lg.exists("blocks.pin"))                                         # the last locked core: the pin goes too
         c2 = lg.commit("adopt b")
         snap = snapshot(lg.root)
@@ -937,6 +942,25 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(rc, 0, d)
         self.assertEqual(lg.read("host/top.v"), TOP_B)
         self.assertEqual([(f.to, f.from_) for f in lg.scope("b")["host/top"].files], [("host/top.v", "blocks/host/top/variants/b/top.v")])
+
+    def test_adopted_stage_from_disk_only(self):
+        lg = Legacy(self, b_variant=True)
+        before_a, before_b = lg.stage("a"), lg.stage("b")
+        rc, d = lg.adopt("a", "--map", "host/top.v=cores/a/host/top.v")
+        self.assertEqual(rc, 0, d)
+        with open(os.path.join(lg.root, "cores/a/stage.toml"), "rb") as f:
+            files = tomllib.load(f)["files"]
+        self.assertEqual(files, {"cores/common/bus.v": "cores/common/bus.v", "cores/common/shared.v": "cores/common/shared.v",
+                                 "cores/common/sub/extra.v": "cores/common/sub/extra.v", "host/run.tcl": "host/run.tcl",
+                                 "host/top.v": "cores/a/host/top.v"})
+        lg.commit("adopt a")
+        rc, d = lg.adopt("b")
+        self.assertEqual(rc, 0, d)
+        del d                                                                             # no command report
+        lg.commit("adopt b")
+        for p in (sources.NAME, "cores/a/" + sources.NAME, "cores/b/" + sources.NAME):    # no update history
+            os.remove(os.path.join(lg.root, *p.split("/")))
+        self.assertEqual((lg.adopted_stage("a"), lg.adopted_stage("b")), (before_a, before_b))
 
     def test_collision_asks_on_a_terminal(self):
         lg = Legacy(self, b_variant=True)
@@ -975,6 +999,22 @@ class TestAdoption(unittest.TestCase):
         cases.append((lg, "a", ("--map", "host/top.v=host/run.tcl"), 1, "map"))
         lg = Legacy(self)                                                                 # a mapping of a path the core does not stage
         cases.append((lg, "a", ("--map", "host/none.v=cores/a/none.v"), 2, "input"))
+        lg = Legacy(self)                                                                 # an ignored override: git cannot restore it
+        support.write(lg.root, ".gitignore", "build/\ncores/a/override/common/local.v\n")
+        lg.commit("ignore a local override")
+        support.write(lg.root, "cores/a/override/common/local.v", "module local; endmodule\n")
+        cases.append((lg, "a", (), 1, "untracked"))
+        lg = Legacy(self)                                                                 # a flagged lock: git restore may not bring it back
+        support.git(lg.root, "update-index", "--skip-worktree", "cores/a/blocks.lock")
+        cases.append((lg, "a", (), 1, "flagged"))
+        lg = Legacy(self)                                                                 # a new destination git ignores
+        support.write(lg.root, ".gitignore", "build/\ncores/common/sub/\n")
+        lg.commit("ignore cores/common/sub")
+        cases.append((lg, "a", (), 1, "ignored"))
+        lg = Legacy(self)                                                                 # a stage map that is there already
+        support.write(lg.root, "cores/a/stage.toml", "schema = 1\n")
+        lg.commit("a stage map")
+        cases.append((lg, "a", (), 1, "stage-map"))
         for lg, core, extra, want, cid in cases:
             snap = snapshot(lg.root)
             rc, d = lg.adopt(core, *extra)
