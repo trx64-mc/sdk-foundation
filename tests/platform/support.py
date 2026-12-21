@@ -93,7 +93,7 @@ def make_kit(store_dir, release, components, repository="trx64-mc/sdk-foundation
     """A made-up kit release in store_dir: the archive trx64-<release>.tar.gz and <release>.kit-index.json.
 
     components: {"group/name": {"files": {"file.v": b"..."}, "provides": [...], "needs": [...], "licence": "...",
-                                "notice": b"..." (optional, becomes NOTICE and licence_files)}}
+                                "notice": b"..." (optional: the file NOTICE, listed in files like any other and named by licence_files)}}
     Returns the KitIndex (kitindex.py). The commit is made up from the archive's bytes.
     """
     os.makedirs(store_dir, exist_ok=True)
@@ -101,16 +101,16 @@ def make_kit(store_dir, release, components, repository="trx64-mc/sdk-foundation
     for cid in sorted(components):
         c = components[cid]
         base = "blocks/%s/" % cid
-        files = []
-        for name in sorted(c.get("files", {})):
-            data = c["files"][name]
-            data = data if isinstance(data, bytes) else data.encode()
-            entries[base + name] = data
-            files.append({"path": base + name, "sha256": hashlib.sha256(data).hexdigest(), "mode": "100644"})
+        named = dict(c.get("files", {}))
         lic = []
         if "notice" in c:
-            entries[base + "NOTICE"] = c["notice"]
+            named["NOTICE"] = c["notice"]
             lic.append(base + "NOTICE")
+        files = []
+        for name in sorted(named):
+            data = named[name] if isinstance(named[name], bytes) else named[name].encode()
+            entries[base + name] = data
+            files.append({"path": base + name, "sha256": hashlib.sha256(data).hexdigest(), "mode": "100644"})
         comps.append({"id": cid, "summary": c.get("summary", cid), "licence": c.get("licence", "GPL-3.0-or-later"),
                       "licence_files": lic, "provides": c.get("provides", []), "needs": c.get("needs", []), "files": files})
     archive = "trx64-%s.tar.gz" % release

@@ -11,7 +11,7 @@ Replays project creation only (T342.01 §3); later changes go through the projec
     components = ["cpus/cpu-6502-skibo"]   # kit catalog ids
     app = "standard"               # standard | custom | none
     ci = "none"                    # none | github
-    git = true                     # git init and a first commit of the generated tree (never a remote, never a push)
+    git = true                     # git init of the new tree only: no commit, no remote, no push (the first commit is the developer's, T342.01 §3)
     kit = "kit-1.0.0"              # exact releases; sdk = "" when the project uses no TRX64 SDK
     sdk = "sdk-0.7.3"
     tools = "0.1.0"
@@ -57,6 +57,8 @@ def _one_of(d, k, allowed, default):
 
 
 def from_dict(d):
+    if not isinstance(d, dict):
+        raise InputError("answers: not a table")
     if d.get("schema") != SCHEMA:
         raise InputError("schema must be %d" % SCHEMA, field="schema")
     cid = d.get("id")

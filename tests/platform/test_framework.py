@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The shared framework of trx64mc-cli (MultiCore T342, F0): entry point, report, TOML, paths, the three file formats, the store."""
+import argparse
+import hashlib
 import json
 import os
+import tarfile
 import unittest
 
 import support
-from trx64mc import answers, kitindex, paths, sources, tomlio
+from trx64mc import answers, command, kitindex, paths, sources, tomlio
 from trx64mc.report import InputError
 from trx64mc.store import LocalStore, StoreError
 
@@ -35,13 +38,23 @@ class TestEntryPoint(unittest.TestCase):
         for c in COMMANDS:
             self.assertIn(c, out, c)
 
-    def test_stub_answers_not_implemented_as_json(self):
-        rc, out, err = support.run_cli(["doctor", "--json"])
-        self.assertEqual(rc, 1)
+    def test_a_stub_answers_not_implemented(self):
+        # a synthetic command, so this test does not depend on which package has delivered its commands
+        p = argparse.ArgumentParser()
+        command.add(p.add_subparsers(), "frob", "a made-up command", command.not_implemented("09", "Nobody"))
+        args = p.parse_args(["frob", "--json"])
+        r = args.handler(args)
+        self.assertEqual((r.exit_code(), r.to_dict()["schema"], r.to_dict()["command"], r.status), (1, 1, "frob", "failed"))
+        self.assertEqual(r.checks[0]["id"], "not-implemented")
+        self.assertIn("T342.09, Nobody", r.checks[0]["message"])
+
+    def test_json_report_on_stdout(self):
+        # any registered command: the report is JSON on stdout with the schema's keys, whatever its status
+        rc, out, err = support.run_cli(["outdated", "--json"])
         d = json.loads(out)
-        self.assertEqual((d["schema"], d["command"], d["status"]), (1, "doctor", "failed"))
-        self.assertEqual(d["checks"][0]["id"], "not-implemented")
-        self.assertIn("T342.01", d["checks"][0]["message"])
+        self.assertEqual(set(d), {"schema", "command", "status", "checks", "next_steps", "data"})
+        self.assertEqual((d["schema"], d["command"]), (1, "outdated"))
+        self.assertIn(rc, (0, 1, 2))
 
     def test_no_command_is_invalid_input(self):
         rc, out, err = support.run_cli([])
@@ -108,6 +121,20 @@ class TestSources(unittest.TestCase):
         with self.assertRaises(InputError):
             sources.load_all(root)
 
+    def test_malformed_shapes_are_input_errors(self):
+        src = {"id": "a/b", "release": "kit-1.0.0", "repository": "r", "commit": "a" * 40, "archive_sha256": "b" * 64, "file": 7}
+        for bad, field in (({"schema": 1, "source": 42}, "source"), ({"schema": 1, "source": [src]}, "file"), (42, None)):
+            with self.assertRaises(InputError, msg=repr(bad)) as e:
+                sources.from_dict(bad)
+            self.assertEqual(e.exception.field, field)
+
+    def test_malformed_toml_names_the_path(self):
+        root = support.tempdir(self)
+        p = support.write(root, sources.NAME, "schema = = 1\n")
+        with self.assertRaises(InputError) as e:
+            sources.load(p)
+        self.assertEqual(e.exception.path, p)
+
     def test_traversal_is_refused(self):
         with self.assertRaises(InputError):
             sources.from_dict(tomlio.loads(SOURCES_TOML.replace('to = "rtl', 'to = "../rtl')))
@@ -127,6 +154,10 @@ class TestAnswers(unittest.TestCase):
                 answers.from_dict({"schema": 1, "id": bad, "name": "n"})
             self.assertEqual(e.exception.field, "id")
 
+    def test_not_a_table(self):
+        with self.assertRaises(InputError):
+            answers.from_dict([])
+
     def test_unknown_target(self):
         with self.assertRaises(InputError) as e:
             answers.from_dict({"schema": 1, "id": "abc", "name": "n", "target": "mister"})
@@ -141,8 +172,13 @@ class TestKitAndStore(unittest.TestCase):
                                      "needs": ["clock:enable"], "notice": b"BSD-2-clause\n"}})
         self.assertEqual(kitindex.load(os.path.join(store, "kit-1.0.0.kit-index.json")), k)
         c = k.get("cpus/cpu-6502-skibo")
-        self.assertEqual([f.path for f in c.files], ["blocks/cpus/cpu-6502-skibo/cpu6502.v"])
+        self.assertEqual([f.path for f in c.files], ["blocks/cpus/cpu-6502-skibo/NOTICE", "blocks/cpus/cpu-6502-skibo/cpu6502.v"])
         self.assertEqual(c.licence_files, ["blocks/cpus/cpu-6502-skibo/NOTICE"])
+        # the notice is a file like any other: licence_files is a subset of files, and every digest is the digest of the archive's bytes
+        self.assertTrue(set(c.licence_files) <= {f.path for f in c.files})
+        with tarfile.open(os.path.join(store, k.archive)) as t:
+            for f in c.files:
+                self.assertEqual(hashlib.sha256(t.extractfile(f.path).read()).hexdigest(), f.sha256, f.path)
         self.assertTrue(LocalStore(store).fetch(k.archive, k.archive_sha256))
         # the same input gives the same archive bytes
         store2 = support.tempdir(self)
@@ -150,6 +186,20 @@ class TestKitAndStore(unittest.TestCase):
                                                                           "provides": ["cpu:6502"], "needs": ["clock:enable"],
                                                                           "notice": b"BSD-2-clause\n"}})
         self.assertEqual(k2.archive_sha256, k.archive_sha256)
+
+    def test_malformed_index_is_an_input_error(self):
+        store = support.tempdir(self)
+        k = support.make_kit(store, "kit-1.0.0", {"io/x": {"files": {"x.v": "x\n"}}})
+        d = kitindex.to_dict(k)
+        for comps in ([1], 7, [{"id": "io/x", "licence": "l", "files": [3]}]):
+            with self.assertRaises(InputError, msg=repr(comps)):
+                kitindex.from_dict(dict(d, components=comps))
+        with self.assertRaises(InputError):
+            kitindex.from_dict([])
+        p = support.write(store, "broken.json", "{")
+        with self.assertRaises(InputError) as e:
+            kitindex.load(p)
+        self.assertEqual(e.exception.path, p)
 
     def test_store_refuses_a_changed_byte(self):
         store = support.tempdir(self)

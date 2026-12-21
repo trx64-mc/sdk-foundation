@@ -65,12 +65,23 @@ def _req(d, k, where, typ=str):
     return v
 
 
+def _tables(v, k, where):
+    """A list of tables (TOML array of tables); anything else is invalid input."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, dict) for x in v):
+        raise InputError("%s: %s must be an array of tables" % (where, k), field=k)
+    return v
+
+
 def from_dict(d, where=NAME):
+    if not isinstance(d, dict):
+        raise InputError("%s: not a table" % where)
     if d.get("schema") != SCHEMA:
         raise InputError("%s: schema must be %d" % (where, SCHEMA), field="schema")
     out = Sources()
     seen = {}
-    for i, s in enumerate(d.get("source", [])):
+    for i, s in enumerate(_tables(d.get("source"), "source", where)):
         w = "%s source[%d]" % (where, i)
         sid = _req(s, "id", w)
         if not ID.match(sid):
@@ -82,7 +93,7 @@ def from_dict(d, where=NAME):
         if not SHA256.match(ash):
             raise InputError("%s: archive_sha256 must be 64 hex digits" % w, field="archive_sha256")
         src = Source(sid, _req(s, "release", w), _req(s, "repository", w), commit, ash)
-        for j, f in enumerate(s.get("file", [])):
+        for j, f in enumerate(_tables(s.get("file"), "file", w)):
             wf = "%s file[%d]" % (w, j)
             frm = check_rel(_req(f, "from", wf), "from")
             to = check_rel(_req(f, "to", wf), "to")

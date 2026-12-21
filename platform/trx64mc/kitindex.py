@@ -11,7 +11,9 @@ names the archive by sha256, so a project can verify any pristine base it needs 
                      "files": [{"path": "blocks/cpus/cpu-6502-skibo/cpu6502.v", "sha256": "<64 hex>", "mode": "100644"}],
                      ... further fields of T342.02 §3 (targets, interfaces, clocks, resets, examples) are kept as they come}]}
 
-This module checks the shape only. Catalog rules (missing notice, cycles, duplicate destinations, ambiguity) are T342.02's.
+Every notice is a file like any other: listed once in files with its sha256 and mode, so it can be verified and imported with the code;
+licence_files names the subset of files that are notices (the invariant is checked by T342.02). This module checks the shape only. Catalog
+rules (missing notice, cycles, duplicate destinations, ambiguity) are T342.02's.
 """
 import json
 from dataclasses import dataclass, field
@@ -67,6 +69,14 @@ def _str(d, k, where):
     return v
 
 
+def _list(v, k, where, typ):
+    if v is None:
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, typ) for x in v):
+        raise InputError("%s: %s must be a list of %s" % (where, k, "objects" if typ is dict else typ.__name__ + "s"), field=k)
+    return v
+
+
 def _strs(d, k, where):
     v = d.get(k, [])
     if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
@@ -78,6 +88,8 @@ BASE_KEYS = {"id", "summary", "licence", "licence_files", "provides", "needs", "
 
 
 def from_dict(d):
+    if not isinstance(d, dict):
+        raise InputError("kit index: not an object")
     if d.get("schema") != SCHEMA:
         raise InputError("kit index: schema must be %d" % SCHEMA, field="schema")
     commit = _str(d, "commit", "kit index")
@@ -87,7 +99,7 @@ def from_dict(d):
     if not SHA256.match(ash):
         raise InputError("kit index: archive_sha256 must be 64 hex digits", field="archive_sha256")
     comps, ids = [], set()
-    for i, c in enumerate(d.get("components", [])):
+    for i, c in enumerate(_list(d.get("components"), "components", "kit index", dict)):
         w = "kit index component[%d]" % i
         cid = _str(c, "id", w)
         if not SOURCE_ID.match(cid) or cid.startswith("template:"):
@@ -96,7 +108,7 @@ def from_dict(d):
             raise InputError("%s: id %s twice" % (w, cid), field="id")
         ids.add(cid)
         files = []
-        for j, f in enumerate(c.get("files", [])):
+        for j, f in enumerate(_list(c.get("files"), "files", w, dict)):
             p = check_rel(_str(f, "path", "%s file[%d]" % (w, j)), "path")
             sh = _str(f, "sha256", "%s file[%d]" % (w, j))
             if not SHA256.match(sh):
@@ -124,8 +136,13 @@ def to_dict(k):
 
 
 def load(path):
+    """The index of a file; malformed JSON is invalid input (report.InputError naming the path), not a traceback."""
     with open(path, encoding="utf-8") as f:
-        return from_dict(json.load(f))
+        try:
+            d = json.load(f)
+        except json.JSONDecodeError as e:
+            raise InputError("%s is not valid JSON: %s" % (path, e), path=path)
+    return from_dict(d)
 
 
 def dumps(k):

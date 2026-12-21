@@ -11,12 +11,18 @@ import re
 import tempfile
 import tomllib
 
+from .report import InputError
+
 _BARE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 def load(path):
+    """The TOML of a file; malformed TOML is invalid input (report.InputError naming the path), not a traceback."""
     with open(path, "rb") as f:
-        return tomllib.load(f)
+        try:
+            return tomllib.load(f)
+        except tomllib.TOMLDecodeError as e:
+            raise InputError("%s is not valid TOML: %s" % (path, e), path=path)
 
 
 def loads(text):
