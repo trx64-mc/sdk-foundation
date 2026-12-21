@@ -208,6 +208,24 @@ def _parse_provides(items):
     return out
 
 
+def _config_provides(path):
+    """trx64.toml's [[provides]]: tables with an id, and major and minor (integers) both or neither. Anything else is an InputError."""
+    items = tomlio.load(path).get("provides", [])
+    if not isinstance(items, list):
+        raise InputError("trx64.toml: provides is not an array of tables ([[provides]])", field="provides", path="trx64.toml")
+    out = []
+    for n, t in enumerate(items):
+        field = "provides[%d]" % n
+        if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
+            raise InputError("trx64.toml: %s is not a table with an id" % field, field=field, path="trx64.toml")
+        rev = (t.get("major"), t.get("minor"))
+        if rev != (None, None) and not all(type(v) is int and v >= 0 for v in rev):
+            raise InputError("trx64.toml: %s (%s): major and minor must both be integers from 0, or both be left out" % (field, t["id"]),
+                             field=field, path="trx64.toml")
+        out.append({"id": t["id"], "major": rev[0], "minor": rev[1]})
+    return out
+
+
 def _requirements(rel, release):
     """03's requirements of an SDK release, from <release>.requirements.toml in the store folder; None when the file is missing (a legacy
     release, compatibility unknown). A present file that sdk.requirements refuses raises its InputError (exit 2)."""
@@ -250,7 +268,8 @@ def pinned_requirements(root, rel):
     """03's requirements of the SDK sdk.pin names (<release>.requirements.toml in the store), checked for each SDK consumer against what
     it can use now, by the rule of the update plan (Plan.provided: its own scope, the shared scope, trx64.toml [[provides]]). Read by
     `outdated` and by 01's `doctor` (coordination §3). [(status, message)]: none without sdk.pin; NOTICE for a legacy release (no
-    requirements file) or a provider whose index the store lacks; FAILED for a gap or a requirements file sdk.requirements refuses."""
+    requirements file) or a provider whose index the store lacks; FAILED for a gap or a requirements file sdk.requirements refuses.
+    A malformed trx64.toml [[provides]] raises InputError."""
     p = os.path.join(root, PIN)
     if not os.path.isfile(p):
         return []
@@ -744,9 +763,7 @@ class Plan:
                     unknown.append(src.id)
         cfg = os.path.join(self.root, "trx64.toml")
         if os.path.isfile(cfg):
-            for t in tomlio.load(cfg).get("provides", []):
-                if isinstance(t, dict) and isinstance(t.get("id"), str):
-                    out.append({"id": t["id"], "major": t.get("major"), "minor": t.get("minor")})
+            out += _config_provides(cfg)
         return out, unknown
 
     def check_requirements(self, named):

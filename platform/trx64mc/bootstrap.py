@@ -840,7 +840,9 @@ def _doctor_caches(r, root, store):
     try:            # 04's check of the pinned SDK (03's sdk.requirements and sdk.check, the update plan's per-core rule), as `outdated`
         found = updates.pinned_requirements(root, updates.Releases(store))
     except (InputError, OSError) as e:
-        found = [(FAILED, "the pinned SDK's requirements cannot be checked: %s" % e)]
+        r.check("sdk-requirements", FAILED, "the pinned SDK's requirements cannot be checked: %s" % e,
+                path=getattr(e, "path", None) or "sdk.pin", field=getattr(e, "field", None))
+        return
     for status, message in found:
         r.check("sdk-requirements", status, message, path="sdk.pin")
 

@@ -448,6 +448,24 @@ class TestUpdates(unittest.TestCase):
                 self.assertIn(text, found[0]["message"])
         self.assertEqual(fx.snapshot(), before)
 
+    def test_malformed_config_provides(self):
+        """A malformed trx64.toml provides is a structured error naming file and field in outdated and doctor, never a traceback."""
+        fx = Fixture(self)
+        requirements(fx.store, {"sdk-1.0.0": [{"id": "test:display", "major": 1, "min_minor": 1}]})
+        fork = '[fork]\ncores = ["demo"]\n'
+        cases = (("provides = 1\n" + fork, "provides"), ("provides = [1]\n" + fork, "provides[0]"),
+                 (fork + "[[provides]]\nmajor = 1\n", "provides[0]"),
+                 (fork + '[[provides]]\nid = "a:b"\n[[provides]]\nid = "test:display"\nmajor = "1"\nminor = 1\n', "provides[1]"))
+        for text, field in cases:
+            support.write(fx.root, "trx64.toml", text)
+            for command, code, status in (("outdated", 2, "invalid"), ("doctor", 1, "failed")):
+                with self.subTest(command=command, text=text):
+                    rc, out, err = support.run_cli([command, "--json", "--root", fx.root, "--store", fx.store])
+                    self.assertNotIn("Traceback", err)
+                    self.assertEqual(rc, code, out + err)
+                    self.assertIn((status, "trx64.toml", field),
+                                  [(c["status"], c.get("path"), c.get("field")) for c in json.loads(out)["checks"]], out)
+
     def test_candidate_pin_passes_sdk_restore_checks(self):
         fx = Fixture(self)
         self.assertEqual(updates.pin_problem(pin_text("sdk-1.0.0")), None)
