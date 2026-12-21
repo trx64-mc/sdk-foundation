@@ -23,16 +23,12 @@ static const char *COR = "/usb0/cores/test.cor", *FILE_ = "/usb0/cores/test/ui.t
 static const char *A = "0123456789abcdef0123456789abcdef", *B = "fedcba9876543210fedcba9876543210";
 
 // ---- the thread: sleep_ms of the token task ends when step() says so
-static std::mutex g_mx;
-static std::condition_variable g_cv;
+// Never destroyed: the token task waits on them for good when main returns, and glibc's pthread_cond_destroy at exit waits for every waiter, so
+// a static condition variable hangs the test after DONE on Linux (not on macOS, where destroy returns EBUSY).
+static std::mutex &g_mx = *new std::mutex;
+static std::condition_variable &g_cv = *new std::condition_variable;
 static int g_go, g_round;                    // rounds asked for, rounds begun (a sleep entered: the round before it is done)
 static std::thread::id g_bg;
-// Each uiapp_init starts a token task, and the board's never ends, so the thread of an earlier scenario is still there. g_gen names the current
-// one; a thread of an older generation parks for good in pl_sleep, so it neither counts rounds nor reads the file nor spins on the locks
-// (it did: its sleep returned at once, and on a 2-vCPU runner the test hung).
-static int g_gen;
-static thread_local int t_gen = -1;          // -1: not a token task (the UI thread)
-static std::condition_variable g_park;       // never notified
 static bool on_bg() { return std::this_thread::get_id() == g_bg; }
 static void step()
 {
@@ -59,7 +55,7 @@ struct LoadFs : FakeFs {
     }
 };
 
-static std::mutex g_sect;
+static std::mutex &g_sect = *new std::mutex;
 static bool g_ui = true, g_tasks = true;
 static MenuCtl *g_m;
 static void pl_lock(void) { g_sect.lock(); }
@@ -67,24 +63,19 @@ static void pl_unlock(void) { g_sect.unlock(); }
 static bool pl_ui(void) { return g_ui; }
 static void pl_sleep(int)
 {
-    if (t_gen < 0) return;
+    if (!on_bg()) return;
     std::unique_lock<std::mutex> l(g_mx);
-    if (t_gen == g_gen) {
-        const int r = ++g_round;
-        g_cv.notify_all();
-        g_cv.wait(l, [&] { return g_go >= r || t_gen != g_gen; });
-    }
-    if (t_gen != g_gen) g_park.wait(l, [] { return false; });
+    const int r = ++g_round;
+    g_cv.notify_all();
+    g_cv.wait(l, [&] { return g_go >= r; });
 }
 static int pl_entropy(uint8_t *o, int n) { for (int i = 0; i < n && i < 12; i++) o[i] = (uint8_t)(i * 7 + 3); return n < 12 ? n : 12; }
 static bool pl_background(const char *, void (*body)(void))
 {
     if (!g_tasks) return false;
     std::unique_lock<std::mutex> l(g_mx);
-    const int gen = ++g_gen;
     g_round = g_go = 0;
-    g_cv.notify_all();                       // an older task waiting in pl_sleep sees its generation is gone and parks
-    std::thread t([body, gen] { { std::unique_lock<std::mutex> l2(g_mx); t_gen = gen; g_bg = std::this_thread::get_id(); } body(); });
+    std::thread t([body] { { std::unique_lock<std::mutex> l2(g_mx); g_bg = std::this_thread::get_id(); } body(); });
     t.detach();                              // like the board's: it never ends
     if (!g_cv.wait_for(l, std::chrono::seconds(5), [] { return g_round == 1; })) {
         printf("FAIL the token task did not start\n");
