@@ -35,7 +35,24 @@ from .store import LocalStore, StoreError
 PACKAGE, OWNER = "04", "Claude"
 PIN = "sdk.pin"
 UNRESOLVED_OPS = (("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"),
-                  ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or am"), ("BISECT_LOG", "a bisect"))
+                  ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or am"), ("BISECT_LOG", "a bisect"),
+                  ("sequencer", "a cherry-pick or revert sequence"))
+SCOPE_FILE = re.compile(r"^(cores/[^/]+/)?" + re.escape(sources.NAME) + "$")
+
+
+def _reserved(path):
+    """sdk.pin and the scope files have one owner, the update itself: never a component's destination."""
+    return path == PIN or bool(SCOPE_FILE.match(path))
+
+
+def _link_on_path(root, path):
+    """The first part of path (under root) that is a symbolic link, or None."""
+    cur = root
+    for i, part in enumerate(path.split("/")):
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur):
+            return "/".join(path.split("/")[:i + 1])
+    return None
 
 
 def register(sub):
@@ -177,9 +194,15 @@ def _requirements(rel, release):
         return None
 
 
-def _gaps(required, provided):
+def _gaps(req, provided):
+    """03's check of one requirement. sdk.check refuses duplicate provider ids, so it gets one entry for req's id: the highest revision
+    within req's major (any entry when none has that major)."""
     from . import sdk
-    return sdk.check(required, provided)
+    have = [p for p in provided if p["id"] == req["id"]]
+    if len(have) > 1:
+        have = [p for p in have if p.get("major") is not None and p.get("major") == req.get("major")] or have
+        have = [max(have, key=lambda p: (isinstance(p.get("minor"), int), p.get("minor") or 0))]
+    return sdk.check([req], have)
 
 
 # ---------------------------------------------------------------------------------------------------------------- git
@@ -197,8 +220,27 @@ def _tracked(root):
     return set(p.decode("utf-8", "replace") for p in r.stdout.split(b"\0") if p)
 
 
-def precondition(root):
-    """The reasons an update may not write (T342.04 §3 Git precondition); empty = clean committed worktree."""
+def _ignored(root, paths):
+    """The paths of the list git ignores (git check-ignore); empty outside a worktree."""
+    if not paths:
+        return set()
+    r = subprocess.run(["git", "-C", root, "check-ignore", "-z", "--stdin"], input="".join(p + "\0" for p in paths).encode(),
+                       capture_output=True)
+    return set(p.decode("utf-8", "replace") for p in r.stdout.split(b"\0") if p) if r.returncode in (0, 1) else set()
+
+
+def _managed(root):
+    """The paths an update may write that git already tracks: sdk.pin, the scope files and every recorded destination."""
+    out = {PIN}
+    for p, s in sources.load_all(root).items():
+        out.add(_rel(root, p))
+        out.update(f.to for src in s.sources for f in src.files)
+    return out
+
+
+def precondition(root, managed=()):
+    """The reasons an update may not write (T342.04 §3 Git precondition); empty = clean committed worktree. managed: paths that must
+    not be flagged skip-worktree or assume-unchanged (git status would not show their changes)."""
     top = _git(root, "rev-parse", "--show-toplevel")
     if top.returncode:
         return ["%s is not inside a git worktree: managed updates need one (git init, then commit the project)" % root]
@@ -215,6 +257,12 @@ def precondition(root):
         probs.append("git status failed at %s: %s" % (top, st.stderr.strip()))
     elif st.stdout.strip():
         probs.append("the working tree is not clean (git status --porcelain=v1 --untracked-files=all at %s):\n%s" % (top, st.stdout.rstrip()))
+    if managed:
+        ls = _git(root, "ls-files", "-v", "-z").stdout.split("\0")
+        flagged = sorted(e[2:] for e in ls if len(e) > 2 and (e[0] == "S" or e[0].islower()) and e[2:] in managed)
+        if flagged:
+            probs.append("managed paths are flagged skip-worktree or assume-unchanged, so git status cannot show their changes: %s "
+                         "(clear it with git update-index --no-skip-worktree --no-assume-unchanged)" % ", ".join(flagged))
     return probs
 
 
@@ -447,6 +495,7 @@ class Plan:
         self.owners = {f.to: (p, src.id) for p, s in self.scopes.items() for src in s.sources for f in src.files}
         self.changes, self.blocks, self.notices, self.selections, self.required, self.notes = [], [], [], [], [], []
         self.pin = self.pin_from = self.pin_to = None
+        self.ids = []
         self.sdk_unknown = False
         self.sdk_requirements = None
         self._dest = {}
@@ -473,8 +522,15 @@ class Plan:
             c.conflict("overlap", "also written by %s (one owner per destination)" % self._dest[path])
             return c
         self._dest[path] = selection
+        if _reserved(path):
+            c.conflict("reserved", "sdk.pin and the trx64.sources.toml files are written by the update itself, never by a component")
+            return c
         if path in self.owners and self.owners[path] != owner:
             c.conflict("owned", "already owned by %s in %s" % (self.owners[path][1], _rel(self.root, self.owners[path][0])))
+            return c
+        link = _link_on_path(self.root, path)
+        if link:
+            c.conflict("link", "%s is a symbolic link: an update never writes through a link" % link)
             return c
         c.local, c.local_mode, problem = _local(self.root, path)
         if problem:
@@ -556,8 +612,6 @@ class Plan:
         self.new_scopes[scope_p].sources[i] = new
         self.changed_scopes.add(scope_p)
         sel["provenance"] = sources.to_dict(Sources([new]))["source"][0]
-        if base_comp is not None and sorted(base_comp.provides) != sorted(comp.provides):
-            sel["provides_changed"] = True
 
     # -- the SDK
     def plan_sdk(self):
@@ -582,7 +636,8 @@ class Plan:
 
     # -- requirements and the additions they need
     def provided(self):
-        out = []
+        """The services the project provides after the plan, and the ids of tracked components whose index the store does not hold."""
+        out, unknown = [], []
         for s in self.new_scopes.values():
             for src in s.sources:
                 if src.id.startswith("template:"):
@@ -591,68 +646,104 @@ class Plan:
                 c = idx.get(src.id) if idx else None
                 if c:
                     out += _parse_provides(c.provides)
+                elif src.id not in unknown:
+                    unknown.append(src.id)
         cfg = os.path.join(self.root, "trx64.toml")
         if os.path.isfile(cfg):
             for t in tomlio.load(cfg).get("provides", []):
                 if isinstance(t, dict) and isinstance(t.get("id"), str):
                     out.append({"id": t["id"], "major": t.get("major"), "minor": t.get("minor")})
-        return out
+        return out, unknown
 
     def check_requirements(self, named):
-        """The SDK's service requirements against the providers after the plan. Returns the accepted additions [(KitIndex, Component)]
-        and the named ids they consumed."""
-        sdk_release = self.pin_to or _current_sdk(self.root)
-        changed = self.pin is not None or any(s.get("provides_changed") for s in self.selections)
-        if not sdk_release or not changed:
+        """The requirements of the new SDK against the providers after the plan. Candidates are the newest release of every untracked
+        component and the newer release of every tracked one. Returns the accepted additions [((KitIndex, Component), requirement)] and
+        the named ids they consumed."""
+        if self.pin is None:
             return [], set()
-        reqs = _requirements(self.rel, sdk_release)
+        reqs = _requirements(self.rel, self.pin_to)
         self.sdk_requirements = reqs
         if reqs is None:
             self.sdk_unknown = True
             self.notice("sdk-requirements", "%s: compatibility unknown (no requirements metadata), manual review of the services it needs"
-                        % sdk_release)
+                        % self.pin_to)
             return [], set()
-        provided = self.provided()
-        tracked = set(self.tracked_ids())
-        newest = self.rel.newest_components()
+        provided, unknown = self.provided()
+        tracked = {src.id: src for s in self.scopes.values() for src in s.sources}
+        offers = []
+        for cid, (k, c) in sorted(self.rel.newest_components().items()):
+            if cid.startswith("templates/"):
+                continue
+            if cid in tracked:
+                found = self.rel.newest(tracked[cid])
+                if not found:
+                    continue
+                k, c = found
+            offers.append((k, c))
         accepted, used = [], set()
         for req in reqs:
-            if not _gaps([req], provided):
+            gap = _gaps(req, provided)
+            if not gap:
                 continue
-            cands = [(k, c) for cid, (k, c) in sorted(newest.items())
-                     if cid not in tracked and not cid.startswith("templates/") and not _gaps([req], _parse_provides(c.provides))]
+            cands = [(k, c) for k, c in offers if not _gaps(req, _parse_provides(c.provides))]
             chosen = [kc for kc in cands if kc[1].id in named]
-            gap = _gaps([req], provided)
             if len(chosen) == 1:
                 accepted.append((chosen[0], req))
                 used.add(chosen[0][1].id)
                 provided += _parse_provides(chosen[0][1].provides)
+            elif unknown:
+                self.notice("provider-unknown", "%s requires %s; the store holds no index of %s, so what they provide is unknown: review "
+                            "it by hand" % (self.pin_to, _req_text(req), ", ".join(unknown)))
             elif len(cands) == 1:
                 k, c = cands[0]
-                self.required.append({"id": c.id, "release": k.release, "requirement": req, "gap": gap})
+                what = ("its newer release %s" if c.id in tracked else "%s") % k.release
+                self.required.append({"id": c.id, "release": k.release, "requirement": req, "gap": gap,
+                                      "reason": "%s provides %s" % (what, _req_text(req))})
                 self.block("requires", "%s requires %s; %s (%s) provides it: name it in the selection to accept it"
-                           % (sdk_release, _req_text(req), c.id, k.release))
+                           % (self.pin_to, _req_text(req), c.id, what))
             elif cands:
                 self.block("ambiguous", "%s requires %s; several components provide it: %s. Name one in the selection"
-                           % (sdk_release, _req_text(req), ", ".join(c.id for _, c in cands)))
+                           % (self.pin_to, _req_text(req), ", ".join(c.id for _, c in cands)))
             else:
-                self.block("gap", "%s requires %s; the project and the store provide no match (%s)" % (sdk_release, _req_text(req), gap))
+                self.block("gap", "%s requires %s; the project and the store provide no match (%s)" % (self.pin_to, _req_text(req), gap))
         return accepted, used
 
-    def plan_addition(self, idx, cid, reason):
+    def plan_addition(self, idx, cid, reason, named):
+        """Import cid with what it needs (02's resolve). A needed component the selection does not name is never written: it blocks as
+        required, like the direct provider. An ambiguity one named or tracked choice settles is bound to it. Returns the named ids used."""
         from . import gateware
+        tracked = set(self.tracked_ids())
         try:
             ip = gateware.resolve(idx, [cid], None, "")
+            bind = {}
+            for a in ip.ambiguities:
+                pick = set(a.get("choices", ())) & (named | tracked) if isinstance(a, dict) else set()
+                if len(pick) == 1:
+                    bind[a["need"]] = pick.pop()
+            if bind:
+                ip = gateware.resolve(idx, [cid], bind, "")
         except NotImplementedError:
-            return self.block("resolve", "%s cannot be planned: gateware.resolve (T342.02) is not delivered" % cid)
+            self.block("resolve", "%s cannot be planned: gateware.resolve (T342.02) is not delivered" % cid)
+            return set()
+        except InputError as e:
+            self.block("resolve", "%s: %s" % (cid, e))
+            return set()
         for a in ip.ambiguities:
-            self.block("ambiguous", "%s: %s" % (cid, a))
+            self.block("ambiguous", "%s needs %s; several components provide it: %s. Name one in the selection"
+                       % (a.get("component"), a.get("need"), ", ".join(a.get("choices", ()))) if isinstance(a, dict) else "%s: %s" % (cid, a))
         for n in ip.notes:
             self.notes.append(str(n))
-        tracked = set(self.tracked_ids())
+        used = set()
         for pc in ip.components:
             if pc.id in tracked:
                 continue
+            if pc.id != cid:
+                if pc.id not in named:
+                    self.required.append({"id": pc.id, "release": pc.release, "requirement": None, "gap": None,
+                                          "reason": "%s needs it" % cid})
+                    self.block("requires", "%s needs %s (%s): name it in the selection to accept it" % (cid, pc.id, pc.release))
+                    continue
+                used.add(pc.id)
             scope_p = _scope_path(self.root, pc.scope)
             try:
                 data = _read_archive(self.rel.store, pc.archive, pc.archive_sha256, [f.from_ for f in pc.files])
@@ -671,8 +762,21 @@ class Plan:
             self.new_scopes.setdefault(scope_p, Sources()).sources.append(src)
             self.changed_scopes.add(scope_p)
             self.selections.append({"id": pc.id, "scope": _rel(self.root, scope_p), "from": None, "to": pc.release,
-                                    "requested": pc.id == cid, "added_for": reason,
+                                    "requested": pc.id == cid, "added_for": reason if pc.id == cid else "%s needs it" % cid,
                                     "provenance": sources.to_dict(Sources([src]))["source"][0]})
+        return used
+
+    def finish(self):
+        """Checks over the whole plan: a destination git ignores would be written and recorded but never committed; a scope file git
+        does not track could not be restored."""
+        adds = [c for c in self.changes if c.action != "conflict" and c.result is not None and (c.local is None or c.untracked)]
+        ignored = _ignored(self.root, [c.path for c in adds])
+        for c in adds:
+            if c.path in ignored:
+                c.conflict("ignored", "git ignores this path: the file would be written and recorded but never committed")
+        for p in sorted(self.changed_scopes):
+            if os.path.exists(p) and self.tracked is not None and _rel(self.root, p) not in self.tracked:
+                self.block("scope", "%s is not tracked by git, so git could not restore it" % _rel(self.root, p), _rel(self.root, p))
 
     # -- output
     def scope_files(self):
@@ -741,12 +845,14 @@ def make_plan(root, rel, ids):
         for sp, i, src in matches:
             p.plan_source(sp, i, src)
     accepted, used = p.check_requirements(named)
+    for (idx, comp), req in accepted:
+        used |= p.plan_addition(idx, comp.id, "provides %s for %s" % (_req_text(req), p.pin_to), named)
     stray = sorted(named - used)
     if stray:
         raise InputError("%s: not tracked by this project and not needed by the plan (import it with `trx64mc-cli add`)" % ", ".join(stray),
                          field="ID")
-    for (idx, comp), req in accepted:
-        p.plan_addition(idx, comp.id, "provides %s for %s" % (_req_text(req), p.pin_to or "the SDK"))
+    p.finish()
+    p.ids = list(ids)
     return p
 
 
@@ -786,7 +892,7 @@ def _render(plan, r, full=False):
                "the update; or detach the component (trx64mc-cli detach ID). Nothing was written")
     if plan.required:
         r.step("to accept the required additions: trx64mc-cli update %s" % " ".join(
-            [s["id"] for s in plan.selections if s["requested"]] + [a["id"] for a in plan.required]))
+            plan.ids + [a["id"] for a in plan.required if a["id"] not in plan.ids]))
 
 
 def _recovery_steps(r, rec):
@@ -808,7 +914,7 @@ def _apply(root, plan, r):
             cur = c.path
             full = contained(root, c.path)
             if c.result is None:
-                _delete_file(full)
+                os.unlink(full)
             else:
                 _write_file(full, c.result, c.result_mode)
             written.append(c.path)
@@ -935,17 +1041,15 @@ def _update(args):
             r.check("nothing-selected", NOTICE, "nothing selected, nothing written")
             return r
     if not args.dry_run:
-        probs = precondition(root)
+        probs = precondition(root, _managed(root))
         if probs:
             _precondition_report(r, probs)
             return r
     plan = make_plan(root, rel, ids)
-    while interactive and plan.required and not args.dry_run:
-        take = [a["id"] for a in plan.required if _yes("%s also needs %s (%s). Take it?" % (" ".join(ids), a["id"], _req_text(a["requirement"])))]
-        if len(take) != len(plan.required) or any(t in ids for t in take):
-            break
-        ids += take
-        plan = make_plan(root, rel, ids)
+    if interactive and plan.required and not args.dry_run:          # one re-plan with what the developer accepts
+        take = [a["id"] for a in plan.required if _yes("%s also needs %s (%s). Take it?" % (" ".join(ids), a["id"], a["reason"]))]
+        if take:
+            plan = make_plan(root, rel, ids + take)
     _render(plan, r)
     if plan.blocked or args.dry_run:
         if not plan.blocked:
@@ -954,10 +1058,11 @@ def _update(args):
     if plan.empty:
         r.check("up-to-date", OK, "nothing to change")
         return r
+    if not interactive and not args.non_interactive:
+        r.check("confirm", NOTICE, "stdin is not a terminal, so nothing was written: rerun with --non-interactive to apply this plan")
+        return r
     if interactive:
-        emit_plan = Report("update")
-        _render(plan, emit_plan)
-        for c in emit_plan.checks:
+        for c in r.checks:
             say("%-7s %s%s: %s" % (c["status"], c["id"], " (%s)" % c["path"] if c.get("path") else "", c["message"]))
         if not _yes("Apply this plan?"):
             r.check("declined", NOTICE, "the plan was declined; nothing written")
@@ -1003,8 +1108,14 @@ def apply_import(root, plan, store):
             except InputError as e:
                 r.check("path", FAILED, "%s: %s" % (pc.id, e), path=f.to)
                 continue
+            link = _link_on_path(root, f.to)
             if f.to in seen:
                 r.check("overlap", FAILED, "%s and %s both write %s" % (seen[f.to], pc.id, f.to), path=f.to)
+            elif _reserved(f.to):
+                r.check("reserved", FAILED, "%s: sdk.pin and the trx64.sources.toml files are never a component's destination" % pc.id,
+                        path=f.to)
+            elif link:
+                r.check("link", FAILED, "%s: %s is a symbolic link; an import never writes through a link" % (pc.id, link), path=f.to)
             elif f.to in owners:
                 r.check("owned", FAILED, "%s is already owned by %s" % (f.to, owners[f.to][1]), path=f.to)
             elif os.path.lexists(full):
@@ -1013,6 +1124,11 @@ def apply_import(root, plan, store):
             writes.append((f.to, full, b, f.mode))
         new_scopes.setdefault(scope_p, copy.deepcopy(existing)).sources.append(
             Source(pc.id, pc.release, pc.repository, pc.commit, pc.archive_sha256, [SourceFile(f.from_, f.to, f.sha256, f.mode) for f in pc.files]))
+    for p in sorted(new_scopes) if r.status != FAILED else ():      # validate the provenance before the first write, as sources.write would
+        try:
+            sources.from_dict(sources.to_dict(new_scopes[p]), where=_rel(root, p))
+        except InputError as e:
+            r.check("provenance", FAILED, str(e), path=e.path or _rel(root, p))
     r.data = {"plan": [{"id": pc.id, "release": pc.release, "scope": pc.scope, "requested": pc.requested,
                         "files": [f.to for f in pc.files]} for pc in plan.components], "written": []}
     if r.status == FAILED:
@@ -1028,8 +1144,13 @@ def apply_import(root, plan, store):
             cur = _rel(root, p)
             sources.write(p, new_scopes[p])
             r.data["written"].append(cur)
-    except OSError as e:
-        r.check("write", FAILED, "the import stopped at %s: %s; remove the files listed in data.written by hand" % (cur, e), path=cur)
+    except (OSError, InputError) as e:
+        r.check("write", FAILED, "the import stopped at %s: %s" % (cur, e), path=cur)
+        existed = [_rel(root, p) for p in sorted(new_scopes) if p in scopes]
+        r.step("remove the files this import created (data.written; each checked first): " + " ".join(
+            shlex.quote(w) for w in r.data["written"] if w not in existed))
+        if existed:
+            r.step("restore the scope files it changed: git restore --source=HEAD --worktree -- " + " ".join(shlex.quote(w) for w in existed))
         return r
     r.check("imported", OK, "%d components, %d files" % (len(plan.components), len(writes)))
     return r
