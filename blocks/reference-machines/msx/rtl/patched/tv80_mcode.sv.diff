@@ -1,0 +1,102 @@
+--- a/peripheral/CPU/tv80_mcode.sv
++++ b/tv80_mcode.sv
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (modification notice, Wallner's licence): the 44 outputs declared logic (Vivado refuses a bare output driven in an always block); see tv80_mcode.sv.diff
+ //
+ // Z80 compatible microprocessor core
+ //
+@@ -94,50 +95,50 @@
+     output logic  [3:0] IncDec_16,                                          // BC,DE,HL,SP   0 is inc
+     output logic        Read_To_Reg,
+     output logic        Read_To_Acc,
+-    output        [3:0] Set_BusA_To,                                        // B,C,D,E,H,L,DI/DB,A,SP(L),SP(M),0,F
+-    output        [3:0] Set_BusB_To,                                        // B,C,D,E,H,L,DI,A,SP(L),SP(M),1,F,PC(L),PC(M),0
+-    output        [3:0] ALU_Op,                                             // ADD, ADC, SUB, SBC, AND, XOR, OR, CP, ROT, BIT, SET, RES, DAA, RLD, RRD, None
+-    output              ALU_cpi,                                            // for undoc XY-Flags
+-    output              Save_ALU,
+-    output              PreserveC,
+-    output              Arith16,
+-    output        [2:0] Set_Addr_To,                                        // aNone,aXY,aIOA,aSP,aBC,aDE,aZI
+-    output              IORQ,
+-    output              Jump,
+-    output              JumpE,
+-    output              JumpXY,
+-    output              Call,
+-    output              RstP,
+-    output              LDZ,
+-    output              LDW,
+-    output              LDSPHL,
+-    output        [2:0] Special_LD,                                         // A,I;A,R;I,A;R,A;None
+-    output              ExchangeDH,
+-    output              ExchangeRp,
+-    output              ExchangeAF,
+-    output              ExchangeRS,
+-    output              I_DJNZ,
+-    output              I_CPL,
+-    output              I_CCF,
+-    output              I_SCF,
+-    output              I_RETN,
+-    output              I_BT,
+-    output              I_BC,
+-    output              I_BTR,
+-    output              I_RLD,
+-    output              I_RRD,
+-    output              I_INRC,
+-    output              I_EXSP,                                             // EX (SP),HL last cycle: HL <= WZ
+-    output              I_MULUB,
+-    output              I_MULU,
+-    output              I_SLL2,                                             // R800 SLL (IX+d): F as openMSX sll2
+-    output              SetDI,
+-    output              SetEI,
+-    output        [1:0] IMode,
+-    output              Halt,
+-    output              NoRead,
+-    output              Write,
+-    output              XYbit_undoc,
++    output logic        [3:0] Set_BusA_To,                                        // B,C,D,E,H,L,DI/DB,A,SP(L),SP(M),0,F
++    output logic        [3:0] Set_BusB_To,                                        // B,C,D,E,H,L,DI,A,SP(L),SP(M),1,F,PC(L),PC(M),0
++    output logic        [3:0] ALU_Op,                                             // ADD, ADC, SUB, SBC, AND, XOR, OR, CP, ROT, BIT, SET, RES, DAA, RLD, RRD, None
++    output logic              ALU_cpi,                                            // for undoc XY-Flags
++    output logic              Save_ALU,
++    output logic              PreserveC,
++    output logic              Arith16,
++    output logic        [2:0] Set_Addr_To,                                        // aNone,aXY,aIOA,aSP,aBC,aDE,aZI
++    output logic              IORQ,
++    output logic              Jump,
++    output logic              JumpE,
++    output logic              JumpXY,
++    output logic              Call,
++    output logic              RstP,
++    output logic              LDZ,
++    output logic              LDW,
++    output logic              LDSPHL,
++    output logic        [2:0] Special_LD,                                         // A,I;A,R;I,A;R,A;None
++    output logic              ExchangeDH,
++    output logic              ExchangeRp,
++    output logic              ExchangeAF,
++    output logic              ExchangeRS,
++    output logic              I_DJNZ,
++    output logic              I_CPL,
++    output logic              I_CCF,
++    output logic              I_SCF,
++    output logic              I_RETN,
++    output logic              I_BT,
++    output logic              I_BC,
++    output logic              I_BTR,
++    output logic              I_RLD,
++    output logic              I_RRD,
++    output logic              I_INRC,
++    output logic              I_EXSP,                                             // EX (SP),HL last cycle: HL <= WZ
++    output logic              I_MULUB,
++    output logic              I_MULU,
++    output logic              I_SLL2,                                             // R800 SLL (IX+d): F as openMSX sll2
++    output logic              SetDI,
++    output logic              SetEI,
++    output logic        [1:0] IMode,
++    output logic              Halt,
++    output logic              NoRead,
++    output logic              Write,
++    output logic              XYbit_undoc,
+     input               R800_mode
+ );
+ 

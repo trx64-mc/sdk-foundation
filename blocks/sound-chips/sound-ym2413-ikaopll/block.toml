@@ -1,0 +1,63 @@
+name = "sound-ym2413-ikaopll"
+group = "sound-chips"
+summary = "IKAOPLL (Raki): YM2413 (OPLL) FM sound chip in Verilog, the MSX-MUSIC / FM-PAC sound."
+licence = "BSD-2-Clause (Raki; the LICENSE of the directory, the modules have no header)"
+licence_files = [
+    "LICENSE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "sound:ym2413",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "LICENSE",
+    "src/IKAOPLL.v",
+    "src/IKAOPLL_modules/IKAOPLL_dac.v",
+    "src/IKAOPLL_modules/IKAOPLL_eg.v",
+    "src/IKAOPLL_modules/IKAOPLL_lfo.v",
+    "src/IKAOPLL_modules/IKAOPLL_op.v",
+    "src/IKAOPLL_modules/IKAOPLL_pg.v",
+    "src/IKAOPLL_modules/IKAOPLL_primitives.v",
+    "src/IKAOPLL_modules/IKAOPLL_reg.v",
+    "src/IKAOPLL_modules/IKAOPLL_timinggen.v",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). msx and msx2 build the variant of IKAOPLL_op.v (its two ROMs as LUT ROM, rom_style distributed; diff: reference-machines/msx rtl/patched/IKAOPLL_op.v.diff)."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/rtl/patched",
+    "cores/msx/vendor/msx_mister/rtl/peripheral/SOUND/ikaopll",
+    "cores/msx/vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src",
+    "cores/msx/vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules",
+]
+
+[[variant]]
+file = "variants/msx-patched/src/IKAOPLL_modules/IKAOPLL_op.v"
+of = "src/IKAOPLL_modules/IKAOPLL_op.v"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+3 -2 lines"
+origin = "cores/msx/rtl/patched/IKAOPLL_op.v"
+
+[sha256]
+"LICENSE" = "3f8b5ff05991f97b7d025f11fc05e8851debf6880326200554be4a12a85f26c1"
+"src/IKAOPLL.v" = "4cd05376dee4b63e8d8ea579458758fcc835cf3efee664454c6efed574e0fa1e"
+"src/IKAOPLL_modules/IKAOPLL_dac.v" = "db453c244f33a0d150e2f0694989039b486f40922b698e4f1de07514c22d65db"
+"src/IKAOPLL_modules/IKAOPLL_eg.v" = "730b4341fc39083e5209c73007b9ec46b567e0e4a468ec74bfc7a69713232472"
+"src/IKAOPLL_modules/IKAOPLL_lfo.v" = "6ee5c7b3d990c8f84a0876a982de337bc7c1c8dbbbcbca00526b69e1a48d9cbc"
+"src/IKAOPLL_modules/IKAOPLL_op.v" = "c34759c59693064123650cee4a2b6454f2ac7bb0df51fc7798b9cf0ecef5b398"
+"src/IKAOPLL_modules/IKAOPLL_pg.v" = "6c42e0d84fd4114fd3004e000ea9e2ad1412bad79b2b88c343806d577209255e"
+"src/IKAOPLL_modules/IKAOPLL_primitives.v" = "083ffca4cf3d0eb0f4488e3a6c4e248c815652e3891c876b4f353d32c390a09e"
+"src/IKAOPLL_modules/IKAOPLL_reg.v" = "da7c0dda7e3705ece99b02db825888643ee04bc2685f1a7f011d3aaa2258d393"
+"src/IKAOPLL_modules/IKAOPLL_timinggen.v" = "c39243e6d022a5b3d196648fa8f9078a8bc3e0cd38cf3592cb882678e3c1caa3"

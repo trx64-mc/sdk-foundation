@@ -1,0 +1,16 @@
+--- a/peripheral/SOUND/jt49/hdl/jt49_exp.v
++++ b/jt49_exp.v
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (GPL-3.0 section 5(a)): N3, rom_style distributed on lut (LUT ROM instead of a RAMB18); see jt49_exp.v.diff
+ /*  This file is part of JT49.
+ 
+     JT49 is free software: you can redistribute it and/or modify
+@@ -35,7 +36,7 @@
+     output reg [7:0] dout 
+ );
+ 
+-reg [7:0] lut[0:127];
++(* rom_style = "distributed" *) reg [7:0] lut[0:127];
+ 
+ always @(posedge clk)
+     dout <= lut[ {comp,din} ];

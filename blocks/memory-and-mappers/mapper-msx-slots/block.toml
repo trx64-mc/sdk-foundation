@@ -1,0 +1,97 @@
+name = "mapper-msx-slots"
+group = "memory-and-mappers"
+summary = "MSX_MiSTer's slot and cartridge mapper logic (Molekula): primary and secondary slots, the mapper multiplexer and the MegaROM mappers."
+licence = "GPL-3.0-or-later (Molekula; header and SPDX line in each file)"
+licence_files = [
+    "licence/cores__msx__app__data__msx_mister__LICENSE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "mapper:msx-slots",
+    "mapper:msx-megarom",
+]
+needs = [
+    "block:chipset-msx (package.sv: the MSX types, cpu_bus_if)",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "msx_slots.sv",
+    "msx_slots/mappers.sv",
+    "msx_slots/mappers/ascii16.sv",
+    "msx_slots/mappers/ascii16x.sv",
+    "msx_slots/mappers/ascii8.sv",
+    "msx_slots/mappers/bunsetsu.sv",
+    "msx_slots/mappers/crossBlaim.sv",
+    "msx_slots/mappers/fm_pac.sv",
+    "msx_slots/mappers/frael.sv",
+    "msx_slots/mappers/fsa1fm.sv",
+    "msx_slots/mappers/gamemaster2.sv",
+    "msx_slots/mappers/generic16k.sv",
+    "msx_slots/mappers/generic8k.sv",
+    "msx_slots/mappers/halnote.sv",
+    "msx_slots/mappers/harryFox.sv",
+    "msx_slots/mappers/konami.sv",
+    "msx_slots/mappers/konami_scc.sv",
+    "msx_slots/mappers/kuc.sv",
+    "msx_slots/mappers/mirror.sv",
+    "msx_slots/mappers/msx2_ram.sv",
+    "msx_slots/mappers/msxdos2.sv",
+    "msx_slots/mappers/msxmusic_wx.sv",
+    "msx_slots/mappers/national.sv",
+    "msx_slots/mappers/neo.sv",
+    "msx_slots/mappers/offset.sv",
+    "msx_slots/mappers/panasonic.sv",
+    "msx_slots/mappers/skw01.sv",
+    "msx_slots/mappers/tcx200x.sv",
+    "msx_slots/mappers/yamaha_sfg.sv",
+    "msx_slots/mappers/zemina80.sv",
+    "msx_slots/mappers/zemina90.sv",
+    "msx_slots/subslot.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). 29 mapper files (ASCII 8/16, Konami, Konami SCC, Panasonic, National, FM-PAC, MSX-DOS2, Game Master 2, ...), the subslot expander and the slot decoder. mappers.sv instantiates mapper_megaram (megaram.sv), whose file carries the ESE terms (no sale, no commercial use without written permission): it is not in this block."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/msx",
+    "cores/msx/vendor/msx_mister/rtl/msx/msx_slots",
+    "cores/msx/vendor/msx_mister/rtl/msx/msx_slots/mappers",
+]
+
+[sha256]
+"msx_slots.sv" = "ec45e2a1e3eb9eba94d8ae9752b0e4342c801b3a920965cd5138892011919191"
+"msx_slots/mappers.sv" = "96c978933ab17e560e914f16ebeff73ea64b6e29aecd62ede121c48c1b467884"
+"msx_slots/mappers/ascii16.sv" = "f370658c824c332f7b8ed3b3c4311d2724f74005b9f24114ff6b88a3163d8902"
+"msx_slots/mappers/ascii16x.sv" = "fd27ce0fda96efb5e81b6ddfb29d50cab6ba7fea3466a7e7132dda9efa04b24c"
+"msx_slots/mappers/ascii8.sv" = "49457fd28ed99c95fa9724be1353b843c99fdf8706b9bff0871c91c4531b6416"
+"msx_slots/mappers/bunsetsu.sv" = "1073e471d729e577f0564ad13adb4f7d1cc50d24b671a96b763266ec528c3daf"
+"msx_slots/mappers/crossBlaim.sv" = "7406a922647ffe097d5fb200a0f411deac28e0717f9f9d5a6a83fd7b5f3cfd0e"
+"msx_slots/mappers/fm_pac.sv" = "3f5dfa1157b3d2684f7f0447667875e163aef00a0b0dc0d88123ed5a7c36595c"
+"msx_slots/mappers/frael.sv" = "f087d36e942e4efc4cdf3933621a19ba3fdb0d63ad19a66d888909adb2fa1a65"
+"msx_slots/mappers/fsa1fm.sv" = "286f4740bd9cdb988091c925b8108b77424a6b5e808f2054e0ff5e8a09f6d275"
+"msx_slots/mappers/gamemaster2.sv" = "95c981b533bde3ef820feded014bf2dcbc8ea42d8fbcb14c4d207cade82699cf"
+"msx_slots/mappers/generic16k.sv" = "a327e8b80f374e459990ae70be6bca9a61e476f403eaaaa6c433416fc6e8934d"
+"msx_slots/mappers/generic8k.sv" = "8ebec05a562026ca82544f532f5a7f066b2ff2586be594c6d77dd64aea957bbf"
+"msx_slots/mappers/halnote.sv" = "d57538f4cf87ecc1107edb059e91a43815d81888956f69a856ed4af32f3287db"
+"msx_slots/mappers/harryFox.sv" = "daf2063c5f9235c1c24a615a7e54b8712ed9ba5a5eb37ac170ba0e97b36035ab"
+"msx_slots/mappers/konami.sv" = "92a91d9cca726688e64dcc4f30014ea6b31f71d1a25213fefce1e980f8190a7f"
+"msx_slots/mappers/konami_scc.sv" = "6c58060e7eb15dd518dd0537a577725a3dd85c09fdbc15ff11e1b7bdbf171881"
+"msx_slots/mappers/kuc.sv" = "6ca17d47c8895b61f6aac7d60f51515a8de57733fcb14b3427b2ee2c71fb3ba8"
+"msx_slots/mappers/mirror.sv" = "ad5b43532aae791a9e33003fe0bff92c5a0dcac6a40d4a28eef43e17ad216fc9"
+"msx_slots/mappers/msx2_ram.sv" = "f65bd603f32e7879c7aea6d7068233c7f45abc78c0456ba3d0feca10f6ea776c"
+"msx_slots/mappers/msxdos2.sv" = "e4d4cf8e2bcd420671325aaf9c558e2a164d86cf4d4665a61506f31b8d5d7df6"
+"msx_slots/mappers/msxmusic_wx.sv" = "7078e3da170285b45355dfa689d3f2b4d2ed64bb0ddf16fe442e3cffae51dbb2"
+"msx_slots/mappers/national.sv" = "8124fb36fe5df02734feff80d2f96ae5a141dd5c2671731e023800b1191ba8e0"
+"msx_slots/mappers/neo.sv" = "cdca3f22913cf00313cc48444aea035326493cb323066895f0c5b085983ba3cd"
+"msx_slots/mappers/offset.sv" = "a46b048be9c139251fa0956d25a0b5898fcd30c29526b0fa607f87f28ed919ed"
+"msx_slots/mappers/panasonic.sv" = "37b60118ca81e4dbffa0b98925e8bad8f384e5058ad19b9863ba22b2a0d3e102"
+"msx_slots/mappers/skw01.sv" = "5c318076e76cd96a69dafd24a30441c695a3c435a64728a9288746470bae7796"
+"msx_slots/mappers/tcx200x.sv" = "975aff9a958f05a04f160db6608f62874a1e267a94119fbaa747fd93ff25b8c2"
+"msx_slots/mappers/yamaha_sfg.sv" = "3fd30778c4364d20b8f985522ca8ae6614e9a599e265f407ab2ebdf276751602"
+"msx_slots/mappers/zemina80.sv" = "d3a9bda0a28a6538639eae42be665257460b8a790df8d81ef05088851692ad41"
+"msx_slots/mappers/zemina90.sv" = "fdcdd38301bf90c800d67f73f16f6dbb76023feba6f074941f4f72f29212bd6f"
+"msx_slots/subslot.sv" = "9e54284ca378235b53fde3c3c57f352c1fdf48c9d024cce2035f6c470d9a1985"

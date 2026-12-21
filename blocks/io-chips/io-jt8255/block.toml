@@ -1,0 +1,29 @@
+name = "io-jt8255"
+group = "io-chips"
+summary = "JT8255 (Jose Tejada Gomez): i8255 PPI in Verilog, the MSX keyboard and slot-select port."
+licence = "MIT (Jose Tejada Gomez; the header names the licence, the text is in the NOTICE)"
+licence_files = [
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "io:i8255",
+]
+needs = []
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "jt8255.v",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). Other code than io-i8255 (Sorgelig)."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/peripheral",
+]
+
+[sha256]
+"jt8255.v" = "1ad75121b05fc54b83a1d5d4d1f56c82b66fc3abc0e209daacdb1750d63bb6ff"

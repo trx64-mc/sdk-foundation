@@ -1,0 +1,147 @@
+--- a/package.sv
++++ b/msx_package.sv
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (GPL-3.0 section 5(a)): enum types moved into package MSX_TYPES; FDD_if carries the timebase, the drives and the sector port of msx_secbuf; the package values of this core (N_*, BRAM_WIDTH, VRAM_AW, sdram_sz; N_OPLL, N_SCC, N_TC8566AF and VRAM_AW follow the MSX_V_* defines of core.toml and of the measurement variants); see msx_package.sv.diff
+ // package
+ //
+ // Copyright (c) 2023-2026 Molekula
+@@ -15,6 +16,10 @@
+ //
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
++// The enum types and their constants, in a package of their own: a package must not name the compilation unit ($unit), and package MSX below uses
++// mapper_typ_t, cas_audio_src_t, cart_typ_t, cpu_t and (dev_slots) device_t and DEV_*; Vivado 2024.1 refuses that (Synth 8-10854, 8-36).
++// The wildcard import after endpackage gives every file the names unqualified, as when they were declared here.
++package MSX_TYPES;
+ typedef enum logic [3:0] {DEVICE_NONE, DEVICE_ROM } device_typ_t;
+ typedef enum logic {CAS_AUDIO_FILE,CAS_AUDIO_ADC} cas_audio_src_t;
+ typedef enum logic [1:0] {Z80, R800, UNKN1, UNKN2} cpu_t;
+@@ -47,6 +52,8 @@
+ typedef enum logic [3:0] {BLOCK_RAM, BLOCK_ROM, BLOCK_SRAM, BLOCK_DEVICE, BLOCK_MAPPER, BLOCK_CART, BLOCK_REF_MEM, BLOCK_REF_DEV, BLOCK_IO_DEVICE, BLOCK_EXPANDER, BLOCK_REF_SHARED_MEM, BLOCK_FLASH} block_t;
+ typedef enum logic [2:0] {CONF_BLOCK, CONF_DEVICE, CONF_LAYOUT, CONF_CARTRIGE, CONF_BLOCK_FW, CONF_ID, CONF_UNUSED6, CONF_END} conf_t;
+ typedef enum logic [3:0] {ERR_NONE, ERR_BAD_MSX_CONF, ERR_NOT_SUPPORTED_CONF, ERR_NOT_SUPPORTED_BLOCK, ERR_BAD_MSX_FW_CONF, ERR_NOT_FW_CONF, ERR_DEVICE_MISSING, ERR_MISSING_SOURCE, ERR_NO_CRC_DB, ERR_NO_CRC_FOUND, ERR_NO_MEMORY, ERR_FDC_PRESENT, ERR_ROM_TOO_BIG} error_t;
++endpackage
++import MSX_TYPES::*;
+ 
+ interface clock_bus_if(
+     input     clk,
+@@ -158,6 +165,27 @@
+     wire [1:0] DSKCHGn;     // per drive: 0 = disk changed since DSKCHG_ACK (turbo R FDCHG1/2)
+     wire [1:0] DSKCHG_ACK;  // per drive: the controller has read the change (openMSX: read clears)
+     wire       BUSY;         // the controller runs a command (the SRAM save waits for its end)
++    // the sector side of this core (msx_secbuf, rtl/own/msx_secbuf.sv, in layer2_msx): the timebase of a spinning disk, the drives' state and the sector port (levels, 4-phase) that the faces
++    // (msx_wdface, WD279x; R4b: TC8566AF) use instead of the drive's wires above
++    wire       t_ms;         // 1 kHz enable
++    wire       t_byte;       // 31.25 kHz enable: one MFM byte time (32 us)
++    wire       t_rot0;       // first clock of a rotation (every 200 ms)
++    wire       t_idxw;       // the index window: the first 4 ms of a rotation
++    wire [1:0] d_present;    // per drive: an image is mounted, a size of the four, the machine has the drive
++    wire [1:0] d_ds;         // double sided image
++    wire [1:0] d_spt8;       // 8 sectors a track (640 / 320 KB), else 9
++    wire [1:0] d_ro;         // read only
++    wire [1:0] d_gen;        // toggles at every mount event of the unit
++    wire       sp_req;       // hold with sp_op, sp_drv, sp_lba until sp_ack; drop; the next only after sp_ack has fallen
++    wire [1:0] sp_op;        // 0 read, 1 write, 2 commit
++    wire       sp_drv;
++    wire [11:0] sp_lba;
++    wire       sp_ack;
++    wire [8:0] sp_ra;
++    wire [7:0] sp_rq;
++    wire       sp_we;
++    wire [8:0] sp_wa;
++    wire [7:0] sp_wd;
+ 
+     modport FDD_mp (
+         input   USEL,
+@@ -175,7 +203,11 @@
+         input   MFM,
+         output  DSKCHGn,
+         input   DSKCHG_ACK,
+-        input   BUSY
++        input   BUSY,
++        output  t_ms, output t_byte, output t_rot0, output t_idxw,
++        output  d_present, output d_ds, output d_spt8, output d_ro, output d_gen,
++        input   sp_req, input sp_op, input sp_drv, input sp_lba, output sp_ack,
++        input   sp_ra, output sp_rq, input sp_we, input sp_wa, input sp_wd
+     );
+ 
+     modport FDC_mp (
+@@ -194,7 +226,11 @@
+         output  MFM,
+         input   DSKCHGn,
+         output  DSKCHG_ACK,
+-        output  BUSY
++        output  BUSY,
++        input   t_ms, input t_byte, input t_rot0, input t_idxw,
++        input   d_present, input d_ds, input d_spt8, input d_ro, input d_gen,
++        output  sp_req, output sp_op, output sp_drv, output sp_lba, input sp_ack,
++        output  sp_ra, input sp_rq, output sp_we, output sp_wa, output sp_wd
+     );
+ 
+ endinterface
+@@ -378,6 +414,8 @@
+ 
+ package MSX;
+ 
++    import MSX_TYPES::*;
++
+     // One-directional bundles (driver -> readers) between slots, mappers and devices.
+     // Inactive values are neutral for the wired-AND / OR merge (*_merge below).
+     typedef struct packed {
+@@ -611,29 +649,50 @@
+     localparam logic [27:0] DDR3_INFO     = 28'h4000000;   //  4 kB  configuration report, read by the HPS
+     localparam logic [26:0] ROM_MAX       = 27'h1000000;   // larger ROM: ERR_ROM_TOO_BIG
+ 
+-    // System memory below 2^BRAM_WIDTH is BRAM in the FPGA, the rest SDRAM (system_memory).
+-    localparam int BRAM_WIDTH = 18;
++    // System memory below 2^BRAM_WIDTH is BRAM in the FPGA, the rest SDRAM (system_memory). 0: all of it behind the SDRAM channels
++    // (system_memory: in_bram is false, no system_ram is built); this core serves those channels from the DDR2.
++    localparam int BRAM_WIDTH = 0;
+ 
++    // Video RAM: 16 address bits (64 KiB: vram_lo and vram_hi, the V99xx) or 14 (16 KiB: vram_lo only, the TMS99xx, N7). MSX_V_VRAM16 is the MSX1 bitstream's (core.toml
++    // `defs` of core msx); the TMS writes we_lo and reads q_lo only, with an address of 14 bits (tms.sv:51-54).
++`ifdef MSX_V_VRAM16
++    localparam int VRAM_AW        = 14;
++`else
++    localparam int VRAM_AW        = 16;
++`endif
++
+     // ---------------------------------------------------------------- synthesized copies
+     // The one place to set how many copies of a device are built (io_device keeps 3 slots
+     // per type). Values = what the machine XMLs and the OSD cartridges need, see
+     // doc/pocty-zarizeni.md. memory_upload stops a configuration needing more copies with
+     // ERR_DEVICE_MISSING, one needing a device type with no copy with ERR_MISSING_SOURCE.
++`ifdef MSX_V_OPLL1
++    localparam int N_OPLL         = 1;      // MSX_V_OPLL1 (core.toml `defs` of both cores): one OPLL
++`else
+     localparam int N_OPLL         = 2;      // 0..3  machine + FM-PAC, or FM-PAC in A and B
+-    localparam int N_OPM          = 1;      // 0..3
++`endif
++    localparam int N_OPM          = 0;      // 0..3  none: dev_opm is a stub (cores/msx/rtl/stub)
++`ifdef MSX_V_SCC1
++    localparam int N_SCC          = 1;      // MSX_V_SCC1 (a measurement variant of measure/variants.tcl): one SCC
++`else
+     localparam int N_SCC          = 2;      // 0..2
+-    localparam int N_PSG          = 2;      // 0..3  system + Yamanooto
++`endif
++    localparam int N_PSG          = 1;      // 0..3  system (the second copy is for the Yamanooto, a stub)
+     localparam int N_DAC          = 2;      // 0..3  Synthesizer ROM in A and B
+     localparam int N_LATCH_PORT   = 3;      // 0..3  Zemina90 ROM in A and B, Frael Bruc 100 port 90h
+-    localparam int N_MEM_MAPPER   = 2;      // 0..3  machine + MFRSD in slot A
++    localparam int N_MEM_MAPPER   = 1;      // 0..3  machine (the second copy is for the MFRSD, a stub)
+     localparam int N_RESET_STATUS = 1;      // 0..3
+-    localparam int N_OPL4         = 1;      // 0..1  MoonSound cartridge
++    localparam int N_OPL4         = 0;      // 0..1  none: dev_opl4 is a stub (cores/msx/rtl/stub)
+     // Floppy controller positions, each with a WD2793 and an FDD unit (2 drives):
+     // 0 = internal (machine XML), 1 = cartridge in slot A. With N_FDC = 1 the cartridge
+     // takes position 0 and only when the machine has no FDC (ERR_FDC_PRESENT). FDC
+     // cartridges go to slot A only. N_FDC = 2 also needs the S3/S4 drive items in CONF_STR.
+     localparam int N_FDC          = 1;      // 1..2
++`ifdef MSX_V_NO_TC
++    localparam int N_TC8566AF     = 0;      // MSX_V_NO_TC (core msx, MSX1): no TC8566AF
++`else
+     localparam int N_TC8566AF     = 1;      // 0..1, position 0 only
++`endif
+     // Every other device type is a single copy.
+ 
+     // Sound of one device type: sum of up to 3 instances x 16 bit signed, no overflow.

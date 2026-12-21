@@ -1,0 +1,445 @@
+--- a/msx_system.sv
++++ b/msx_system.sv
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (GPL-3.0 section 5(a)): FDC_PKG users, nv_busy/upload_busy/nv_dirty ports, nvram and nvram_hps are msx_devram (R2: no block_device_NV, no hps_ext_*, the nv bus and the dev_win term instead); the floppy drives are msx_secbuf's (FDD_bus gets the timebase, the drives and the sector port through fdd_* ports; no fdd, no block_device_FDD; N_FDC = 1 only); msx_loader (the app's tables) in the place of memory_upload, which stays behind MSX_UPSTREAM_LOADER; the VRAM of MSX::VRAM_AW address bits (N7: 14 in MSX1, no vram_hi; 16: each 64K plane as two 32K banks, DRC REQP-1962); see msx_system.sv.diff
+ // msx_system
+ //
+ // Copyright (c) 2026 Molekula
+@@ -41,13 +42,26 @@
+     input              [63:0]   img_size,
+     input                       sd_img_mounted,         // virtual SD card image (block_device_SD)
+     input                       osd_status,             // OSD open (emu OSD_STATUS)
+-    block_device_if.device_mp   block_device_FDD[2*MSX::N_FDC],
+-    block_device_if.device_mp   block_device_NV[3],     // SRAM save images: machine, slot A, slot B
+-    input              [15:0]   hps_ext_din,            // EXT_BUS of hps_io: SRAM save commands
+-    input                       hps_ext_strobe,
+-    input                       hps_ext_enable,
+-    output             [15:0]   hps_ext_dout,
+-    output                      hps_ext_dout_en,
++    // the sector side (msx_secbuf, in layer2_msx): the timebase of a spinning disk, the drives, the sector port of the floppy face of position 0 (N_FDC = 1)
++    input                       fdd_t_ms,
++    input                       fdd_t_byte,
++    input                       fdd_t_rot0,
++    input                       fdd_t_idxw,
++    input               [1:0]   fdd_d_present,
++    input               [1:0]   fdd_d_ds,
++    input               [1:0]   fdd_d_spt8,
++    input               [1:0]   fdd_d_ro,
++    input               [1:0]   fdd_d_gen,
++    output                      fdd_sp_req,
++    output              [1:0]   fdd_sp_op,
++    output                      fdd_sp_drv,
++    output             [11:0]   fdd_sp_lba,
++    input                       fdd_sp_ack,
++    output              [8:0]   fdd_sp_ra,
++    input               [7:0]   fdd_sp_rq,
++    output                      fdd_sp_we,
++    output              [8:0]   fdd_sp_wa,
++    output              [7:0]   fdd_sp_wd,
+     output MSX::msx_config_t    msx_config,
+ 
+     // Peripherals
+@@ -77,7 +91,26 @@
+     output                      ddr3_we,
+     output              [7:0]   ddr3_din,
+     input               [7:0]   ddr3_dout,
+-    input                       ddr3_ready
++    input                       ddr3_ready,
++    output                      nv_busy,                // nvram holds the machine in reset or the CPU: a load or a save runs
++    output                      upload_busy,            // memory_upload rebuilds the machine
++    output                      nv_dirty,               // an SRAM / RTC / flash image has changes to save
++
++    // the loader page (rtl/own/msx_loader.sv): the app's tables, written on ld_clk (cpu_clk) under the load hold, which resets the machine
++    input                       ld_clk,
++    input                       ld_we,
++    input              [11:0]   ld_addr,
++    input               [7:0]   ld_wdata,
++    input                       load_hold,
++
++    // R2 (rtl/own/msx_devram.sv): the device RAMs and the dirty bits through the forwarded bus `nv` of msx_regs (cpu_clk) and the gate's term (msx_free)
++    input                       nv_we,
++    input                       nv_re,
++    input                [12:0] nv_addr,
++    input                 [7:0] nv_wdata,
++    output               [7:0]  nv_rdata,
++    input                       msx_free,
++    output                      dev_win
+ );
+ 
+ localparam int sysCLK = MSX::CLK_CORE_HZ;
+@@ -119,32 +152,21 @@
+ wire  [26:0] flash_addr;
+ wire   [7:0] flash_dout;
+ wire         flash_req, flash_ready, flash_done;
+-wire  [26:0] backup_ram_addr;
+-wire   [7:0] backup_ram_din, backup_ram_dout;
+-wire         backup_ram_req, backup_ram_rnw, backup_ram_ready;
+ MSX::nvram_dev_t nvram_dev;
+ wire   [7:0] nvram_q;
+ wire         nvram_wr;
+-// SRAM save (nvram)
+-wire   [2:0] nv_present;
+-wire  [15:0] nv_sectors[3];
+-wire   [7:0] nv_gen, nv_ack_gen;
+-wire         nv_ack_wr, nv_hello, nv_hps_ok, nv_upload_ok, nv_hold, nv_pause, nv_saved;
++wire         nv_busy_w;
++wire   [2:0] nv_dirty_w;
++wire         nv_pause;                   // msx_devram's hold of the CPU (system_memory cpu_held)
+ wire         nv_wait;                    // nv_pause as /WAIT for the CPU (system_memory)
+ wire         cpu_bus_phase, cpu_bus_phase_next, mem_phase_next;
+-wire  [10:0] nv_dev_addr;
+-wire   [1:0] nv_dev_sel;
+-wire         nv_dev_we;
+-wire   [7:0] nv_dev_din;
+-wire   [1:0] nv_kind[3];
+-wire  [31:0] nv_key[3];
+-wire [255:0] nv_id[3];
+ wire   [3:0] sram_wr;
+ wire [255:0] machine_id;
+ wire  [31:0] rom_crc[2];
+ MSX::flash_area_t flash_area[4];
+-wire         upload_pending, upload_busy;
+-assign nvram_dev = {nv_dev_addr, nv_dev_sel, nv_dev_we, nv_dev_din};
++wire         upload_pending;
++assign nv_busy   = nv_busy_w;
++assign nv_dirty  = |nv_dirty_w;
+ 
+ /////////////////   OSD   /////////////////
+ assign status_menumask[0]     = io_device[DEV_OCM_BOOT][0].enable || cart_conf[0].typ == CART_TYP_MFRSD;
+@@ -152,14 +174,14 @@
+ assign status_menumask[2]     = ROM_B_load_hide || io_device[DEV_OCM_BOOT][0].enable;
+ assign status_menumask[3]     = io_device[DEV_OCM_BOOT][0].enable;
+ assign status_menumask[9:4]   = msx_config.fdd[5:0];
+-assign status_menumask[10]    = nv_present == 3'd0 || !nv_hps_ok;         // no SRAM to save, or a Main that cannot
++assign status_menumask[10]    = 1'b1;                                     // "Save SRAM" is the app's (R2)
+ assign status_menumask[11]    = msx_user_config.cas_audio_src == CAS_AUDIO_ADC || io_device[DEV_OCM_BOOT][0].enable;   // no CAS file (OCM: no tape)
+ assign status_menumask[12]    = io_device[DEV_S1990][0].enable || io_device[DEV_MATSUSHITA][0].enable || fw_switch;   // firmware switch
+ assign status_menumask[14:13] = '0;
+ assign status_menumask[15]    = io_device[DEV_RENSHA_TURBO][0].enable;    // Ren-Sha Turbo of the machine
+ 
+ // a machine error first; "SRAM saved" (CONF_STR info 25) after SRAM Save
+-assign info_req = error != ERR_NONE || nv_saved;
++assign info_req = error != ERR_NONE;
+ assign info     = error != ERR_NONE ? 8'(error) : 8'd25;
+ 
+ user_config user_config
+@@ -182,7 +204,7 @@
+ always_ff @(posedge clock_bus.clk) begin
+    hard_reset <= rst_core_async || status[0] || upload_reset;
+    sram_init  <= upload_reset;
+-   reset      <= rst_core_async || status[0] || upload_reset || status[10] || status[21] || nv_hold
++   reset      <= rst_core_async || status[0] || upload_reset || status[10] || status[21]
+               || (status[12] && sd_img_mounted && io_device[DEV_OCM_BOOT][0].enable);   // OCM: reset after VHD mount
+ end
+ 
+@@ -255,6 +277,7 @@
+ );
+ 
+ /////////////////   CONFIGURATION UPLOAD   /////////////////
++`ifdef MSX_UPSTREAM_LOADER
+ memory_upload memory_upload(
+    .clk(clock_bus.clk),
+    .upload(upload),
+@@ -282,7 +305,7 @@
+    .firmware_sw(msx_user_config.firmware_sw),
+    .fw_switch(fw_switch),
+    .load_sram(load_sram),
+-   .nv_wait(!nv_upload_ok),
++   .nv_wait(1'b0),
+    .upload_pending(upload_pending),
+    .upload_busy(upload_busy),
+    .machine_id(machine_id),
+@@ -297,6 +320,61 @@
+    .cart_report(cart_report)
+ );
+ 
++`else
++// R1: the app walks the packs and writes the tables (msx_loader); what memory_upload drove beyond the tables is tied off (the app owns it, 9.5 of the architecture)
++msx_loader msx_loader(
++   .wclk(ld_clk),
++   .ld_we(ld_we),
++   .ld_addr(ld_addr),
++   .ld_wdata(ld_wdata),
++   .load_hold(load_hold),
++   .reset(upload_reset),
++   .layout_id(layout_id),
++   .firmware_sw(msx_user_config.firmware_sw),
++   .active_block(active_block),
++   .active_RAM(active_RAM),
++   .slot_expander(slot_expander),
++   .lookup_SRAM(lookup_SRAM),
++   .io_device(io_device),
++   .io_memory(io_memory),
++   .msx_config(msx_config)
++);
++assign upload                = 1'b0;
++assign upload_done           = 1'b1;
++assign upload_busy           = 1'b0;
++assign upload_pending        = 1'b0;
++assign load_sram             = 1'b0;
++assign fw_switch             = 1'b0;
++assign error                 = ERR_NONE;
++assign machine_id            = '0;
++assign rom_crc[0]            = '0;
++assign rom_crc[1]            = '0;
++assign main_RAM.addr         = '0;
++assign main_RAM.size         = '0;
++assign main_RAM.ro           = 1'b0;
++assign main_ram              = '0;
++assign ddr3_addr_download    = '0;
++assign ddr3_rd_download      = 1'b0;
++assign ddr3_request_download = 1'b0;
++assign flash_area[0]         = '0;
++assign flash_area[1]         = '0;
++assign flash_area[2]         = '0;
++assign flash_area[3]         = '0;
++assign cart_report[0]        = '0;
++assign cart_report[1]        = '0;
++assign kb_upload_memory.addr        = '0;
++assign kb_upload_memory.data        = '0;
++assign kb_upload_memory.we          = 1'b0;
++assign kb_upload_memory.rq          = 1'b0;
++assign kb_upload_memory.chars       = 1'b0;
++assign kb_upload_memory.chars_valid = 1'b0;
++assign memory_bus_upload.addr       = '0;
++assign memory_bus_upload.data       = '0;
++assign memory_bus_upload.rnw        = 1'b0;
++assign memory_bus_upload.ram_cs     = 1'b0;
++assign memory_bus_upload.sram_cs    = 1'b0;
++`endif
++
+ // Result of each configuration run for the HPS (DDR3 at MSX::DDR3_INFO). Developer build only
+ // (MSX.qsf: MSX_CFG_REPORT); without it the captures in memory_upload are unused and removed.
+ `ifdef MSX_CFG_REPORT
+@@ -350,13 +428,11 @@
+ assign flash_ready               = memory_bus_flash.sdram_ready;
+ assign flash_done                = memory_bus_flash.sdram_done;
+ 
+-assign memory_bus_backup.addr    = backup_ram_addr;
+-assign memory_bus_backup.data    = backup_ram_din;
+-assign memory_bus_backup.rnw     = backup_ram_rnw;
+-assign memory_bus_backup.ram_cs  = backup_ram_req;
++assign memory_bus_backup.addr    = '0;                       // nvram's channel: idle (the app reaches the SRAM itself, R2)
++assign memory_bus_backup.data    = '0;
++assign memory_bus_backup.rnw     = 1'b1;
++assign memory_bus_backup.ram_cs  = 1'b0;
+ assign memory_bus_backup.sram_cs = 1'b0;
+-assign backup_ram_dout           = memory_bus_backup.q;
+-assign backup_ram_ready          = memory_bus_backup.sdram_ready;
+ 
+ system_memory #(.BRAM_WIDTH(MSX::BRAM_WIDTH)) system_memory(
+    .clk(clock_bus.clk),
+@@ -381,121 +457,47 @@
+ assign cpu_phase      = cpu_bus_phase || mem_phase;
+ assign cpu_phase_next = cpu_bus_phase_next || mem_phase_next;
+ 
+-// VDP video RAM
+-spram #(.addr_width(16),.mem_name("VRA2")) vram_lo
+-(
+-   .clock(clock_bus.clk),
+-   .address(vram_bus.addr),
+-   .wren(vram_bus.we_lo),
+-   .data(vram_bus.data),
+-   .q(vram_bus.q_lo)
+-);
+-spram #(.addr_width(16),.mem_name("VRA3")) vram_hi
+-(
+-   .clock(clock_bus.clk),
+-   .address(vram_bus.addr),
+-   .wren(vram_bus.we_hi),
+-   .data(vram_bus.data),
+-   .q(vram_bus.q_hi)
+-);
++// VDP video RAM: MSX::VRAM_AW bits of address, 16 (planes lo and hi: the V99xx) or 14 (vram_lo alone: the TMS99xx, which writes we_lo and reads q_lo only).
++// A 64K plane is two 32K banks chosen by address bit 15: one 64K x 8 spram maps to cascaded RAMB36E1 pairs (64K x 1) whose ADDR15 pins the placer's DRC REQP-1962
++// rejects (run 50374832426, msx2: every pair of vram_lo and vram_hi); a 32K x 8 bank is eight RAMB36 of 32K x 1, no cascade, the same 16 tiles a plane. The bank select is
++// registered with the address, as spram registers it, so q is the byte of the address of the last clock (a write of that clock included) as before.
++generate
++if (MSX::VRAM_AW == 16) begin : g_vram64
++   wire        a15 = vram_bus.addr[15];
++   logic       a15_q = 1'b0;
++   wire  [7:0] q_lo0, q_lo1, q_hi0, q_hi1;
++   always_ff @(posedge clock_bus.clk) a15_q <= a15;
++   spram #(.addr_width(15),.mem_name("VRA2")) vram_lo0 (.clock(clock_bus.clk), .address(vram_bus.addr[14:0]), .wren(vram_bus.we_lo && !a15), .data(vram_bus.data), .q(q_lo0));
++   spram #(.addr_width(15),.mem_name("VRA2")) vram_lo1 (.clock(clock_bus.clk), .address(vram_bus.addr[14:0]), .wren(vram_bus.we_lo &&  a15), .data(vram_bus.data), .q(q_lo1));
++   spram #(.addr_width(15),.mem_name("VRA3")) vram_hi0 (.clock(clock_bus.clk), .address(vram_bus.addr[14:0]), .wren(vram_bus.we_hi && !a15), .data(vram_bus.data), .q(q_hi0));
++   spram #(.addr_width(15),.mem_name("VRA3")) vram_hi1 (.clock(clock_bus.clk), .address(vram_bus.addr[14:0]), .wren(vram_bus.we_hi &&  a15), .data(vram_bus.data), .q(q_hi1));
++   assign vram_bus.q_lo = a15_q ? q_lo1 : q_lo0;
++   assign vram_bus.q_hi = a15_q ? q_hi1 : q_hi0;
++end else begin : g_vram16
++   spram #(.addr_width(MSX::VRAM_AW),.mem_name("VRA2")) vram_lo
++   (
++      .clock(clock_bus.clk),
++      .address(vram_bus.addr[MSX::VRAM_AW-1:0]),
++      .wren(vram_bus.we_lo),
++      .data(vram_bus.data),
++      .q(vram_bus.q_lo)
++   );
++   assign vram_bus.q_hi = 8'h00;
++end
++endgenerate
+ 
+ /////////////////   SRAM SAVE   /////////////////
+-// Images mounted by the HPS per owner (doc/ukladani-sram.md): 0 machine, 1 slot A, 2 slot B
+-
+-// image name of a cartridge chosen in the OSD (character i in [8*i +: 8])
+-function automatic logic [255:0] cart_id(input cart_typ_t t);
+-    logic [255:0] r;
+-    r = '0;
+-    case (t)
+-        CART_TYP_FM_PAC: r[47:0] = {"C", "A", "P", "_", "M", "F"};
+-        CART_TYP_GM2:    r[23:0] = {"2", "M", "G"};
+-        CART_TYP_MFRSD:  r[39:0] = {"D", "S", "R", "F", "M"};
+-        default: begin
+-            r[39:0]  = {"_", "T", "R", "A", "C"};
+-            r[47:40] = {4'h3, t};
+-        end
+-    endcase
+-    return r;
+-endfunction
+-
+-// generation 0: no upload finished yet, nothing to mount
+-wire   [2:0] nv_own = nv_gen == 8'd0 ? 3'd0 : nv_present;
+-assign nv_kind[0] = nv_own[0] ? 2'd1 : 2'd0;
+-assign nv_kind[1] = !nv_own[1] ? 2'd0 : cart_conf[0].typ == CART_TYP_ROM ? 2'd2 : 2'd3;
+-assign nv_kind[2] = !nv_own[2] ? 2'd0 : cart_conf[1].typ == CART_TYP_ROM ? 2'd2 : 2'd3;
+-assign nv_key[0]  = 32'd0;
+-assign nv_key[1]  = rom_crc[0];
+-assign nv_key[2]  = rom_crc[1];
+-assign nv_id[0]   = machine_id;
+-assign nv_id[1]   = nv_kind[1] == 2'd3 ? cart_id(cart_conf[0].typ) : 256'd0;
+-assign nv_id[2]   = nv_kind[2] == 2'd3 ? cart_id(cart_conf[1].typ) : 256'd0;
+-
+-logic [1:0] osd_q = '0;
+-always_ff @(posedge clock_bus.clk) osd_q <= {osd_q[0], osd_status};
+-
++// R2: the app saves and loads the images (the SRAM sits in system memory); what stays in the machine is the device RAMs' window, the dirty bits and the flash marks
+ wire [MSX::N_FDC-1:0] fdc_busy;                    // a floppy controller runs a command
+ 
+-nvram #(.CLK_HZ(sysCLK)) nvram
++msx_devram msx_devram
+ (
+-   .clk(clock_bus.clk),
+-   .lookup_SRAM(lookup_SRAM),
+-   .rtc_en(io_device[DEV_RTC][0].enable),
+-   .matsu_en(io_device[DEV_MATSUSHITA][0].enable && io_device[DEV_MATSUSHITA][0].param[1]),
+-   .s1985_en(io_device[DEV_S1985][0].enable),
+-   .upload_busy(upload_busy),
+-   .upload_pending(upload_pending),
+-   .upload_ok(nv_upload_ok),
+-   .load_sram(load_sram),
+-   .hold(nv_hold),
+-   .pause(nv_pause),
+-   .saved(nv_saved),
+-   .save_all(status[38]),
+-   .save_dirty(!status[28] && osd_q[1]),          // autosave (status[28] 0 = on) when the OSD opens
+-   .disk_busy(|fdc_busy),
+-   .sram_wr(sram_wr),
+-   .dev_wr(nvram_wr),
+-   .flash_area(flash_area),
+-   .fl_we(flash_req),
+-   .fl_addr(flash_addr),
+-   .gen(nv_gen),
+-   .present(nv_present),
+-   .sectors(nv_sectors),
+-   .ack_wr(nv_ack_wr),
+-   .ack_gen(nv_ack_gen),
+-   .hello(nv_hello),
+-   .hps_ok(nv_hps_ok),
+-   .nv_dev(block_device_NV),
+-   .ram_addr(backup_ram_addr),
+-   .ram_req(backup_ram_req),
+-   .ram_rnw(backup_ram_rnw),
+-   .ram_ready(backup_ram_ready),
+-   .ram_dout(backup_ram_dout),
+-   .ram_din(backup_ram_din),
+-   .dev_addr(nv_dev_addr),
+-   .dev_sel(nv_dev_sel),
+-   .dev_we(nv_dev_we),
+-   .dev_din(nv_dev_din),
+-   .dev_q(nvram_q)
++   .cpu_clk(ld_clk), .nv_we(nv_we), .nv_re(nv_re), .nv_addr(nv_addr), .nv_wdata(nv_wdata), .nv_rdata(nv_rdata),
++   .msx_free(msx_free), .dev_win(dev_win),
++   .clk(clock_bus.clk), .sram_init(sram_init), .sram_wr(sram_wr), .dev_wr(nvram_wr), .fl_we(flash_req), .fl_addr(flash_addr),
++   .nvram_dev(nvram_dev), .nvram_q(nvram_q), .pause(nv_pause), .busy(nv_busy_w), .dirty_o(nv_dirty_w)
+ );
+ 
+-nvram_hps #(.VD_BASE(1 + 2*MSX::N_FDC)) nvram_hps
+-(
+-   .clk(clock_bus.clk),
+-   .io_din(hps_ext_din),
+-   .io_strobe(hps_ext_strobe),
+-   .io_enable(hps_ext_enable),
+-   .io_dout(hps_ext_dout),
+-   .dout_en(hps_ext_dout_en),
+-   .gen(nv_gen),
+-   .kind(nv_kind),
+-   .sectors(nv_sectors),
+-   .key(nv_key),
+-   .id(nv_id),
+-   .ack_wr(nv_ack_wr),
+-   .ack_gen(nv_ack_gen),
+-   .hello(nv_hello)
+-);
+-
+ /////////////////   CASSETTE   /////////////////
+ wire  ioctl_isCAS = ioctl_download & (ioctl_index[5:0] == 6'd5);
+ logic cas_load    = 0;
+@@ -534,32 +536,38 @@
+ wire [MSX::N_FDC-1:0] fdd_motor;
+ assign leds.fdd = |fdd_motor;
+ 
+-// One FDD unit (2 drives) per FDC position (MSX::N_FDC), fed by the WD2793 of that position
+-// or, at position 0, by the TC8566AF.
+-// Drive properties from its XML parameters: bit 4 single_sided, WD2793 bits 6, 1:0 style 0 Philips,
+-// 1 National, 2 Sony, 3 Canon, 4 Sanyo, 5 Toshiba, 6 Victor (openMSX MSXFDC: TRACK0 / WPROT need
+-// the motor only for Philips or without a style; Sony motor keeps running 4 s, motor_off_timeout_ms
+-// of all Sony machines).
++// One floppy face per FDC position (MSX::N_FDC): msx_wdface (WD279x) or, at position 0, the TC8566AF's, which report their motor and command on FDD_bus (dev_FDC).
++// The drive and the medium are msx_secbuf's (layer2_msx): the timebase, the drives' state and the sector port come in through the ports above, one FDD unit (2 drives) per position.
++// Only N_FDC = 1 is built (the ports are those of position 0); another N_FDC instantiates a module that does not exist, and both tools (Verilator, Vivado) refuse a missing module.
+ genvar fi;
+ generate
++   if (MSX::N_FDC != 1) begin : g_need_one_fdc
++      msx_requires_n_fdc_1 msx_system_is_patched_for_one_fdc ();
++   end
+    for (fi = 0; fi < MSX::N_FDC; fi++) begin : g_fdd
+       assign fdd_motor[fi] = ~FDD_bus[fi].MOTORn;
+-      // TC8566AF (no connection style: signals need the motor, motor stops at once)
+       wire       tc_enable  = fi == 0 && MSX::N_TC8566AF > 0 && io_device[DEV_TC8566AF][fi].enable;
+-      wire [7:0] fdc_param  = tc_enable ? {io_device[DEV_TC8566AF][fi].param[7:2], 2'd0}
+-                                        : io_device[DEV_WD2793][fi].param;
+-      wire [2:0] fdc_style  = tc_enable ? 3'd0 : {fdc_param[6], fdc_param[1:0]};
+       wire       fdc_enable = tc_enable || io_device[DEV_WD2793][fi].enable;
+       assign fdc_busy[fi] = fdc_enable && FDD_bus[fi].BUSY;
+-      fdd #(.sysCLK(sysCLK), .ID(fi == 0 ? "FDD0" : "FDD1")) fdd_i (
+-         .clk(clock_bus.clk),
+-         .reset(reset),
+-         .FDD_bus(FDD_bus[fi]),
+-         .block_device(block_device_FDD[2*fi:2*fi+1]),
+-         .drive_ds(fdc_param[4] ? 2'b00 : 2'b11),
+-         .need_motor(!fdc_enable || fdc_style == 3'd0),
+-         .motor_off_ms(fdc_enable && fdc_style == 3'd2 ? 16'd4000 : 16'd0)
+-      );
++      assign FDD_bus[fi].t_ms      = fdd_t_ms;
++      assign FDD_bus[fi].t_byte    = fdd_t_byte;
++      assign FDD_bus[fi].t_rot0    = fdd_t_rot0;
++      assign FDD_bus[fi].t_idxw    = fdd_t_idxw;
++      assign FDD_bus[fi].d_present = fdd_d_present;
++      assign FDD_bus[fi].d_ds      = fdd_d_ds;
++      assign FDD_bus[fi].d_spt8    = fdd_d_spt8;
++      assign FDD_bus[fi].d_ro      = fdd_d_ro;
++      assign FDD_bus[fi].d_gen     = fdd_d_gen;
++      assign fdd_sp_req = FDD_bus[fi].sp_req;
++      assign fdd_sp_op  = FDD_bus[fi].sp_op;
++      assign fdd_sp_drv = FDD_bus[fi].sp_drv;
++      assign fdd_sp_lba = FDD_bus[fi].sp_lba;
++      assign FDD_bus[fi].sp_ack = fdd_sp_ack;
++      assign fdd_sp_ra  = FDD_bus[fi].sp_ra;
++      assign FDD_bus[fi].sp_rq = fdd_sp_rq;
++      assign fdd_sp_we  = FDD_bus[fi].sp_we;
++      assign fdd_sp_wa  = FDD_bus[fi].sp_wa;
++      assign fdd_sp_wd  = FDD_bus[fi].sp_wd;
+    end
+ endgenerate
+ 

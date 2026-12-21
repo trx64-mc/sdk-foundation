@@ -1,0 +1,142 @@
+name = "chipset-msx"
+group = "chipsets"
+summary = "The MSX machine of MSX_MiSTer (Molekula): machine top, configuration, clocks, system memory, device bus and device wrappers (PPI, PSG, OPLL, SCC, VDP, RTC, kanji, FDC), sound mix, flash, tape, mouse."
+licence = "GPL-3.0-or-later (Molekula; header and SPDX line in each file; ddram.sv Sorgelig, GPL-3.0-or-later); peripheral/tape.sv GPL-2.0-or-later; peripheral/ps2mouse.sv no header"
+licence_files = [
+    "licence/cores__msx__app__data__msx_mister__LICENSE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "machine:msx-chipset",
+]
+needs = [
+    "clock:machine (msx_clk of reference-machines/msx)",
+    "block:cpu-z80-tv80",
+    "block:io-jt8255",
+    "block:mapper-msx-slots",
+    "block:sound-jt49",
+    "block:sound-ym2413-ikaopll",
+    "block:video-tms9918-vdp18",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "clock.sv",
+    "msx.sv",
+    "msx/devices.sv",
+    "msx/devices/dac.sv",
+    "msx/devices/fdc.sv",
+    "msx/devices/kanji.sv",
+    "msx/devices/kanji12.sv",
+    "msx/devices/latch_port.sv",
+    "msx/devices/matsushita.sv",
+    "msx/devices/msx2_ram.sv",
+    "msx/devices/opll.sv",
+    "msx/devices/ppi.sv",
+    "msx/devices/psg.sv",
+    "msx/devices/rensha_turbo.sv",
+    "msx/devices/reset_status.sv",
+    "msx/devices/rtc.sv",
+    "msx/devices/s1985.sv",
+    "msx/devices/scc.sv",
+    "msx/devices/tms.sv",
+    "msx/devices/v99.sv",
+    "msx/devices/video_idle.sv",
+    "msx/sound_mix.sv",
+    "msx_config.sv",
+    "msx_cpu.sv",
+    "msx_system.sv",
+    "package.sv",
+    "peripheral/FDC/package.sv",
+    "peripheral/UART/uart_rx.sv",
+    "peripheral/ddram.sv",
+    "peripheral/flash.sv",
+    "peripheral/ps2mouse.sv",
+    "peripheral/tape.sv",
+    "system_memory.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The machine (msx.sv), its configuration, clocks, system memory, the device bus and the device wrappers (msx/devices/), the sound mix, flash, tape, mouse and UART. msx builds dev_tms, msx2 dev_v99, dev_rtc, dev_kanji12, dev_matsushita, dev_rensha_turbo, dev_s1985 (msx has stubs of them: reference-machines/msx rtl/stub/msx1/). msx_system.sv, msx_cpu.sv and msx/devices/fdc.sv are built as the variants (diffs: reference-machines/msx rtl/patched/); package.sv, peripheral/FDC/package.sv, msx/devices/latch_port.sv and msx/devices/msx2_ram.sv are built as renamed changed copies that are files of reference-machines/msx (rtl/msx_package.sv, rtl/patched/fdc_package.sv, dev_latch_port.sv, dev_msx2_ram.sv, each with its .diff against the file here). dev_scc, dev_v99 and dev_rtc instantiate scc_wave, VDP and rtc, and the VDP package vdp_package.sv is read by both builds; those files carry the ESE terms (no sale, no commercial use without written permission) and are not in the blocks."
+omitted = [
+    "cores/msx/vendor/msx_mister/rtl/{blockDevMux,memory_upload,nvram,nvram_hps}.sv, peripheral/keyboard.sv, msx/devices/{wd2793,tc8566af}.sv, peripheral/FDC/{WD279x,TC8566AF,modem}/, peripheral/FDD/ (not compiled: replaced by files of reference-machines/msx, io-wd279x-msx and io-tc8566af-msx)",
+    "cores/msx/vendor/msx_mister/rtl/cfg_report.sv, lib/crc32.sv, lib/reset_sync.sv, peripheral/kbd.mif, peripheral/kbd_pc.mif (not compiled; the keyboard tables are built as rtl/gen/kbd.mem, kbd_pc.mem of reference-machines/msx)",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/rtl/patched",
+    "cores/msx/vendor/msx_mister/rtl",
+    "cores/msx/vendor/msx_mister/rtl/msx",
+    "cores/msx/vendor/msx_mister/rtl/msx/devices",
+    "cores/msx/vendor/msx_mister/rtl/peripheral",
+    "cores/msx/vendor/msx_mister/rtl/peripheral/FDC",
+    "cores/msx/vendor/msx_mister/rtl/peripheral/UART",
+]
+
+[[variant]]
+file = "variants/msx-patched/msx_cpu.sv"
+of = "msx_cpu.sv"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+3 -2 lines"
+origin = "cores/msx/rtl/patched/msx_cpu.sv"
+
+[[variant]]
+file = "variants/msx-patched/msx_system.sv"
+of = "msx_system.sv"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+174 -166 lines"
+origin = "cores/msx/rtl/patched/msx_system.sv"
+
+[[variant]]
+file = "variants/msx-patched/msx/devices/fdc.sv"
+of = "msx/devices/fdc.sv"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+91 -63 lines"
+origin = "cores/msx/rtl/patched/fdc.sv"
+
+[sha256]
+"clock.sv" = "12a6d3111c4eeb7a48cca0ae9c6dccf69fc238ca7cc7da8c9bf78767f97350cc"
+"msx.sv" = "bd609bb3513cdd33f4a8621f0ffc1e7f59281b651d8bb68dc977eabfe515d0e1"
+"msx/devices.sv" = "ebf0320045253b0366219ddbac1f0b2c357fd5b65165931af2537460d001e885"
+"msx/devices/dac.sv" = "caaf9e2cf25d7ffff4c1df51e142acd8232668babacaee434588bbd3bc7062bc"
+"msx/devices/fdc.sv" = "ac09a444810b1ad0ac692683125570528b64dfbd2718f6f13f5486bb964b4777"
+"msx/devices/kanji.sv" = "9fe5b996a5b89f6413a472d49ed040fa3a54f014cb1b9d7bbb0053513e98b479"
+"msx/devices/kanji12.sv" = "231bfe86e18f63f8919c017f45dd620e3f1ee2fd1dcc9f8ebe209999bff05dd5"
+"msx/devices/latch_port.sv" = "695f48ecab3beebd5bc76b5bd9d0986dbd400a12eaea25c625c725e8db95e7be"
+"msx/devices/matsushita.sv" = "18b4cd242bc1d5581ebf036973b4f401ae1b6802494e204455dd84396805091b"
+"msx/devices/msx2_ram.sv" = "2ab0f265b0a7053c9aa558c89e3000aa5d9253203f093ef15fcc8dceeef6e92c"
+"msx/devices/opll.sv" = "a194ad3b9e91c11627ceb38b93e15650fe4b5cbb200cdb8b135b3f0217c5cbe7"
+"msx/devices/ppi.sv" = "3505feeca0782500f1267142a2f3dd98cc945620773f69d9f641dcfefea3be8c"
+"msx/devices/psg.sv" = "eae62b9ac3b48797949355197a8e052b2609a669efd00bc2bd4b5aeb90c57cc1"
+"msx/devices/rensha_turbo.sv" = "1780e06d8336ff128174821a071504388a35c0d35533a562734f6a0da8585eb3"
+"msx/devices/reset_status.sv" = "d94fea77d81d0317f46f483e14d3c2eea642794bee6d2e327257e1d613abe402"
+"msx/devices/rtc.sv" = "d944fe0972dc068cc1d61843b32cc11ad1552bdc98849d0504667de5c47f2a58"
+"msx/devices/s1985.sv" = "4e47f76a74ade073953c046b9e942df662a8be323bed4c6ad314a9dded4a2045"
+"msx/devices/scc.sv" = "92bf5434dc4d5509bd0410b6656c456e3c6fa08c6a09c11c2dd8fecbe0e29218"
+"msx/devices/tms.sv" = "254fee77c6992314b2d0ba160e0bae31493e4175551be1eb529c4f327909fa3f"
+"msx/devices/v99.sv" = "010f57d189f1488564723ad45d48443341925f15c589da25b4163c41cd2d6673"
+"msx/devices/video_idle.sv" = "1a4fbf27b2570786802988b6802920511b028e0c2cf06a6bc1aa209b48c6b818"
+"msx/sound_mix.sv" = "5b0520e6a7a7a79af0cab89e16d2180f573ad84aaabfc413d9e7df06ca40a5d3"
+"msx_config.sv" = "6ccdff17e4b7e59f25c922138d9cef9c1fb3a87bbadb7a8e45ef260797de9a16"
+"msx_cpu.sv" = "2992ae4f7475e0e5caab53ebeaa128b021ab71f7e8459c4890674b1e518669e6"
+"msx_system.sv" = "57359e6cd99576c942b7fe108d8a33d934211a8fdc5cb530ffbf03ab58c9a7ee"
+"package.sv" = "795046b189ce25025cf021b6615d08d8fe351e8f911a8e35f6e6f0041c3f7992"
+"peripheral/FDC/package.sv" = "b550c0fa7dc1ea7e384def234316113c8b3b21afaf7e242772580d8e6e969a55"
+"peripheral/UART/uart_rx.sv" = "a39fb3cfe1ad8886a1e3b74b5b40a7fd61d5ea48c12fa19c701cadabf4b4cf10"
+"peripheral/ddram.sv" = "da6abf62dd781f01a69d4794029c473b1caf9b349f8c2648ba28292330927a52"
+"peripheral/flash.sv" = "6397ccff2905617ea58a81b0818a8f7e48229d271bce3350832bb7381925c648"
+"peripheral/ps2mouse.sv" = "22e9fd8f1042b4195a2a4faafa16a99bee0fe7dfa47fa9abb92c93850f9f6a18"
+"peripheral/tape.sv" = "2c0d2ad433b74345b15d13661c2e6cda569e619a92371168c2058aa6e43f33b4"
+"system_memory.sv" = "c82c75efe538a42174342ac57f803d9191d295a103101daba93eb321fd062b83"

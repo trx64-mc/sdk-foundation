@@ -1,0 +1,34 @@
+name = "io-wd279x-msx"
+group = "io-chips"
+summary = "WD2793 floppy controller of the MSX core on sectors instead of flux: registers, type I-IV commands and status as MSX_MiSTer's wd279x, the track built from the sectors of a .DSK image (MFM; seven MSX interface styles)."
+licence = "GPL-3.0-or-later (ours; derived from MSX_MiSTer's wd2793.sv, wd279x*.sv, fdd.sv, Molekula, GPL-3.0-or-later)"
+licence_files = [
+    "licence/LICENSE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "io:fdc-wd2793",
+]
+needs = [
+    "clock:machine",
+    "package:FDC_PKG (reference-machines/msx rtl/patched/fdc_package.sv)",
+    "port:sector port and disk timebase of msx_secbuf (reference-machines/msx rtl/own/msx_secbuf.sv)",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "msx_wdface.sv",
+]
+note = "Written for the MSX core (Jondalar/TRX64U-MC-MSX); replaces MSX_MiSTer's dev_WD2793 with wd279x*, the modulators and fdd. FM is not implemented (the header says what is in and what is not)."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/rtl/own",
+]
+
+[sha256]
+"msx_wdface.sv" = "848e2c37d1c4347e22c9dab0deeb5c9940f761fa4b66e1ab86b0d486a880e437"

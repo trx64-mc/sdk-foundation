@@ -1,0 +1,208 @@
+name = "msx"
+group = "reference-machines"
+summary = "MSX1 and MSX2/2+ from MSX_MiSTer (two bitstreams, msx and msx2): layer2, the TRX glue (registers, clock gate, DDR2 cache and hub, frame writer, audio, input, sector buffer), own loader, device RAM and keyboard, stubs, changed copies with diffs, build scripts."
+licence = "GPL-3.0-or-later (ours); the changed copies keep their originals' licence (GPL-3.0-or-later, Molekula)"
+licence_files = [
+    "licence/LICENSE",
+    "licence/LICENSING.md",
+    "licence/PROVENANCE.md",
+    "licence/cores__msx__app__data__NOTICE",
+    "licence/cores__msx__app__data__MANIFEST.sha256",
+]
+provides = [
+    "machine:msx",
+    "machine:msx2",
+    "layer2:msx",
+    "layer2:msx2",
+]
+needs = [
+    "rom:MSX system ROMs of the machines (user files in the core's roms/ folder; the .cor installs the C-BIOS 0.34 ROMs, record 8)",
+    "port:layer2 (contract/layer2_ports.txt of large-core-host)",
+    "sdk:[sector_media] of the base (msx_secbuf, disk registers 100-13F)",
+    "block:large-core-host",
+    "block:chipset-msx",
+    "block:cpu-z80-tv80",
+    "block:io-jt8255",
+    "block:io-tc8566af-msx",
+    "block:io-wd279x-msx",
+    "block:mapper-msx-slots",
+    "block:sound-jt49",
+    "block:sound-ym2413-ikaopll",
+    "block:video-tms9918-vdp18",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "build.tcl",
+    "core.toml",
+    "layer2_msx.v",
+    "msx.xdc",
+    "msx2/build.tcl",
+    "msx2/core.toml",
+    "msx2/layer2_msx2.v",
+    "msx2/rtl/msx_ram.sv",
+    "rtl/FROM",
+    "rtl/gen/kbd.mem",
+    "rtl/gen/kbd_pc.mem",
+    "rtl/msx_audio.v",
+    "rtl/msx_avl.sv",
+    "rtl/msx_clk.v",
+    "rtl/msx_clk_load.v",
+    "rtl/msx_ddr.v",
+    "rtl/msx_fbw.v",
+    "rtl/msx_input.v",
+    "rtl/msx_jrd.v",
+    "rtl/msx_mem.v",
+    "rtl/msx_package.sv",
+    "rtl/msx_package.sv.diff",
+    "rtl/msx_ram.sv",
+    "rtl/msx_regs.v",
+    "rtl/msx_top.sv",
+    "rtl/own/keyboard.sv",
+    "rtl/own/msx_devram.sv",
+    "rtl/own/msx_loader.sv",
+    "rtl/own/msx_secbuf.sv",
+    "rtl/patched/IKAOPLL_op.v.diff",
+    "rtl/patched/dev_latch_port.sv",
+    "rtl/patched/dev_latch_port.sv.diff",
+    "rtl/patched/dev_msx2_ram.sv",
+    "rtl/patched/dev_msx2_ram.sv.diff",
+    "rtl/patched/fdc.sv.diff",
+    "rtl/patched/fdc_package.sv",
+    "rtl/patched/fdc_package.sv.diff",
+    "rtl/patched/jt49_exp.v.diff",
+    "rtl/patched/msx_cpu.sv.diff",
+    "rtl/patched/msx_system.sv.diff",
+    "rtl/patched/tv80.sv.diff",
+    "rtl/patched/tv80_mcode.sv.diff",
+    "rtl/patched/tv80_reg.sv.diff",
+    "rtl/stub/dev_YM2148.sv",
+    "rtl/stub/dev_msx_midi.sv",
+    "rtl/stub/dev_ocm.sv",
+    "rtl/stub/dev_opl4.sv",
+    "rtl/stub/dev_opm.sv",
+    "rtl/stub/dev_s1990.sv",
+    "rtl/stub/dev_systimer.sv",
+    "rtl/stub/dev_turbor_pause.sv",
+    "rtl/stub/dev_turbor_pcm.sv",
+    "rtl/stub/mapper_dram.sv",
+    "rtl/stub/mapper_eseRam.sv",
+    "rtl/stub/mapper_mfrsd.sv",
+    "rtl/stub/mapper_ocm_ipl.sv",
+    "rtl/stub/mapper_turbor_fdc.sv",
+    "rtl/stub/mapper_yamanooto.sv",
+    "rtl/stub/msx1/dev_kanji12.sv",
+    "rtl/stub/msx1/dev_matsushita.sv",
+    "rtl/stub/msx1/dev_msx2_ram.sv",
+    "rtl/stub/msx1/dev_rensha_turbo.sv",
+    "rtl/stub/msx1/dev_rtc.sv",
+    "rtl/stub/msx1/dev_s1985.sv",
+    "rtl/stub/msx1/dev_v99.sv",
+    "rtl/stub/msx2/dev_tms.sv",
+]
+note = "Two cores of one fork of core-example (Jondalar/TRX64U-MC-MSX, trx64.toml: cores msx and msx2): msx = MSX1 (TMS9918, WD2793), msx2 = MSX2/2+ (V9938, RTC, TC8566AF and WD2793). cores/msx2 is generated from cores/msx by cores/msx/app/tools/make_variant.py (app/, not a block); of its files only the four that differ are here under msx2/, the others are byte-identical copies of cores/msx files that are here or in the component blocks. The layer2 glue: register window (msx_regs.v, from core-example, rtl/FROM), clock and gate (msx_clk.v), the DDR2 cache and hub in front of the host port (msx_mem.v, msx_ddr.v, msx_avl.sv, which answers MSX_MiSTer's ddram.sv), the frame writer (msx_fbw.v), audio, input; the app-written loader tables, device RAMs and keyboard matrix (rtl/own/), the sector buffer that links the disk faces to the base's [sector_media] (msx_secbuf.sv), the stubs of the devices the core leaves out (rtl/stub/), and the changed copies of MSX_MiSTer files with their diffs (rtl/patched/; the same-name ones are variants in the component blocks). The host side is core-example's (blocks host, common, gideon, icepi, tools of that repository). Both bitstreams also build MSX_MiSTer files that carry the ESE terms (no sale, no commercial use without written permission): the V9938 VDP, scc_wave, rtc and megaram (msx: SCC, MegaRAM and the VDP package); they are not in the blocks, so the machine cannot be built from the blocks alone."
+omitted = [
+    "cores/msx/rtl/patched/{memory_upload,nvram,receive,transmit,tc8566af,wd279x_demodulator,wd279x_modulator}.sv and their .diff (not compiled by msx or msx2: benches only, or the replaced WD/TC chain)",
+    "cores/msx/sim/, cores/msx/measure/, cores/msx/app/, cores/msx/logo/ and the same in cores/msx2/ (benches, Vivado measurements, the application, the icon)",
+    "cores/msx2/msx.xdc (identical to cores/msx/msx.xdc)",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx",
+    "cores/msx/rtl",
+    "cores/msx/rtl/gen",
+    "cores/msx/rtl/own",
+    "cores/msx/rtl/patched",
+    "cores/msx/rtl/stub",
+    "cores/msx/rtl/stub/msx1",
+    "cores/msx/rtl/stub/msx2",
+    "cores/msx2",
+    "cores/msx2/rtl",
+]
+
+[machine]
+core = "msx"
+components = [
+    "chipset-msx",
+    "cpu-z80-tv80",
+    "io-jt8255",
+    "io-tc8566af-msx",
+    "io-wd279x-msx",
+    "mapper-msx-slots",
+    "sound-jt49",
+    "sound-ym2413-ikaopll",
+    "video-tms9918-vdp18",
+]
+
+[sha256]
+"build.tcl" = "af10cbffa179c8c2179fef556a3f6b4aeca5a780407bcabc70158a1d67c03c5e"
+"core.toml" = "6c290a1d69a61483967dd812fade272d734033274810e88b75877e6235bd723a"
+"layer2_msx.v" = "62e0fbf03c238e8409bdd7f5b81c134a80857d5ef9b9ece503eb6c65fb737d1c"
+"msx.xdc" = "5f8231348c4bac174eedcaab746eec0787eb4b2eeec1b67e76ddec7e3ac55697"
+"msx2/build.tcl" = "b575834ba23ba8dece171e229c29d378792cc277eb8da91f8bd1f37403ab8147"
+"msx2/core.toml" = "a4df52a41d1d3a043b8b6aea81ad2d9c3018bbbf054e3f0bf26820285efd6621"
+"msx2/layer2_msx2.v" = "8c80b6a31f94e89f73d71f38583d8747d9c4ae49fd130de0056bb81167076df7"
+"msx2/rtl/msx_ram.sv" = "ab851eec6f975969ce8f72f3956078d7dd4345da353797b20585300434d13ed7"
+"rtl/FROM" = "81af886dc02ae7f97bb54a7c85ccf499358302204f48f6a176e7035a29adf224"
+"rtl/gen/kbd.mem" = "cb55d6d2c1c0a3b2f221c0c491a089b8b1f0b7224c8d9b52e35df861b4e68e69"
+"rtl/gen/kbd_pc.mem" = "c7510ce2dcb7fad23433cbe378b607662e935a5fefc1dd37a2cb78a2a84b5d7d"
+"rtl/msx_audio.v" = "edc1d9c897d557276f72028474810c82d460af00a3ad040511707b87fa7e6294"
+"rtl/msx_avl.sv" = "94e485900d0304c231d7969955c46186f107f623c81579a1b7377d018d8a29c4"
+"rtl/msx_clk.v" = "506e00f0e7dbbf802416e7c903cea8710b39f681e30425fd0450b41c21eaa9de"
+"rtl/msx_clk_load.v" = "1d42324b3e8402542e02f9836dbcd50821546dbd0eada6db9ed5c3630cf0d103"
+"rtl/msx_ddr.v" = "7c517a66209ba48d1fc5c839913b91dd3e44b7ff42ed273234c2adabe427ee26"
+"rtl/msx_fbw.v" = "83e9b0516f036c77e22ef4750afd78c502e8af7e550b61a2140d68ac53ccd2be"
+"rtl/msx_input.v" = "0157dad3e73acece8553b44b8c53717079e67c8b33476cd0de6a813b51bb1bbb"
+"rtl/msx_jrd.v" = "66a41603762ffe10314e62df7a9927e31e9108de0183ef6e113a08fd8e4d69b6"
+"rtl/msx_mem.v" = "089d1fd2843c4b07d29e18647e88baecba5d48d91f6abc77aee3bbf820246874"
+"rtl/msx_package.sv" = "7015cc74632f0f901bdc39298d499484e80510d77e981b31025907346a53549f"
+"rtl/msx_package.sv.diff" = "73ed9ed271e193cd15b7f663a58ca56578180e2aaef7aafdccbbfe3f75bdd8d5"
+"rtl/msx_ram.sv" = "d3b2d07f921e4c75591dae6c1186ac7124b0d70871245c5360ee05c2506d871c"
+"rtl/msx_regs.v" = "0b69455af277abe768c83a56d337a352e0cd0fa50d1c5a68ea2fb99b494fe993"
+"rtl/msx_top.sv" = "6889b6b98de221ffe57733922974d1d5c6e6877cf00cb52e6466fe370a5fc2fa"
+"rtl/own/keyboard.sv" = "075958936d133cfe2027e2855844f152695d7e78c901ef963b6db64ed45e92e6"
+"rtl/own/msx_devram.sv" = "fde2fcf0b4e1ec673909c0572d936bc769660935fcc94b5f0a291284cbd96057"
+"rtl/own/msx_loader.sv" = "03d105e0625aa3a2d1036f6c8a31beb7f9af8f48141c14a89e5956f7aeca2dac"
+"rtl/own/msx_secbuf.sv" = "2b4472146511dd8fcc1fc44ba24a34155040889be51d6708bb3b84d4f0ad9af1"
+"rtl/patched/IKAOPLL_op.v.diff" = "15a2922cef2b793be3da6d23fd5b2755c2bea38604f54e5cd835cdda6f2c49ba"
+"rtl/patched/dev_latch_port.sv" = "ca9edef1058ff24de18c98eb16916d22d92e03d6c4f6ee49ba50e69febb1f82b"
+"rtl/patched/dev_latch_port.sv.diff" = "0f4c9afacdbf5052f281c09322be5d82ca4f8e1002c20e736049e732ff44dcd3"
+"rtl/patched/dev_msx2_ram.sv" = "aad11ad12ec7f93e02f4705acb92c8efb5662f51aebaf0bbd16065363504b6b1"
+"rtl/patched/dev_msx2_ram.sv.diff" = "c737c241c6ae3422f1bcb3aa5a95b495e7b990cf3ad69bac3fb2d710b1e338fa"
+"rtl/patched/fdc.sv.diff" = "9329b3f35a59195d3dd6cbddd088649dcf24bffa1a1d1106725d5822322cac29"
+"rtl/patched/fdc_package.sv" = "264e46db5312280c72c043d475238196a41ecf4aad6834157e8f5787e5bd38d8"
+"rtl/patched/fdc_package.sv.diff" = "8f37dfd3522e3ad32818860e18e3551c2a580cf330cde2eed8041fe7612ebd00"
+"rtl/patched/jt49_exp.v.diff" = "fe88a705753f4fa4e5031792613a96a8d55c44b10842baa51ded1ff13b07ba9f"
+"rtl/patched/msx_cpu.sv.diff" = "40029481ed26539d72b3b0668decdd381e9bfd09bf493f3a81aec925b989836c"
+"rtl/patched/msx_system.sv.diff" = "f7a332c672652c89899a2a20457e629232f674add6cfa4ac32fea48e5fa06469"
+"rtl/patched/tv80.sv.diff" = "6882703bcae9323555c7765fa40c5a204171e4201edeb9d461a8c576735338f6"
+"rtl/patched/tv80_mcode.sv.diff" = "243fee42a5b42082680a291988e1bb3a696eff9ea0572c18277f1fa08d49e85a"
+"rtl/patched/tv80_reg.sv.diff" = "8247fe88e4518abf8eda95e8343cee87d6e32eaee1f15cd852adaa8df4a1d3e8"
+"rtl/stub/dev_YM2148.sv" = "fae2bc39209c764039562b3d449609a6224bdb7618c73733d601f519445b702d"
+"rtl/stub/dev_msx_midi.sv" = "e7ff4b03a2640ea293bec6217d746c9cdeb7a00c594bb0140a2b969e2eb17cae"
+"rtl/stub/dev_ocm.sv" = "02ab46b0f336f0e90ce5461dec9a5ad3d45e2d7b2d4521f52ab48d6d60a6f083"
+"rtl/stub/dev_opl4.sv" = "7dd088561bf38528d5f93bd37496a62ab8bb11e15df9358d466e02845bf182b2"
+"rtl/stub/dev_opm.sv" = "7ae9805df276cd4e2852ef88c4712b79f74648d1ca3035d371bdb250f7476443"
+"rtl/stub/dev_s1990.sv" = "10011e8d3629f040f3b7ffbb6e834ea75dc2e250e037de723e0f42fa964a8fbe"
+"rtl/stub/dev_systimer.sv" = "aed03ecf74a22b94905837cacd61f4afe83ca35e87b78ce105e543c519c46649"
+"rtl/stub/dev_turbor_pause.sv" = "2b921d150899e4ad2ded34088d02c97febdb9ae9cfee91e8d57394f82e2d06a8"
+"rtl/stub/dev_turbor_pcm.sv" = "4c8145c91aa5285c6315cdf9fd80423b0eec383f32a690694edc6f4fcf94eeba"
+"rtl/stub/mapper_dram.sv" = "53239245a5f0a9e75af8a257c59d01a42c97422506fe8c5694269e826ad7272a"
+"rtl/stub/mapper_eseRam.sv" = "8c93aa9d06a172fa7c0a073ecfb65d835e57868d7d325d28a155675fa798614f"
+"rtl/stub/mapper_mfrsd.sv" = "27367ef4e1c631ad8488fe9ffea96533fb99e73513abdd6c88f8f1ce5f0df14a"
+"rtl/stub/mapper_ocm_ipl.sv" = "7d084a0117e91aed2bc9880088c0a55f0a55abb3a823e73319107f4cccfcca48"
+"rtl/stub/mapper_turbor_fdc.sv" = "020ff6aaaf00578e791eb7555c826968c59545e2a2610f75a5464b488a9d81db"
+"rtl/stub/mapper_yamanooto.sv" = "8efd0035e1c03ad8610f078f4b476244851af8d79482328b1713034b8c0f4263"
+"rtl/stub/msx1/dev_kanji12.sv" = "e835c66aca81baf056bb840a7986d43d008bbd6f7ead5432ec6df4a23d511649"
+"rtl/stub/msx1/dev_matsushita.sv" = "dc12271c442cd764e3b93078534a66d94a8af7f124b25e0d940b921e5c736ce8"
+"rtl/stub/msx1/dev_msx2_ram.sv" = "fc46ea3bd01de245ce4c2a6171213e9c2fcaeb64e35991dddcbbfc01966734a0"
+"rtl/stub/msx1/dev_rensha_turbo.sv" = "92355de54ae922c773ce8bbbab1ae871a4483f41fa6edf9b4cf5b72a17494e73"
+"rtl/stub/msx1/dev_rtc.sv" = "61a3a0463d3710c9ff3a49ad4e8654aef065cbcfff004deb4809fde34d1e9a1e"
+"rtl/stub/msx1/dev_s1985.sv" = "64bd9304d012e0a3b738bc6dfa9596edb7bf3404d2e9e3e1375eb66b7db3ae04"
+"rtl/stub/msx1/dev_v99.sv" = "a3267d21a9025a69e92ea36e664d67262c05dbe3a3fda103c56b21e7f7b85206"
+"rtl/stub/msx2/dev_tms.sv" = "4f30161f8bacff0d4efe10fc3d7de472b3cf140eb8b9217ccd479cd2698e67d8"

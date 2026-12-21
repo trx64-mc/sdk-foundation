@@ -1,0 +1,51 @@
+name = "video-tms9918-vdp18"
+group = "video-chips"
+summary = "TMS9918A video chip in SystemVerilog (Arnim Laeuger's vdp18, as ported in MSX_MiSTer): the MSX1 VDP."
+licence = "BSD-style (Arnim Laeuger; 8 files carry the text, vdp18_clk_gen.sv and vdp18_pack-p.sv have no header, vdp18_col_pack-p.sv only the copyright line)"
+licence_files = [
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "video:tms9918",
+]
+needs = [
+    "clock:enable (10.7 MHz)",
+    "ram:VRAM 16 KiB (14-bit address)",
+]
+used_by = [
+    "msx",
+]
+files = [
+    "vdp18_addr_mux.sv",
+    "vdp18_clk_gen.sv",
+    "vdp18_col_mux.sv",
+    "vdp18_col_pack-p.sv",
+    "vdp18_core.sv",
+    "vdp18_cpuio.sv",
+    "vdp18_ctrl.sv",
+    "vdp18_hor_vert.sv",
+    "vdp18_pack-p.sv",
+    "vdp18_pattern.sv",
+    "vdp18_sprite.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The MSX_MiSTer device wrapper dev_tms (msx/devices/tms.sv) is in chipset-msx."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/peripheral/VIDEO/VDP18",
+]
+
+[sha256]
+"vdp18_addr_mux.sv" = "45bbcb209876701782fdb811b8677f4da90735e76c956eb2dbb9d60251b04628"
+"vdp18_clk_gen.sv" = "0ff6aa765ce20c60e45d1a044f42b07c537c752edadd31a2cd32c4738878e2de"
+"vdp18_col_mux.sv" = "7d3225aadeaa7aabe9d3e3c8f7b83ea696ac87a92aa19f3e8fa7dac2960b4e42"
+"vdp18_col_pack-p.sv" = "38b785b9abafcfbdc67d95f3d210184f094ea647a7b9813fd578e33ef2e39e72"
+"vdp18_core.sv" = "64ce44034bf3a752c180bf580041c8e1ba3c31b8f90c7bae1c3264ed1a408396"
+"vdp18_cpuio.sv" = "cb10e5f0591084e7f1bcd4f3d82c1aac1c9e5ff56284d4ae3a0f01883d58ca41"
+"vdp18_ctrl.sv" = "e6bcb8ea09bc7f8c9200a164474209cb4ab36c18d43f348f7b2bc309816682ea"
+"vdp18_hor_vert.sv" = "0e9896f9f8bfc1b71e2d062125ebd4e53baf171d477aa519408bb31b141618ee"
+"vdp18_pack-p.sv" = "52538b9a9c80e65bbe4cb1594581cb5cff8b0725a028db391ae985ea7f1cda14"
+"vdp18_pattern.sv" = "cd2cb29348a83de509a660a3392f7eff29f76cba32490ee72e6508eb6b32f6c1"
+"vdp18_sprite.sv" = "b9b1e0a0c5ad9645a2df8f3d2ab7a65d3221a39c307e6b6a01a214caf77355bf"

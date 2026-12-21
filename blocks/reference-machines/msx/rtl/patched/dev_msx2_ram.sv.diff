@@ -1,0 +1,16 @@
+--- a/msx/devices/msx2_ram.sv
++++ b/dev_msx2_ram.sv
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (GPL-3.0 section 5(a)): output data_to_mapper declared logic (Vivado refuses a bare output driven in an always block); see dev_msx2_ram.sv.diff
+ // MSX2 RAM device
+ //
+ // Copyright (c) 2024-2025 Molekula
+@@ -22,7 +23,7 @@
+     input  MSX::io_device_t io_device[3],
+     input                   limit_internal_mapper,
+     output            [7:0] data,
+-    output            [7:0] data_to_mapper
++    output logic            [7:0] data_to_mapper
+ );
+ 
+     logic [2:0] mapper_io;

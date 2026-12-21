@@ -1,0 +1,19 @@
+--- a/msx_cpu.sv
++++ b/msx_cpu.sv
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (GPL-3.0 section 5(a)): N2, a Z80 only: R800_MULU(0) and R800_mode tied low (no MULUB / MULUW, no R800 branches of the core); see msx_cpu.sv.diff
+ // msx_cpu
+ //
+ // Copyright (c) 2026 Molekula
+@@ -271,9 +272,9 @@
+         .stall_last(pace_stall_last)
+     );
+ 
+-    TV80a #(.Mode(0), .R800_MULU(1), .IOWait(1)) Z80 (
++    TV80a #(.Mode(0), .R800_MULU(0), .IOWait(1)) Z80 (
+         .RESET_n   (~reset),
+-        .R800_mode (r800 || r800_active),
++        .R800_mode (1'b0),
+         .CMOS      (cmos_z80),
+         .CLK       (clock_bus.clk),
+         .CE_p      (ce_p),
