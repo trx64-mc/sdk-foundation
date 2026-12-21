@@ -1129,13 +1129,14 @@ def _advisories(args, root, items, r):
     except registry.GitHubError as e:
         r.check("advisories-unreachable", NOTICE, "the advisories of %s cannot be read, so none are shown: %s" % (channel, e))
         return
-    installed, hits = _installed_versions(root, items), []
+    installed, hits, unknown = _installed_versions(root, items), [], set()
     for a in found:
         for v in installed.get(a["product"], []):
             try:
                 hit = registry.relevant(a, {a["product"]: v})
-            except InputError:
-                hit = False
+            except InputError:              # the installed version cannot be compared: no all-clear for it
+                unknown.add((a["product"], v))
+                continue
             if hit:
                 hits.append(dict(a, installed=v))
                 break
@@ -1144,7 +1145,10 @@ def _advisories(args, root, items, r):
         r.check("advisory-" + a["id"], NOTICE, "%s: %s (%s %s affected: %s; fixed in %s; %s)" % (
             a["id"], a["title"], a["product"], a["installed"], "%s..%s" % (aff.get("min", ""), aff.get("max", "")),
             a.get("fixed_in", "no fixed version yet"), a.get("url") or "no URL"))
-    if not hits:
+    for product, v in sorted(unknown):
+        r.check("advisories-unknown", NOTICE, "the installed %s version %r is not x.y.z, so whether the advisories of %s concern it is "
+                "unknown: read them by hand (trx64mc-cli advisories)" % (product, v, channel))
+    if not hits and not unknown:
         r.check("advisories", OK, "none of the %d advisories of %s concerns the installed versions" % (len(found), channel))
     r.data["advisories"] = hits
 

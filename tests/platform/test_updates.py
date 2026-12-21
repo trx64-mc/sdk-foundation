@@ -1236,6 +1236,16 @@ class TestUnits(unittest.TestCase):
             self.assertIn(text, notes["advisory-sdk-1"])
         self.assertEqual(fx.snapshot(), before)
 
+    def test_outdated_advisories_give_no_all_clear_for_a_version_they_cannot_compare(self):
+        fx = Fixture(self)
+        with open(os.path.join(fx.root, "sdk.pin"), "wb") as f:
+            f.write(pin_text("sdk-1.0.0").replace(b"sdk_version=1.0.0", b"sdk_version=bogus"))
+        with mock.patch.object(registry, "GitHub", return_value=FakeChannel([advisory("sdk-1", "sdk", max="1.0.0")])):
+            rc, d = fx.call("outdated", "--advisories")
+        self.assertEqual((rc, d["data"]["advisories"]), (0, []), d)
+        self.assertIn("advisories-unknown", check_ids(d, "notice"))
+        self.assertNotIn("advisories", check_ids(d, "ok"))
+
     def test_outdated_advisories_unreachable_is_a_notice(self):
         fx = Fixture(self)
         with mock.patch.object(registry, "GitHub", return_value=FakeChannel(down=True)):
