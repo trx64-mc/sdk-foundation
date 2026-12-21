@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
-    timeout-minutes: 120
+    timeout-minutes: 30    # the job takes 2-5 min (the last 25 runs); a hung test ends here, not after two hours
     env:
       CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
       CI_REF_TYPE: ${{ github.ref_type }}
