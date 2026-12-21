@@ -104,7 +104,10 @@ printf bit >build/demo/out/demo.bit
 printf 'WNS(ns)\\n-----\\n%s\\n' "$WNS" >build/demo/out/timing.rpt
 """, 0o755)
         env = dict(PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"], WNS="-0.1")
+        support.write(self.root, "build/demo/demo.cor", "old")
         self.run_json("build", env=env, expected=1)
+        self.assertFalse((self.root / "build/demo/out/demo.bit").exists())
+        self.run_json("package", env=env, expected=1)
         self.assertFalse((self.root / "build/demo/demo.cor").exists())
         env["WNS"] = "0.024"
         self.run_json("build", env=env)

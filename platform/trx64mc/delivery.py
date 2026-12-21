@@ -63,7 +63,7 @@ def _setup(args):
     r.check("vivado", report.NOTICE, f"{host} plan only. No resources created.")
     r.step("Prepare Linux x86-64, Docker and your Vivado installation. Run vivado/build_image.sh <install-dir>.")
     if host == "none":
-        r.step("Run tools/build_local.sh <core-id>. Use --publish only to supply a missing CI bitstream.")
+        r.step("Run bash tools/build.sh or bash tools/build_local.sh <core-id> --bit FILE for an existing bitstream.")
     elif host == "local":
         r.step("Restrict the runner to trusted jobs and follow runners/local/install.sh on your own host.")
     else:
