@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import hashlib
 import json
+import tarfile
+import tomllib
 from pathlib import Path
 import subprocess
 import shutil
@@ -40,6 +43,22 @@ class Gateware(unittest.TestCase):
             self.assertEqual(kitindex.load(index), release)
             self.assertTrue((out / release.archive).is_file())
         self.assertFalse((out / kitindex.NAME).exists())
+        # Every declared variant must be recoverable by 04 using its original ID, path and hash.
+        blocks = Path(support.ROOT) / "blocks"
+        with tarfile.open(out / k.archive) as tar:
+            for manifest in blocks.glob("*/*/block.toml"):
+                variants = tomllib.loads(manifest.read_text(encoding="utf-8")).get("variant", [])
+                if not variants:
+                    continue
+                cid = manifest.parent.relative_to(blocks).as_posix()
+                component = k.get(cid)
+                self.assertEqual(component.extra["variant"], variants)
+                files = {f.path: f.sha256 for f in component.files}
+                for variant in variants:
+                    name = "blocks/" + cid + "/" + variant["file"]
+                    data = (manifest.parent / variant["file"]).read_bytes()
+                    self.assertEqual(files[name], hashlib.sha256(data).hexdigest())
+                    self.assertEqual(tar.extractfile(name).read(), data)
         self.assertIn("BSD", k.get(CPU).licence)
         gateware.resolve(k, [CPU], {"clock:enable": "local"})
 

@@ -39,7 +39,9 @@ def produce(root, release, out):
                 notices = d.pop("licence_files")
                 hashes = d.pop("sha256")
                 files = []
-                for rel in sorted(set(d.pop("files")) | set(notices)):
+                # Legacy locks select individual variant paths under the original component ID.
+                variants = {v["file"] for v in d.get("variant", [])}
+                for rel in sorted(set(d.pop("files")) | set(notices) | variants):
                     name = base + paths.check_rel(rel)
                     p = Path(paths.contained(root, name))
                     if name not in tracked or not p.is_file() or p.is_symlink():
