@@ -545,6 +545,19 @@ class Bootstrap(unittest.TestCase):
         with open(os.path.join(proj, "tools/build.sh")) as f:
             self.assertIn("'mycore'", f.read())
 
+    def test_build_flow_of_a_partly_adopted_project(self):
+        """A stage map without tools/stage_core.py is a gap even beside an old build_core.sh: build_local.sh would pick the map."""
+        d = support.tempdir(self)
+        for rel in ("tools/build_local.sh", "tools/build_core.sh"):
+            support.write(d, rel, "")
+        self.assertEqual(bootstrap.build_flow(d, "demo"), ("tools/build_core.sh", None))
+        support.write(d, "cores/demo/stage.toml", "")
+        flow, gap = bootstrap.build_flow(d, "demo")
+        self.assertIsNone(flow)
+        self.assertIn("tools/stage_core.py", gap)
+        support.write(d, "tools/stage_core.py", "")
+        self.assertIsNone(bootstrap.build_flow(d, "demo")[1])
+
 
 if __name__ == "__main__":
     unittest.main()

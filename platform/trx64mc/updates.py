@@ -1714,9 +1714,10 @@ def _adopt(args):
         if a.others:
             r.step("blocks.pin stays: cores %s still build from it" % ", ".join(a.others))
         if not os.path.isfile(os.path.join(root, "tools", "stage_core.py")):
-            r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py and large_core.tcl from "
-                   "platform/trx64mc/templates/tools/tools/ of the public foundation repository into tools/: adoption changes no scripts"
-                   % (a.stage_path, a.core))
+            r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py, large_core.tcl, "
+                   "tools_version.py and tools.toml from platform/trx64mc/templates/tools/tools/ of the public foundation repository into "
+                   "tools/: adoption changes no scripts" % (a.stage_path, a.core))
+            r.step("build_local.sh ends with `tools/pack_core.sh ID --bit FILE`: keep yours if it takes that, else copy that one too")
         r.step("review with git status and git diff, then commit the adoption as one commit: it is the rollback boundary "
                "(git revert <commit> on a test branch returns to the legacy build)")
     _recovery_steps(r, {"restore": sorted(done), "remove": sorted(created)})

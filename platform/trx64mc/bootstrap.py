@@ -508,8 +508,11 @@ def build_flow(root, cid):
     the stage map: cores/<id>/stage.toml with tools/stage_core.py stages the build (coordination §6); else tools/build_core.sh, else
     cores/<id>/build.tcl."""
     if _exists(root, "tools/build_local.sh"):
-        if _exists(root, "cores/%s/%s" % (cid, STAGE)) and _exists(root, "tools/stage_core.py"):
-            return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
+        if _exists(root, "cores/%s/%s" % (cid, STAGE)):           # the map wins: build_local.sh takes no other flow beside it
+            if _exists(root, "tools/stage_core.py"):
+                return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
+            return None, ("no build flow for %s: cores/%s/%s is there, but tools/stage_core.py, which stages it, is missing: copy the build "
+                          "scripts from platform/trx64mc/templates/tools/tools/ of the public foundation repository" % (cid, cid, STAGE))
         if _exists(root, "tools/build_core.sh"):
             return "tools/build_core.sh", None
         if _exists(root, "cores/%s/build.tcl" % cid):
