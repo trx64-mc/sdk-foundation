@@ -1,0 +1,31 @@
+name = "gb-cartridge-ddr2"
+group = "memory-and-mappers"
+summary = "The Game Boy cartridge's ROM (to 8 MiB) and RAM (to 128 KiB) in the DDR2 behind a 16 KiB direct-mapped block-RAM cache, for TrxCartridge's data port."
+licence = "CERN-OHL-S-2.0"
+licence_files = [
+    "licence/chisel__gamebub__LICENSE-CERN-OHL-S",
+]
+provides = [
+    "cart:gb rom and ram in ddr2",
+]
+needs = [
+    "bus:ddr2-port (the c_ port of mig_arb)",
+    "port:TrxCartridge dataAccess (block:game-bub)",
+    "app:the cartridge images in the DDR2 (rom_base, ram_base and their masks)",
+]
+used_by = [
+    "gameboy",
+]
+files = [
+    "gb_cartmem.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MC-GameBoy"
+commit = "4ca0a6ea58ed107aa2da39158b734bcffa595cda"
+paths = [
+    "cores/gameboy/rtl",
+]
+
+[sha256]
+"gb_cartmem.v" = "4e41bc0702fe3166c8e8c7fc349f189c2e4c4cfdb72628d673e5d7a382c80a98"

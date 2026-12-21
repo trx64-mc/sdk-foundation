@@ -1,0 +1,30 @@
+name = "paced-audio-fifo"
+group = "trx-services"
+summary = "A FIFO of sample pairs between a paced machine's sound and the host's I2S frames: plays from half full, keeps the last pair while empty, drops a pair when full."
+licence = "CERN-OHL-S-2.0"
+licence_files = [
+    "licence/chisel__gamebub__LICENSE-CERN-OHL-S",
+]
+provides = [
+    "audio:fifo from machine time to the host's frames",
+]
+needs = [
+    "audio:the host's I2S frame enable (pop)",
+    "clock:a machine paced to real time (TrxGba, block:game-bub)",
+]
+used_by = [
+    "gba",
+]
+files = [
+    "gba_aufifo.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MC-GameBoy"
+commit = "4ca0a6ea58ed107aa2da39158b734bcffa595cda"
+paths = [
+    "cores/gba/rtl",
+]
+
+[sha256]
+"gba_aufifo.v" = "18a480fb97627e9158c75cdb70437fae33234f7e2de26ebd4281e30ed5aa8e88"

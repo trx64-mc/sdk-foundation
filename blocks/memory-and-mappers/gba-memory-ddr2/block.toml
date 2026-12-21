@@ -1,0 +1,31 @@
+name = "gba-memory-ddr2"
+group = "memory-and-mappers"
+summary = "The Game Boy Advance's cartridge ROM (to 32 MiB), EWRAM (256 KiB) and save memory (to 128 KiB) in the DDR2, behind block-RAM caches with a ROM prefetch and an EWRAM write FIFO, for Game Bub's memory ports."
+licence = "CERN-OHL-S-2.0"
+licence_files = [
+    "licence/chisel__gamebub__LICENSE-CERN-OHL-S",
+]
+provides = [
+    "cart:gba rom, ewram and save in ddr2",
+]
+needs = [
+    "bus:ddr2-port (the c_ port of mig_arb)",
+    "port:Game Bub's ROM, EWRAM and save interfaces (TrxGba, block:game-bub)",
+    "app:the images in the DDR2",
+]
+used_by = [
+    "gba",
+]
+files = [
+    "gba_mem.v",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MC-GameBoy"
+commit = "4ca0a6ea58ed107aa2da39158b734bcffa595cda"
+paths = [
+    "cores/gba/rtl",
+]
+
+[sha256]
+"gba_mem.v" = "2c50afc80ad2851925bd01f568b459adefafa56ec077d39bff7eb1fcb23960e8"
