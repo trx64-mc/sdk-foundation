@@ -1,0 +1,65 @@
+name = "video-v9938-ese"
+group = "video-chips"
+summary = "ESE-VDP (Kunihiko Ohnaka), as ported to SystemVerilog in MSX_MiSTer: the V9938 / V9958 video chip of MSX2 and MSX2+, with MSX_MiSTer's VRAM access-slot model."
+licence = "ESE terms: BSD-style, clause 3: may not be sold nor used in a commercial product or activity without specific prior written permission (the Japanese text is the formal one in the VDP files) (Kunihiko Ohnaka; 13 files); vdp_access_slots.sv and vdp_ram.sv: no header (MSX_MiSTer)"
+licence_files = [
+    "licence/cores__msx__app__data__ESE-NOTICE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "video:v9938",
+    "video:v9958",
+]
+needs = [
+    "clock:enable",
+    "ram:VRAM (128 KiB for the V9938)",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "vdp.sv",
+    "vdp_access_slots.sv",
+    "vdp_colordec.sv",
+    "vdp_command.sv",
+    "vdp_graphic123m.sv",
+    "vdp_graphic4567.sv",
+    "vdp_hvcounter.sv",
+    "vdp_interrupt.sv",
+    "vdp_ntsc_pal.sv",
+    "vdp_package.sv",
+    "vdp_ram.sv",
+    "vdp_register.sv",
+    "vdp_sprite.sv",
+    "vdp_ssg.sv",
+    "vdp_text12.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The file list of msx reads vdp_package.sv and no other file of it (nothing msx compiles imports the package); msx2 builds all. The device wrapper dev_v99 is in chipset-msx."
+omitted = [
+    "cores/msx/vendor/msx_mister/rtl/peripheral/VIDEO/VDP/vdp_spinforam.sv (ESE terms; not compiled: nothing under msx_top instantiates it)",
+]
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/peripheral/VIDEO/VDP",
+]
+
+[sha256]
+"vdp.sv" = "cda10ed4d47db559f27c9175168342ee44edb808b34908f1f766e5a3c274ba8d"
+"vdp_access_slots.sv" = "87f9ecda864fbc0b5f533f25787c4a9fe3205c6f66ce642d6850ea6c42766411"
+"vdp_colordec.sv" = "546cd8336714126a982b21af2bc6ffc0a0375ebff74bdc2a42b578e3d9d79e70"
+"vdp_command.sv" = "06d63c9e9c93a58e6aea5a38737dbc1bac450a3763e129ebac4eb8b99ef8cec3"
+"vdp_graphic123m.sv" = "ce68dce384522c872cbbce0d18f7c8e7f4f4de5a8142623f9f538496b0820081"
+"vdp_graphic4567.sv" = "d81ea66d7df2342ac8eb87512c551861b8f13ce7426965f6e0d2a96cfadc152e"
+"vdp_hvcounter.sv" = "d2a2b38ac8ef2e6840246cfa2bf844e15ea4799469024fba26ec438bc4edf45b"
+"vdp_interrupt.sv" = "47a075572e24296f426b301605ecb0303e4602ae53d296dbae9b5af4e7595d2a"
+"vdp_ntsc_pal.sv" = "305d6f4a28a19810b4756c3c428cfea1d7143e71d05a85c0dceb8d43f9ea7a59"
+"vdp_package.sv" = "6c2102d05e46f100bba3ae35646bde40fa4b645b982e7f1ec190e02d56e964cd"
+"vdp_ram.sv" = "431d9fbf2f9a318b257a1c5ae621ea62c52124b34b820cefb7cc30530b953b87"
+"vdp_register.sv" = "12296157f1b8b9f16731141240ba8af7786c42bcb15a51a2a8b1afab4b7847e3"
+"vdp_sprite.sv" = "7cf7e077f984dca14bbfda482e304c7660490e267ac36f7e2194b8d29e0f61db"
+"vdp_ssg.sv" = "a3e68e35cb731baf38fd6df233fdc94e233a8870e23e5314d483d28765121ecb"
+"vdp_text12.sv" = "4b8214c620cce4a2a7a5fa835a76b6fc4825dc3d212b227de6975a0847b4b7f0"

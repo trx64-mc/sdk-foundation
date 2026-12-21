@@ -1,0 +1,31 @@
+name = "io-rtc-rp5c01-ese"
+group = "io-chips"
+summary = "rtc (Takayuki Hara, ESE): the RP5C01 real-time clock of MSX2."
+licence = "ESE terms: BSD-style, clause 3: may not be sold nor used in a commercial product or activity without specific prior written permission (the Japanese text is the formal one in the VDP files) (Takayuki Hara)"
+licence_files = [
+    "licence/cores__msx__app__data__ESE-NOTICE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "io:rtc-rp5c01",
+]
+needs = [
+    "clock:enable (10 Hz)",
+]
+used_by = [
+    "msx2",
+]
+files = [
+    "rtc.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The device wrapper dev_rtc is in chipset-msx; the RAM is saved by the app through msx_devram (reference-machines/msx)."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/peripheral",
+]
+
+[sha256]
+"rtc.sv" = "5b7e88cad431db29e6e52120313b3cca5da61f8bafd1b770a55556184ebedc9d"

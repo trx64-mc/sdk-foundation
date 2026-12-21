@@ -92,7 +92,7 @@ Processors: 6502 family, 65816, Z80 family, 68000 family, 6809, SPC700.
 - [`cpu-z80-tv80`](cpus/cpu-z80-tv80/block.toml): TV80: Z80 in SystemVerilog (Daniel Wallner's T80 as ported to TV80; top TV80a with MSX_MiSTer's R800 and CMOS inputs) of MSX_MiSTer; the MSX core's variants keep the register file in RAM and set X/Y (F5/F3) on IN r,(C), LD A,I and LD A,R.
 - [`cpu-z80n-t80n`](cpus/cpu-z80n-t80n/block.toml): T80N: the Z80N (Z80 with Next extensions) of the ZX Spectrum Next.
 
-### video-chips (11)
+### video-chips (12)
 
 Video chips and video units of the machines.
 
@@ -102,13 +102,14 @@ Video chips and video units of the machines.
 - [`video-snes-ppu`](video-chips/video-snes-ppu/block.toml): The S-PPU of SNES_MiSTer (VHDL).
 - [`video-ted`](video-chips/video-ted/block.toml): MOS 8360 TED (FPGATED, Istvan Hegedus): video and sound of the Commodore 16 / 116 / Plus4 plus the colour table.
 - [`video-tms9918-vdp18`](video-chips/video-tms9918-vdp18/block.toml): TMS9918A video chip in SystemVerilog (Arnim Laeuger's vdp18, as ported in MSX_MiSTer): the MSX1 VDP.
+- [`video-v9938-ese`](video-chips/video-v9938-ese/block.toml): ESE-VDP (Kunihiko Ohnaka), as ported to SystemVerilog in MSX_MiSTer: the V9938 / V9958 video chip of MSX2 and MSX2+, with MSX_MiSTer's VRAM access-slot model.
 - [`video-vdc8563`](video-chips/video-vdc8563/block.toml): The 8563 VDC (80 column chip) of the C128: top, signals, RAM interface, video.
 - [`video-vic20-m6561`](video-chips/video-vic20-m6561/block.toml): The VIC 6561 of the VIC-20 (VIC20_MiSTer).
 - [`video-vicii-kawari`](video-chips/video-vicii-kawari/block.toml): VIC-II Kawari: a VIC-II 6567/6569 compatible video chip with hires extensions (Kawari, Thomas Kawari/Mark Spaeth). The C128 and SuperCPU cores carry forks of vicii.v.
 - [`video-zx-ula`](video-chips/video-zx-ula/block.toml): The ZX Spectrum ULA (Sorgelig): timing, Timex, ULA+, Pentagon.
 - [`video-zxnext`](video-chips/video-zxnext/block.toml): The video of the ZX Spectrum Next: ULA, Layer 2, lores, sprites, tilemap.
 
-### sound-chips (9)
+### sound-chips (10)
 
 Sound chips and audio units.
 
@@ -116,13 +117,14 @@ Sound chips and audio units.
 - [`sound-jt49`](sound-chips/sound-jt49/block.toml): JT49 (Jose Tejada): YM2149 / AY-3-8910.
 - [`sound-nes-apu`](sound-chips/sound-nes-apu/block.toml): The NES APU of NES_MiSTer and its generated form.
 - [`sound-redip-sid`](sound-chips/sound-redip-sid/block.toml): reDIP-SID (Dag Lem): 6581/8580 SID with waveform, filter and DAC models, up to eight chips; our per-core wrappers and the POT port.
+- [`sound-scc-ese`](sound-chips/sound-scc-ese/block.toml): scc_wave (Kazuhiro Tsujikawa, ESE): the Konami SCC wave-table sound generator of the MSX SCC cartridges.
 - [`sound-snes-dsp`](sound-chips/sound-snes-dsp/block.toml): The S-DSP of SNES_MiSTer.
 - [`sound-trx-sid`](sound-chips/sound-trx-sid/block.toml): TRX SID engine of the C64U core: SID with sampler (Ultimate Audio Cartridge), audio path and the lookup tables for the decimation filters.
 - [`sound-ym2149`](sound-chips/sound-ym2149/block.toml): YM2149 / AY-3-8910 in SystemVerilog (MikeJ, Sorgelig).
 - [`sound-ym2413-ikaopll`](sound-chips/sound-ym2413-ikaopll/block.toml): IKAOPLL (Raki): YM2413 (OPLL) FM sound chip in Verilog, the MSX-MUSIC / FM-PAC sound.
 - [`sound-zxnext-audio`](sound-chips/sound-zxnext-audio/block.toml): Audio of the ZX Spectrum Next: TurboSound (3 AY), SoundDrive, mixer, DAC, PWM, I2S.
 
-### io-chips (14)
+### io-chips (15)
 
 I/O chips: CIA, VIA, PIA, CRTC, PPI, floppy controllers, USB HID, peripherals.
 
@@ -131,6 +133,7 @@ I/O chips: CIA, VIA, PIA, CRTC, PPI, floppy controllers, USB HID, peripherals.
 - [`io-neogeo-system-chips`](io-chips/io-neogeo-system-chips/block.toml): Neo Geo system ASICs and glue: NEO-C1/D0/E0/F0/G0, PVC, SMA, ZMC, UPD4990 RTC, PCM, watchdog, system latch, plus the standard cells.
 - [`io-pia6520`](io-chips/io-pia6520/block.toml): Thomas Skibo's 6520 PIA (PET).
 - [`io-redip-cia-via`](io-chips/io-redip-cia-via/block.toml): reDIP-CIA (Dag Lem): 6526/8521 CIA and 6522 VIA cores with wrappers.
+- [`io-rtc-rp5c01-ese`](io-chips/io-rtc-rp5c01-ese/block.toml): rtc (Takayuki Hara, ESE): the RP5C01 real-time clock of MSX2.
 - [`io-snes-coprocessors`](io-chips/io-snes-coprocessors/block.toml): SNES cartridge chips: DSP-n family, OBC1, S-RTC, RTC4513.
 - [`io-tc8566af-msx`](io-chips/io-tc8566af-msx/block.toml): TC8566AF (uPD765-class) floppy controller of the MSX2 core on sectors instead of flux: registers, command and result phases, status as MSX_MiSTer's tc8566af, with a drive model (head, motor, index, rotation).
 - [`io-u765-fdc`](io-chips/io-u765-fdc/block.toml): u765: NEC 765 floppy controller (Gyorgy Szombathelyi), source and GHDL/Verilator form.
@@ -151,7 +154,7 @@ Disk drives and the buses they sit on.
 - [`drive-ieee-pet`](drives-and-buses/drive-ieee-pet/block.toml): IEEE-488 floppy drive of the PET (2031/4040 style) with its M6532 RIOT, GCR track generator and stepper (htt).
 - [`drive-leds-map`](drives-and-buses/drive-leds-map/block.toml): Maps drive activity to the case LEDs.
 
-### memory-and-mappers (8)
+### memory-and-mappers (9)
 
 Memory expansion, cartridge ports and mappers, memory managers.
 
@@ -161,6 +164,7 @@ Memory expansion, cartridge ports and mappers, memory managers.
 - [`gba-memory-ddr2`](memory-and-mappers/gba-memory-ddr2/block.toml): The Game Boy Advance's cartridge ROM (to 32 MiB), EWRAM (256 KiB) and save memory (to 128 KiB) in the DDR2, behind block-RAM caches with a ROM prefetch and an EWRAM write FIFO, for Game Bub's memory ports.
 - [`mapper-amstrad-mmu`](memory-and-mappers/mapper-amstrad-mmu/block.toml): The CPC memory mapper (Sorgelig).
 - [`mapper-c128-mmu8722`](memory-and-mappers/mapper-c128-mmu8722/block.toml): The C128 MMU (8722) in VHDL.
+- [`mapper-msx-megaram-ese`](memory-and-mappers/mapper-msx-megaram-ese/block.toml): mapper_megaram (Kazuhiro Tsujikawa's megaram.vhd, ESE; rewritten in Verilog by Molekula): Mega-ROM emulation (ASCII 8K, ASCII 16K, SCC+) for the MSX slots.
 - [`mapper-msx-slots`](memory-and-mappers/mapper-msx-slots/block.toml): MSX_MiSTer's slot and cartridge mapper logic (Molekula): primary and secondary slots, the mapper multiplexer and the MegaROM mappers.
 - [`mapper-nes`](memory-and-mappers/mapper-nes/block.toml): NES cartridge boards (mappers) of NES_MiSTer: MMC1/2/3/5, VRC, Namco, Sunsoft, Sachen, JY, FDS and others, the cartridge multiplexer cart.sv; the generated subset the build uses.
 

@@ -17,6 +17,9 @@ needs = [
     "block:sound-jt49",
     "block:sound-ym2413-ikaopll",
     "block:video-tms9918-vdp18",
+    "block:io-rtc-rp5c01-ese",
+    "block:sound-scc-ese",
+    "block:video-v9938-ese",
 ]
 used_by = [
     "msx",
@@ -57,7 +60,7 @@ files = [
     "peripheral/tape.sv",
     "system_memory.sv",
 ]
-note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The machine (msx.sv), its configuration, clocks, system memory, the device bus and the device wrappers (msx/devices/), the sound mix, flash, tape, mouse and UART. msx builds dev_tms, msx2 dev_v99, dev_rtc, dev_kanji12, dev_matsushita, dev_rensha_turbo, dev_s1985 (msx has stubs of them: reference-machines/msx rtl/stub/msx1/). msx_system.sv, msx_cpu.sv and msx/devices/fdc.sv are built as the variants (diffs: reference-machines/msx rtl/patched/); package.sv, peripheral/FDC/package.sv, msx/devices/latch_port.sv and msx/devices/msx2_ram.sv are built as renamed changed copies that are files of reference-machines/msx (rtl/msx_package.sv, rtl/patched/fdc_package.sv, dev_latch_port.sv, dev_msx2_ram.sv, each with its .diff against the file here). dev_scc, dev_v99 and dev_rtc instantiate scc_wave, VDP and rtc, and the VDP package vdp_package.sv is read by both builds; those files carry the ESE terms (no sale, no commercial use without written permission) and are not in the blocks."
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The machine (msx.sv), its configuration, clocks, system memory, the device bus and the device wrappers (msx/devices/), the sound mix, flash, tape, mouse and UART. msx builds dev_tms, msx2 dev_v99, dev_rtc, dev_kanji12, dev_matsushita, dev_rensha_turbo, dev_s1985 (msx has stubs of them: reference-machines/msx rtl/stub/msx1/). msx_system.sv, msx_cpu.sv and msx/devices/fdc.sv are built as the variants (diffs: reference-machines/msx rtl/patched/); package.sv, peripheral/FDC/package.sv, msx/devices/latch_port.sv and msx/devices/msx2_ram.sv are built as renamed changed copies that are files of reference-machines/msx (rtl/msx_package.sv, rtl/patched/fdc_package.sv, dev_latch_port.sv, dev_msx2_ram.sv, each with its .diff against the file here). dev_scc, dev_v99 and dev_rtc instantiate scc_wave, VDP and rtc (ESE terms): blocks sound-scc-ese, video-v9938-ese, io-rtc-rp5c01-ese."
 omitted = [
     "cores/msx/vendor/msx_mister/rtl/{blockDevMux,memory_upload,nvram,nvram_hps}.sv, peripheral/keyboard.sv, msx/devices/{wd2793,tc8566af}.sv, peripheral/FDC/{WD279x,TC8566AF,modem}/, peripheral/FDD/ (not compiled: replaced by files of reference-machines/msx, io-wd279x-msx and io-tc8566af-msx)",
     "cores/msx/vendor/msx_mister/rtl/cfg_report.sv, lib/crc32.sv, lib/reset_sync.sv, peripheral/kbd.mif, peripheral/kbd_pc.mif (not compiled; the keyboard tables are built as rtl/gen/kbd.mem, kbd_pc.mem of reference-machines/msx)",

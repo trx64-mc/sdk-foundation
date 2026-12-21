@@ -8,6 +8,7 @@ licence_files = [
     "licence/PROVENANCE.md",
     "licence/cores__msx__app__data__NOTICE",
     "licence/cores__msx__app__data__MANIFEST.sha256",
+    "licence/cores__msx__app__data__ESE-NOTICE",
 ]
 provides = [
     "machine:msx",
@@ -23,12 +24,16 @@ needs = [
     "block:chipset-msx",
     "block:cpu-z80-tv80",
     "block:io-jt8255",
+    "block:io-rtc-rp5c01-ese",
     "block:io-tc8566af-msx",
     "block:io-wd279x-msx",
+    "block:mapper-msx-megaram-ese",
     "block:mapper-msx-slots",
     "block:sound-jt49",
+    "block:sound-scc-ese",
     "block:sound-ym2413-ikaopll",
     "block:video-tms9918-vdp18",
+    "block:video-v9938-ese",
 ]
 used_by = [
     "msx",
@@ -102,7 +107,7 @@ files = [
     "rtl/stub/msx1/dev_v99.sv",
     "rtl/stub/msx2/dev_tms.sv",
 ]
-note = "Two cores of one fork of core-example (Jondalar/TRX64U-MC-MSX, trx64.toml: cores msx and msx2): msx = MSX1 (TMS9918, WD2793), msx2 = MSX2/2+ (V9938, RTC, TC8566AF and WD2793). cores/msx2 is generated from cores/msx by cores/msx/app/tools/make_variant.py (app/, not a block); of its files only the four that differ are here under msx2/, the others are byte-identical copies of cores/msx files that are here or in the component blocks. The layer2 glue: register window (msx_regs.v, from core-example, rtl/FROM), clock and gate (msx_clk.v), the DDR2 cache and hub in front of the host port (msx_mem.v, msx_ddr.v, msx_avl.sv, which answers MSX_MiSTer's ddram.sv), the frame writer (msx_fbw.v), audio, input; the app-written loader tables, device RAMs and keyboard matrix (rtl/own/), the sector buffer that links the disk faces to the base's [sector_media] (msx_secbuf.sv), the stubs of the devices the core leaves out (rtl/stub/), and the changed copies of MSX_MiSTer files with their diffs (rtl/patched/; the same-name ones are variants in the component blocks). The host side is core-example's (blocks host, common, gideon, icepi, tools of that repository). Both bitstreams also build MSX_MiSTer files that carry the ESE terms (no sale, no commercial use without written permission): the V9938 VDP, scc_wave, rtc and megaram (msx: SCC, MegaRAM and the VDP package); they are not in the blocks, so the machine cannot be built from the blocks alone."
+note = "Two cores of one fork of core-example (Jondalar/TRX64U-MC-MSX, trx64.toml: cores msx and msx2): msx = MSX1 (TMS9918, WD2793), msx2 = MSX2/2+ (V9938, RTC, TC8566AF and WD2793). cores/msx2 is generated from cores/msx by cores/msx/app/tools/make_variant.py (app/, not a block); of its files only the four that differ are here under msx2/, the others are byte-identical copies of cores/msx files that are here or in the component blocks. The layer2 glue: register window (msx_regs.v, from core-example, rtl/FROM), clock and gate (msx_clk.v), the DDR2 cache and hub in front of the host port (msx_mem.v, msx_ddr.v, msx_avl.sv, which answers MSX_MiSTer's ddram.sv), the frame writer (msx_fbw.v), audio, input; the app-written loader tables, device RAMs and keyboard matrix (rtl/own/), the sector buffer that links the disk faces to the base's [sector_media] (msx_secbuf.sv), the stubs of the devices the core leaves out (rtl/stub/), and the changed copies of MSX_MiSTer files with their diffs (rtl/patched/; the same-name ones are variants in the component blocks). The host side is core-example's (blocks host, common, gideon, icepi, tools of that repository). The ESE-licensed parts (video-v9938-ese, sound-scc-ese, io-rtc-rp5c01-ese, mapper-msx-megaram-ese) are in both bitstreams (msx: SCC, MegaRAM and the VDP package): a .cor of this core may not be sold or used commercially without the written permission of their copyright holders (ESE-NOTICE)."
 omitted = [
     "cores/msx/rtl/patched/{memory_upload,nvram,receive,transmit,tc8566af,wd279x_demodulator,wd279x_modulator}.sv and their .diff (not compiled by msx or msx2: benches only, or the replaced WD/TC chain)",
     "cores/msx/sim/, cores/msx/measure/, cores/msx/app/, cores/msx/logo/ and the same in cores/msx2/ (benches, Vivado measurements, the application, the icon)",
@@ -131,12 +136,16 @@ components = [
     "chipset-msx",
     "cpu-z80-tv80",
     "io-jt8255",
+    "io-rtc-rp5c01-ese",
     "io-tc8566af-msx",
     "io-wd279x-msx",
+    "mapper-msx-megaram-ese",
     "mapper-msx-slots",
     "sound-jt49",
+    "sound-scc-ese",
     "sound-ym2413-ikaopll",
     "video-tms9918-vdp18",
+    "video-v9938-ese",
 ]
 
 [sha256]

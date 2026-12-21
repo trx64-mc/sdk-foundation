@@ -12,6 +12,7 @@ provides = [
 ]
 needs = [
     "block:chipset-msx (package.sv: the MSX types, cpu_bus_if)",
+    "block:mapper-msx-megaram-ese",
 ]
 used_by = [
     "msx",
@@ -51,7 +52,7 @@ files = [
     "msx_slots/mappers/zemina90.sv",
     "msx_slots/subslot.sv",
 ]
-note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). 29 mapper files (ASCII 8/16, Konami, Konami SCC, Panasonic, National, FM-PAC, MSX-DOS2, Game Master 2, ...), the subslot expander and the slot decoder. mappers.sv instantiates mapper_megaram (megaram.sv), whose file carries the ESE terms (no sale, no commercial use without written permission): it is not in this block."
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). 29 mapper files (ASCII 8/16, Konami, Konami SCC, Panasonic, National, FM-PAC, MSX-DOS2, Game Master 2, ...), the subslot expander and the slot decoder. mappers.sv instantiates mapper_megaram (megaram.sv, ESE terms): block mapper-msx-megaram-ese."
 
 [origin]
 repository = "Jondalar/TRX64U-MC-MSX"
