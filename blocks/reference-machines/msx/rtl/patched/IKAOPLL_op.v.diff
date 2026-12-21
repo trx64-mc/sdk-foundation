@@ -1,0 +1,25 @@
+--- a/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_op.v
++++ b/IKAOPLL_op.v
+@@ -1,3 +1,4 @@
++// Modified 2026-12-18 for TRX64U-MC-MSX (modification notice, BSD-2-Clause licence of IKAOPLL): N3, rom_style distributed on the o_DATA of IKAOPLL_logsinrom and IKAOPLL_exprom (LUT ROM instead of 2 RAMB18 each); see IKAOPLL_op.v.diff
+ module IKAOPLL_op (
+     //master clock
+     input   wire            i_EMUCLK, //emulator master clock
+@@ -279,7 +280,7 @@
+     input   wire            i_CEN_n, //positive edge clock enable for emulation
+ 
+     input   wire    [4:0]   i_ADDR,
+-    output  reg     [45:0]  o_DATA
++    (* rom_style = "distributed" *) output  reg     [45:0]  o_DATA
+ );
+ 
+ always @(posedge i_EMUCLK) if(!i_CEN_n) begin
+@@ -327,7 +328,7 @@
+     input   wire            i_CEN_n, //positive edge clock enable for emulation
+ 
+     input   wire    [4:0]   i_ADDR,
+-    output  reg     [47:0]  o_DATA
++    (* rom_style = "distributed" *) output  reg     [47:0]  o_DATA
+ );
+ 
+ always @(posedge i_EMUCLK) if(!i_CEN_n) begin

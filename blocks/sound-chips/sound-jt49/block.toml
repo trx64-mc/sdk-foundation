@@ -15,6 +15,8 @@ needs = [
     "clock:enable",
 ]
 used_by = [
+    "msx",
+    "msx2",
     "neogeo",
 ]
 files = [
@@ -27,6 +29,11 @@ files = [
     "hdl/jt49_exp.v",
     "hdl/jt49_noise.v",
 ]
+note = "The msx and msx2 cores (Jondalar/TRX64U-MC-MSX, a fork of core-example) build MSX_MiSTer's copy of JT49 (vendored from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb): hdl/jt49_cen.v, jt49_div.v, jt49_eg.v, jt49_noise.v and LICENSE are identical to the files here; jt49.v and jt49_bus.v differ (variants/msx); jt49_exp.v is built as the MSX core's changed copy (variants/msx-patched: its ROM as LUT ROM; diff against MSX_MiSTer's copy: reference-machines/msx rtl/patched/jt49_exp.v.diff). The variants' origin is that repository at commit 08e642cb4a93; [origin] is the Neo Geo copy's."
+omitted = [
+    "MSX_MiSTer's hdl/jt49_exp.v (cores/msx/vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_exp.v of the MSX repository: the original of the changed copy, not compiled)",
+    "MSX_MiSTer's hdl/filter/jt49_dcrm.v, jt49_dcrm2.v, jt49_dly.v, jt49_mave.v and hdl/jt49.yaml (not compiled by msx or msx2)",
+]
 
 [origin]
 repository = "Jondalar/TRX64U-MultiCore"
@@ -35,6 +42,36 @@ paths = [
     "cores/neogeo/rtl/jt49",
     "cores/neogeo/rtl/jt49/hdl",
 ]
+
+[[variant]]
+file = "variants/msx/hdl/jt49.v"
+of = "hdl/jt49.v"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+18 -24 lines"
+origin = "Jondalar/TRX64U-MC-MSX@08e642cb4a935d45acd0eae9248e7a80ae3a77bc:cores/msx/vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49.v"
+
+[[variant]]
+file = "variants/msx/hdl/jt49_bus.v"
+of = "hdl/jt49_bus.v"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+3 -7 lines"
+origin = "Jondalar/TRX64U-MC-MSX@08e642cb4a935d45acd0eae9248e7a80ae3a77bc:cores/msx/vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_bus.v"
+
+[[variant]]
+file = "variants/msx-patched/hdl/jt49_exp.v"
+of = "hdl/jt49_exp.v"
+used_by = [
+    "msx",
+    "msx2",
+]
+differs = "+4 -34 lines"
+origin = "Jondalar/TRX64U-MC-MSX@08e642cb4a935d45acd0eae9248e7a80ae3a77bc:cores/msx/rtl/patched/jt49_exp.v"
 
 [sha256]
 "LICENSE" = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"

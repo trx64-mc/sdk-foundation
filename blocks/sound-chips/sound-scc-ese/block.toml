@@ -1,0 +1,32 @@
+name = "sound-scc-ese"
+group = "sound-chips"
+summary = "scc_wave (Kazuhiro Tsujikawa, ESE): the Konami SCC wave-table sound generator of the MSX SCC cartridges."
+licence = "ESE terms: BSD-style, clause 3: may not be sold nor used in a commercial product or activity without specific prior written permission (the Japanese text is the formal one in the VDP files) (Kazuhiro Tsujikawa)"
+licence_files = [
+    "licence/cores__msx__app__data__ESE-NOTICE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "sound:konami-scc",
+]
+needs = [
+    "clock:enable",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "scc_wave.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). The device wrapper dev_scc is in chipset-msx."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/peripheral/SOUND",
+]
+
+[sha256]
+"scc_wave.sv" = "18563732efff11d16e0c705b726861bea34a9d8b098a37bf3938e96c2ff3ff4f"

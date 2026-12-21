@@ -1,0 +1,32 @@
+name = "mapper-msx-megaram-ese"
+group = "memory-and-mappers"
+summary = "mapper_megaram (Kazuhiro Tsujikawa's megaram.vhd, ESE; rewritten in Verilog by Molekula): Mega-ROM emulation (ASCII 8K, ASCII 16K, SCC+) for the MSX slots."
+licence = "ESE terms: BSD-style, clause 3: may not be sold nor used in a commercial product or activity without specific prior written permission (the Japanese text is the formal one in the VDP files) (Kazuhiro Tsujikawa)"
+licence_files = [
+    "licence/cores__msx__app__data__ESE-NOTICE",
+    "licence/cores__msx__app__data__NOTICE",
+]
+provides = [
+    "mapper:msx-megaram",
+]
+needs = [
+    "block:mapper-msx-slots (mappers.sv instantiates it; MSX package types)",
+]
+used_by = [
+    "msx",
+    "msx2",
+]
+files = [
+    "msx_slots/mappers/megaram.sv",
+]
+note = "Vendored byte for byte from MiSTer-devel/MSX_MiSTer 0aac8a51d36db9fb8ea3cf8cafa68131946982bb (the list with sha256 and the commit: MANIFEST.sha256 in reference-machines/msx). Kept apart from mapper-msx-slots because of its terms."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-MSX"
+commit = "08e642cb4a935d45acd0eae9248e7a80ae3a77bc"
+paths = [
+    "cores/msx/vendor/msx_mister/rtl/msx/msx_slots/mappers",
+]
+
+[sha256]
+"msx_slots/mappers/megaram.sv" = "636f2a969e25a0cc074ca907239ea6694f8e05461b30f32d6186c1ad1e570fbe"

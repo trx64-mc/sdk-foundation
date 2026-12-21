@@ -1,0 +1,15 @@
+# FROM: where the first version of the files of this folder came from. History only: the files are the example's own now, edited here, never synced
+# (until v0.1.2 they were blocks/ddt/ and tools/sync_from_multicore.py renewed them; they were copied at the commit below and renamed ddt_ -> example_).
+# A core made with tools/new_core.py gets its own copy of this folder, renamed to <id>_.
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "f598d1f3baf9a6aadff3e106cd68b59fd2707c36"
+source = "cores/ddt_mandel/trx"
+what = "register block (msx_regs.v), frame writer (msx_pixw.v), dummy raster (msx_dots.v), clock load (msx_clk_load.v), JTAG read (msx_jrd.v, later, from the GameBoy fork)"
+edits = ["frame writer: the row stride follows COLS, a COLS it cannot lay out stops the elaboration", "renamed ddt_* -> example_*",
+  "msx_pixw.v and msx_dots.v left the rtl list 2026-12-18 (WP6: msx_fbw writes the frame, the machine's VDP is the raster; the files are removed)", "msx_jrd.v (T321 S8): renamed trx_jrd -> msx_jrd, the example's banner and header, each toggle moves one clock of its own after its data (rq_go, dn_go)"]
+files = [
+  "msx_clk_load.v",
+  "msx_jrd.v (from Jondalar/TRX64U-MC-GameBoy cores/gameboy/rtl/trx_jrd.v at 12516712667647a67052735ee80fc364221af8a6)",
+  "msx_regs.v",
+]
+

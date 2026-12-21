@@ -1,0 +1,166 @@
+# The MSX core (T279.1 P-6, D10): a test picture on HDMI and the A/V port, its own app, network and USB/SD through the base, no drive.
+# One flat table, read by tools/trx64cfg.py core(): the build (tools/build_core.sh), the key (ci/keys.py), the pack (tools/pack_core.sh).
+id           = "msx"
+name         = "MSX"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
+short        = "MSXC"
+version      = "0.1.0"
+# the hash of this folder as tools/new_core.py made it from the example: while it holds, lint warns and the releases say
+# "unchanged example" (T321 S8). Delete the line, or change the core, and the mark is gone.
+template     = "2f4b2d191e149a29bbcc4ac763a94fa49313a64dfd5979d4b5086e26ff707401"
+experimental = true                      # until the board test of T279.1 S6
+# the blocks the gateware reads (each blocks/<name>/, staged by tools/build_core.sh): a change in another block does not move this core's key.
+# Only host and shared files are blocks; the example's own RTL is the core's (rtl below, cores/msx/rtl/).
+blocks       = ["host", "common", "gideon", "icepi", "tools"]
+# the host's build switches (MultiCore's mono_env): TRX_FEATURES = the host blocks besides the core (uci, jtag, streams), TRX_DEFS = Verilog
+# defines for the whole design. The network stays in (no NO_NET).
+features     = "jtag"
+# MSX1 (WP-M1, 9.4): MSX_V_OPLL1 one OPLL, MSX_V_NO_TC no TC8566AF (the WD face only), MSX_V_VRAM16 the VRAM of 16 KiB (N7). msx_top is in the flat flow; the sim benches take these defines too
+defs         = "MSX_V_OPLL1 MSX_V_NO_TC MSX_V_VRAM16"
+# the core's own RTL besides layer2_msx.v, read in this order by build.tcl (SystemVerilog files with -sv: tools/build_core.tcl)
+rtl          = [
+  # the layer2's own files (register block, clock and gate, memory, frame writer, audio, input, clock load, JTAG read)
+  "rtl/msx_regs.v",
+  "rtl/msx_clk.v",
+  "rtl/msx_mem.v",
+  "rtl/msx_ddr.v",
+  "rtl/msx_fbw.v",
+  "rtl/msx_audio.v",
+  "rtl/msx_input.v",
+  "rtl/msx_clk_load.v",
+  "rtl/msx_jrd.v",
+  # packages and the interfaces of MSX_MiSTer's package.sv first (a package must be read before the file that imports it); msx_package.sv is our copy of package.sv and fdc_package.sv of FDC/package.sv, renamed FDC_PKG (rtl/patched/*.diff)
+  "rtl/patched/fdc_package.sv",
+  "rtl/msx_package.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP/vdp_package.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_col_pack-p.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_pack-p.sv",
+  # our RAMs, the stubs of the devices the trim drops (2.2), the patched copies of msx_system.sv, nvram.sv of the five files that use FDC:: (renamed package) and of the five files with a bare `output` driven in an always block (made `output logic`) (rtl/patched/*.diff), and the no-loss levers N1-N4 WD (tv80_reg.sv, with tv80.sv: the register file as a RAM; msx_cpu.sv: a Z80 only; IKAOPLL_op.v, jt49_exp.v: ROMs as LUTs; fdc.sv: the WD2793 in MFM only)
+  "rtl/msx_ram.sv",
+  "rtl/msx_avl.sv",
+  # our own modules, which take a vendored module's place (rtl/own/, each with its header; the vendored original stays in the tree and is not compiled): keyboard.sv for peripheral/keyboard.sv (WP-R3)
+  "rtl/own/keyboard.sv",
+  "rtl/own/msx_secbuf.sv",
+  "rtl/own/msx_wdface.sv",
+  "rtl/stub/msx1/dev_kanji12.sv",
+  "rtl/stub/msx1/dev_matsushita.sv",
+  "rtl/stub/msx1/dev_msx2_ram.sv",
+  "rtl/stub/msx1/dev_rensha_turbo.sv",
+  "rtl/stub/msx1/dev_rtc.sv",
+  "rtl/stub/msx1/dev_s1985.sv",
+  "rtl/stub/msx1/dev_v99.sv",
+  "rtl/stub/dev_YM2148.sv",
+  "rtl/stub/dev_msx_midi.sv",
+  "rtl/stub/dev_ocm.sv",
+  "rtl/stub/dev_opl4.sv",
+  "rtl/stub/dev_opm.sv",
+  "rtl/stub/dev_s1990.sv",
+  "rtl/stub/dev_systimer.sv",
+  "rtl/stub/dev_turbor_pause.sv",
+  "rtl/stub/dev_turbor_pcm.sv",
+  "rtl/stub/mapper_dram.sv",
+  "rtl/stub/mapper_eseRam.sv",
+  "rtl/stub/mapper_mfrsd.sv",
+  "rtl/stub/mapper_ocm_ipl.sv",
+  "rtl/stub/mapper_turbor_fdc.sv",
+  "rtl/stub/mapper_yamanooto.sv",
+  "rtl/patched/msx_system.sv",
+  "rtl/patched/dev_latch_port.sv",
+  "rtl/own/msx_loader.sv",
+  "rtl/own/msx_devram.sv",
+  "rtl/patched/tv80.sv",
+  "rtl/patched/tv80_mcode.sv",
+  "rtl/patched/tv80_reg.sv",
+  "rtl/patched/msx_cpu.sv",
+  "rtl/patched/fdc.sv",
+  "rtl/patched/IKAOPLL_op.v",
+  "rtl/patched/jt49_exp.v",
+  # the vendored RTL as compiled (vendor/msx_mister/rtl except the files replaced above (package.sv, msx_system.sv, nvram.sv, FDC/package.sv, tc8566af.sv, memory_upload.sv, msx/devices/latch_port.sv, msx/devices/msx2_ram.sv, CPU/tv80.sv, CPU/tv80_mcode.sv, CPU/tv80_reg.sv, msx_cpu.sv, msx/devices/fdc.sv, ikaopll IKAOPLL_op.v, jt49 jt49_exp.v), and cfg_report.sv, which `ifdef MSX_CFG_REPORT` leaves out; and the files of the WD279x chain (wd2793.sv, WD279x/, modem/, FDD/, receive.sv, transmit.sv, the modulator and demodulator copies: msx_wdface and msx_secbuf replace them; the msx2 list adds modem/ for the TC8566AF), and the files whose modules nothing under msx_top instantiates: jt49/hdl/filter/*, vdp_spinforam.sv, reset_sync.sv: sim/lint.sh proves the list is the reachable set)
+  "vendor/msx_mister/rtl/clock.sv",
+  "vendor/msx_mister/rtl/msx.sv",
+  "vendor/msx_mister/rtl/msx/devices.sv",
+  "vendor/msx_mister/rtl/msx/devices/dac.sv",
+  "vendor/msx_mister/rtl/msx/devices/kanji.sv",
+  "vendor/msx_mister/rtl/msx/devices/opll.sv",
+  "vendor/msx_mister/rtl/msx/devices/ppi.sv",
+  "vendor/msx_mister/rtl/msx/devices/psg.sv",
+  "vendor/msx_mister/rtl/msx/devices/reset_status.sv",
+  "vendor/msx_mister/rtl/msx/devices/scc.sv",
+  "vendor/msx_mister/rtl/msx/devices/tms.sv",
+  "vendor/msx_mister/rtl/msx/devices/video_idle.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/ascii16.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/ascii16x.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/ascii8.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/bunsetsu.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/crossBlaim.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/fm_pac.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/frael.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/fsa1fm.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/gamemaster2.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/generic16k.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/generic8k.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/halnote.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/harryFox.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/konami.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/konami_scc.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/kuc.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/megaram.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/mirror.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/msx2_ram.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/msxdos2.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/msxmusic_wx.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/national.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/neo.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/offset.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/panasonic.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/skw01.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/tcx200x.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/yamaha_sfg.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/zemina80.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/mappers/zemina90.sv",
+  "vendor/msx_mister/rtl/msx/msx_slots/subslot.sv",
+  "vendor/msx_mister/rtl/msx/sound_mix.sv",
+  "vendor/msx_mister/rtl/msx_config.sv",
+  "vendor/msx_mister/rtl/peripheral/CPU/tv80_alu.sv",
+  "vendor/msx_mister/rtl/peripheral/CPU/tv80a.sv",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_dac.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_eg.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_lfo.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_pg.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_primitives.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_reg.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/ikaopll/src/IKAOPLL_modules/IKAOPLL_timinggen.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_bus.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_cen.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_div.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_eg.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/jt49/hdl/jt49_noise.v",
+  "vendor/msx_mister/rtl/peripheral/SOUND/scc_wave.sv",
+  "vendor/msx_mister/rtl/peripheral/UART/uart_rx.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_addr_mux.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_clk_gen.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_col_mux.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_core.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_cpuio.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_ctrl.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_hor_vert.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_pattern.sv",
+  "vendor/msx_mister/rtl/peripheral/VIDEO/VDP18/vdp18_sprite.sv",
+  "vendor/msx_mister/rtl/peripheral/ddram.sv",
+  "vendor/msx_mister/rtl/peripheral/flash.sv",
+  "vendor/msx_mister/rtl/peripheral/jt8255.v",
+  "vendor/msx_mister/rtl/peripheral/ps2mouse.sv",
+  "vendor/msx_mister/rtl/peripheral/tape.sv",
+  "vendor/msx_mister/rtl/system_memory.sv",
+  # the shell
+  "rtl/msx_top.sv",
+]
+icon         = "logo/icon.rgb565"
+# record 8 of the .cor: the files the core installs into its folder on the stick (the C-BIOS ROMs its bitstream's machines name, vampier.db, NOTICE,
+# ESE-NOTICE, CBIOS-LICENSE: app/tools/make_files.py). tools/pack_core.sh runs `python3 -I <install_stage> <id> build/<id>/files` (a path from the
+# repository's root, so cores/msx2 names the same script) and packs that folder with cor_pack.py --files. A fork change of upstream's pack_core.sh: the
+# C-BIOS ROMs may exist only in their vendored place (app/tests/test_vendor.cc S1.4), so no committed folder (MultiCore's install_dir) can hold them.
+install_stage = "cores/msx/app/tools/make_files.py"

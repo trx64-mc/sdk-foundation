@@ -14,11 +14,11 @@ A block is a directory `blocks/<group>/<block>/` with a `block.toml` and the fil
 | `licence` | the licence of the block's files in short form; `licence_files` lists the licence and NOTICE texts copied along (`licence/`, or inside the block) |
 | `provides` | what the block gives, in short words a tool can match: `cpu:6502`, `video:vic-ii`, `bus:iec`, `hdmi-out` |
 | `needs` | what it needs from outside: clocks (`clock:enable`), pins (`pins:ULPI`), buses, ports of the machine, other blocks (`block:<name>`) |
-| `used_by` | the MultiCore cores that build it, from where the files lie and from the core's build scripts (`host` = the menu bitstream, `core-example`); a vendor tree read by glob counts as used |
+| `used_by` | the cores that build it (MultiCore's, or a fork's by its id: `msx`), from where the files lie and from the core's build scripts (`host` = the menu bitstream, `core-example`); a vendor tree read by glob counts as used |
 | `files` | the block's files, relative to the block directory; a file keeps the path it has in the build that reads it (`hdmi_enc/hdmi.v`) |
-| `[origin]` | MultiCore repository, commit and source directories of the files |
+| `[origin]` | repository (MultiCore, or the fork the files come from), commit and source directories of the files |
 | `note`, `omitted` | free text; `omitted` names files left out on purpose and why |
-| `[[variant]]` | a file of the same name with different bytes: `file` (under `variants/<tag>/`), `of` (the main file), `used_by`, `differs` (line count against the main file), `origin` |
+| `[[variant]]` | a file of the same name with different bytes: `file` (under `variants/<tag>/`), `of` (the main file), `used_by`, `differs` (line count against the main file), `origin` (a path in `[origin]`'s repository, or `owner/repo@commit:path` for another) |
 | `[sha256]` | the sha256 of every file in `files` |
 
 Two more tables where they apply: `[[part]]` (a block that is one unit but has named functional parts, `large-core-host`) and `[machine]` (a `reference-machines` block: the core and the component blocks it is made of).
