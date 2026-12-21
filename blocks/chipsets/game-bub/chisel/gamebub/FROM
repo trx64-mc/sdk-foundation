@@ -1,0 +1,22 @@
+# FROM: where the files of this folder come from. Copied by hand from the upstream repository; edited only where `edits` names it,
+# each edit marked "TRX64U edit" in the file. Our other changes live in ../src/trx/ (TrxGameboy, TrxCartridge, TrxMbc1, TrxGba).
+repository = "elipsitz/gamebub"
+commit = "db5a26e99411b0f6e3d213a9df454296cf7e1142"
+source = "fpga/src/main/scala"
+what = "Game Bub (Eli Lipsitz): the Game Boy machine (gameboy/), the Game Boy Advance machine (gba/) with the two memory interfaces and the logger it uses (two files of lib/mem/, lib/log/), the audio filter chain (lib/audio/), the Game Boy CPU microcode table, the licence"
+licence = "CERN-OHL-S-2.0 (the repository's fpga/ licence)"
+edits = [
+  "gba/ppu/ObjectRenderer.scala: ObjectBuffer, the sprite line buffer, as a memory without reset plus a valid bit per entry (LUT RAM instead of 2 x 3,360 flip-flops, spec docs/specs/gba.md G1)",
+  "gba/cart/emu/Rtc.scala, gba/cart/emu/EmulatedCartridge.scala: the cartridge clock's counting rate as a parameter (the cartridge runs on a clock faster than the machine's, spec docs/specs/gba.md G13)",
+  "gba/cart/emu/EmulatedCartridge.scala: the bus seen once per machine clock (edges, the GPIO's address, the GPIO and EEPROM select): TrxGba's pacing gives clocks without enable, in which the controller's address is another request's (spec docs/specs/gba.md G13)",
+]
+files = [
+  "gameboy (from fpga/src/main/scala/gameboy)",
+  "gba (from fpga/src/main/scala/gba)",
+  "lib/audio (from fpga/src/main/scala/lib/audio)",
+  "lib/mem/MemoryInterface.scala (from fpga/src/main/scala/lib/mem/MemoryInterface.scala)",
+  "lib/mem/PipelineMemoryInterface.scala (from fpga/src/main/scala/lib/mem/PipelineMemoryInterface.scala)",
+  "lib/log (from fpga/src/main/scala/lib/log)",
+  "resources/microcode.csv (from fpga/src/main/resources/microcode.csv)",
+  "LICENSE-CERN-OHL-S (from LICENSE-CERN-OHL-S)",
+]

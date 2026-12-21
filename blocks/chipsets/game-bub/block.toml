@@ -1,0 +1,400 @@
+name = "game-bub"
+group = "chipsets"
+summary = "Game Bub (Eli Lipsitz) in Chisel: the Game Boy / Game Boy Color and the Game Boy Advance with their emulated cartridges, the tops of TRX64U-MC-GameBoy and the generated Verilog of both machines."
+licence = "CERN-OHL-S-2.0 (Game Bub, Eli Lipsitz)"
+licence_files = [
+    "chisel/gamebub/LICENSE-CERN-OHL-S",
+]
+provenance = [
+    "chisel/gamebub/FROM",
+]
+provides = [
+    "machine:gameboy",
+    "machine:gameboy-color",
+    "machine:gba",
+    "cpu:sm83",
+    "cpu:arm7tdmi",
+    "video:gb-ppu",
+    "video:gba-ppu",
+    "sound:gb-apu",
+    "sound:gba-apu",
+    "mapper:gb-mbc1",
+    "mapper:gb-mbc2",
+    "mapper:gb-mbc3-rtc",
+    "mapper:gb-mbc5",
+    "cart:gba-sram",
+    "cart:gba-flash",
+    "cart:gba-eeprom",
+    "cart:gba-gpio-rtc",
+    "audio:filter-chain",
+]
+needs = [
+    "clock:gb 8,388,600 Hz (TrxGameboy's clockRate)",
+    "clock:gba a raw clock faster than the machine's, paced by TrxGba (chisel/generate.sh reads the rates from cores/gba/rtl/gba_clk.v and blocks/host/top.v of the origin)",
+    "port:gb cartridge memory (TrxCartridge dataAccess; block:gb-cartridge-ddr2)",
+    "port:gba ROM, EWRAM and save memories (TrxGba; block:gba-memory-ddr2)",
+    "rom:gb-boot (a boot ROM the core brings; not in this block)",
+    "rom:gba-bios (the user's own file)",
+    "tool:JDK 17 or later and mill, to generate the Verilog again",
+]
+used_by = [
+    "gameboy",
+    "gba",
+]
+files = [
+    "chisel/gamebub/gameboy/BootRom.scala",
+    "chisel/gamebub/gameboy/Clocker.scala",
+    "chisel/gamebub/gameboy/Gameboy.scala",
+    "chisel/gamebub/gameboy/Joypad.scala",
+    "chisel/gamebub/gameboy/OamDma.scala",
+    "chisel/gamebub/gameboy/Peripheral.scala",
+    "chisel/gamebub/gameboy/Serial.scala",
+    "chisel/gamebub/gameboy/SystemControl.scala",
+    "chisel/gamebub/gameboy/Timer.scala",
+    "chisel/gamebub/gameboy/VramDma.scala",
+    "chisel/gamebub/gameboy/apu/Apu.scala",
+    "chisel/gamebub/gameboy/apu/Channel.scala",
+    "chisel/gamebub/gameboy/apu/FrameSequencer.scala",
+    "chisel/gamebub/gameboy/apu/LengthControl.scala",
+    "chisel/gamebub/gameboy/apu/NoiseChannel.scala",
+    "chisel/gamebub/gameboy/apu/PulseChannel.scala",
+    "chisel/gamebub/gameboy/apu/Registers.scala",
+    "chisel/gamebub/gameboy/apu/VolumeEnvelope.scala",
+    "chisel/gamebub/gameboy/apu/WaveChannel.scala",
+    "chisel/gamebub/gameboy/cart/CartridgeController.scala",
+    "chisel/gamebub/gameboy/cart/CartridgeInterface.scala",
+    "chisel/gamebub/gameboy/cart/emu/EmuCartridge.scala",
+    "chisel/gamebub/gameboy/cart/emu/EmuMbc.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc1.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc2.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc3.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc5.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc7.scala",
+    "chisel/gamebub/gameboy/cart/emu/MbcNone.scala",
+    "chisel/gamebub/gameboy/cpu/Alu.scala",
+    "chisel/gamebub/gameboy/cpu/Control.scala",
+    "chisel/gamebub/gameboy/cpu/Cpu.scala",
+    "chisel/gamebub/gameboy/cpu/Microcode.scala",
+    "chisel/gamebub/gameboy/cpu/TestableCpu.scala",
+    "chisel/gamebub/gameboy/ppu/Ppu.scala",
+    "chisel/gamebub/gameboy/ppu/Registers.scala",
+    "chisel/gamebub/gameboy/util/BundleInit.scala",
+    "chisel/gamebub/gameboy/util/MemRomTable.scala",
+    "chisel/gamebub/gameboy/util/SinglePortRam.scala",
+    "chisel/gamebub/gba/Bios.scala",
+    "chisel/gamebub/gba/Dma.scala",
+    "chisel/gamebub/gba/GBA.scala",
+    "chisel/gamebub/gba/GameBoyPlayer.scala",
+    "chisel/gamebub/gba/Interrupt.scala",
+    "chisel/gamebub/gba/Keypad.scala",
+    "chisel/gamebub/gba/MMIO.scala",
+    "chisel/gamebub/gba/Timer.scala",
+    "chisel/gamebub/gba/apu/Apu.scala",
+    "chisel/gamebub/gba/apu/ApuRegisters.scala",
+    "chisel/gamebub/gba/apu/DirectChannel.scala",
+    "chisel/gamebub/gba/apu/NullPsgChannel.scala",
+    "chisel/gamebub/gba/apu/Psg.scala",
+    "chisel/gamebub/gba/apu/WavePsgChannel.scala",
+    "chisel/gamebub/gba/cart/CartridgeController.scala",
+    "chisel/gamebub/gba/cart/CartridgeInterface.scala",
+    "chisel/gamebub/gba/cart/CartridgePrefetch.scala",
+    "chisel/gamebub/gba/cart/emu/EepromBackup.scala",
+    "chisel/gamebub/gba/cart/emu/EmulatedCartridge.scala",
+    "chisel/gamebub/gba/cart/emu/FlashBackup.scala",
+    "chisel/gamebub/gba/cart/emu/Gpio.scala",
+    "chisel/gamebub/gba/cart/emu/GyroSensor.scala",
+    "chisel/gamebub/gba/cart/emu/Rtc.scala",
+    "chisel/gamebub/gba/cart/emu/SramBackup.scala",
+    "chisel/gamebub/gba/cart/emu/TiltSensor.scala",
+    "chisel/gamebub/gba/cart/emu/VerificationEmulatedCartridge.scala",
+    "chisel/gamebub/gba/cpu/ARM7TDMI.scala",
+    "chisel/gamebub/gba/cpu/Alu.scala",
+    "chisel/gamebub/gba/cpu/Control.scala",
+    "chisel/gamebub/gba/cpu/Decoder.scala",
+    "chisel/gamebub/gba/cpu/Multiplier.scala",
+    "chisel/gamebub/gba/cpu/Shifter.scala",
+    "chisel/gamebub/gba/link/Link.scala",
+    "chisel/gamebub/gba/link/UartTimer.scala",
+    "chisel/gamebub/gba/mem/Bus.scala",
+    "chisel/gamebub/gba/mem/BusArbiter.scala",
+    "chisel/gamebub/gba/mem/BusInterface.scala",
+    "chisel/gamebub/gba/mem/EwramController.scala",
+    "chisel/gamebub/gba/mem/SimpleRam.scala",
+    "chisel/gamebub/gba/ppu/BackgroundRenderer.scala",
+    "chisel/gamebub/gba/ppu/Compositor.scala",
+    "chisel/gamebub/gba/ppu/ObjectRenderer.scala",
+    "chisel/gamebub/gba/ppu/Ppu.scala",
+    "chisel/gamebub/gba/ppu/PpuMem.scala",
+    "chisel/gamebub/gba/ppu/PpuRegisters.scala",
+    "chisel/gamebub/gba/ppu/Vram.scala",
+    "chisel/gamebub/lib/audio/AudioFilterChain.scala",
+    "chisel/gamebub/lib/audio/CicDecimator.scala",
+    "chisel/gamebub/lib/audio/DcBlocker.scala",
+    "chisel/gamebub/lib/audio/FirFilter.scala",
+    "chisel/gamebub/lib/audio/RateInterpolator.scala",
+    "chisel/gamebub/lib/audio/Saturate.scala",
+    "chisel/gamebub/lib/log/Logger.scala",
+    "chisel/gamebub/lib/mem/MemoryInterface.scala",
+    "chisel/gamebub/lib/mem/PipelineMemoryInterface.scala",
+    "chisel/gamebub/resources/microcode.csv",
+    "chisel/src/trx/Generate.scala",
+    "chisel/src/trx/TrxCartridge.scala",
+    "chisel/src/trx/TrxGameboy.scala",
+    "chisel/src/trx/TrxGba.scala",
+    "chisel/src/trx/TrxMbc1.scala",
+    "chisel/build.mill",
+    "chisel/generate.sh",
+    "cores/gameboy/rtl/gamebub_gb.sv",
+    "cores/gba/rtl/gamebub_gba.sv",
+]
+note = "The two cores of Jondalar/TRX64U-MC-GameBoy, not cores of MultiCore (T334 D4). chisel/gamebub/ is Game Bub at elipsitz/gamebub db5a26e9 (fpga/src/main/scala, fpga/src/main/resources/microcode.csv); the edits of that repository are marked \"TRX64U edit\" in the files and listed in chisel/gamebub/FROM; nothing was edited here. chisel/src/trx/ holds that repository's tops: TrxGameboy, TrxGba (the GBA paced on a faster raw clock), TrxCartridge and TrxMbc1 (derived from Game Bub's EmuCartridge, EmuMbc and Mbc1; MBC7 and rumble left out). The two .sv files are generated: chisel/generate.sh (a JDK 17 or later; mill 1.1.7 by build.mill's header, Scala 2.13.16, Chisel 7.16.0 and the firtool it resolves) writes cores/gameboy/rtl/gamebub_gb.sv and cores/gba/rtl/gamebub_gba.sv, every module prefixed gb_ / gba_; --check compares them with a fresh generation. microcode.csv is the SM83 CPU's own microcode table, not a system ROM."
+omitted = "chisel/mill: mill's bootstrap launcher (com-lihaoyi/mill, MIT, mill-dist 1.4.1; take it from mill's release); chisel/.gitignore. The Game Boy core's boot ROMs (SameBoy builds: cores/gameboy/boot, rtl/gb_bootrom.v) and every BIOS or cartridge image stay out."
+
+[origin]
+repository = "Jondalar/TRX64U-MC-GameBoy"
+commit = "4ca0a6ea58ed107aa2da39158b734bcffa595cda"
+paths = [
+    "chisel",
+    "cores/gameboy/rtl",
+    "cores/gba/rtl",
+]
+
+[[part]]
+name = "gameboy"
+summary = "The Game Boy / Game Boy Color: SM83 CPU with its microcode table, PPU, APU, timer, serial, joypad, OAM and VRAM DMA, the boot ROM port, and the emulated cartridge with MBC1, MBC2, MBC3 (RTC), MBC5 and MBC7."
+files = [
+    "chisel/gamebub/gameboy/BootRom.scala",
+    "chisel/gamebub/gameboy/Clocker.scala",
+    "chisel/gamebub/gameboy/Gameboy.scala",
+    "chisel/gamebub/gameboy/Joypad.scala",
+    "chisel/gamebub/gameboy/OamDma.scala",
+    "chisel/gamebub/gameboy/Peripheral.scala",
+    "chisel/gamebub/gameboy/Serial.scala",
+    "chisel/gamebub/gameboy/SystemControl.scala",
+    "chisel/gamebub/gameboy/Timer.scala",
+    "chisel/gamebub/gameboy/VramDma.scala",
+    "chisel/gamebub/gameboy/apu/Apu.scala",
+    "chisel/gamebub/gameboy/apu/Channel.scala",
+    "chisel/gamebub/gameboy/apu/FrameSequencer.scala",
+    "chisel/gamebub/gameboy/apu/LengthControl.scala",
+    "chisel/gamebub/gameboy/apu/NoiseChannel.scala",
+    "chisel/gamebub/gameboy/apu/PulseChannel.scala",
+    "chisel/gamebub/gameboy/apu/Registers.scala",
+    "chisel/gamebub/gameboy/apu/VolumeEnvelope.scala",
+    "chisel/gamebub/gameboy/apu/WaveChannel.scala",
+    "chisel/gamebub/gameboy/cart/CartridgeController.scala",
+    "chisel/gamebub/gameboy/cart/CartridgeInterface.scala",
+    "chisel/gamebub/gameboy/cart/emu/EmuCartridge.scala",
+    "chisel/gamebub/gameboy/cart/emu/EmuMbc.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc1.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc2.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc3.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc5.scala",
+    "chisel/gamebub/gameboy/cart/emu/Mbc7.scala",
+    "chisel/gamebub/gameboy/cart/emu/MbcNone.scala",
+    "chisel/gamebub/gameboy/cpu/Alu.scala",
+    "chisel/gamebub/gameboy/cpu/Control.scala",
+    "chisel/gamebub/gameboy/cpu/Cpu.scala",
+    "chisel/gamebub/gameboy/cpu/Microcode.scala",
+    "chisel/gamebub/gameboy/cpu/TestableCpu.scala",
+    "chisel/gamebub/gameboy/ppu/Ppu.scala",
+    "chisel/gamebub/gameboy/ppu/Registers.scala",
+    "chisel/gamebub/gameboy/util/BundleInit.scala",
+    "chisel/gamebub/gameboy/util/MemRomTable.scala",
+    "chisel/gamebub/gameboy/util/SinglePortRam.scala",
+    "chisel/gamebub/resources/microcode.csv",
+]
+
+[[part]]
+name = "gba"
+summary = "The Game Boy Advance: ARM7TDMI, PPU, APU, DMA, timers, interrupts, keypad, link port, bus and EWRAM controller, the BIOS port, and the emulated cartridge with SRAM, Flash and EEPROM saves, GPIO with RTC, tilt and gyro sensors."
+files = [
+    "chisel/gamebub/gba/Bios.scala",
+    "chisel/gamebub/gba/Dma.scala",
+    "chisel/gamebub/gba/GBA.scala",
+    "chisel/gamebub/gba/GameBoyPlayer.scala",
+    "chisel/gamebub/gba/Interrupt.scala",
+    "chisel/gamebub/gba/Keypad.scala",
+    "chisel/gamebub/gba/MMIO.scala",
+    "chisel/gamebub/gba/Timer.scala",
+    "chisel/gamebub/gba/apu/Apu.scala",
+    "chisel/gamebub/gba/apu/ApuRegisters.scala",
+    "chisel/gamebub/gba/apu/DirectChannel.scala",
+    "chisel/gamebub/gba/apu/NullPsgChannel.scala",
+    "chisel/gamebub/gba/apu/Psg.scala",
+    "chisel/gamebub/gba/apu/WavePsgChannel.scala",
+    "chisel/gamebub/gba/cart/CartridgeController.scala",
+    "chisel/gamebub/gba/cart/CartridgeInterface.scala",
+    "chisel/gamebub/gba/cart/CartridgePrefetch.scala",
+    "chisel/gamebub/gba/cart/emu/EepromBackup.scala",
+    "chisel/gamebub/gba/cart/emu/EmulatedCartridge.scala",
+    "chisel/gamebub/gba/cart/emu/FlashBackup.scala",
+    "chisel/gamebub/gba/cart/emu/Gpio.scala",
+    "chisel/gamebub/gba/cart/emu/GyroSensor.scala",
+    "chisel/gamebub/gba/cart/emu/Rtc.scala",
+    "chisel/gamebub/gba/cart/emu/SramBackup.scala",
+    "chisel/gamebub/gba/cart/emu/TiltSensor.scala",
+    "chisel/gamebub/gba/cart/emu/VerificationEmulatedCartridge.scala",
+    "chisel/gamebub/gba/cpu/ARM7TDMI.scala",
+    "chisel/gamebub/gba/cpu/Alu.scala",
+    "chisel/gamebub/gba/cpu/Control.scala",
+    "chisel/gamebub/gba/cpu/Decoder.scala",
+    "chisel/gamebub/gba/cpu/Multiplier.scala",
+    "chisel/gamebub/gba/cpu/Shifter.scala",
+    "chisel/gamebub/gba/link/Link.scala",
+    "chisel/gamebub/gba/link/UartTimer.scala",
+    "chisel/gamebub/gba/mem/Bus.scala",
+    "chisel/gamebub/gba/mem/BusArbiter.scala",
+    "chisel/gamebub/gba/mem/BusInterface.scala",
+    "chisel/gamebub/gba/mem/EwramController.scala",
+    "chisel/gamebub/gba/mem/SimpleRam.scala",
+    "chisel/gamebub/gba/ppu/BackgroundRenderer.scala",
+    "chisel/gamebub/gba/ppu/Compositor.scala",
+    "chisel/gamebub/gba/ppu/ObjectRenderer.scala",
+    "chisel/gamebub/gba/ppu/Ppu.scala",
+    "chisel/gamebub/gba/ppu/PpuMem.scala",
+    "chisel/gamebub/gba/ppu/PpuRegisters.scala",
+    "chisel/gamebub/gba/ppu/Vram.scala",
+]
+
+[[part]]
+name = "lib"
+summary = "Shared by both machines: the audio filter chain (CIC decimator, FIR, DC blocker, rate interpolator), the memory interfaces and the logger."
+files = [
+    "chisel/gamebub/lib/audio/AudioFilterChain.scala",
+    "chisel/gamebub/lib/audio/CicDecimator.scala",
+    "chisel/gamebub/lib/audio/DcBlocker.scala",
+    "chisel/gamebub/lib/audio/FirFilter.scala",
+    "chisel/gamebub/lib/audio/RateInterpolator.scala",
+    "chisel/gamebub/lib/audio/Saturate.scala",
+    "chisel/gamebub/lib/log/Logger.scala",
+    "chisel/gamebub/lib/mem/MemoryInterface.scala",
+    "chisel/gamebub/lib/mem/PipelineMemoryInterface.scala",
+]
+
+[[part]]
+name = "trx-tops"
+summary = "The tops of TRX64U-MC-GameBoy: TrxGameboy, TrxGba with its pacing, TrxCartridge and TrxMbc1, Generate, build.mill and generate.sh."
+files = [
+    "chisel/src/trx/Generate.scala",
+    "chisel/src/trx/TrxCartridge.scala",
+    "chisel/src/trx/TrxGameboy.scala",
+    "chisel/src/trx/TrxGba.scala",
+    "chisel/src/trx/TrxMbc1.scala",
+    "chisel/build.mill",
+    "chisel/generate.sh",
+]
+
+[[part]]
+name = "generated"
+summary = "The generated Verilog of both machines, one file per top, as Vivado builds them."
+files = [
+    "cores/gameboy/rtl/gamebub_gb.sv",
+    "cores/gba/rtl/gamebub_gba.sv",
+]
+
+[sha256]
+"chisel/gamebub/gameboy/BootRom.scala" = "bb681e33c688cba9be20315114c302c98c2b259129cc017cfde965f9c31761a2"
+"chisel/gamebub/gameboy/Clocker.scala" = "5b610cc3349fd5cb6f5abe9f23155425dc7873286e8e4f4302db99fc993d3eef"
+"chisel/gamebub/gameboy/Gameboy.scala" = "79e8a89a82f8e172fb39da23c8284a28a3f4bdad92fb30e0f7824f8ed4a050ef"
+"chisel/gamebub/gameboy/Joypad.scala" = "676a0b7426cd8467074f665531a23548557294abd40ee6c0b93cad92b02c982e"
+"chisel/gamebub/gameboy/OamDma.scala" = "1877014786190991b95229c081ad0ac54665923e6353a9c389f4b9bde8348e38"
+"chisel/gamebub/gameboy/Peripheral.scala" = "991b7066973a450ef694373d239e7dd543c0850651b2937ddfeb4ba27f2e58d3"
+"chisel/gamebub/gameboy/Serial.scala" = "4c1696ce4db1ed8fb92cf162c6e7bc08b41b2543c1c0031bc8c721961ce3ce0a"
+"chisel/gamebub/gameboy/SystemControl.scala" = "09b8a8f3a82bb044d59c92adfc9969f527ea6e02d84eb6e2aeb558c52d875b55"
+"chisel/gamebub/gameboy/Timer.scala" = "d9f00a4c747967b63c1a232ec09122e85f2001b2e7582f9031eda22135f60af1"
+"chisel/gamebub/gameboy/VramDma.scala" = "b977f30914b8d267e5f8b2d9b59e2a1214414d418e51e1fdeb35018d8b10b40c"
+"chisel/gamebub/gameboy/apu/Apu.scala" = "08a6001c3e37ab8139cfaf44b5dca7ff989d18a8290ef7c06b5074aee9dbd890"
+"chisel/gamebub/gameboy/apu/Channel.scala" = "2a6a6b22a85a10e9b7cea81911cfa904f85453c74e860974fe3d6b6391be0f2f"
+"chisel/gamebub/gameboy/apu/FrameSequencer.scala" = "b66f2aa061111093770dab6957c6218294b706d1f426d9e82d0d98f306c8a25b"
+"chisel/gamebub/gameboy/apu/LengthControl.scala" = "7400ab39711d7cdc822a10ebdcc17876094a477a3552396316eafdb6eda1ce11"
+"chisel/gamebub/gameboy/apu/NoiseChannel.scala" = "3b1f50a77150efc2eff8a85aef633e4b11b4afbd19b02112eddf0924f1fc44b5"
+"chisel/gamebub/gameboy/apu/PulseChannel.scala" = "bfe6fcbf7388c1b7629e86fcb7192edf6821ff5f0494dd8a51d30f4db907c8f0"
+"chisel/gamebub/gameboy/apu/Registers.scala" = "3fe5c58fa4dc2efdb086bcc08efb667b7e047a4aa7290a01cc32aa4761f01930"
+"chisel/gamebub/gameboy/apu/VolumeEnvelope.scala" = "27d2e86c9c39a5484ee5a19d0babc06fa0747be5257659497904fa9b77cbc20b"
+"chisel/gamebub/gameboy/apu/WaveChannel.scala" = "6fd6a0ef8abbda9f7529b21ad713afd8d81f100cd059f03c3d907b2619709cfc"
+"chisel/gamebub/gameboy/cart/CartridgeController.scala" = "25a7741466c1b79aa6735867674a1aa71c8c88dac4da81bf4ebb6f9214505efe"
+"chisel/gamebub/gameboy/cart/CartridgeInterface.scala" = "4f258a524b3cc257759d460440bc19d3b03dc430c9cdf26374412a38feaba1cd"
+"chisel/gamebub/gameboy/cart/emu/EmuCartridge.scala" = "e1312ac7b89524ae16738b64f32df284ef9336c080707bd1dd65c0751bf1013c"
+"chisel/gamebub/gameboy/cart/emu/EmuMbc.scala" = "b462971bfe25e9058386345059c4f61d5c27c4da5a11bf9e96a981f78c9631d9"
+"chisel/gamebub/gameboy/cart/emu/Mbc1.scala" = "8db6e22f1e66e37bc3611a3b98ca5432ef5cd8bfd1b5ece8b4b1122633ed299d"
+"chisel/gamebub/gameboy/cart/emu/Mbc2.scala" = "7b49b6a97315e4b99c01e029f5aacaab0854a25a6450e4800700675e3bcf09d5"
+"chisel/gamebub/gameboy/cart/emu/Mbc3.scala" = "329ee8c2c1dbb2a75935a402b9b8590802816b4f812631e0c634d60ee3d32578"
+"chisel/gamebub/gameboy/cart/emu/Mbc5.scala" = "838536071061d7c7b58c1f77cb1ad3b7a4c01c7f3ea16ceaf3de88bbb92596f7"
+"chisel/gamebub/gameboy/cart/emu/Mbc7.scala" = "0ac0d1c34bdfdcd411fb804726001002f789157e8f83c217091b013466de5280"
+"chisel/gamebub/gameboy/cart/emu/MbcNone.scala" = "3158d129d87b16ef2b0fd967ae397be7c609b86a07288c5a627b149b7251add7"
+"chisel/gamebub/gameboy/cpu/Alu.scala" = "e1fb4815399d68e8c43d13f64ad316ea44fb506c2a3a23f41a68babda9717877"
+"chisel/gamebub/gameboy/cpu/Control.scala" = "5283f23be6528daca029436e3f7adf6d37418cfb4f063138dc58195546cfb926"
+"chisel/gamebub/gameboy/cpu/Cpu.scala" = "1e5db3011a1f8d930f21f169f85f8e922158490ac92e77792a51cf1b5e37dc09"
+"chisel/gamebub/gameboy/cpu/Microcode.scala" = "e5c5b3f8663ff184f687877b62d29a7e539f4995bd03ee777544f4eab5410526"
+"chisel/gamebub/gameboy/cpu/TestableCpu.scala" = "d5e148a36dccf0ac0f639b401c4497a11ebaf94cb7f9f010c341039760c08db4"
+"chisel/gamebub/gameboy/ppu/Ppu.scala" = "25ebe02cf092756d1ca1c331de44b18fc976a111d24a8618d2537526216273a5"
+"chisel/gamebub/gameboy/ppu/Registers.scala" = "ddbffc1758ba3bcc61e4db9ccba5f7e1d6dd945f014f42891c63bdc7da64b2ee"
+"chisel/gamebub/gameboy/util/BundleInit.scala" = "1d31e327c42fa8ea1ace305f62508478038689b46e9d5e5cb02a5a2f30e3a674"
+"chisel/gamebub/gameboy/util/MemRomTable.scala" = "75aba0bb78843895d6b652c316a26b895933d6115512ea05ff0a0d7b7f73a24c"
+"chisel/gamebub/gameboy/util/SinglePortRam.scala" = "e7c40bf4b7728efc17e6005508ae5fefb91eec79b0d037302695165aeeb1afd8"
+"chisel/gamebub/gba/Bios.scala" = "2b8e9417a4e2e04bc2722c384837e0fab4f42d37b516e196a1d666e0878743d7"
+"chisel/gamebub/gba/Dma.scala" = "bb15793334501ecac84710b6063b0028fbfa512b078b8c9344c03141f7a76fdf"
+"chisel/gamebub/gba/GBA.scala" = "caa642a51cd3f8ef34865e661c98ed1382f48ac1609e2452646e97884002770d"
+"chisel/gamebub/gba/GameBoyPlayer.scala" = "1a5490f6383dfbb39870c6b0542204015d1748ff5438d663342ec3d343d0076a"
+"chisel/gamebub/gba/Interrupt.scala" = "c2f2d0c3398f4de1a8668495891f15bebae34db97c3e3781bb92a5a2dabdbdf4"
+"chisel/gamebub/gba/Keypad.scala" = "ed7c329fa739fd61d75e630c06e2629ba7f2117a0aa5221f089b9216b832630d"
+"chisel/gamebub/gba/MMIO.scala" = "db0fc4168b3a43bc33e69a2b48a1dda3d9c1f670f1445bb25498904927bcd765"
+"chisel/gamebub/gba/Timer.scala" = "e02bd0922f3b77d50eb74d53f968f25f8e5a2e83dd35c09c78e469eed3e6b6a7"
+"chisel/gamebub/gba/apu/Apu.scala" = "c9a988f83d8017a125862c2c732bab8175c3bddc6f4992ebf3851c212bcd1eca"
+"chisel/gamebub/gba/apu/ApuRegisters.scala" = "5949f10899c965997e199f38da2fa8795aa790428cbba585b3760ddc04e6b272"
+"chisel/gamebub/gba/apu/DirectChannel.scala" = "f06ef9a5b45bce628ddddd35ea97324cfe43121f6c5b618bbdc5ad7e7e722eda"
+"chisel/gamebub/gba/apu/NullPsgChannel.scala" = "525de34097ad7ee08f1d02175965f01d4e93d556c7c47eeaf66690dea9cde9d3"
+"chisel/gamebub/gba/apu/Psg.scala" = "019cd19ffa909e1fc713bc2819d74268006e67794a330f064961b30002690af9"
+"chisel/gamebub/gba/apu/WavePsgChannel.scala" = "e3e9bb446eb5932b0407fe0cd09eb2876817ffd1dc68647611314b5ba82b467f"
+"chisel/gamebub/gba/cart/CartridgeController.scala" = "11a860a45fae7e5fac30bd9facf25cd2c67f93e520c5a9134c5b8b21ceeed14d"
+"chisel/gamebub/gba/cart/CartridgeInterface.scala" = "4669791e91b889a157f3b9a0b7a79e6d594e8fe444c5f1e2e6b8def9170edd36"
+"chisel/gamebub/gba/cart/CartridgePrefetch.scala" = "dfa262d52a74a5fc575d2834b85aa6cbe9ef5b108e10a4f18fd00ff86a0fc639"
+"chisel/gamebub/gba/cart/emu/EepromBackup.scala" = "9e9eac53aa5aedfcbdc88d614861bb22813bcfcc5aba16434cefddd904c9e182"
+"chisel/gamebub/gba/cart/emu/EmulatedCartridge.scala" = "8a3a517150f2aa4b2ca9e96f4b18d658ab1b8753b0e2bb86d2b759bd528f8960"
+"chisel/gamebub/gba/cart/emu/FlashBackup.scala" = "0bb4f7b07e65a00facaded4285c80839940517807f09e6de8cc2b3b02d0d15c4"
+"chisel/gamebub/gba/cart/emu/Gpio.scala" = "b603b75a38147bca72e589ea897171fbd7d93a02d9291390f57d924d65fbc04b"
+"chisel/gamebub/gba/cart/emu/GyroSensor.scala" = "00cf9091d1b2f4be01b1e544b7e126c9239e3182b8eb10fc9f5e1c161712b748"
+"chisel/gamebub/gba/cart/emu/Rtc.scala" = "af318f4224bfd812eae860fa028cbd3403aecce19e633db9b50b9a21b4f5d776"
+"chisel/gamebub/gba/cart/emu/SramBackup.scala" = "39e0d4b850fb382730f356c42f6cccb463ee4b0b42e2b40b2c25562dd0603403"
+"chisel/gamebub/gba/cart/emu/TiltSensor.scala" = "d2da8f30148c22d60d3499c7cb5e9e8ceaed68fea1f8e55bfb8b04bfe141a623"
+"chisel/gamebub/gba/cart/emu/VerificationEmulatedCartridge.scala" = "ade86204d62efcc235b76a07aea6458fa92fe8f6bc9dbf8f492ffabf7e5a5d7f"
+"chisel/gamebub/gba/cpu/ARM7TDMI.scala" = "6fe7c28b6d4c2ba3bd78749827484d8c9359585f9bf0987f1ecc2b62205447cc"
+"chisel/gamebub/gba/cpu/Alu.scala" = "667a5f3d4b67db98cc38646d71a76ee87e77b506780a1af969157689ec05a364"
+"chisel/gamebub/gba/cpu/Control.scala" = "ffc592787590904a635fe3720452894dff1ba9721e2b830447d0b89b6fb08cf0"
+"chisel/gamebub/gba/cpu/Decoder.scala" = "4a073af8bf2374e6dece0a32fabb564bdc2b2d2ff5034e6de2d1394e51d5292f"
+"chisel/gamebub/gba/cpu/Multiplier.scala" = "ed298c89696c838564cc28f7d4c72839dfe537f9f6a54c881dd6aafa809b68ae"
+"chisel/gamebub/gba/cpu/Shifter.scala" = "114666a905136bcd87d9f013e4592b7e54a07be855ca6c4d2902eb7ee4b279d5"
+"chisel/gamebub/gba/link/Link.scala" = "0364cb23df6a23a846ff497ca92e224f9cda2204d79b196847a48623a2f637fd"
+"chisel/gamebub/gba/link/UartTimer.scala" = "cc46f3e7e2b35382edd2808de8ff9582214a28593d7a913340e0e3a5cc40414b"
+"chisel/gamebub/gba/mem/Bus.scala" = "3e79b5210d870796e745e933388523dd128d4bd20649d658f58073dd9eeeac27"
+"chisel/gamebub/gba/mem/BusArbiter.scala" = "194afb64eda5d45d1cef08b2ac29534ac0aedc248f0c4498c496f3db63e771b3"
+"chisel/gamebub/gba/mem/BusInterface.scala" = "258bd5db11f7f89807f3535df9d8c360107cfac66897003003af44910e4bf006"
+"chisel/gamebub/gba/mem/EwramController.scala" = "d74598df37c2bc7548d7697379797c5e4cd6b9d27ba6fbe3bfe19a4a1da50283"
+"chisel/gamebub/gba/mem/SimpleRam.scala" = "2abf891d7bfac6b5369a709820a3fe1df011e61419a290e577432d4b6ec734d1"
+"chisel/gamebub/gba/ppu/BackgroundRenderer.scala" = "32496371897db78c9811c6fba8702cb42a3abe013ad559277ac16067136df8ab"
+"chisel/gamebub/gba/ppu/Compositor.scala" = "30e14e919cbdc59dc82fcd8dcad7ab97d36ecb7c12c551732040528e42247ec9"
+"chisel/gamebub/gba/ppu/ObjectRenderer.scala" = "2b8c0e48536d91884f3905133487178595eea410ecbf7e3db64a70f56f1fadf9"
+"chisel/gamebub/gba/ppu/Ppu.scala" = "174923141c4426680a459920b4732ff7c9f9a6b940aad43a3e18293a21a1d984"
+"chisel/gamebub/gba/ppu/PpuMem.scala" = "150d7ae5e387ec15d4f51034dcfd46777a0326bffa5908b8dd9eb0c39910f120"
+"chisel/gamebub/gba/ppu/PpuRegisters.scala" = "bd4acd9e7d098a24db8bcf8b11782f3bcec4374096aaf51aa01fb55f708b509e"
+"chisel/gamebub/gba/ppu/Vram.scala" = "7b8e0b8a4cc21bb9d5a5b52088186757364e984d435ba4cb9aa6cfca2797b73b"
+"chisel/gamebub/lib/audio/AudioFilterChain.scala" = "c7075927867783c27c4b0ec0889ce0547076a1b6b8cc4ad52c70a52d2e718844"
+"chisel/gamebub/lib/audio/CicDecimator.scala" = "4cdb717c291ef95687890af040391c92e16c122fcb9970e9e4c716f98a3275f4"
+"chisel/gamebub/lib/audio/DcBlocker.scala" = "41014357fc57b99b137cd5cecac1fe4ffed7126b0c819692a54a1d5f55d8f618"
+"chisel/gamebub/lib/audio/FirFilter.scala" = "75ab697fda08037e6b420d4090a8ca4af4b52429ebf85a438b35f991274672af"
+"chisel/gamebub/lib/audio/RateInterpolator.scala" = "c28868c050a9520e84abc028077507096dbc288879e6f11d0dcf1acbb2581fda"
+"chisel/gamebub/lib/audio/Saturate.scala" = "79827ce5461b1f14f6908dd2d06b5af1d4e1312f7b76483c22bf73fcac15a153"
+"chisel/gamebub/lib/log/Logger.scala" = "83916b411c02da63fc772f2e6773f3f3368e74233019b3b0e93160cc2fa89e81"
+"chisel/gamebub/lib/mem/MemoryInterface.scala" = "4ff39b3322a54a33e68704f9895bd8ab2b721300e997477f7f2fd988b135175c"
+"chisel/gamebub/lib/mem/PipelineMemoryInterface.scala" = "03398ad196abe8878da9c9b2960f34dbcf673c9a96d6d476fb9998698dfc4574"
+"chisel/gamebub/resources/microcode.csv" = "0f2724c9db88f29eeb5b0b8ca9bd949afb87b0866a556454d33e80011dc0416b"
+"chisel/src/trx/Generate.scala" = "a73842b42b15e85c6bc80fb332277d159c5faad24c1c065706041f8e8ade6753"
+"chisel/src/trx/TrxCartridge.scala" = "b5cfe3860ecc74d4c294704e1aec5e08a0d411ccd545b02681c9d0668113b5c4"
+"chisel/src/trx/TrxGameboy.scala" = "0e38fa40dc8af9256dd556cbcb4271edc19787410e2cef79f019bc46d412a928"
+"chisel/src/trx/TrxGba.scala" = "8e10f9257ef7c23c3165d272f1acc2e6bcfecfe939d8c21416534b5b2b72a883"
+"chisel/src/trx/TrxMbc1.scala" = "19051dd6db791a67219b4a81f2eafd9d968f188082605aaaf202472a36dc382c"
+"chisel/build.mill" = "91b8ba948ad16fbda7e31b852617a991909f2b31534beedc89cb771bda4a2216"
+"chisel/generate.sh" = "dce1ac6300358a17693af05d947d0cf22a397ab13eb8c09478ea4bbd38c7ccfe"
+"cores/gameboy/rtl/gamebub_gb.sv" = "5799f0530c9a27fcd629f375067896d28da8c07644d809d29779cdb8c687f062"
+"cores/gba/rtl/gamebub_gba.sv" = "d358825be12a6a282659a3cd5c9424676e7adfbf0c9d4ee93610d30f75b24bfd"

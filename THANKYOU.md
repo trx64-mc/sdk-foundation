@@ -33,6 +33,8 @@ TRX64U MultiCore stands on the work of others. Who wrote which file, under which
 - **Sorgelig and the MiSTer-devel team**, for the Amstrad CPC, NES, ZX Spectrum, SNES and Neo Geo cores;
   **Ludvig Strigeus**, for the NES; **srg320**, for the SNES; **Sean 'Furrtek' Gonsalves**, for the Neo Geo chips;
   **Jose Tejada (jotego)**, for jt10 and jt49, the Neo Geo's sound.
+- **Eli Lipsitz**, for Game Bub ([gamebub](https://github.com/elipsitz/gamebub)): the Game Boy, Game Boy Color and
+  Game Boy Advance in Chisel, the machines of the Game Boy blocks.
 - **The ZX Spectrum Next team**: Victor Trucco, Fabio Belavenuto, Alvin Albrecht, Garry Lancaster, Charlie Ingley
   and the others.
 

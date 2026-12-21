@@ -1,0 +1,20 @@
+//| mill-version: 1.1.7
+package build
+
+import mill._
+import mill.scalalib._
+
+// The Game Boy machine of Game Bub (gamebub/, unchanged) and our tops (src/trx/). Run through ./generate.sh.
+object gb extends ScalaModule {
+  override def moduleDir = super.moduleDir / os.up
+  def scalaVersion = "2.13.16"
+  def chiselVersion = "7.16.0"
+  override def sources = Task.Sources("gamebub/gameboy", "gamebub/gba", "gamebub/lib", "src")
+  override def resources = Task.Sources("gamebub/resources")
+  override def scalacOptions = Seq("-language:reflectiveCalls", "-deprecation", "-feature", "-Xcheckinit", "-Ymacro-annotations")
+  override def mvnDeps = Seq(
+    mvn"org.chipsalliance::chisel:$chiselVersion",
+    mvn"com.github.tototoshi::scala-csv::1.3.10",
+  )
+  override def scalacPluginMvnDeps = Seq(mvn"org.chipsalliance:::chisel-plugin:$chiselVersion")
+}

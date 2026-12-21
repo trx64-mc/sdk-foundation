@@ -14,6 +14,7 @@ Origin, licence as the files state it and our changes, per block: [PROVENANCE.md
 |---|---|---|---|
 | TRX64 Ultimate gateware, tools, CI, docs (ours) | everything not listed below | GPL-3.0-or-later | Available Components for the CERN-OHL-S parts |
 | reDIP-SID, reDIP-CIA (incl. VIA) by Dag Lem | `vendor/icepi/c64_redip_sid/reDIP-SID`, `vendor/icepi/c64_redip_cia/reDIP-CIA` | CERN-OHL-S-2.0 | modifications stay open under CERN-OHL-S-2.0 |
+| Game Bub by Eli Lipsitz (Game Boy / Game Boy Color, Game Boy Advance) and the TRX64U-MC-GameBoy modules derived from it or written under its licence | `blocks/chipsets/game-bub`, `blocks/memory-and-mappers/gb-cartridge-ddr2`, `blocks/memory-and-mappers/gba-memory-ddr2`, `blocks/trx-services/paced-audio-fifo` | CERN-OHL-S-2.0 | modifications stay open under CERN-OHL-S-2.0 (T334 D4) |
 | icepi-zero C64 core (Mateusz Nalewajski) | `vendor/icepi` (except the subfolders below) | GPL-3.0-or-later | |
 | VIC-II Kawari | `vendor/icepi/vicii-kawari` | GPL-3.0 | |
 | hdl-util HDMI | `vendor/icepi/hdmi` | MIT or Apache-2.0 | |

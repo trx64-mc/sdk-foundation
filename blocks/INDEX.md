@@ -64,12 +64,13 @@ The part every large core brings with the board: HDMI and A/V out, audio out, DD
 - [`menu-host`](host-platform/menu-host/block.toml): The flat menu bitstream since T284: the same host files without a machine (no layer2 instance), the menu identity block, the pins, the crypto and TRNG blocks, the boot ROM source and the build script.
 - [`vivado-build-lib`](host-platform/vivado-build-lib/block.toml): Tcl procedures every core build script sources (ip generation, static timing helpers).
 
-### trx-services (4)
+### trx-services (5)
 
 The TRX modules a large core carries beside its machine: register window, DMA/freeze window, time-warp ring, drive debug.
 
 - [`dma-window`](trx-services/dma-window/block.toml): The DMA / freeze window: the application reads and writes machine memory through it. Per-machine copies are variants.
 - [`drive-debug`](trx-services/drive-debug/block.toml): Debug tap of the drive CPU (PC, status) for the monitor.
+- [`paced-audio-fifo`](trx-services/paced-audio-fifo/block.toml): A FIFO of sample pairs between a paced machine's sound and the host's I2S frames: plays from half full, keeps the last pair while empty, drops a pair when full.
 - [`timewarp-ring`](trx-services/timewarp-ring/block.toml): The time-warp ring engine: records machine state into DDR2 and replays it (TRX64's ring, F4 scrub).
 - [`trx-register-io`](trx-services/trx-register-io/block.toml): The TRX register window and system block every large core carries: application-visible registers, machine control, status.
 
@@ -144,22 +145,30 @@ Disk drives and the buses they sit on.
 - [`drive-ieee-pet`](drives-and-buses/drive-ieee-pet/block.toml): IEEE-488 floppy drive of the PET (2031/4040 style) with its M6532 RIOT, GCR track generator and stepper (htt).
 - [`drive-leds-map`](drives-and-buses/drive-leds-map/block.toml): Maps drive activity to the case LEDs.
 
-### memory-and-mappers (5)
+### memory-and-mappers (7)
 
 Memory expansion, cartridge ports and mappers, memory managers.
 
 - [`c64-cartridge-port`](memory-and-mappers/c64-cartridge-port/block.toml): The C64 expansion port: cartridge types, flash/EEPROM emulation, Action Replay PLA, the slot port and the cartridge fill from the application; per-core copies.
 - [`c64-reu`](memory-and-mappers/c64-reu/block.toml): RAM Expansion Unit (1700/1764/1750 style, up to 16 MB in DDR2).
+- [`gb-cartridge-ddr2`](memory-and-mappers/gb-cartridge-ddr2/block.toml): The Game Boy cartridge's ROM (to 8 MiB) and RAM (to 128 KiB) in the DDR2 behind a 16 KiB direct-mapped block-RAM cache, for TrxCartridge's data port.
+- [`gba-memory-ddr2`](memory-and-mappers/gba-memory-ddr2/block.toml): The Game Boy Advance's cartridge ROM (to 32 MiB), EWRAM (256 KiB) and save memory (to 128 KiB) in the DDR2, behind block-RAM caches with a ROM prefetch and an EWRAM write FIFO, for Game Bub's memory ports.
 - [`mapper-amstrad-mmu`](memory-and-mappers/mapper-amstrad-mmu/block.toml): The CPC memory mapper (Sorgelig).
 - [`mapper-c128-mmu8722`](memory-and-mappers/mapper-c128-mmu8722/block.toml): The C128 MMU (8722) in VHDL.
 - [`mapper-nes`](memory-and-mappers/mapper-nes/block.toml): NES cartridge boards (mappers) of NES_MiSTer: MMC1/2/3/5, VRC, Namco, Sunsoft, Sachen, JY, FDS and others, the cartridge multiplexer cart.sv; the generated subset the build uses.
 
-### chipsets (2)
+### chipsets (3)
 
 Whole chipsets that are more than one chip: the Amiga chipset, the C64 skeleton.
 
 - [`chipset-amiga-minimig`](chipsets/chipset-amiga-minimig/block.toml): The Amiga chipset of Minimig-AGA / NanoMig: Agnus (blitter, copper, DMA), Denise, Paula (audio, floppy, UART), Gary, Gayle, CIAs, the bridges. The A1200 copy differs in several files (variants), the A500 adds three floppy files.
 - [`chipset-c64`](chipsets/chipset-c64/block.toml): The TRX C64 machine skeleton on the icepi-zero base: top, core, memory glue, PLA, RAM, bus arbiter, turbo, tape, keyboard; the C64U core is the unmodified form, the C128 and SuperCPU cores carry forks.
+- [`game-bub`](chipsets/game-bub/block.toml): Game Bub (Eli Lipsitz) in Chisel: the Game Boy / Game Boy Color and the Game Boy Advance with their emulated cartridges, the tops of TRX64U-MC-GameBoy and the generated Verilog of both machines.
+  - part `gameboy`: The Game Boy / Game Boy Color: SM83 CPU with its microcode table, PPU, APU, timer, serial, joypad, OAM and VRAM DMA, the boot ROM port, and the emulated cartridge with MBC1, MBC2, MBC3 (RTC), MBC5 and MBC7.
+  - part `gba`: The Game Boy Advance: ARM7TDMI, PPU, APU, DMA, timers, interrupts, keypad, link port, bus and EWRAM controller, the BIOS port, and the emulated cartridge with SRAM, Flash and EEPROM saves, GPIO with RTC, tilt and gyro sensors.
+  - part `lib`: Shared by both machines: the audio filter chain (CIC decimator, FIR, DC blocker, rate interpolator), the memory interfaces and the logger.
+  - part `trx-tops`: The tops of TRX64U-MC-GameBoy: TrxGameboy, TrxGba with its pacing, TrxCartridge and TrxMbc1, Generate, build.mill and generate.sh.
+  - part `generated`: The generated Verilog of both machines, one file per top, as Vivado builds them.
 
 ### reference-machines (16)
 
