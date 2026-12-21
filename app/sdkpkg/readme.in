@@ -309,6 +309,11 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.7.4 (base API 4.5)
+
+- An Xbox-type USB pad that is plugged in before the core starts works (MultiCore #427). Until now a core that declares its pad in the menu record (`[pad]`) refused it, because
+  the record is read later than the pad is found; it had to be unplugged and plugged in again. Nothing to change in a core.
+
 ## What is new in 0.7.3 (base API 4.5)
 
 The base API stays 4.5; no public header changes, the base library is the same as 0.7.2's.
