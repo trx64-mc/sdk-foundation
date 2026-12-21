@@ -35,6 +35,7 @@ class ReleaseStore(Store):
     def fetch(self, name, sha256):
         if not paths.SHA256.fullmatch(sha256) or not re.fullmatch(r"[\w-][\w.-]*", name):
             raise StoreError("invalid asset name or hash for " + name, artifact=name)
+        paths.contained(self.directory, f"{sha256}/{name}")
         folder = self.directory / sha256
         target = folder / name
         if target.exists():
@@ -103,7 +104,10 @@ def _pairs(path, separator):
     result = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.lstrip().startswith("#"):
-            key, value = line.split(separator, 1)
+            parts = line.split(separator, 1)
+            if len(parts) != 2 or not all(v.strip() for v in parts):
+                raise InputError("invalid metadata line", path=str(path))
+            key, value = parts
             if key in result:
                 raise InputError("duplicate " + key, path=str(path))
             result[key] = value.strip()
@@ -140,6 +144,7 @@ def restore(root, offline=False, archive=None):
         _verify(target, pin)
         return target
     if archive is None:
+        paths.contained(root, f".sdk/downloads/{digest}/{name}")
         store = ReleaseStore(cache / "downloads", pin["sdk_repository"], release, offline)
         archive = store.fetch(name, digest)
     target.parent.mkdir(parents=True, exist_ok=True)

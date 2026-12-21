@@ -52,6 +52,18 @@ class Sdk(unittest.TestCase):
         with self.assertRaises(InputError):
             sdk.restore(self.root, archive=self.archive)
 
+    def test_s02_reject_external_downloads(self):
+        cache = self.root / ".sdk"
+        cache.mkdir()
+        (cache / "downloads").symlink_to(support.tempdir(self))
+        with patch.object(sdk, "urlopen") as fetch, self.assertRaises(InputError):
+            sdk.restore(self.root)
+        fetch.assert_not_called()
+        self.pin.write_text("invalid line")
+        rc, out, err = support.run_cli(["restore", "--json"], cwd=self.root)
+        self.assertEqual(rc, 2, err)
+        self.assertTrue(json.loads(out)["checks"][0]["path"].endswith("sdk.pin"))
+
     def test_s03_missing(self):
         required = sdk.requirements({"schema": 1, "requires": [{"id": "test", "major": 2, "min_minor": 1}]})
         for have in [[], [{"id": "test"}], [{"id": "test", "major": 1, "minor": 9}]]:
