@@ -1,0 +1,50 @@
+# @CORE_NAME@
+
+A TRX64 MultiCore core for @TARGET@ (@PART@), made with `trx64mc-cli init` (profile @PROFILE@). Everything in this repository is
+yours: change the HDL, the app, the scripts and the workflow as you need. Nothing here reads core-example or any other checkout.
+
+| Path | What it is |
+|---|---|
+| `cores/@CORE_ID@/` | the core: `core.toml` (build and package settings), `layer2_@CORE_ID@.v`, `rtl/`, `app/` |
+| `cores/@CORE_ID@/stage.toml` | where the large-core build stages each input file (`[files]`: stage path = file of this repository) |
+| `blocks/<group>/<name>/` | the kit components you imported (kit `@KIT@`), with their notices |
+| `tools/` | the build, lint, test and package scripts (`bash tools/<stage>.sh`); CI runs the same scripts |
+| `sdk.pin` | the exact App SDK release (`@SDK@`) |
+| `trx64.toml` | repository settings (`[vivado]` host and image, `[registry]`) |
+| `trx64.sources.toml` | where imported files came from (pristine sha256); only `trx64mc-cli update` reads it, the build never does |
+| `trx64.answers.toml` | the answers this project was made from; `trx64mc-cli init --answers trx64.answers.toml --non-interactive DIR` makes it again |
+| `tests/` | the project's own checks (`bash tools/test.sh`) |
+
+## Local commands
+
+```sh
+git add -A && git commit -m "Initial project"   # your first commit; managed updates need a clean checkout with it
+trx64mc-cli doctor                               # tools, caches, unresolved requirements, paths; changes nothing
+trx64mc-cli restore                              # the pinned SDK into .sdk/ (once; then offline)
+bash tools/lint.sh && bash tools/test.sh         # or: trx64mc-cli lint / trx64mc-cli test
+bash tools/build.sh                              # Vivado in your vivado-env image (trx64.toml [vivado] image), then the .cor
+bash tools/package.sh build/@CORE_ID@/out/@CORE_ID@.bit   # the .cor from an existing bitstream
+trx64mc-cli outdated                             # newer kit, SDK and template releases; `trx64mc-cli update ID` takes one
+```
+
+Building works before the first commit. `update` needs a git checkout with a committed HEAD and no uncommitted change.
+
+## Troubleshooting
+
+- `Missing SDK ... Run trx64mc-cli restore`: the SDK of `sdk.pin` is not in `.sdk/` yet. Restore once with the network, or
+  `trx64mc-cli restore --archive trx64-sdk-<version>.tar.gz` from a copy.
+- `Unable to find image` / `--pull=never`: build your Vivado image first (`trx64mc-cli setup vivado --dry-run` lists the steps).
+- `Missing or failing WNS`: timing failed; see `build/@CORE_ID@/out/timing.rpt` and `vivado.log`.
+- A file `doctor` reports missing from `trx64.sources.toml`: restore it from git, or stop tracking it with `trx64mc-cli detach ID`.
+
+## Registry (optional)
+
+Publishing is off (`trx64.toml [registry] publish = false`). To list releases of this core in the TRX64 MultiCore registry, register
+as a maintainer with `trx64mc-cli register --dry-run` first, then `trx64mc-cli publish` after a release.
+
+## For coding agents
+
+Work in this repository only. Run `trx64mc-cli doctor --json` first and follow its `next_steps`. Build inputs are `cores/@CORE_ID@/core.toml`,
+`cores/@CORE_ID@/stage.toml` and the files they name. Never edit `trx64.sources.toml` or `sdk.pin` by hand (`trx64mc-cli update` owns
+them). Do not commit, push or create remote repositories unless the developer asks. Commands print JSON with `--json`
+(`status`, `checks`, `next_steps`; exit 0 ok or notice, 1 failed, 2 invalid input).

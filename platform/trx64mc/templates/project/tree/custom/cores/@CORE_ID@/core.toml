@@ -1,0 +1,10 @@
+# The @CORE_NAME@ core (Custom profile): your own HDL in rtl/, your own wiring. The pack (tools/pack_core.sh) reads name, version, short, icon.
+id           = "@CORE_ID@"
+name         = "@CORE_NAME@"
+short        = "@FOUR_CC@"
+version      = "0.1.0"
+experimental = true
+features     = "jtag"
+defs         = ""
+# the core's own RTL besides layer2_@CORE_ID@.v, in compile order (init lists the files it copied; order them yourself)
+rtl          = [@RTL@]

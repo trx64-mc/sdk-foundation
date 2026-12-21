@@ -1,0 +1,8 @@
+/.sdk/
+/build/
+/.Xil/
+/vivado*.log
+/vivado*.jou
+__pycache__/
+*.pyc
+.DS_Store
