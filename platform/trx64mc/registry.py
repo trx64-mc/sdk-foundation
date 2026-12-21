@@ -5,7 +5,7 @@ Commands: register, publish, advisories, publish-advisory.
 
 The Registry stays the authority. This module holds no admission policy: it loads the tools of a fresh read-only clone of the Registry
 (`GitHub.checkout`: the default branch's data, tools/ as of REGISTRY_TESTED, the commit this CLI was tested with) and calls them - the entry
-schema (entry.py), the URL rule, the .cor check (corcheck.py with the SDK reader of sdktools.py), the signature check (sigverify.py), and, as
+schema (entry.py), the URL rule, the .cor format check (corhooks.py), the signature check (sigverify.py), and, as
 a prediction, the pull request check (checkpr.py, offline) and the merge decision (mergepr.py / mergepolicy.py) on a copy of that checkout
 that holds the new entry. What the Registry cannot give as a module is
 mirrored narrowly and named here:
@@ -15,6 +15,10 @@ mirrored narrowly and named here:
     `register` explains.
   - publish: the Registry's own tools/publish_entry.py is called as a module (fetch, derive, checked, toml, pull_request); only the
     signing (a local key file, so a passphrase works) and the pull request body are mirrored.
+publish runs NO SDK code on this machine by default (T342.00 §9, Alex 2026-12-21): `package` checked the .cor with the project's pinned
+SDK, and the Registry's pull request check (the newest reader, in a job without secrets) is the authority. Without --reader the Registry's
+corcheck.check is replaced by its registry-code part (corhooks.read) and sdktools is forbidden, so any other way into SDK code fails loudly.
+--reader TARBALL is the explicit opt-in: the Registry's full .cor check runs with that SDK.
 All GitHub access (API, release assets, the checkout of the Registry) goes through one adapter class, `GitHub`; a test hands a fake with the
 same methods. Every remote write is announced first (--dry-run shows it and stops) and asked for (--yes answers it). What the entry says
 (state, listed, maintainer, the release repository) comes from trx64.toml as CoreExample's pipeline reads it, else from the entry on the
@@ -54,7 +58,7 @@ PROGRAMS = {}
 
 
 def programs():
-    """gh, git and ssh-keygen, looked up on PATH once, before the first child process of a command (the SDK reader runs the SDK's code in a
+    """gh, git and ssh-keygen, looked up on PATH once, before the first child process of a command (the --reader SDK runs its code in a
     child): a file a child placed in a folder of PATH later is not taken (as the Registry's publish_entry.programs())."""
     if not PROGRAMS:
         PROGRAMS.update({n: shutil.which(n) for n in ("gh", "git", "ssh-keygen")})
@@ -262,7 +266,7 @@ def quiet():
 
 @contextlib.contextmanager
 def reader(tools, tarball):
-    """The SDK reader of the .cor check for the duration: the newest release (None), or a local tarball/folder (the next candidate)."""
+    """The SDK of an explicit --reader for the duration: a local tarball/folder (the next candidate). None changes nothing."""
     old = os.environ.get("REGISTRY_SDK_TARBALL")
     if tarball:
         os.environ["REGISTRY_SDK_TARBALL"] = tarball
@@ -278,6 +282,31 @@ def reader(tools, tarball):
                 os.environ["REGISTRY_SDK_TARBALL"] = old
             for k in ("facts", "failed"):
                 tools.sdktools._loaded.pop(k, None)
+
+
+NO_SDK = "trx64mc-cli publish runs no SDK code (T342.00 §9)"
+
+
+@contextlib.contextmanager
+def no_sdk(tools):
+    """No SDK code on this machine for the duration: the Registry's corcheck.check does only its registry-code part (corhooks.read; the SDK's
+    manifest check is the pull request check's), and sdktools refuses every other way in (ready, call)."""
+    cc, st = tools.corcheck, tools.sdktools
+
+    def check(blob, entry_id, version, part):
+        try:
+            return tools.corhooks.read(blob)
+        except tools.corhooks.CorFormat as e:
+            return {}, ["cor: %s" % e]
+
+    old = cc.check
+    cc.check = check
+    st.forbid(NO_SDK)
+    try:
+        yield
+    finally:
+        cc.check = old
+        st._loaded.pop("forbid", None)
 
 
 # ---------------------------------------------------------------- keys (ssh-keygen; only public material is ever shown)
@@ -715,7 +744,7 @@ def _entries(r, ck, rel_api, args, person, project, repo, settings):
     hosts, _ = T.hookscheck.free_hosts(_read(os.path.join(ck.path, "free-sources.toml")).decode("utf-8"))
     work = tempfile.mkdtemp(prefix="t342-rel-")
     try:
-        with quiet(), reader(T, args.reader):
+        with quiet(), (reader(T, args.reader) if args.reader else no_sdk(T)):
             if settings:
                 cores = settings["cores"]
                 cfg = P.Cfg(args.release, repo, project, person, registry=args.registry,
@@ -735,7 +764,7 @@ def _entries(r, ck, rel_api, args, person, project, repo, settings):
             if not entries:
                 P.die("no .cor of %s qualifies" % args.release)
             P.checked(entries)
-            sdk = T.sdktools.facts()
+            sdk = T.sdktools.facts() if args.reader else None
     except T.sdktools.SdkError as e:
         r.check("reader-unavailable", FAILED, "the SDK reader of the .cor check is not available (%s); this says nothing about your file: "
                 "retry later or name another with --reader" % e)
@@ -749,8 +778,13 @@ def _entries(r, ck, rel_api, args, person, project, repo, settings):
         return None
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    r.data["reader"] = sdk.get("release")
-    r.check("reader", OK, "the .cor check ran on the SDK reader %s (%s)" % (sdk.get("release"), sdk.get("repository")))
+    if args.reader:
+        r.data["reader"] = sdk.get("release")
+        r.check("reader", OK, "the .cor check ran on the SDK reader %s (%s)" % (sdk.get("release"), sdk.get("repository")))
+    else:
+        r.data["reader"] = None
+        r.check("reader", NOTICE, "no SDK code ran on this machine; the Registry's pull request check runs the .cor check with the newest SDK "
+                "reader; `package` checked the file with the project's pinned SDK")
     for e in entries:
         v = args.release[1:] if args.release[:1] in ("v", "V") else args.release
         r.check("identity", OK if v == e["version"] else NOTICE,
@@ -833,8 +867,8 @@ def _held_ids(gh, reg, pr):
 
 def _prediction(gh, ck, rel_api, files_data, me, base_branch, offline=True):
     """What the Registry's own check and merge decision say about the new files: its checkpr and mergepr on a copy of its checkout that holds them.
-    offline (the CLI): no second download and no second run of the SDK reader - the .cor, its digest and the release were checked by _entries under
-    the reader the user chose. {"checks": [errors], "merge": bool, "reasons": [...]}"""
+    offline (the CLI): no download, no release lookup and no .cor check (checkpr skips them offline, so no SDK code runs; the Registry's pull
+    request check does them with the newest reader) - what it covers is the URL rule, the entry schema and the merge decision. {"checks": [errors], "merge": bool, "reasons": [...]}"""
     T = ck.tools
 
     def fetch(url):
@@ -849,7 +883,7 @@ def _prediction(gh, ck, rel_api, files_data, me, base_branch, offline=True):
         except GitHubError as e:
             raise T.common.RegError(str(e))
 
-    with tempfile.TemporaryDirectory(prefix="t342-head-") as head:
+    with no_sdk(T), tempfile.TemporaryDirectory(prefix="t342-head-") as head:
         shutil.copytree(ck.path, head, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", ".sdk", "tests", "__pycache__"))
         files = []
         for rel, data in sorted(files_data.items()):
@@ -1216,7 +1250,8 @@ def register(sub):
                     "[registry] and [releases] here, else the Registry's current entry)", lambda a: publish_cmd(a))
     _common(p)
     p.add_argument("--release", required=True, metavar="TAG", help="the tag of your published full release")
-    p.add_argument("--reader", metavar="TARBALL", help="check with this SDK reader (a trx64-sdk tarball or its folder) instead of the newest release, e.g. the next candidate")
+    p.add_argument("--reader", metavar="TARBALL", help="opt in to the Registry's full .cor check on THIS SDK (a trx64-sdk tarball or its folder), e.g. the next candidate; "
+                   "without it publish runs no SDK code on this machine")
     p = command.add(sub, "advisories", "list the SDK, kit and tools advisories of the release channel", lambda a: advisories_cmd(a))
     p.add_argument("--channel", default=CHANNEL, help="the repository whose releases carry advisories (default %s)" % CHANNEL)
     p.add_argument("--installed", action="append", metavar="PRODUCT=VERSION", help="mark the advisories that concern this version (sdk, kit, tools; repeatable)")

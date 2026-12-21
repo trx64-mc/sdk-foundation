@@ -679,7 +679,7 @@ class TestS5Readers(PublishBase):
         self.gh.add_release("alice/demo", "v1.0.0", {"oldcore.cor": old})
         self.gh.add_release("alice/demo", "v2.1.0", {"handbuilt.cor": custom})
         for tag, cid in (("v1.0.0", "oldcore"), ("v2.1.0", "handbuilt")):
-            r = self.run_publish("--dry-run", tag=tag)
+            r = self.run_publish("--dry-run", "--reader", SDK_OLD, tag=tag)
             self.assertEqual(r.exit_code(), 0, r.to_dict())
             self.assertEqual((r.data["entries"][0]["id"], r.data["prediction"]["checks"]), (cid, []))
             for bad in ("reader-unavailable", "artifact-invalid", "release-invalid"):
@@ -689,16 +689,37 @@ class TestS5Readers(PublishBase):
     def test_s05_the_next_candidate_reader_gives_the_same_verdict_on_the_same_artifacts(self):
         old = self.packed_with(SDK_OLD, "oldcore", "1.0.0")
         self.gh.add_release("alice/demo", "v1.0.0", {"oldcore.cor": old})
-        newest = self.run_publish("--dry-run", tag="v1.0.0")
+        newest = self.run_publish("--dry-run", "--reader", os.path.join(CHECKOUT, ".sdk"), tag="v1.0.0")
         candidate = self.run_publish("--dry-run", "--reader", SDK_OLD, tag="v1.0.0")
         self.assertEqual((newest.exit_code(), candidate.exit_code()), (0, 0))
         self.assertEqual(newest.data["entries"], candidate.data["entries"])
         # each ran on the reader it names: the newest (the checkout's .sdk) and the candidate (--reader)
         self.assertEqual((newest.data["reader"], candidate.data["reader"]), (sdk_of(os.path.join(CHECKOUT, ".sdk")), sdk_of(SDK_OLD)))
         self.assertNotEqual(newest.data["reader"], candidate.data["reader"], "the fixtures hold two different SDK versions")
-        # the reader of a later check is the newest again
+        # a later publish without --reader runs no SDK code at all
         later = self.run_publish("--dry-run", tag="v1.0.0")
-        self.assertEqual((later.exit_code(), later.data["reader"]), (0, newest.data["reader"]))
+        self.assertEqual((later.exit_code(), later.data["reader"]), (0, None))
+
+    def test_s05_a_publish_without_reader_runs_no_sdk_code(self):
+        self.release()
+        calls = []
+        # the command loads its own copy of the tools: patch the doors on that copy
+        orig_load = registry.tools_of
+
+        @contextlib.contextmanager
+        def watched(checkout):
+            with orig_load(checkout) as t:
+                t.sdktools.ready = lambda *a, **k: calls.append("ready") or self.fail("sdktools.ready ran")
+                t.sdktools.call = lambda *a, **k: calls.append("call") or self.fail("sdktools.call ran")
+                yield t
+        with mock.patch.object(registry, "tools_of", watched):
+            r = self.run_publish("--dry-run")
+        self.assertEqual((r.exit_code(), calls), (0, []), r.to_dict())
+        self.assertIsNone(r.data["reader"])
+        self.assertEqual(self.check(r, "reader")["status"], "notice")
+        self.assertIn("no SDK code ran", self.check(r, "reader")["message"])
+        self.assertEqual(r.data["prediction"]["checks"], [])
+        self.assertNotIn("forbid", _work["tools"].sdktools._loaded)
 
     def test_s05_an_unavailable_reader_is_not_reported_as_invalid_bytes_and_bad_bytes_are_not_a_reader_problem(self):
         self.release()
@@ -942,6 +963,7 @@ class TestReviewFindings(PublishBase):
         with mock.patch.dict(os.environ, {"REGISTRY_SDK_TARBALL": os.path.join(self.tmp, "nowhere")}):
             r = self.run_publish("--dry-run", "--reader", os.path.join(CHECKOUT, ".sdk"))
         self.assertEqual(r.exit_code(), 0, r.to_dict())
+        self.assertEqual(r.data["reader"], sdk_of(os.path.join(CHECKOUT, ".sdk")))
         self.assertEqual(r.data["prediction"]["checks"], [])
         for bad in ("reader-unavailable", "registry-checks", "artifact-invalid"):
             self.assertIsNone(self.check(r, bad), bad)
