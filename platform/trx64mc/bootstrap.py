@@ -21,8 +21,11 @@ blocks.lock, the rows tools/blocks_pin.py wrote), with the file's imported place
 init lists it as wiring to do (cores/<id>/wiring.toml), and doctor lists that file's lines as unresolved. Only the files stage.toml lists
 are built: the rest of an imported component (its variants, its other files) is there for reference until a row maps it.
 
-The Standard starter builds once tools/build_local.sh stages from stage.toml (T342.05, coordination §6). Until the project's build_local.sh
-does, init does not offer `bash tools/build.sh` as a next step and doctor reports the missing build flow as FAILED. doctor checks the pinned
+The build flow is tools/build_local.sh (T342.05, coordination §6): it stages the project from cores/<id>/stage.toml with tools/stage_core.py
+(`bash tools/build.sh --stage-only` previews the stage without Vivado), else runs tools/build_core.sh or cores/<id>/build.tcl. The Standard
+starter has it; init then offers `bash tools/build.sh` as a next step. A project with none of them (a Custom core without a stage map) gets
+no next step and doctor reports FAILED. `bash tools/test.sh` runs the starter's C++ app test against the restored SDK (after
+`trx64mc-cli restore`); `--require-sdk` fails without the SDK. doctor checks the pinned
 SDK's service requirements with 04's updates.pinned_requirements (03's sdk.requirements and sdk.check, coordination §3), the check
 `outdated` reports too; without a store it says so (NOTICE). init checks the sdk.pin it copies with updates.pin_problem (03's offline
 restore checks), and each index it reads must name the release it was asked for.
@@ -525,20 +528,17 @@ def _exists(root, rel):
 
 
 def build_flow(root, cid):
-    """(the flow `bash tools/build.sh` runs for the core, None) or (None, why it has none). tools/build_local.sh (05's template) runs
-    tools/build_core.sh or cores/<id>/build.tcl when the project has one; the large-core build of a generated or adopted core needs
-    build_local.sh to stage from cores/<id>/stage.toml (coordination §6), recognised by the name stage.toml in the script."""
-    if _exists(root, "tools/build_core.sh"):
-        return "tools/build_core.sh", None
-    if _exists(root, "cores/%s/build.tcl" % cid):
-        return "cores/%s/build.tcl" % cid, None
-    try:
-        with open(os.path.join(root, "tools", "build_local.sh"), encoding="utf-8", errors="replace") as f:
-            if "stage.toml" in f.read():
-                return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
-    except OSError:
-        pass
-    return None, ("no build flow for %s: tools/build_local.sh does not stage from cores/%s/%s, and there is no tools/build_core.sh or "
+    """(the flow `bash tools/build.sh` runs for the core, None) or (None, why it has none). tools/build_local.sh (05's template) prefers
+    the stage map: cores/<id>/stage.toml with tools/stage_core.py stages the build (coordination §6); else tools/build_core.sh, else
+    cores/<id>/build.tcl."""
+    if _exists(root, "tools/build_local.sh"):
+        if _exists(root, "cores/%s/%s" % (cid, STAGE)) and _exists(root, "tools/stage_core.py"):
+            return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
+        if _exists(root, "tools/build_core.sh"):
+            return "tools/build_core.sh", None
+        if _exists(root, "cores/%s/build.tcl" % cid):
+            return "cores/%s/build.tcl" % cid, None
+    return None, ("no build flow for %s: there is no cores/%s/%s with tools/stage_core.py, and no tools/build_core.sh or "
                   "cores/%s/build.tcl, so `bash tools/build.sh` stops before Vivado" % (cid, cid, STAGE, cid))
 
 
@@ -663,8 +663,8 @@ def _init(args):
         r.step("bash tools/build.sh")
     else:
         r.check("build", NOTICE, gap, path="tools/build_local.sh")
-        r.step("no Vivado build yet: a tools release whose tools/build_local.sh stages from cores/%s/%s (`trx64mc-cli outdated`), "
-               "or your own tools/build_core.sh; `trx64mc-cli doctor` says when the flow is there" % (a.id, STAGE))
+        r.step("no Vivado build yet: add cores/%s/%s (staged by tools/stage_core.py) or your own tools/build_core.sh; "
+               "`trx64mc-cli doctor` says when the flow is there" % (a.id, STAGE))
     return r
 
 
@@ -765,8 +765,7 @@ def _doctor_paths(r, root, cfg):
             r.check("build", OK, "%s: %s" % (cid, flow))
         else:
             r.check("build", FAILED, gap, path="tools/build_local.sh")
-            r.step("a build flow for %s: tools/build_local.sh staging from %s%s (`trx64mc-cli outdated`), or tools/build_core.sh"
-                   % (cid, core, STAGE))
+            r.step("a build flow for %s: %s%s (staged by tools/stage_core.py), or tools/build_core.sh" % (cid, core, STAGE))
         for rel in ("app/sdk.toml", "app/desc.toml"):
             if not _exists(root, core + rel):
                 r.check("app", NOTICE, "%s%s is missing: no .cor without an app" % (core, rel), path=core + rel)

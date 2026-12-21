@@ -29,8 +29,10 @@ commit's `tools/new_core.py zzcoreid --name Zzcorename --four-cc ZQXJ` in a disp
 - comments that named core-example tools a generated project lacks now say whose they are (`layer2_@CORE_ID@.v`: the large-core build
   renames the module; `rtl/@CORE_ID@_pixw.v`, `app/tests/test_@CORE_ID@.cc`).
 
-The Standard starter builds only once the project's `tools/build_local.sh` stages from `cores/<id>/stage.toml` (T342.05, coordination §6).
-Until then `init` does not offer `bash tools/build.sh` as a next step and `doctor` reports the build flow as FAILED.
+The Standard starter has a build flow: `tools/build_local.sh` stages the project from `cores/<id>/stage.toml` with `tools/stage_core.py`
+(`bash tools/build.sh --stage-only` previews it), so `init` offers `bash tools/build.sh` as a next step and `doctor`'s `build` check is OK
+(the image is its own check). `bash tools/test.sh` runs the starter's C++ app test after `trx64mc-cli restore`; `--require-sdk` fails
+without the SDK.
 
 `standard.toml [stage]` is core-example's `cores/example/blocks.lock` at the same commit: the same 201 stage paths, each from the same
 bytes; two rows take a file of the Standard set instead of a component outside it (`host/hdmi_enc/hdmi.v`: the vc20 variant of

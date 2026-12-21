@@ -2,8 +2,7 @@
 // Made from the example core's file (cores/example/app/tests/test_example.cc). Owned by this core, yours to change; it is not part of the host contract.
 //
 // The host test of the @CORE_NAME@ core's library (lib/@CORE_ID@.cc), built with the host's C++ compiler against the pinned SDK's include/ and the driver
-// table of app/gateware.toml (the SDK's tools/descrec.py drivers). tools/test.sh does not build it: compile it with a host C++ compiler against the restored SDK (core-example's ci/lint.sh core:<id>
-// shows the command). A fake LibApi stands in for the base: the core's register window as an array, the board's System Mode, the settings.
+// table of app/gateware.toml (the SDK's tools/descrec.py drivers). `bash tools/test.sh` builds and runs it with the host C++ compiler against the SDK restored by `trx64mc-cli restore` (`--require-sdk` fails without the SDK). A fake LibApi stands in for the base: the core's register window as an array, the board's System Mode, the settings.
 //   L1  the library registers: its operations, its state, the export corehooks at major 1 reaching the member start
 //   L2  init sets CTRL b0 (the hold) and release clears it, the other bits of CTRL stay: Reset and Restart Core hold and release the machine
 //   L3  @CORE_ID@.set_system: the System Mode goes to the board (picture_set_system), VMODE b0 is set for NTSC and PAL-60 and cleared for PAL, and the

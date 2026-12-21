@@ -431,9 +431,9 @@ class Bootstrap(unittest.TestCase):
         store = store_with_all(self)
         d = support.tempdir(self)
         res = self.init(d, write_answers(os.path.join(d, "a.toml"), ci="github"), "proj", store)
-        # no build flow in the templates yet (05's stage.toml staging): init does not offer the build
-        self.assertEqual(checks(res, "build")[0]["status"], "notice")
-        self.assertNotIn("bash tools/build.sh", res["next_steps"])
+        # the starter stages from stage.toml (05): init offers the build
+        self.assertEqual(checks(res, "build"), [])
+        self.assertIn("bash tools/build.sh", res["next_steps"])
         proj = os.path.join(d, "proj")
         for stage in ("lint", "test"):
             r = run(["bash", "tools/%s.sh" % stage], proj)
@@ -445,10 +445,9 @@ class Bootstrap(unittest.TestCase):
         b, log = fake_bin(self, 1)
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         doc = json.loads(out)
-        self.assertEqual(rc, 1, out)
+        self.assertEqual(rc, 1, out)         # the image is missing: its own check fails
         self.assertEqual(checks(doc, "stage")[0]["status"], "ok")
-        self.assertEqual(checks(doc, "build")[0]["status"], "failed")
-        self.assertIn("does not stage from cores/mycore/stage.toml", checks(doc, "build")[0]["message"])
+        self.assertEqual(checks(doc, "build")[0]["status"], "ok")
         with open(os.path.join(proj, "tools/pack_core.sh")) as f:
             image = bootstrap.PACK_IMAGE.search(f.read()).group(1)
         self.assertEqual(checks(doc, "build-image")[0]["status"], "failed")
@@ -463,8 +462,7 @@ class Bootstrap(unittest.TestCase):
         self.assertIn("trx64mc-cli restore", doc["next_steps"])
         self.assertTrue(any(s.startswith("trx64mc-cli outdated") for s in doc["next_steps"]))
         self.assertFalse(os.path.exists(os.path.join(proj, ".sdk")))
-        # a build flow of the project's own and the image there: both checks pass
-        support.write(proj, "tools/build_core.sh", "#!/usr/bin/env bash\n")
+        # the image there: both checks pass
         b, _ = fake_bin(self, 0)
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         doc = json.loads(out)
