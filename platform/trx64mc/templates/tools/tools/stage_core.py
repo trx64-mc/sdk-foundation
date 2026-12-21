@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 
 def relative(name):
@@ -27,6 +26,7 @@ def local(path):
 
 
 def read(path):
+    import tomllib
     with local(path).open("rb") as f:
         return tomllib.load(f)
 
