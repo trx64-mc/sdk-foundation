@@ -811,20 +811,23 @@ def _release_repository(ck, settings, project):
 
 
 def _listed_state(gh, ck, reg, base, entries):
-    """"same" (listed with these digests), "conflict" (this version listed with another digest: review), or None (not listed, or another version)."""
-    verdict = None
+    """(verdict, entry): "same" (every entry listed with these digests), "conflict" (an entry's version is listed with another digest: review;
+    entry = the first such one, wherever it stands in the batch), or None (some entry not listed, or listed at another version)."""
+    missing, conflict = False, None
     for e in entries:
         cur = gh.call("GET", "repos/%s/contents/cores/%s.toml?ref=%s" % (reg, e["id"], base))
         if not cur:
-            return None
+            missing = True
+            continue
         d, _ = ck.tools.entry.parse(base64.b64decode(cur["content"]).decode("utf-8"), e["id"])
         part = (d or {}).get(e["part"])
         if not part or part.get("version") != e["version"]:
-            return None
-        if part.get("sha256") != e["sha256"]:
-            return "conflict"
-        verdict = "same"
-    return verdict
+            missing = True
+        elif part.get("sha256") != e["sha256"] and conflict is None:
+            conflict = e
+    if conflict:
+        return "conflict", conflict
+    return ("same" if entries and not missing else None), None
 
 
 def _indexed(gh, reg, entries):
@@ -949,14 +952,14 @@ def _publish(r, args, gh, ask, stack):
             return
         reg = args.registry
         ids = sorted({e["id"] for e in entries})
-        version, part = entries[0]["version"], entries[0]["part"]
+        version = entries[0]["version"]
         r.data["identity"] = [{"release_repository": repo, "tag": args.release, "id": e["id"], "version": e["version"], "sha256": e["sha256"]} for e in entries]
         base = gh.call("GET", "repos/%s" % reg)["default_branch"]
         # where does this release identity stand at the Registry?
-        listed = _listed_state(gh, ck, reg, base, entries)
+        listed, bad = _listed_state(gh, ck, reg, base, entries)
         if listed == "conflict":
-            r.check("digest-conflict", FAILED, "the Registry lists %s %s with a different sha256: a different artifact for the same version needs the team's review; "
-                    "nothing was signed or sent" % (", ".join(ids), version))
+            r.check("digest-conflict", FAILED, "the Registry lists %s (%s) %s with a different sha256: a different artifact for the same version needs the team's review; "
+                    "nothing was signed or sent" % (bad["id"], bad["part"], bad["version"]))
             return
         if listed == "same":
             idx = _indexed(gh, reg, entries)
@@ -987,12 +990,13 @@ def _publish(r, args, gh, ask, stack):
                 if have != text[c]:
                     same = False
                     d = ck.tools.entry.parse(have, c)[0] if have else None
-                    old = (d or {}).get(part) or {}
-                    if old.get("version") == version and old.get("sha256") != next(e["sha256"] for e in entries if e["id"] == c):
-                        r.check("digest-conflict", FAILED, "the open pull request %s holds %s %s with another sha256 than this release: it needs review; "
-                                "nothing was re-signed" % (open_pr["html_url"], c, version))
-                        r.data["pull_request"] = open_pr["html_url"]
-                        return
+                    for e in (x for x in entries if x["id"] == c):
+                        old = (d or {}).get(e["part"]) or {}
+                        if old.get("version") == e["version"] and old.get("sha256") != e["sha256"]:
+                            r.check("digest-conflict", FAILED, "the open pull request %s holds %s (%s) %s with another sha256 than this release: it needs review; "
+                                    "nothing was re-signed" % (open_pr["html_url"], c, e["part"], e["version"]))
+                            r.data["pull_request"] = open_pr["html_url"]
+                            return
             if same:
                 st, detail = _pr_state(gh, reg, open_pr)
                 r.data.update({"state": st, "pull_request": open_pr["html_url"]})

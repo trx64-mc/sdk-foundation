@@ -836,6 +836,52 @@ class TestS6Retry(PublishBase):
         self.assertEqual(len(self.gh.writes), writes)
         self.assertEqual(len(self.gh.prs), 1)
 
+    def batch(self, new, old):
+        """One release v1.0.0 holding `new` (1.0.0) and `old` (2.0.0), in the file order of the names; returns the .cor of `old`."""
+        files = {new + ".cor": self.cor(new, "1.0.0"), old + ".cor": self.cor(old, "2.0.0")}
+        self.gh.add_release(self.gh.project, "v1.0.0", files)
+        return files
+
+    def rebuilt(self, cid):
+        self.gh.replace_asset("alice/demo", "v1.0.0", cid + ".cor", self.fx.make_cor(cid, "2.0.0", manifest_edit=lambda m: m.update(name="Rebuilt")))
+
+    def test_s06_a_conflict_anywhere_in_a_multi_core_batch_is_a_digest_conflict(self):
+        for new, old in (("aaa", "zzz"), ("zzz", "aaa")):
+            with self.subTest(new=new, old=old):
+                self.setUp()
+                self.listed_alice()
+                self.batch(new, old)
+                text = self.run_publish("--dry-run").data["entry_text"][old]
+                wr(os.path.join(_work["path"], "cores", old + ".toml"), text)
+                self.rebuilt(old)
+                r = self.run_publish()
+                m = self.check(r, "digest-conflict")
+                self.assertIsNotNone(m, r.checks)
+                self.assertEqual(r.exit_code(), 1)
+                self.assertIn("%s (" % old, m["message"])
+                self.assertIn("2.0.0", m["message"])
+                self.assertIsNone(self.check(r, "signature"))
+                self.assertEqual((self.gh.writes, self.gh.prs), ([], []))
+
+    def test_s06_the_open_pull_request_compares_every_entry_with_its_own_digest(self):
+        for new, old in (("aaa", "zzz"), ("zzz", "aaa")):
+            with self.subTest(new=new, old=old):
+                self.setUp()
+                self.listed_alice()
+                self.batch(new, old)
+                r1 = self.run_publish()
+                self.assertEqual(r1.data["state"], "submitted")
+                writes, prs = list(self.gh.writes), repr(self.gh.prs)
+                self.rebuilt(old)
+                r = self.run_publish()
+                m = self.check(r, "digest-conflict")
+                self.assertIsNotNone(m, r.checks)
+                self.assertEqual(r.exit_code(), 1)
+                self.assertIn("%s (" % old, m["message"])
+                self.assertIn("2.0.0", m["message"])
+                self.assertIsNone(self.check(r, "signature"))
+                self.assertEqual((self.gh.writes, repr(self.gh.prs)), (writes, prs))
+
     def test_s06_a_version_listed_with_another_digest_needs_review_and_a_listed_one_is_already_listed(self):
         self.listed_alice()
         self.release()
