@@ -1,0 +1,12 @@
+/.sdk/
+/build/
+/.cache/
+/dist/
+/.Xil/
+/vivado*.log
+/vivado*.jou
+/vivado_pid*.str
+/clockInfo.txt
+__pycache__/
+*.pyc
+.DS_Store

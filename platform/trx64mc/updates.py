@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Review, apply or abandon updates of what a project took from the platform (T342.04). Owner: Claude (MultiCore docs/specs/T342-00-coordination.md).
 
-    trx64mc-cli outdated                 newer releases of every tracked selection; writes nothing
+    trx64mc-cli outdated                 newer releases of every tracked selection, the pinned SDK's requirements; writes nothing
     trx64mc-cli diff ID                  the plan of one selection with its previews; writes nothing, exit 0
     trx64mc-cli update [ID ...]          plan, then apply from a clean git checkout (--dry-run: plan only); never stages or commits
     trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history;
@@ -20,7 +20,8 @@ hashes. No transaction engine: an interrupted write is recovered by hand with gi
 The SDK's requirements are checked per SDK consumer (every cores/<id> with a core.toml): against the services of the components in its
 own scope (cores/<id>/trx64.sources.toml) plus the shared ones (the root scope and the root trx64.toml [[provides]]). A sibling core's
 components never count. A store's <release>.requirements.toml that is present but malformed is invalid input (exit 2); the candidate sdk.pin passes
-sdk.restore's checks before it replaces the old one.
+sdk.restore's checks before it replaces the old one. `outdated` checks the pinned SDK by the same rule (pinned_requirements, also 01's doctor):
+a gap or a malformed requirements file is a FAILED check there, a missing one a notice.
 
 Adoption writes cores/<id>/stage.toml, the core's build input map (T342.00 §6; read by T342.05's build, written for a generated project by
 T342.01's init), independent of trx64.sources.toml:
@@ -207,6 +208,24 @@ def _parse_provides(items):
     return out
 
 
+def _config_provides(path):
+    """trx64.toml's [[provides]]: tables with an id, and major and minor (integers) both or neither. Anything else is an InputError."""
+    items = tomlio.load(path).get("provides", [])
+    if not isinstance(items, list):
+        raise InputError("trx64.toml: provides is not an array of tables ([[provides]])", field="provides", path="trx64.toml")
+    out = []
+    for n, t in enumerate(items):
+        field = "provides[%d]" % n
+        if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
+            raise InputError("trx64.toml: %s is not a table with an id" % field, field=field, path="trx64.toml")
+        rev = (t.get("major"), t.get("minor"))
+        if rev != (None, None) and not all(type(v) is int and v >= 0 for v in rev):
+            raise InputError("trx64.toml: %s (%s): major and minor must both be integers from 0, or both be left out" % (field, t["id"]),
+                             field=field, path="trx64.toml")
+        out.append({"id": t["id"], "major": rev[0], "minor": rev[1]})
+    return out
+
+
 def _requirements(rel, release):
     """03's requirements of an SDK release, from <release>.requirements.toml in the store folder; None when the file is missing (a legacy
     release, compatibility unknown). A present file that sdk.requirements refuses raises its InputError (exit 2)."""
@@ -217,9 +236,10 @@ def _requirements(rel, release):
     return sdk.requirements(p)
 
 
-def _pin_problem(data):
-    """Why 03 would refuse a candidate sdk.pin, or None. sdk.restore runs offline in an empty folder: its field and consistency checks
-    raise InputError; past them it stops with a StoreError, as the archive is never fetched offline."""
+def pin_problem(data):
+    """Why 03 would refuse an sdk.pin (bytes), or None; also init's check of the pin it copies (T342.01). sdk.restore runs offline in an
+    empty folder: its field and consistency checks raise InputError; past them it stops with a StoreError, as the archive is never fetched
+    offline."""
     from . import sdk
     with tempfile.TemporaryDirectory(prefix="trx64mc-pin-") as d:
         with open(os.path.join(d, PIN), "wb") as f:
@@ -242,6 +262,40 @@ def _gaps(req, provided):
         have = [p for p in have if p.get("major") is not None and p.get("major") == req.get("major")] or have
         have = [max(have, key=lambda p: (isinstance(p.get("minor"), int), p.get("minor") or 0))]
     return sdk.check([req], have)
+
+
+def pinned_requirements(root, rel):
+    """03's requirements of the SDK sdk.pin names (<release>.requirements.toml in the store), checked for each SDK consumer against what
+    it can use now, by the rule of the update plan (Plan.provided: its own scope, the shared scope, trx64.toml [[provides]]). Read by
+    `outdated` and by 01's `doctor` (coordination §3). [(status, message)]: none without sdk.pin; NOTICE for a legacy release (no
+    requirements file) or a provider whose index the store lacks; FAILED for a gap or a requirements file sdk.requirements refuses.
+    A malformed trx64.toml [[provides]] raises InputError."""
+    p = os.path.join(root, PIN)
+    if not os.path.isfile(p):
+        return []
+    with open(p, "rb") as f:
+        release = _pin_fields(f.read()).get("sdk_release", "")
+    if not release:
+        return [(FAILED, "sdk.pin names no sdk_release")]
+    try:
+        reqs = _requirements(rel, release)
+    except InputError as e:
+        return [(FAILED, "the store's %s.requirements.toml is invalid: %s" % (release, e))]
+    if reqs is None:
+        return [(NOTICE, "%s: compatibility unknown (no requirements metadata in the store), manual review of the services it needs"
+                 % release)]
+    plan, out = Plan(root, rel), []
+    consumers = _consumers(root) or [None]
+    for core in consumers:
+        have, unknown = plan.provided(core)
+        for req in reqs:
+            gap = _gaps(req, have)
+            if gap and unknown:
+                out.append((NOTICE, "%s requires %s (%s); the store holds no index of %s, so what they provide is unknown: review it by "
+                            "hand" % (release, _req_text(req), _where([core]), ", ".join(unknown))))
+            elif gap:
+                out.append((FAILED, "%s requires %s; %s provides no match (%s)" % (release, _req_text(req), _where([core]), gap)))
+    return out or [(OK, "%s: %d requirement%s met for %s" % (release, len(reqs), "" if len(reqs) == 1 else "s", _where(consumers)))]
 
 
 # ---------------------------------------------------------------------------------------------------------------- git
@@ -675,7 +729,7 @@ class Plan:
         data = self.rel.sdks[new]
         if _pin_fields(data).get("sdk_release") != new:
             return self.block("sdk", "the store's %s.sdk.pin names another release" % new, PIN)
-        problem = _pin_problem(data)
+        problem = pin_problem(data)
         if problem:
             return self.block("sdk", "the store's %s.sdk.pin does not pass sdk.restore's checks: %s" % (new, problem), PIN)
         if self.tracked is not None and PIN not in self.tracked:
@@ -709,9 +763,7 @@ class Plan:
                     unknown.append(src.id)
         cfg = os.path.join(self.root, "trx64.toml")
         if os.path.isfile(cfg):
-            for t in tomlio.load(cfg).get("provides", []):
-                if isinstance(t, dict) and isinstance(t.get("id"), str):
-                    out.append({"id": t["id"], "major": t.get("major"), "minor": t.get("minor")})
+            out += _config_provides(cfg)
         return out, unknown
 
     def check_requirements(self, named):
@@ -1074,6 +1126,8 @@ def _outdated(args):
         new = rel.newer_sdk(cur)
         items.append({"id": "sdk", "scope": "", "current": cur, "latest": new or cur, "changed": [PIN] if new else [], "added": [],
                       "diverged": [], "consumers": _consumers(root)})
+    for status, message in pinned_requirements(root, rel):        # the installed SDK's own requirements
+        r.check("sdk-requirements", status, message, path=PIN)
     for it in items:
         newer = it["latest"] != it["current"]
         r.check(it["id"], NOTICE if newer else OK,

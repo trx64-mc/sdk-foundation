@@ -424,9 +424,51 @@ class TestUpdates(unittest.TestCase):
             self.assertEqual((rc, check_ids(d)), (2, ["input"]), d)
             self.assertEqual(fx.snapshot(), before)
 
+    def test_outdated_checks_the_pinned_sdk_requirements(self):
+        """outdated reports the installed SDK's requirements per core (pinned_requirements, also 01's doctor): legacy, met, a gap, invalid."""
+        fx = Fixture(self)
+        before = fx.snapshot()
+        cases = ((None, 0, "notice", "compatibility unknown"),
+                 ([{"id": "test:display", "major": 1, "min_minor": 1}], 0, "ok", "1 requirement met for core demo"),
+                 ([{"id": "test:display", "major": 1, "min_minor": 2}], 1, "failed", "core demo provides no match"),
+                 ("schema = 1\nrequires = 1\n", 1, "failed", "is invalid"))
+        for reqs, code, status, text in cases:
+            with self.subTest(status=status, text=text):
+                p = os.path.join(fx.store, "sdk-1.0.0.requirements.toml")
+                if reqs is None:
+                    pass
+                elif isinstance(reqs, str):
+                    with open(p, "w") as f:
+                        f.write(reqs)
+                else:
+                    requirements(fx.store, {"sdk-1.0.0": reqs})
+                rc, d = fx.run("outdated")
+                found = [c for c in d["checks"] if c["id"] == "sdk-requirements"]
+                self.assertEqual((rc, [c["status"] for c in found]), (code, [status]), d)
+                self.assertIn(text, found[0]["message"])
+        self.assertEqual(fx.snapshot(), before)
+
+    def test_malformed_config_provides(self):
+        """A malformed trx64.toml provides is a structured error naming file and field in outdated and doctor, never a traceback."""
+        fx = Fixture(self)
+        requirements(fx.store, {"sdk-1.0.0": [{"id": "test:display", "major": 1, "min_minor": 1}]})
+        fork = '[fork]\ncores = ["demo"]\n'
+        cases = (("provides = 1\n" + fork, "provides"), ("provides = [1]\n" + fork, "provides[0]"),
+                 (fork + "[[provides]]\nmajor = 1\n", "provides[0]"),
+                 (fork + '[[provides]]\nid = "a:b"\n[[provides]]\nid = "test:display"\nmajor = "1"\nminor = 1\n', "provides[1]"))
+        for text, field in cases:
+            support.write(fx.root, "trx64.toml", text)
+            for command, code, status in (("outdated", 2, "invalid"), ("doctor", 1, "failed")):
+                with self.subTest(command=command, text=text):
+                    rc, out, err = support.run_cli([command, "--json", "--root", fx.root, "--store", fx.store])
+                    self.assertNotIn("Traceback", err)
+                    self.assertEqual(rc, code, out + err)
+                    self.assertIn((status, "trx64.toml", field),
+                                  [(c["status"], c.get("path"), c.get("field")) for c in json.loads(out)["checks"]], out)
+
     def test_candidate_pin_passes_sdk_restore_checks(self):
         fx = Fixture(self)
-        self.assertEqual(updates._pin_problem(pin_text("sdk-1.0.0")), None)
+        self.assertEqual(updates.pin_problem(pin_text("sdk-1.0.0")), None)
         requirements(fx.store, {"sdk-1.1.0": []})
         with open(os.path.join(fx.store, "sdk-1.1.0.sdk.pin"), "wb") as f:
             f.write(b"\n".join(l for l in pin_text("sdk-1.1.0").split(b"\n") if not l.startswith(b"abi_major=")))

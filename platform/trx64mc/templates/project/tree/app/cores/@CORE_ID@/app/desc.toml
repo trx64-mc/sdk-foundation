@@ -1,0 +1,69 @@
+# Made from the example core's file (cores/example/app/desc.toml). Owned by this core, yours to change; it is not part of the host contract.
+# What this file fixes: a 352 x 200 RGB565 picture ([video] w and h: the frame writer's COLS and LINES, the register block's PIX_W and GEOM_LINES), shown 3 x 3
+# for 1920 x 1080, four buffers at the reset values of FB_BASE and FB_STRIDE.
+#
+# The description of the @CORE_NAME@ core (record 6 of its .cor, compiled by the SDK's tools/descrec.py): its identity, the library that is its
+# code, the picture, Freeze, the menu. The registers are named as "block.property" of gateware.toml. `bin/menusim --desc app/desc.toml` of the
+# SDK shows the menu on the Mac.
+toml_a = "gateware.toml"
+
+[core]
+id = "@FOUR_CC@"
+name = "@CORE_NAME@"
+title = "@CORE_NAME@"
+short_title = "@SHORT_TITLE@"
+folder = "@CORE_ID@"
+store = "@CORE_NAME@ Settings"
+min_contract = 1
+reset_ms = 20
+hooks = "@CORE_ID@"             # the code of the core is the library @CORE_ID@ (lib/@CORE_ID@.cc): it exports the core hooks
+caps = []                     # no drive, no cartridge, no medium of the core's own: the machine runs from power-up
+
+# 352 x 200 shown 3 x 3 (1056 x 600), centred on 1920 x 1080; the buffers are the reset values of FB_BASE / FB_STRIDE (cores/@CORE_ID@/rtl/@CORE_ID@_regs.v)
+[video]
+w = 352
+h = 200
+scale = 3
+x0 = 432
+y0 = 240
+fb_base = "video.fb_base.reset"
+fb_stride = "video.fb_stride.reset"
+nbuf = 4
+reg_latest = "video.fb_latest"
+reg_seq = "video.frame_seq"
+reg_fb_base = "video.fb_base"
+reg_fb_stride = "video.fb_stride"
+
+[freeze]
+reg_status = "machine.status"
+mask = 0x02
+timeout_ms = 200
+
+# ---- the one page of the core: the test picture (PICTURE b1:0, cores/@CORE_ID@/rtl/@CORE_ID@_video.v); it changes at once. A reg_bind register is written
+# whole, from the settings bound to it, so PICTURE holds nothing else (the reset hold is in CTRL, the 60 Hz raster in VMODE)
+[[core_setting]]
+key = "Test picture"
+group = "video"
+values = ["Colour bars", "Grid", "Gradient", "Checkerboard"]
+when = "live"
+reg_bind = { reg = "machine.picture", shift = 0, mask = 3 }
+
+# ---- the System Mode of the host's outputs (HDMI and the A/V port) and the raster that goes with it: the operation @CORE_ID@.set_system
+# (lib/@CORE_ID@.cc) asks the host for the 50 or 60 Hz HDMI row (picture_set_system) and sets VMODE b0 (the 60 Hz raster, layer2_@CORE_ID@.v).
+# The value is the System Mode: 0 PAL, 1 NTSC, 2 PAL-60. The base applies it at every start, before the start hook (core-example #8).
+[[core_setting]]
+key = "Video system"
+group = "video"
+values = ["PAL (50 Hz)", "NTSC (60 Hz)", "PAL-60 (60 Hz)"]
+when = "live"
+apply = "@CORE_ID@.set_system"
+
+# ---- tasks
+[[task]]
+label = "Save picture to file"
+op = "@CORE_ID@.save"
+
+[[task]]
+label = "Reset"
+op = "machine.cold_reset"
+closes_menu = true
