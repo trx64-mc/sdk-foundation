@@ -477,6 +477,23 @@ class TestWithRegistry(Base):
         self.assertEqual(self.gh.secret_store[REPO]["REGISTRY_SSH_KEY"], self.private)
         self.safe(r)
 
+    def test_a_lost_key_is_replaced_here_and_the_second_repository_takes_the_new_one_before_the_merge(self):
+        """The case of discussion MultiCore #492: the account is registered, its key is gone, there are two repositories."""
+        _, lost_pub = tr.make_key(self.tmp, name="lost")
+        tr.add_maintainer("alice", lost_pub)
+        r = self.go("--replace-key")
+        self.assertEqual(r.exit_code(), 0, text_of(r))
+        new = tr.rd(self.keyfile, "r")
+        self.assertEqual(self.gh.secret_store[REPO]["REGISTRY_SSH_KEY"], new)
+        pulls = [w for w in self.gh.writes if w[1].endswith("/pulls")]
+        self.assertEqual(len(pulls), 1)
+        other = REPO + "-two"
+        r = self.go("--repo", other)
+        self.assertEqual(r.exit_code(), 0, text_of(r))
+        self.assertEqual(r.data["registration"], "pending")
+        self.assertEqual(self.gh.secret_store[other]["REGISTRY_SSH_KEY"], new)
+        self.assertEqual(len([w for w in self.gh.writes if w[1].endswith("/pulls")]), 1)
+
     def test_a_dry_run_registers_nothing_and_sets_nothing(self):
         r = self.go("--dry-run")
         self.assertEqual(r.exit_code(), 0, text_of(r))

@@ -4,4 +4,4 @@
 Module ownership (MultiCore docs/specs/T342-00-coordination.md): the shared modules (cli, command, report, tomlio, paths, answers,
 sources, kitindex, plans, store) are the framework; each command module belongs to one work package.
 """
-VERSION = "0.2.0"
+VERSION = "0.2.1"

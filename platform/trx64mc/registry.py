@@ -632,15 +632,19 @@ def registration_state(tools, text, login, pub, gh, reg):
     or None), by the Registry's own parser of maintainers.toml; a pending request is compared by the key its branch holds."""
     maint, _ = tools.mergepolicy.parse_maintainers(text)
     me = maint.get(login.lower())
-    if me is not None:
-        return ("approved" if same_key(me["key"], pub) else "key-differs"), None, None
+    if me is not None and same_key(me["key"], pub):
+        return "approved", None, None
     branch = "register-" + login
     prs = gh.call("GET", "repos/%s/pulls?state=open&head=%s:%s" % (reg, login, branch)) or []
     if not prs:
-        return "none", None, None
+        return ("none" if me is None else "key-differs"), None, None
     cur = gh.call("GET", "repos/%s/%s/contents/maintainers.toml?ref=%s" % (login, reg.split("/")[1], branch))
     have = _find_key(base64.b64decode(cur["content"]).decode("utf-8"), login) if cur else None
-    return ("pending" if have and same_key(have, pub) else "pending-key-differs"), prs[0].get("html_url"), have
+    if have and same_key(have, pub):
+        return "pending", prs[0].get("html_url"), have      # also a replacement (--replace-key) that waits: the registered key is still the old one
+    if me is not None:
+        return "key-differs", None, None
+    return "pending-key-differs", prs[0].get("html_url"), have
 
 
 def _register(r, args, gh, ask, stack, setup=False):
