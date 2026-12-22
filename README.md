@@ -16,7 +16,7 @@ takes a newer version; it builds without this repository.
 You need Python 3.11 or newer, git, a C++ compiler for the app tests and, for the build, Linux on x86-64 with docker and your own `vivado-env:2024.1` image.
 
 ```
-pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.2.0/trx64mc_cli-0.2.0-py3-none-any.whl
+pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.2.1/trx64mc_cli-0.2.1-py3-none-any.whl
 
 mkdir store                                                                                   # your folder of downloaded releases
 gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
@@ -68,8 +68,9 @@ It needs `gh` (logged in, with admin rights on the repository) and `ssh-keygen`.
    filled in. Without a terminal it prints the exact command and stops there. An existing token is kept unless you answer yes to the question or give `--new-token`;
 5. last, sets `publish = true` and `maintainer = "<your login>"` in the `[registry]` table of `trx64.toml` (comments and all other lines stay). You commit and push the file.
 
-Run it again and it says what is set already; after a stop it continues where it stopped. A new token: `trx64mc-cli setup-publish --new-token`. A lost or leaked key: make a new one and run
-`trx64mc-cli register --key NEWFILE --replace-key`, then `trx64mc-cli setup-publish --key NEWFILE --resend-key` in each repository once the team has approved it.
+Run it again and it says what is set already; after a stop it continues where it stopped. A new token: `trx64mc-cli setup-publish --new-token`. A lost key: `trx64mc-cli setup-publish --replace-key` in one repository
+makes a new key and opens the pull request that replaces the old one; then `trx64mc-cli setup-publish --resend-key` in each of your other repositories. Releases wait for the team until it has approved the key.
+A leaked key: move the old key file away first, then the same.
 The tests of the setup are `tests/platform/test_publishsetup.py`.
 
 The tests of the CLI are `tests/platform/` (`python3 -m unittest discover -s tests/platform -p 'test_*.py'`), run by `.github/workflows/platform.yml`.
