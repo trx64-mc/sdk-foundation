@@ -107,6 +107,7 @@ class FakeGitHub:
         self.checks, self.repos, self.pending = {}, {}, {}
         self.fork_delay, self.refuse_merge_upstream, self.no_commits = 0, None, False
         self.clones, self.head = [], None
+        self.secret_store, self.calls, self.fail_secret, self.terminal, self.typed_token = {}, [], set(), True, "ghp_typed_by_the_person"
 
     # --- what the CLI asks of GitHub
     def installed(self):
@@ -120,6 +121,27 @@ class FakeGitHub:
 
     def repo_identity(self, cwd=None):
         return self.project
+
+    # --- the secrets of a repository (setup-publish): names and values in memory, every call recorded; a value is on `stdin`, never in `argv`
+    def secrets(self, repo):
+        if repo in self.down:
+            raise GitHubError("HTTP 404: no such repository, or no admin rights on it")
+        return set(self.secret_store.setdefault(repo, {}))
+
+    def set_secret(self, repo, name, value):
+        self.calls.append({"argv": ["gh", "secret", "set", name, "--repo", repo], "stdin": value})
+        if name in self.fail_secret:
+            raise GitHubError("gh secret set %s: HTTP 403" % name)
+        self.secret_store.setdefault(repo, {})[name] = value
+
+    def has_terminal(self):
+        return self.terminal
+
+    def set_secret_asking(self, repo, name):
+        self.calls.append({"argv": ["gh", "secret", "set", name, "--repo", repo], "stdin": None})
+        if name in self.fail_secret:
+            raise GitHubError("gh secret set %s stopped (exit 1)" % name)
+        self.secret_store.setdefault(repo, {})[name] = self.typed_token
 
     def checkout(self, repo, tested):
         if repo in self.down:
