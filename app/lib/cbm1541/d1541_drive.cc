@@ -15,6 +15,7 @@
 #define D81_BYTES_ERR 822400u
 
 static const char *const type_names[3] = { "1541", "1571", "1581" };
+static const char *const vice_names[3] = { "dos1541-325302-01+901229-05.bin", "dos1571-310654-05.bin", "dos1581-318045-02.bin" };     // T289: VICE's name of the ROM
 
 static const char *ext_of(const char *path)
 {
@@ -30,7 +31,7 @@ static const char *base_of(const char *path)
 }
 
 CbmDrive::CbmDrive(CoreIo *io, CoreFs *fs)
-    : io_(io), fs_(fs), attached_(false), multi_(false), has1571_(false), prefer1541_(false), type_(DT_UNSET), powered_(false), want_power_(true), bus_id_(8), extra_ram_(false),
+    : io_(io), fs_(fs), attached_(false), multi_(false), has1571_(false), type_(DT_UNSET), powered_(false), want_power_(true), bus_id_(8), extra_ram_(false),
       swap_ms_(100), mem_(0), phys_(0), dummy_off_(0), wd_off_(0), gcr_(0), bin_(0), wd_(0), file_(0), state_(DS_NONE), mode_(MM_RW),
       protect_(false), unsaved_(false), discard_armed_(false), wrote_(false), two_file_(false), side1_mem_(false), write_skip_(0), notice_pending_(false), wd_err_told_(false),
       wb_err_told_(false)
@@ -245,50 +246,128 @@ void CbmDrive::insert_disk_regs(bool protect)
 int CbmDrive::set_drive_type(int t, char *msg, int msglen)
 {
     if ((!multi_ && t != DT_1541) || (t == DT_1571 && !has1571_)) {
-        snprintf(msg, msglen, "The drive of this machine is a 1541 only.");
-        return 1;
-    }
-    if (t == DT_1571 && prefer1541_) {
-        snprintf(msg, msglen, "Drive A is the 1541 while the ROM set is JiffyDOS: a .d71 or .g71 needs the 1571 (ROM set Standard).");
+        snprintf(msg, msglen, multi_ ? "The drive of this machine is a 1541 or a 1581." : "The drive of this machine is a 1541 only.");
         return 1;
     }
     if (type_ == t) {
         return 0;
     }
     if (!rom_have_[t]) {
-        snprintf(msg, msglen, "No ROM for the %s: put %s.rom into the core's roms folder.", type_names[t], type_names[t]);
-        return 1;
+        return no_rom(t, msg, msglen);
     }
     if (multi_) {
         w(DR_DRIVETYPE, (uint8_t)t);
     }
     io_->ddr_abs_write(DRIVE_A_AREA + DRIVE_ROM_OFFSET, rom_[t], DRIVE_ROM_BYTES);
+    bool first = type_ == DT_UNSET;
     type_ = t;
     if (powered_) {
         drive_reset_regs(1);
+    } else if (first && want_power_) {
+        set_hw_address(bus_id_);
+        return set_power(true, msg, msglen);                  // it was off only because it was no drive yet
     }
     return 0;
 }
 
-// T170 D8, decision 2 (JiffyDOS wins): `on` keeps drive A the 1541 even when 1571.rom is there (the JiffyDOS ROM set); off gives the 1571 back when its ROM is there.
-// A 1581 stays what it is. 1: the drive cannot change now (a two-sided disk is in the 1571), msg says why; the setting is not taken.
-int CbmDrive::set_prefer_1541(bool on, char *msg, int msglen)
+int CbmDrive::no_rom(int t, char *msg, int msglen) const
 {
-    bool was = prefer1541_;
-    prefer1541_ = on;
-    if (!attached_ || type_ == DT_1581 || type_ == DT_UNSET) {
+    snprintf(msg, msglen, "No ROM for the %s: put %s.rom (or VICE's %s) into the core's roms folder.", type_names[t], type_names[t], vice_names[t]);
+    return 1;
+}
+
+int CbmDrive::gcr_type() const
+{
+    int m = model_ - 1;
+    if ((m == DT_1541 || m == DT_1571) && runs(m)) {
+        return m;
+    }
+    if (model_ == DM_AUTO && home_ != DT_1581 && runs(home_)) {
+        return home_;
+    }
+    if ((type_ == DT_1541 || type_ == DT_1571) && runs(type_)) {
+        return type_;                                         // a fixed model without its ROM: the drive stays what it is
+    }
+    return runs(DT_1541) ? DT_1541 : runs(DT_1571) ? DT_1571 : DT_UNSET;
+}
+
+int CbmDrive::disk_type() const
+{
+    if (state_ == DS_D81) {
+        return DT_1581;
+    }
+    return state_ != DS_NONE && (two_file_ || side1_mem_) ? DT_1571 : DT_UNSET;   // side 1 is in use; sides() is the drive's capacity, not the disk's
+}
+
+int CbmDrive::want_type() const
+{
+    int d = disk_type();
+    if (d != DT_UNSET) {
+        return d;
+    }
+    if (state_ == DS_NONE) {
+        int m = model_ == DM_AUTO ? home_ : model_ - 1;
+        if (m == DT_1581) {
+            if (runs(DT_1581)) {
+                return DT_1581;
+            }
+        }
+    }
+    return gcr_type();
+}
+
+int CbmDrive::follow(char *msg, int msglen)
+{
+    int t = want_type();
+    follow_later_ = false;
+    if (t == DT_UNSET || t == type_) {
         return 0;
     }
-    int target = (!on && has1571_ && rom_have_[DT_1571]) ? DT_1571 : DT_1541;
-    if (target == type_ || !rom_have_[target]) {
-        return 0;
-    }
-    if (target == DT_1541 && state_ != DS_NONE && state_ != DS_D81 && (two_file_ || side1_mem_)) {   // the disk in holds side 1 (a .d71/.g71, or side-1 writes kept in the drive)
-        prefer1541_ = was;
-        snprintf(msg, msglen, "Eject the .d71 or .g71 first: the 1541 has one side.");
+    if (type_ != DT_UNSET && writing()) {
+        follow_later_ = true;                                 // the change resets the drive's CPU: a track half written would go into the image file
+        snprintf(msg, msglen, "Drive A becomes the %s when it has written its disk.", type_names[t]);
         return 1;
     }
-    return set_drive_type(target, msg, msglen);
+    return set_drive_type(t, msg, msglen);
+}
+
+int CbmDrive::set_model(int m, char *msg, int msglen)
+{
+    if (m < DM_AUTO || m > DM_1581) {
+        snprintf(msg, msglen, "No such drive model.");
+        return 1;
+    }
+    model_ = m;
+    if (!attach(msg, msglen)) {
+        return 1;
+    }
+    int t = m - 1;
+    if (m != DM_AUTO && ((t == DT_1571 && !has1571_) || (t == DT_1581 && !multi_))) {
+        model_ = DM_AUTO;
+        snprintf(msg, msglen, "This gateware has no %s.", type_names[t]);
+        return 1;
+    }
+    if (follow(msg, msglen)) {
+        return 1;
+    }
+    if (m == DM_AUTO || type_ == t) {
+        return 0;
+    }
+    if (!rom_have_[t]) {
+        return no_rom(t, msg, msglen);
+    }
+    snprintf(msg, msglen, "Drive A stays the %s until its disk is ejected.", type_name());
+    return 1;
+}
+
+int CbmDrive::set_home(int type, char *msg, int msglen)
+{
+    if (type < DT_1541 || type > DT_1581) {
+        snprintf(msg, msglen, "No such drive type.");
+        return 1;
+    }
+    home_ = type;
+    return attached_ ? follow(msg, msglen) : 0;
 }
 
 const char *CbmDrive::type_name() const
@@ -311,7 +390,7 @@ int CbmDrive::set_power(bool on, char *msg, int msglen)
     if (type_ == DT_UNSET) {
         w(DR_POWER, 0);
         powered_ = false;
-        snprintf(msg, msglen, "The drive stays off: no 1541 ROM (1541.rom in the core's roms folder).");
+        snprintf(msg, msglen, "The drive stays off: no drive ROM (1541.rom in the core's roms folder).");
         return 1;
     }
     w(DR_POWER, 1);
@@ -395,13 +474,12 @@ int CbmDrive::put_rom(int type, const uint8_t *data, uint32_t n, char *msg, int 
         memcpy(rom_[type] + 16384, data, 16384);
     }
     rom_have_[type] = true;
-    // T170 D8: the 1571 is the default when its ROM is there: it takes over from the 1541 (and from no type) but never from a 1581; with the 1541 preferred
-    // (set_prefer_1541: the JiffyDOS ROM set) the 1541 takes over from the 1571 instead, and the 1571 does not take over, unless a two-sided disk is in the drive
-    bool two_in = state_ != DS_NONE && state_ != DS_D81 && (two_file_ || side1_mem_);   // sides() is the drive's capacity (2 on every 1571 gateware), not the disk's
-    bool active = type_ == type || (type_ == DT_UNSET && type == DT_1541) || (type == DT_1571 && type_ != DT_1581 && !prefer1541_)
-               || (type == DT_1541 && prefer1541_ && type_ == DT_1571 && !two_in);
+    bool active = want_type() == type;                        // T332 D3; a ROM put again for the running type is written again
     if (!active) {
         return 0;
+    }
+    if (type_ != type && type_ != DT_UNSET && writing()) {
+        return follow(msg, msglen);
     }
     if (multi_) {
         w(DR_DRIVETYPE, (uint8_t)type);
@@ -424,7 +502,7 @@ int CbmDrive::set_rom_file(const char *path, char *msg, int msglen)
         snprintf(msg, msglen, "Cannot read %s (or it is larger than 32 KB).", path);
         return 1;
     }
-    return put_rom(type_ == DT_UNSET ? DT_1541 : type_, buf, (uint32_t)n, msg, msglen);
+    return put_rom(DT_1541, buf, (uint32_t)n, msg, msglen);   // "Set as 1541 ROM", whatever drive runs now
 }
 
 // ---- disks ----------------------------------------------------------------------------------------------------------------------
@@ -501,6 +579,10 @@ int CbmDrive::eject(char *msg, int msglen)
     remove_disk_regs();
     close_file();
     forget();
+    if (type_ != DT_UNSET) {
+        char m[8];
+        follow(m, sizeof(m));                                 // T332 D3: without the disk the drive is the chosen model or the machine's again
+    }
     changed();                                                // T180 D2: the empty drive is stored
     return 0;
 }
@@ -563,10 +645,18 @@ int CbmDrive::mount(const char *path, int mode, char *msg, int msglen)
         return 1;
     }
     bool two = fmt == DF_D71 || fmt == DF_G71;
-    // a .d64 or .g64 runs in the 1571 when the drive can be one and has its ROM (the burst: T170 D8), else in the 1541
-    int need = fmt == DF_D81 ? DT_1581 : (two || (has1571_ && rom_have_[DT_1571] && !prefer1541_)) ? DT_1571 : DT_1541;
+    // T332 D3: the disk decides where it must, else the model chosen, and with Auto the machine's drive
+    int need = fmt == DF_D81 ? DT_1581 : two ? DT_1571 : gcr_type();
+    if (need == DT_UNSET) {
+        need = DT_1541;                                       // no ROM yet: the disk goes in, the drive stays off
+    }
     if (need == DT_1581 && !multi_) {
         snprintf(msg, msglen, "A .d81 needs a 1581: the drive gateware of this machine is a 1541 only.");
+        return 1;
+    }
+    if (model_ != DM_AUTO && (fmt == DF_D81 ? model_ != DM_1581 : two ? model_ != DM_1571 : model_ == DM_1581)) {
+        snprintf(msg, msglen, fmt == DF_D81 ? "A %s needs the 1581: set Drive model to Auto or 1581." : two ? "A %s needs the 1571: set Drive model to Auto or 1571."
+                                            : "A %s needs the 1541 or the 1571: set Drive model to Auto, 1541 or 1571.", ext);
         return 1;
     }
     if (fmt == DF_D81 && mode == MM_UNLINKED) {
@@ -601,6 +691,8 @@ int CbmDrive::mount(const char *path, int mode, char *msg, int msglen)
     if (rc) {
         fs_->close(f);
         drive_reset_regs(0);
+        char m[8];
+        follow(m, sizeof(m));
         changed();                                            // T180 D2: the old disk is out and the drive is empty
         return 1;
     }
@@ -770,6 +862,11 @@ bool CbmDrive::poll()
             write_back_tracks();
             did = true;
         }
+    }
+    if (follow_later_ && !writing()) {
+        char m[8];
+        follow(m, sizeof(m));
+        did = true;
     }
     return did;
 }

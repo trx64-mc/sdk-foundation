@@ -79,7 +79,7 @@ static const ArgSpec create_args[] = { ARG_STRING("path", 255), ARG_ENUM("format
 static const ArgSpec rom_file_args[] = { ARG_SLOT("slot"), ARG_PATH("path") };
 static const ArgSpec blob_arg[]   = { ARG_BLOB("data") };
 static const ArgSpec bool_arg[]   = { ARG_INT("value", 0, 1) };
-static const ArgSpec id_arg[]     = { ARG_INT("value", 0, 3) };
+static const ArgSpec id_arg[]     = { ARG_INT("value", 0, 3) };        // the bus id 8 .. 11; the drive model (DriveChoice)
 static const ArgSpec delay_arg[]  = { ARG_INT("value", 0, 9) };
 
 static int op_mount(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -252,6 +252,13 @@ static int op_set_bus_id(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     DRIVE_OR_FAIL(c, o, d);
     d->set_bus_id(8 + a.i(0));
+    return OPE_OK;
+}
+// T332 D3: Auto, 1541, 1571, 1581. What stands against the choice now (no ROM, a disk that needs another model) is told; the setting is kept
+static int op_set_model(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    DRIVE_OR_FAIL(c, o, d);
+    d->set_model(a.i(0), o.msg, o.msglen);
     return OPE_OK;
 }
 static int op_set_ram(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -449,6 +456,7 @@ void cbm1541_register(OpRegistry &r)
     r.add_op("drive.put_rom1571", blob_arg, 1, op_put_rom_t<DT_1571>);
     r.add_op("drive.set_power", bool_arg, 1, op_set_power);
     r.add_op("drive.set_bus_id", id_arg, 1, op_set_bus_id);
+    r.add_op("drive.set_model", id_arg, 1, op_set_model);
     r.add_op("drive.set_ram", bool_arg, 1, op_set_ram);
     r.add_op("drive.set_swap_delay", delay_arg, 1, op_set_swap);
     r.add_op("drive.poll", 0, 0, op_poll);

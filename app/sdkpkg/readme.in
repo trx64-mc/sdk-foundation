@@ -309,6 +309,16 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.7.5 (base API 4.5)
+
+The drive library `cbm1541` knows which of the three drives runs (T332 of TRX64U MultiCore). For a gateware with all three (`cbm_drive_l2`):
+
+- The operation `drive.set_model` (0 Auto, 1 the 1541, 2 the 1571, 3 the 1581) and its row "Drive model" (`CBM_MODEL_SETTING` in `cbm1541_desc.h`). Auto is the machine's own drive
+  until a disk needs another one: a `.d71` or `.g71` the 1571, a `.d81` the 1581. A model without its ROM is named, with VICE's file name, and the drive stays what it is.
+- `CbmDrive::set_home` says which drive the machine has, the 1541 unless the core calls it. It replaces `set_prefer_1541`. Before, a 1571 ROM alone made drive A the 1571.
+- The descriptor pieces of the 1571 (`CBM1571_ROM`, `CBM1571_FILETYPES`, `CBM1571_TASKS`) and the media slot of a drive with all five formats (`CBM_DRIVES_MEDIA`).
+- "Set as 1541 ROM" is always the 1541's ROM. Before, it went into the drive that was running.
+
 ## What is new in 0.7.4 (base API 4.5)
 
 - An Xbox-type USB pad that is plugged in before the core starts works (MultiCore #427). Until now a core that declares its pad in the menu record (`[pad]`) refused it, because

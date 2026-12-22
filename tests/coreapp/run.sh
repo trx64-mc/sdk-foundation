@@ -433,6 +433,9 @@ PASS=$((PASS + 1))
 IMG="d1541_gcr.cc"
 run d1541_image test_d1541_image.cc $IMG
 
+# T332 D3: the drive model (Auto, 1541, 1571, 1581), the machine's own drive and what a disk needs
+run d1541_model test_d1541_model.cc d1541_drive.cc d1541_gcr.cc d1541_wd.cc newfile.cc textcopy.cc
+
 # T104.1 D15 scope: a .d64 / .d81 as a folder (the read only file system) and the browser, name prompt and Mount & Run of a PRG inside an image
 FSL="d1541_fs.cc d1541_gcr.cc"
 run d1541_fs test_d1541_fs.cc $FSL
