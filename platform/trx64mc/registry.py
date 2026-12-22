@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Register as a maintainer and publish a release through the Registry (T342.06). Owner: Claude (MultiCore docs/specs/T342-00-coordination.md).
 
-Commands: register, publish, advisories, publish-advisory.
+Commands: register, publish, advisories, publish-advisory; setup-publish (publishsetup.py) sets a repository up for publishing by tag.
 
 The Registry stays the authority. This module holds no admission policy: it loads the tools of a fresh read-only clone of the Registry
 (`GitHub.checkout`: the default branch's data, tools/ as of REGISTRY_TESTED, the commit this CLI was tested with) and calls them - the entry
@@ -10,9 +10,10 @@ a prediction, the pull request check (checkpr.py, offline) and the merge decisio
 that holds the new entry. What the Registry cannot give as a module is
 mirrored narrowly and named here:
   - register: CoreExample's tools/registry_register.py (the text editing of maintainers.toml, the fork, the branch, the pull request).
-    CoreExample's tools/register.py (a pasted token, repository secrets, trx64.toml, the workflow) is NOT mirrored: this CLI never asks
-    for or stores a token or a private key (it uses the login of `gh`); setting up a release workflow stays a manual step that
-    `register` explains.
+    It is the CLI's now: CoreExample's script and workflow are gone (the account is registered by `register`, a repository is set up by
+    `setup-publish`, publishsetup.py). This module never asks for or stores a token and never sends a private key anywhere (it uses
+    the login of `gh`); the secrets of a repository are `setup-publish`'s, which hands the key to `gh secret set` on its standard input
+    and lets `gh` ask for the token itself.
   - publish: the Registry's own tools/publish_entry.py is called as a module (fetch, derive, checked, toml, pull_request); only the
     signing (a local key file, so a passphrase works) and the pull request body are mirrored.
 publish runs NO SDK code on this machine by default (T342.00 §9, Alex 2026-12-21): `package` checked the .cor with the project's pinned
@@ -115,6 +116,36 @@ class GitHub:
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return None
         return (r.stdout.strip() or None) if r.returncode == 0 else None
+
+    def secrets(self, repo):
+        """The names of the Actions secrets of repo (never their values). GitHubError when they cannot be listed (admin rights are needed)."""
+        got = self.call("GET", "repos/%s/actions/secrets?per_page=100" % repo)
+        if got is None:
+            raise GitHubError("HTTP 404: no such repository, or no admin rights on it")
+        return {s["name"] for s in got.get("secrets", [])}
+
+    def set_secret(self, repo, name, value):
+        """The secret `name` of repo, the value on the standard input of `gh secret set`: never in an argument, never printed (gh's own
+        message and this class's errors do not hold it)."""
+        r = self._gh(["secret", "set", name, "--repo", repo], stdin=value)
+        if r.returncode != 0:
+            raise GitHubError("gh secret set %s: %s" % (name, ((r.stderr or "").strip().splitlines() or ["failed"])[-1][:200]))
+
+    def has_terminal(self):
+        """gh can ask a person for a secret: standard input and output are a terminal. With the output redirected gh would not ask but read
+        the value from standard input, where it shows while it is typed."""
+        return sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()
+
+    def set_secret_asking(self, repo, name):
+        """`gh secret set NAME --repo repo` with this terminal: gh asks for the value itself (it is typed there, this class never sees it)."""
+        try:
+            r = self._run([programs()["gh"] or "gh", "secret", "set", name, "--repo", repo], timeout=900)
+        except FileNotFoundError:
+            raise GitHubError("the GitHub CLI `gh` is not installed")
+        except subprocess.TimeoutExpired:
+            raise GitHubError("gh secret set %s: no answer" % name)
+        if r.returncode != 0:
+            raise GitHubError("gh secret set %s stopped (exit %d)" % (name, r.returncode))
 
     def call(self, method, path, body=None):
         """The JSON of an API call, {} for an empty answer, None for a 404 of a GET (a 404 of a write is an error); GitHubError otherwise, with
@@ -551,10 +582,10 @@ def _b64(b):
 REGISTER_EXPLAIN = (
     "What this does: it adds your GitHub login and the PUBLIC half of a signing key to maintainers.toml of %s by a pull request from your fork. "
     "The Registry's team approves that file; until then your releases are submitted but wait for review. "
-    "Credentials: the CLI uses the login of `gh` and stores nothing; the private key stays in its file (mode 600) and is never sent. "
+    "Credentials: the CLI uses the login of `gh` and stores nothing; the private key stays in its file (mode 600) and is never sent to the Registry. "
     "Revoke: ask the team to remove your table from maintainers.toml and delete the key file; a lost key is replaced by `register --replace-key`. "
     "Retry: running the same command again keeps the open pull request. "
-    "Publishing from a release workflow (optional): keep a copy of the private key as a secret of your repository yourself; this CLI sets no secret.")
+    "Publishing by tag from a repository (optional): `trx64mc-cli setup-publish` puts the private key into a secret of that repository; this command does not.")
 
 
 def _find_key(text, login):
@@ -612,7 +643,8 @@ def registration_state(tools, text, login, pub, gh, reg):
     return ("pending" if have and same_key(have, pub) else "pending-key-differs"), prs[0].get("html_url"), have
 
 
-def _register(r, args, gh, ask, stack):
+def _register(r, args, gh, ask, stack, setup=False):
+    """register; setup=True is `setup-publish` calling it: it stops where the setup decides (another registered key) and gives no hint for `register`."""
     login = _prerequisites(r, gh, args)
     if not login:
         return
@@ -633,6 +665,8 @@ def _register(r, args, gh, ask, stack):
     elif args.dry_run:
         r.check("key", OK, "no key at %s: registering makes a new one there; %s is the fingerprint of a key made for this preview only, the key "
                 "made when you register has its own" % (keyfile, fp))
+    elif setup:
+        r.check("key", OK, "no key at %s yet: one is made there when the registration is submitted, fingerprint %s" % (keyfile, fp))
     else:
         r.check("key", OK, "a new key is made at %s, fingerprint %s" % (keyfile, fp))
     r.data["key"] = {"path": keyfile, "new": fresh, "preview": fresh and args.dry_run, "fingerprint": fp, "public": pub}
@@ -654,7 +688,10 @@ def _register(r, args, gh, ask, stack):
         r.check("registration", NOTICE, "the open registration %s holds another key (%s) than %s (%s): --replace-key puts this key into that "
                 "pull request" % (url, fingerprint(pr_key) if pr_key else "none", keyfile, fp))
         r.data["pull_request"] = url
-        r.step("run `trx64mc-cli register --replace-key` to submit this key instead")
+        if not setup:
+            r.step("run `trx64mc-cli register --replace-key` to submit this key instead")
+        return
+    if setup and state == "key-differs" and not args.replace_key:
         return
     new, action = _with_maintainer(text, login, pub, args.replace_key)
     again, errs = T.mergepolicy.parse_maintainers(new)
