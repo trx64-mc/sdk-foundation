@@ -16,7 +16,7 @@ takes a newer version; it builds without this repository.
 You need Python 3.11 or newer, git, a C++ compiler for the app tests and, for the build, Linux on x86-64 with docker and your own `vivado-env:2024.1` image.
 
 ```
-pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.1.0/trx64mc_cli-0.1.0-py3-none-any.whl
+pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.2.0/trx64mc_cli-0.2.0-py3-none-any.whl
 
 mkdir store                                                                                   # your folder of downloaded releases
 gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
@@ -80,7 +80,7 @@ By hand, from a clean checkout of `main`. A release is never changed afterwards.
 
 - Kit: `PYTHONPATH=platform python3 -m trx64mc.kit_release kit-X.Y.Z OUT` makes `<release>.kit-index.json` and `trx64-<release>.tar.gz` from the committed
   `blocks/`; publish both as `kit-X.Y.Z`.
-- CLI: raise the version in `platform/pyproject.toml` and `platform/trx64mc/__init__.py`, build the wheel (`python3 -m pip wheel --no-deps platform`), publish it as
+- CLI: raise the version in `platform/pyproject.toml` and `platform/trx64mc/__init__.py`, build the wheel (`python3 -m pip wheel --no-deps ./platform`), publish it as
   `cli-X.Y.Z`.
 - With an SDK release: add its `sdk.pin` (as core-example's pin push writes it) as `sdk-X.Y.Z.sdk.pin`, so that `init` and `update` find it.
 
