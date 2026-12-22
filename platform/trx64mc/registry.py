@@ -132,8 +132,9 @@ class GitHub:
             raise GitHubError("gh secret set %s: %s" % (name, ((r.stderr or "").strip().splitlines() or ["failed"])[-1][:200]))
 
     def has_terminal(self):
-        """gh can ask a person for a secret: standard input and error are a terminal."""
-        return sys.stdin.isatty() and sys.stderr.isatty()
+        """gh can ask a person for a secret: standard input and output are a terminal. With the output redirected gh would not ask but read
+        the value from standard input, where it shows while it is typed."""
+        return sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()
 
     def set_secret_asking(self, repo, name):
         """`gh secret set NAME --repo repo` with this terminal: gh asks for the value itself (it is typed there, this class never sees it)."""

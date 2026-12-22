@@ -47,7 +47,7 @@ versions are in `platform/trx64mc/templates/` here, and `outdated` says when the
 
 ## Publish your core by tag
 
-A maintainer registers his account once at the [registry](https://github.com/trx64-mc/registry), with one signing key for all his repositories.
+You register your account once at the [registry](https://github.com/trx64-mc/registry), with one signing key for all your repositories.
 `setup-publish` does that when it has not been done, and sets up the repository you are in so that every tag `v<x.y.z>` publishes the core by itself.
 Run it in the folder of each core repository (the folder holds the `trx64.toml`; the repository is read from its GitHub remote, `--repo OWNER/NAME` names it):
 

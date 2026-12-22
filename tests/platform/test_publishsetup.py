@@ -320,6 +320,21 @@ class TestSetup(Base):
 
 
 class TestAdapter(unittest.TestCase):
+    def test_a_redirected_output_is_no_terminal(self):
+        """gh asks only with input and output on a terminal; else it would read the token from the input in the open."""
+        class Tty:
+            def __init__(self, on):
+                self.on = on
+
+            def isatty(self):
+                return self.on
+
+        gh = registry.GitHub()
+        for i, o, e, want in ((True, True, True, True), (True, False, True, False), (False, True, True, False), (True, True, False, False)):
+            with mock.patch.object(registry.sys, "stdin", Tty(i)), mock.patch.object(registry.sys, "stdout", Tty(o)), mock.patch.object(registry.sys, "stderr", Tty(e)):
+                got = gh.has_terminal()
+            self.assertEqual(got, want)
+
     def test_the_key_goes_on_the_standard_input_and_a_failure_does_not_repeat_it(self):
         calls = []
 
