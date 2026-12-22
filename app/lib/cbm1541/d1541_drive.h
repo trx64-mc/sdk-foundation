@@ -1,4 +1,7 @@
-// The built-in drive A as a library (T104.1 D15): a 1541, and where the gateware offers it a 1581, behind the IEC bus of a core.
+// The built-in drive A as a library (T104.1 D15): a 1541, and where the gateware offers them a 1571 and a 1581, behind the IEC bus of a core.
+//
+// Which of the three it is (T332 D3): the setting "Drive model" is Auto or one of them. Auto is the drive that belongs to the machine (set_home) until a disk
+// needs another: a .d71 or .g71 the 1571, a .d81 the 1581; with the disk gone it is the machine's again. A model without its ROM is never run.
 //
 // What it keeps of Gideon's c1541.cc is the drive logic: the register sequences that insert and remove a disk, the parameter RAM that
 // points the head at the track images, the dirty flags and what is done about them, the ROM and RAM image of the drive CPU, the
@@ -42,6 +45,7 @@
 #define DRIVE_ROM_BYTES   0x8000u
 
 enum DriveType { DT_1541 = 0, DT_1571 = 1, DT_1581 = 2, DT_UNSET = 3 };
+enum DriveChoice { DM_AUTO = 0, DM_1541 = 1, DM_1571 = 2, DM_1581 = 3 };        // the setting "Drive model"; the fixed ones are DriveType + 1
 enum MountMode { MM_RW = 0, MM_RO = 1, MM_UNLINKED = 2 };
 enum DiskFormat { DF_D64 = 0, DF_G64 = 1, DF_D81 = 2, DF_D71 = 3, DF_G71 = 4 };   // D71 / G71: both sides, the 1571 of the C128 (T170 D8)
 enum DiskState { DS_NONE = 0, DS_D64, DS_G64, DS_D81, DS_CLOSED };
@@ -74,7 +78,11 @@ public:
     bool suggest_name(const char *stem, const char *ext, char *out, int outlen);
     const char *image_stem(char *out, int outlen) const;       // the disk's name without its extension, "disk" when empty
     int set_rom_file(const char *path, char *msg, int msglen);
-    int set_prefer_1541(bool on, char *msg, int msglen);        // T170 D8: drive A stays the 1541 although 1571.rom is there (the JiffyDOS ROM set)
+    // Both may be called before a ROM or a disk is there. A disk in the drive keeps the model it needs until it is ejected; a model without its ROM leaves the
+    // drive as it is; while the head writes the change waits (poll makes it). In these cases 1 and the reason in msg.
+    int set_model(int m, char *msg, int msglen);                // DriveChoice
+    int set_home(int type, char *msg, int msglen);              // DriveType: what Auto is on this machine (the 1541 unless the core says otherwise)
+    int model() const { return model_; }
     const char *type_name() const;                              // "1541", "1571", "1581" or "none": what drive A runs
     int reset(char *msg, int msglen);                         // the drive's own reset: address, power cycle
     // T170 F1 (#278): the machine's reset line, called in the machine's hold. The drive resets with it when it is on and resets with the machine (set_reset_with_c64).
@@ -121,7 +129,9 @@ public:
 private:
     CoreIo *io_;
     CoreFs *fs_;
-    bool attached_, multi_, has1571_, prefer1541_;
+    bool attached_, multi_, has1571_;
+    int model_ = DM_AUTO;
+    int home_ = DT_1541;
     int type_;
     bool powered_, want_power_;
     int bus_id_;
@@ -183,6 +193,14 @@ private:
     void remove_disk_regs();
     void insert_disk_regs(bool protect);
     int set_drive_type(int t, char *msg, int msglen);
+    bool runs(int t) const { return has_rom(t) && (t == DT_1541 || (t == DT_1571 ? has1571_ : multi_)); }
+    int no_rom(int t, char *msg, int msglen) const;
+    int gcr_type() const;                                     // the drive for a one-sided GCR disk, DT_UNSET without a ROM
+    int disk_type() const;                                    // the drive the disk in it needs, DT_UNSET: any (or no disk)
+    int want_type() const;
+    int follow(char *msg, int msglen);
+    bool writing() { return state_ != DS_NONE && (write_skip_ || (r(DR_DIRTY) & 0x80)); }   // the head writes, or a track is not taken over yet
+    bool follow_later_ = false;                               // the type changes when the head has done (poll)
     bool check_save_needed();
     int discard_gate(const char *what, char *msg, int msglen);
     void wait_for_writeback();
