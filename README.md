@@ -40,10 +40,37 @@ Only the downloads and `restore` need the network. `trx64mc-cli doctor` says wha
 | `adopt` | turn an older core-example repository (`blocks.pin`, `blocks.lock`) into one that holds its files |
 | `lint`, `test`, `build`, `package` | run the project's own scripts in `tools/` |
 | `setup vivado` | show how to set up Vivado locally, on your own runner or on a rented server |
-| `register`, `publish`, `advisories` | the [registry](https://github.com/trx64-mc/registry) |
+| `register`, `setup-publish`, `publish`, `advisories` | the [registry](https://github.com/trx64-mc/registry): register your account, set up a repository to publish by tag, submit a release by hand, read the advisories |
 
 `trx64mc-cli <command> --help` explains each one. The scripts and the workflow that `init` writes into your project are yours from then on; newer
 versions are in `platform/trx64mc/templates/` here, and `outdated` says when there is one.
+
+## Publish your core by tag
+
+A maintainer registers his account once at the [registry](https://github.com/trx64-mc/registry), with one signing key for all his repositories.
+`setup-publish` does that when it has not been done, and sets up the repository you are in so that every tag `v<x.y.z>` publishes the core by itself.
+Run it in the folder of each core repository (the folder holds the `trx64.toml`; the repository is read from its GitHub remote, `--repo OWNER/NAME` names it):
+
+```
+cd mycore
+trx64mc-cli setup-publish              # shows what it will write, asks once; --dry-run shows it and stops
+git add trx64.toml && git commit -m 'Publish by tag' && git push
+```
+
+It needs `gh` (logged in, with admin rights on the repository) and `ssh-keygen`. In order, it:
+
+1. registers your account, as `register` does, when that is not done. The key is `~/.config/trx64mc/registry_ed25519` (`TRX64MC_REGISTRY_KEY`, `XDG_CONFIG_HOME`, `--key`); an existing key is
+   taken and never overwritten. A registration that still waits for the registry's team does not stop the setup: the releases wait for review until it is approved;
+2. stops when the key here is not the registered one, and says what to do: put the registered key here (`--key FILE`), or `--replace-key`. It refuses a key with a passphrase: a workflow signs
+   without you, so make a copy without one (`ssh-keygen -p -N ""` on the copy) and give it with `--key`;
+3. puts the private key into the repository's secret `REGISTRY_SSH_KEY` (through `gh secret set`, on its standard input: never in an argument, never printed);
+4. lets `gh secret set REGISTRY_TOKEN` ask you for the token in the terminal. The CLI never reads or stores a token. It shows the page for a **classic** token with the scopes `public_repo` and `workflow`
+   filled in. Without a terminal it prints the exact command and stops there. An existing token is kept unless you answer yes to the question or give `--new-token`;
+5. last, sets `publish = true` and `maintainer = "<your login>"` in the `[registry]` table of `trx64.toml` (comments and all other lines stay). You commit and push the file.
+
+Run it again and it says what is set already; after a stop it continues where it stopped. A new token: `trx64mc-cli setup-publish --new-token`. A lost or leaked key: make a new one and run
+`trx64mc-cli register --key NEWFILE --replace-key`, then `trx64mc-cli setup-publish --key NEWFILE --resend-key` in each repository once the team has approved it.
+The tests of the setup are `tests/platform/test_publishsetup.py`.
 
 The tests of the CLI are `tests/platform/` (`python3 -m unittest discover -s tests/platform -p 'test_*.py'`), run by `.github/workflows/platform.yml`.
 
