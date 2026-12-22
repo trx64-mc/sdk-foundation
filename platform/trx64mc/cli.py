@@ -7,7 +7,7 @@ import sys
 from . import VERSION, report
 
 # one module per work package of MultiCore T342 (owner in docs/specs/T342-00-coordination.md)
-MODULES = ("bootstrap", "gateware", "sdk", "updates", "delivery", "registry")
+MODULES = ("bootstrap", "gateware", "sdk", "updates", "delivery", "registry", "publishsetup")
 
 
 def parser():
