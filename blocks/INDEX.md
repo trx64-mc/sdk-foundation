@@ -35,7 +35,7 @@ The per-core application sources (`app/`), testbenches and sim media (`sim/`), V
 
 ## Blocks
 
-### host-platform (14)
+### host-platform (16)
 
 The part every large core brings with the board: HDMI and A/V out, audio out, DDR2, the RISC-V system and its menu interface, USB, network, pins, buttons, boot and flash; Gideon's generic VHDL; the menu bitstream.
 
@@ -62,6 +62,8 @@ The part every large core brings with the board: HDMI and A/V out, audio out, DD
   - part `board-io`: Board pins and the user-facing I/O: buttons, case LEDs, Bling board, keyboard and joystick scan, app I2C, ESP32 control, the keys the app may inject.
   - part `boot-and-machine-interface`: Flash write guard, the cartridge fill from the app, the packet port to the machine and the DFX leftovers the large-core top still instantiates.
 - [`menu-host`](host-platform/menu-host/block.toml): The flat menu bitstream since T284: the same host files without a machine (no layer2 instance), the menu identity block, the pins, the crypto and TRNG blocks, the boot ROM source and the build script.
+- [`sd-fast`](host-platform/sd-fast/block.toml): The SD card port, streaming (the default): Gideon's byte registers plus an engine that moves whole blocks between the card and the DDR2 at 25 MHz (about 3.1 MB/s in the bench), CRC16 in hardware. The same entity as sd-slow.
+- [`sd-slow`](host-platform/sd-slow/block.toml): The SD card port, byte by byte: Gideon's spi_peripheral_io as ultimate_sys.vhd had it (12.5 MHz, one byte per register access) behind the same entity as sd-fast. For a core with no room for the engine or a timing miss.
 - [`vivado-build-lib`](host-platform/vivado-build-lib/block.toml): Tcl procedures every core build script sources (ip generation, static timing helpers).
 
 ### trx-services (5)
