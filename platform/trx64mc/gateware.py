@@ -133,6 +133,11 @@ def _catalog(args):
             raise InputError("expected unique capability=provider")
         bindings[key] = value
     plan = resolve(index, [args.id], bindings, args.core)
+    # a dependency the project already holds is not imported again (changing one SD block for the other needs the two ids only)
+    held = {x.id for group in sources.load_all(str(Path.cwd())).values() for x in group.sources}
+    for item in [c for c in plan.components if not c.requested and c.id in held]:
+        plan.components.remove(item)
+        plan.notes.append(item.id + ": already in this project, kept as it is")
     for item in plan.components:
         if item.requested and args.path:
             for f in item.files:
@@ -182,9 +187,13 @@ def _manage(args):
             raise InputError("supply the original kit index")
         supplied = set(c.provides) | {"block:" + c.id.split("/")[1]}
         candidates = [scope] if args.core else scopes.values()
-        for other in (item for group in candidates for item in group.sources):
-            if other is src:
-                continue
+        held = [item for group in candidates for item in group.sources if item is not src]
+        # what the other tracked components of this kit still provide (the SD block that replaces the one removed): not lost by this removal
+        for other in held:
+            c2 = index.get(other.id)
+            if c2 and other.archive_sha256 == index.archive_sha256:
+                supplied -= set(c2.provides) | {"block:" + c2.id.split("/")[1]}
+        for other in held:
             consumer = index.get(other.id)
             if not consumer or other.archive_sha256 != index.archive_sha256:
                 r.check(other.id, report.NOTICE, "unknown requirements for this release, check references manually")

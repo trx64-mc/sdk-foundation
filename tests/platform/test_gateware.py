@@ -107,6 +107,28 @@ class Gateware(unittest.TestCase):
         self.cli("remove", CPU, "--index", self.path, "--confirm-unreferenced", code=1)
         self.assertTrue(p.exists())
 
+    def tracked(self, *ids):
+        ix = self.index
+        srcs = [sources.Source(i, ix.release, ix.repository, ix.commit, ix.archive_sha256) for i in ids]
+        sources.write(self.root / sources.NAME, sources.Sources(srcs))
+
+    def test_s04_replacement_provider(self):
+        # T322 D5: removing one SD block while the other is held is no loss for the block that needs the capability
+        self.seed()
+        self.tracked(CPU, "clk/a")
+        self.cli("remove", "clk/a", "--index", self.path, "--confirm-unreferenced", code=1)
+        self.tracked(CPU, "clk/a", "clk/b")
+        self.cli("remove", "clk/a", "--index", self.path, "--confirm-unreferenced")
+
+    def test_s05_add_keeps_held_dependency(self):
+        # T322 D5: adding the other SD block does not import again what the project holds already
+        self.tracked("clk/a")
+        c = self.index.get("clk/b"); c.needs = ["clock:enable"]          # clk/b needs what clk/a provides, which the project holds
+        (self.root / self.path).write_text(kitindex.dumps(self.index))
+        r = self.cli("add", "clk/b", "--index", self.path, "--dry-run", "--bind", "clock:enable=clk/a")
+        self.assertNotIn("blocks/clk/a/a.v", r["data"]["paths"])
+        self.assertTrue(any("already in this project" in n for n in r["data"]["notes"]))
+
     def test_s05_providers(self):
         self.assertEqual(len(gateware.resolve(self.index, [CPU]).ambiguities), 1)
         plan = gateware.resolve(self.index, [CPU], {"clock:enable": "clk/a"})
