@@ -1,8 +1,11 @@
 name = "sd-slow"
 group = "host-platform"
-summary = "The SD card port, byte by byte: Gideon's spi_peripheral_io as ultimate_sys.vhd had it (12.5 MHz, one byte per register access) behind the same entity as sd-fast. For a core with no room for the engine or a timing miss."
+summary = "The SD card port, byte by byte: Gideon's spi_peripheral_io as ultimate_sys.vhd had it (12.5 MHz, one byte per register access) behind the same entity as sd-fast. The default of a core; sd-fast is the step up where it is worth it."
 licence = "GPL-3.0-or-later (sd_port.vhd: our own; the SPI block it wraps is Gideon Zweijtzer's, in gideon-io-misc)"
 licence_files = []
+default_for = [
+    "sd-card:spi-port",
+]
 provides = [
     "sd-card:spi-port",
 ]
@@ -28,4 +31,4 @@ paths = [
 
 [sha256]
 "sd_port.vhd" = "f9ef50eb9e2b3b758dc4ea47ae856d216ca68522b2be68ff40e83970818274ad"
-"README.md" = "f10c4a5d7298b10d95492dddc65e3e3fc38356654b4a8a0400aa7a27a63df67b"
+"README.md" = "b8ebea598af546c56b68f0ddee580e4918e88f466b416b60c40cb69cc30a7d54"

@@ -1,7 +1,7 @@
 # sd-fast: the streaming SD card port
 
 One of two interchangeable SD card blocks. Both give the entity `sd_port` with the same ports, so `ultimate_sys.vhd` does not change between them and
-a core changes only which block it takes. **sd-fast is the default.** The application is the same for both: the driver reads byte `0x1C` of the
+a core changes only which block it takes. **sd-slow is the default of a core; sd-fast is the second choice** (large files from the SD card, and the timing allows it). The host (menu-host) has sd-fast. The application is the same for both: the driver reads byte `0x1C` of the
 register window (`SDCARD_BASE`); sd-fast answers `0xA6`, sd-slow the odd CRC7 alias, and the driver uses the engine or the byte mode accordingly.
 
 | | sd-fast | sd-slow |
@@ -45,7 +45,13 @@ The registers fall after optimisation (270 routed against 390 in synthesis). A c
 (constrained by `sd_pins.xdc`) and the engine inside the cpu clock. The pad constraints apply in a core made from the kit: after synthesis `report_timing -from SD_MISO` gives
 setup +5.711 ns and hold +11.708 ns, `report_exceptions` lists the multicycle paths, and the clock is found from the MISO flop (no MMCM name is assumed); with sd-slow the same report says `inf`.
 
-## When the timing or the area does not work: take sd-slow
+## Taking it, and going back
 
-Replace the four sd-fast files by the one file of sd-slow in the core (`trx64mc-cli add host-platform/sd-slow`, `remove host-platform/sd-fast`), drop
-`sd_pins.xdc` from the build, and the core is as it was before the engine. Nothing else changes: `ultimate_sys.vhd`, the pins and the application stay.
+From sd-slow to sd-fast, in a project made with `trx64mc-cli`:
+1. `trx64mc-cli add host-platform/sd-fast --bind clock:sys_clk=local --bind pins:SD=local --bind bus:memory-port=local --bind clock:tick_1kHz=local --bind clock:any=local --yes`, then
+   `trx64mc-cli remove host-platform/sd-slow --confirm-unreferenced`.
+2. `cores/<id>/stage.toml`: point `host/sd_port.vhd` at `blocks/host-platform/sd-fast/sd_port.vhd` and add rows for `host/sd_stream.vhd`, `host/sd_phy.vhd` and `host/sd_pins.xdc` (same names in `blocks/host-platform/sd-fast/`).
+   `gideon_vhdl.tcl` finds the VHDL files by name and `tools/large_core.tcl` reads `sd_pins.xdc` when it is there; `ultimate_sys.vhd`, the pins and the application stay.
+3. Build and read the SD lines of the timing report (`report_timing -from SD_MISO`, slack must be a number, not `inf`).
+
+If the timing or the area does not work: go back to sd-slow (the same steps the other way round: add sd-slow, remove sd-fast, one stage row, no `sd_pins.xdc`).

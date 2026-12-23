@@ -95,5 +95,5 @@ Caveats, so nobody takes the reference for the newest of everything:
 The one change that is not a copy of what a core builds today. `ultimate_sys.vhd` (the primary file and the variants c128, neogeo, vc20, host) instantiates `sd_port` as `i_sd`
 where the cores' copies still instantiate Gideon's `spi_peripheral_io`, the memory arbiter has five ports (Ethernet, WiFi, USB, SD, CPU) where the copies have four, and the VHDL lists
 (`gideon_vhdl.tcl`, `variants/core-example`, `variants/host`) add the files of the SD block the core holds (`sd_phy.vhd`, `sd_stream.vhd`, `sd_port.vhd`) before `ultimate_sys.vhd`.
-The same three hunks are in all five `ultimate_sys.vhd`; the hunks do not touch any other difference listed above. `sd_port` is the block `sd-fast` (default) or `sd-slow`; with `sd-slow`
+The same three hunks are in all five `ultimate_sys.vhd`; the hunks do not touch any other difference listed above. `sd_port` is the block `sd-slow` (the default of a core) or `sd-fast` (second choice); with `sd-slow`
 the core's register behaviour and pins are what the copies have, byte for byte (`tests/gateware/sd/run_compare.sh`). A core that stays on its present copy is not touched.

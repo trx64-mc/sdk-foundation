@@ -1,11 +1,8 @@
 name = "sd-fast"
 group = "host-platform"
-summary = "The SD card port, streaming (the default): Gideon's byte registers plus an engine that moves whole blocks between the card and the DDR2 at 25 MHz (about 3.1 MB/s in the bench), CRC16 in hardware. The same entity as sd-slow."
+summary = "The SD card port, streaming (the second choice in a core: take it where large files come from the SD card and the timing allows; the host has it): Gideon's byte registers plus an engine that moves whole blocks between the card and the DDR2 at 25 MHz (about 3.1 MB/s in the bench), CRC16 in hardware. The same entity as sd-slow."
 licence = "GPL-3.0-or-later (our own VHDL: sd_phy, sd_stream, sd_port)"
 licence_files = []
-default_for = [
-    "sd-card:spi-port",
-]
 provides = [
     "sd-card:spi-port",
     "sd-card:stream-engine",
@@ -17,7 +14,9 @@ needs = [
     "bus:memory-port",
     "pins:SD",
 ]
-used_by = []
+used_by = [
+    "host",
+]
 files = [
     "sd_port.vhd",
     "sd_stream.vhd",
@@ -39,4 +38,4 @@ paths = [
 "sd_stream.vhd" = "13d7c62b2bb59dc5947e44167bcfc46a179a72998b4e2400fd94925eefa56b33"
 "sd_phy.vhd" = "cd31625bb8da469c0c1b221dfdf7d8207abd60a61447b4bb3c29787c010c153d"
 "sd_pins.xdc" = "fcf8d14db83cde9044595660b724e0bc36a0f9ba7c2f740702d8171d2c853128"
-"README.md" = "c2eee3a7d60aa0ed0e7dcf07681be97187bfbe5adb0b176256db5c6d73bd2d45"
+"README.md" = "d1d26cdfe3d374dbda0ccb3a85be45f4f8a5e31a633fbdf63a0c212409d64a3b"
