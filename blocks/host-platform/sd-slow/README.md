@@ -10,3 +10,7 @@ reads byte `0x1C` of the window, finds an odd value (the CRC7 register's alias, 
 
 Taking it: the VHDL list names `sd_port.vhd` before `ultimate_sys.vhd` (and `spi.vhd`, `spi_peripheral_io.vhd` of `gideon-io-misc`, which the list already holds);
 no `sd_pins.xdc`. To move to sd-fast later: `trx64mc-cli add host-platform/sd-fast`, `remove host-platform/sd-slow`, and read its `sd_pins.xdc`.
+
+Cost: `i_sd` is 71 LUT and 73 registers in the synthesis of the Standard core; the arbiter with the idle fifth port is 143 LUT out of context, the same as with four ports (the whole core
+synthesises 112 LUT bigger than before this change, which is the run-to-run noise of modules this change did not touch: `i_cpu`, `i_itu`, `i_flash_gate` are 10 to 29 LUT bigger with identical sources).
+Cores that use T149's `sd_spi` (25 MHz, IOB flops) through their own `sd_mono.tcl` (amiga1200, zxnext) go back to 12.5 MHz with this block; they take sd-fast instead.

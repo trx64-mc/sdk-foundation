@@ -25,7 +25,7 @@ files = [
     "sd_pins.xdc",
     "README.md",
 ]
-note = "Cost, by the host's Vivado reports (T322 5.9.2, xc7a50t): about 600 LUT (567 of the two units out of context, 24 of them distributed RAM), 270 registers, no block RAM, no DSP. sd_pins.xdc constrains the four pin flops and must be read. The benches are tests/gateware/sd."
+note = "Cost, xc7a50t: about 600 LUT, 270 registers, no block RAM, no DSP (the host's routed builds, T322 5.9.2: +597 LUT, +267 registers; synthesis of the Standard core from this kit: i_sd 633 LUT / 462 FF against 71 / 73 with sd-slow, the whole design +625 LUT, +24 LUT as memory, the 16-word FIFO). sd_pins.xdc constrains the four pin flops and must be read. The benches are tests/gateware/sd."
 
 [origin]
 repository = "Jondalar/TRX64U-MultiCore"
@@ -39,4 +39,4 @@ paths = [
 "sd_stream.vhd" = "13d7c62b2bb59dc5947e44167bcfc46a179a72998b4e2400fd94925eefa56b33"
 "sd_phy.vhd" = "cd31625bb8da469c0c1b221dfdf7d8207abd60a61447b4bb3c29787c010c153d"
 "sd_pins.xdc" = "fcf8d14db83cde9044595660b724e0bc36a0f9ba7c2f740702d8171d2c853128"
-"README.md" = "2433d19fdd998a7073f1592f8dfbf9f27914b1cf5c6b9b945918f9f2c14ae70a"
+"README.md" = "c2eee3a7d60aa0ed0e7dcf07681be97187bfbe5adb0b176256db5c6d73bd2d45"

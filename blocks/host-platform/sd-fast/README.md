@@ -33,9 +33,17 @@ the engine's rules are in the T322 spec of TRX64U MultiCore (5.9).
 
 ## Cost and timing
 
-The host's two builds (T322 5.9.2) differ by +597 LUT, +267 registers, +21 LUT as memory (the 16-word FIFO, `RAM32M`), no block RAM, no DSP; WNS fell
-by 0.055 ns in the first, 0.106 ns in the second build. A core with little margin must look at its own report. The new paths are the four pin flops
-(constrained by `sd_pins.xdc`) and the engine inside the cpu clock.
+Measured on the xc7a50t, against sd-slow in the same core:
+
+| | sd-slow | sd-fast |
+|---|---|---|
+| `i_sd` in the synthesis of the Standard core of this kit (LUT / FF / LUT as memory) | 71 / 73 / 0 | 633 / 462 / 24 |
+| the whole Standard core, synthesis only (LUT / FF / LUT as memory / block RAM tiles / DSP) | 14162 / 17829 / 621 / 26.5 / 35 | 14787 / 18219 / 645 / 26.5 / 35 |
+| the host, routed (T322 5.9.2, against Gideon's block) | | +597 LUT, +267 FF, +21 LUT as memory, WNS -0.106 ns, no block RAM |
+
+The registers fall after optimisation (270 routed against 390 in synthesis). A core with little margin must look at its own report: the new paths are the four pin flops
+(constrained by `sd_pins.xdc`) and the engine inside the cpu clock. The pad constraints apply in a core made from the kit: after synthesis `report_timing -from SD_MISO` gives
+setup +5.711 ns and hold +11.708 ns, `report_exceptions` lists the multicycle paths, and the clock is found from the MISO flop (no MMCM name is assumed); with sd-slow the same report says `inf`.
 
 ## When the timing or the area does not work: take sd-slow
 

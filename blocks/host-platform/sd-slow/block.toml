@@ -17,7 +17,7 @@ files = [
     "sd_port.vhd",
     "README.md",
 ]
-note = "Cost: Gideon's block only (68 LUT, 73 registers in the host's report) and next to nothing for the memory port (mem_req is a constant, the arbiter's fifth port goes in synthesis). No constraint file. The driver reads an odd byte 0x1C (CRC7 alias) and takes the byte mode. The benches are tests/gateware/sd."
+note = "Cost: Gideon's block only (71 LUT, 73 registers in the Standard core's synthesis) and nothing for the memory port (mem_req is a constant: the arbiter with the idle fifth port is 143 LUT out of context, as with four ports). No constraint file. The driver reads an odd byte 0x1C (CRC7 alias) and takes the byte mode. The benches are tests/gateware/sd."
 
 [origin]
 repository = "Jondalar/TRX64U-MultiCore"
@@ -28,4 +28,4 @@ paths = [
 
 [sha256]
 "sd_port.vhd" = "f9ef50eb9e2b3b758dc4ea47ae856d216ca68522b2be68ff40e83970818274ad"
-"README.md" = "ef3da5f173b46d7eca496aa178c4f947cf44cfd90ed1268a4fb676684eeeaa2e"
+"README.md" = "f10c4a5d7298b10d95492dddc65e3e3fc38356654b4a8a0400aa7a27a63df67b"
