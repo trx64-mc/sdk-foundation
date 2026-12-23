@@ -44,6 +44,6 @@ provides. Nothing here is fetched from core-example at run time.
 
 The Standard set takes `host-platform/sd-fast`, the streaming SD card port, as the default. The other block, `host-platform/sd-slow` (Gideon's byte block behind the
 same entity `sd_port`), is for a core that has no room for the engine (+600 LUT) or misses its timing with it. To move a project to sd-slow:
-`trx64mc-cli remove host-platform/sd-fast`, `trx64mc-cli add host-platform/sd-slow --bind sd-card:spi-port=host-platform/sd-slow`, and in `cores/<id>/stage.toml`
+`trx64mc-cli add host-platform/sd-slow --bind clock:sys_clk=local --bind pins:SD=local --bind clock:any=local --yes`, then `remove host-platform/sd-fast --confirm-unreferenced`, and in `cores/<id>/stage.toml`
 replace the four `host/sd_*` rows by `host/sd_port.vhd` of sd-slow. Nothing else changes: `ultimate_sys.vhd`, `gideon_vhdl.tcl` (it takes the files it finds) and `tools/large_core.tcl`
 (it reads `sd_pins.xdc` only if there is one) are the same for both.
