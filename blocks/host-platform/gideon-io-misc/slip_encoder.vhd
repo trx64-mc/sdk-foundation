@@ -75,7 +75,7 @@ begin
             when packet =>
                 if slip_enable = '0' then
                     state <= close;
-                elsif out_ready = '1' or out_valid_i = '0' then
+                elsif transfer = '1' then -- in_valid too: without it a source that runs dry has its last byte sent again
                     if in_data = X"C0" then
                         out_data <= X"DB";
                         out_valid_i <= '1';
