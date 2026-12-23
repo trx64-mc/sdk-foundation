@@ -3,7 +3,7 @@
 # build (gideon_vhdl.tcl, evaluated by tclsh), analysed and ultimate_sys elaborated with GHDL. The tree is the stage of a Standard project made from this
 # checkout's kit (trx64mc-cli init, tools/stage_core.py --stage-only: <project>/build/<id>/stage).
 # usage: lint_variants.sh prepare <stage dir> <work dir>     needs tclsh; makes <work dir>/<block>-<variant>/{host,vendor,cores,...} and files.lst
-#        lint_variants.sh elab <work dir>                    needs ghdl (the builder: docker run --rm -v <dir>:/w trx64-sim-env:5 sh /w/lint_variants.sh elab /w/work)
+#        lint_variants.sh elab <work dir>                    needs ghdl (for example docker run --rm -v <dir>:/w <an image with GHDL 6 or newer> sh /w/lint_variants.sh elab /w/work)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 B=$here/../../../blocks/host-platform
