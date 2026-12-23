@@ -18,6 +18,7 @@ components = [
   "host-platform/gideon-usb2-host",
   "host-platform/hdmi-hdl-util",
   "host-platform/large-core-host",
+  "host-platform/sd-fast",
   "host-platform/vivado-build-lib",
   "io-chips/io-via6522",
   "trx-services/dma-window",
@@ -35,16 +36,19 @@ components = [
 "block:trx-* (cart_fill, iec_bus, trx_io, trx_sys, dma_win, trx_engine, drv_dbg are read from cores/common)" = "local"
 "bus:cpu_clk register port from ultimate_sys" = "local"
 "bus:ddr2-port" = "local"
+"bus:memory-port" = "local"
 "clock:any" = "local"
 "clock:enable" = "local"
 "clock:pix+5x" = "local"
 "clock:sys_clk" = "local"
+"clock:tick_1kHz" = "local"
 "machine:UCI window ($DF1C..)" = "local"
 "machine:layer2 (ports of contract/layer2_ports.txt)" = "local"
 "machine:memory ports" = "local"
 "machine:state tap" = "local"
 "pins:IEC" = "local"
 "pins:RMII+MDIO" = "local"
+"pins:SD" = "local"
 "pins:ULPI" = "local"
 "ram:DDR2 disk image window" = "local"
 "tool:vivado 2024.1" = "local"
@@ -116,6 +120,10 @@ components = [
 "host/rv_dcache.vhd"                                                        = "blocks/host-platform/large-core-host/rv_dcache.vhd"
 "host/rv_icache.vhd"                                                        = "blocks/host-platform/large-core-host/rv_icache.vhd"
 "host/rvlite_wrapper_dc.vhd"                                                = "blocks/host-platform/large-core-host/rvlite_wrapper_dc.vhd"
+"host/sd_phy.vhd"                                                           = "blocks/host-platform/sd-fast/sd_phy.vhd"
+"host/sd_pins.xdc"                                                          = "blocks/host-platform/sd-fast/sd_pins.xdc"
+"host/sd_port.vhd"                                                          = "blocks/host-platform/sd-fast/sd_port.vhd"
+"host/sd_stream.vhd"                                                        = "blocks/host-platform/sd-fast/sd_stream.vhd"
 "host/tmds_rep.v"                                                           = "blocks/host-platform/large-core-host/tmds_rep.v"
 "host/top.v"                                                                = "blocks/host-platform/large-core-host/variants/core-example/top.v"
 "host/trx_gain.v"                                                           = "blocks/host-platform/large-core-host/trx_gain.v"

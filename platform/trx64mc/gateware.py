@@ -82,6 +82,11 @@ def resolve(index, ids, bindings=None, scope=""):
             if selected and selected not in choices:
                 raise InputError(selected + " does not provide " + cap)
             candidates = choices & requested or choices
+            if not selected and len(candidates) > 1:
+                # a block may name itself the default for a capability (`default_for`, kit-index field): a core that says nothing gets it
+                preferred = {x for x in candidates if cap in (index.get(x).extra.get("default_for") or [])}
+                if len(preferred) == 1:
+                    candidates = preferred
             if not selected and len(candidates) != 1:
                 plan.ambiguities.append(dict(component=cid, need=cap, choices=sorted(candidates)))
                 continue

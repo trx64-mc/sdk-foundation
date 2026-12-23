@@ -45,6 +45,15 @@ Only the downloads and `restore` need the network. `trx64mc-cli doctor` says wha
 `trx64mc-cli <command> --help` explains each one. The scripts and the workflow that `init` writes into your project are yours from then on; newer
 versions are in `platform/trx64mc/templates/` here, and `outdated` says when there is one.
 
+## The SD card block: `sd-fast` or `sd-slow`
+
+A large core takes one of two interchangeable SD card blocks (both give the entity `sd_port`; the application is the same, the driver asks the hardware what it has).
+**`sd-fast`** is the default: a streaming engine (25 MHz, whole blocks card to DDR2, about 3.1 MB/s in the bench) for about 600 LUT and 270 registers, no block RAM, and `sd_pins.xdc`
+with the timing of the pins. **`sd-slow`** is Gideon's byte block as it was (12.5 MHz) for a core that has no room or misses its timing. `init` takes sd-fast. If a core's timing
+fails with it, take sd-slow: `trx64mc-cli remove host-platform/sd-fast`, then `add host-platform/sd-slow --bind sd-card:spi-port=host-platform/sd-slow`, and put `sd_port.vhd` of sd-slow in the
+stage list in place of the four `host/sd_*` files. A core that is already on its own copy of `ultimate_sys.vhd` is not touched by a new kit; it moves when it takes the new `large-core-host`
+together with one of the two blocks ([blocks/host-platform/sd-fast/README.md](blocks/host-platform/sd-fast/README.md)).
+
 ## Publish your core by tag
 
 You register your account once at the [registry](https://github.com/trx64-mc/registry), with one signing key for all your repositories.

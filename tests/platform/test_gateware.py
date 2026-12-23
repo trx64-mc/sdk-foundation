@@ -113,6 +113,20 @@ class Gateware(unittest.TestCase):
         self.assertEqual([(c.id, c.requested) for c in plan.components], [("clk/a", False), (CPU, True)])
         self.assertEqual(len(gateware.resolve(self.index, [CPU], {"clock:enable": "local"}).components), 1)
 
+    def test_s05_default_provider(self):
+        # T322 D5: a block that names itself the default for a capability gets chosen when the core says nothing; an explicit choice still wins
+        a = self.index.get("clk/a")
+        a.extra["default_for"] = ["clock:enable"]
+        plan = gateware.resolve(self.index, [CPU])
+        self.assertEqual(plan.ambiguities, [])
+        self.assertEqual([c.id for c in plan.components], ["clk/a", CPU])
+        plan = gateware.resolve(self.index, [CPU], {"clock:enable": "clk/b"})
+        self.assertEqual([c.id for c in plan.components], ["clk/b", CPU])
+        plan = gateware.resolve(self.index, [CPU, "clk/b"])
+        self.assertEqual([c.id for c in plan.components], ["clk/b", CPU])
+        self.index.get("clk/b").extra["default_for"] = ["clock:enable"]     # two defaults: no default
+        self.assertEqual(len(gateware.resolve(self.index, [CPU]).ambiguities), 1)
+
     def test_s06_invalid(self):
         c = self.index.get(CPU)
         c.files.append(c.files[0])
