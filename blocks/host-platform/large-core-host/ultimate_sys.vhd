@@ -381,6 +381,8 @@ architecture rtl of ultimate_sys is
     signal wifi_req     : t_io_req;
     signal wifi_resp    : t_io_resp;
     signal wifi_irq     : std_logic;
+    signal sd_mem_req   : t_mem_req_32;
+    signal sd_mem_resp  : t_mem_resp_32;
     signal usb_mem_req  : t_mem_req_32;
     signal usb_mem_resp : t_mem_resp_32;
     signal usb_req      : t_io_req;
@@ -576,23 +578,27 @@ begin
         dc_line        => dc_line,
         dc_line_adr    => dc_line_adr );
 
-    -- the MAC's DMA first, then the WiFi UART's, USB, the CPU; all see every
-    -- response and pick theirs by tag
+    -- the MAC's DMA first, then the WiFi UART's, USB, the SD card port's stream engine (block sd-fast: one 32-bit access at a time, at most a
+    -- word per 1.3 us at 25 MHz, so it cannot starve the CPU below it; with sd-slow the port is idle and synthesis removes it), the CPU; all see
+    -- every response and pick theirs by tag. The engine's tag 0x18 (USB takes 0x14-0x17: it matches bits 7:2 only; Ethernet 0x12 0x13, WiFi 0x1E 0x1F)
+    -- is not the CPU's (0x20, 0x21): the data cache snoops its writes
     i_mem_arb: entity work.mem_bus_arbiter_pri_32
     generic map (
         g_registered => false,
-        g_ports      => 4 )
+        g_ports      => 5 )
     port map (
         clock    => clock,
         reset    => reset,
         reqs(0)  => eth_mem_req,
         reqs(1)  => wifi_mem_req,
         reqs(2)  => usb_mem_req,
-        reqs(3)  => cpu_mem_req,
+        reqs(3)  => sd_mem_req,
+        reqs(4)  => cpu_mem_req,
         resps(0) => eth_mem_resp,
         resps(1) => wifi_mem_resp,
         resps(2) => usb_mem_resp,
-        resps(3) => cpu_mem_resp,
+        resps(3) => sd_mem_resp,
+        resps(4) => cpu_mem_resp,
         req      => mem_req,
         resp     => mem_resp );
 
@@ -792,18 +798,17 @@ begin
         speaker_vol => speaker_vol,
         buffer_en   => open );
 
-    -- ---- SD card and flash: Gideon's SPI block, as in his ultimate_logic_32 --
-    i_sd: entity work.spi_peripheral_io
-    generic map (
-        g_fixed_rate => false,
-        g_init_rate  => 500,
-        g_crc        => true )
+    -- ---- SD card and flash: the flash is Gideon's SPI block, as in his ultimate_logic_32; the SD card is sd_port, which is one of two blocks
+    -- (sd-fast: the registers at 0x00-0x0F as Gideon's and a stream engine on the memory bus; sd-slow: Gideon's block alone). A core takes one of them.
+    i_sd: entity work.sd_port
     port map (
         clock       => clock,
         reset       => reset,
+        tick_ms     => tick_1kHz,
         io_req      => sd_req,
         io_resp     => sd_resp,
-        busy        => open,
+        mem_req     => sd_mem_req,
+        mem_resp    => sd_mem_resp,
         SD_DETECTn  => sd_detectn,
         SD_WRPROTn  => '1',
         SPI_SSn     => sd_ssn,

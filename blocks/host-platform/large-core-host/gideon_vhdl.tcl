@@ -3,6 +3,11 @@
 # his command interface (uci_unit.vhd), and ultimate_sys.vhd that puts them together. Sourced by
 # build.tcl; the GHDL benches (sim/dma_bus, eth, input, usb, ultsys) read the list from here.
 set g ../vendor/gideon/fpga
+# The SD card port: ultimate_sys.vhd instantiates `sd_port`, which is the block sd-fast (sd_phy, sd_stream, sd_port) or the block sd-slow (sd_port alone).
+# The files the core holds say which one it took; sd_port.vhd must be there.
+set sdvhdl {}
+foreach f {sd_phy.vhd sd_stream.vhd sd_port.vhd} { if {[file exists $hd/$f]} { lappend sdvhdl $hd/$f } }
+if {[lsearch -exact $sdvhdl $hd/sd_port.vhd] < 0} { error "sd_port.vhd is missing: take the block sd-fast or sd-slow" }
 set gvhdl [list \
   $g/ip/busses/vhdl_source/io_bus_pkg.vhd $g/ip/busses/vhdl_source/mem_bus_pkg.vhd \
   $g/ip/busses/vhdl_source/io_bus_splitter.vhd $g/ip/busses/vhdl_source/mem_bus_arbiter_pri_32.vhd \
@@ -71,4 +76,4 @@ set gvhdl [list \
   $g/io/command_interface/vhdl_source/command_if_pkg.vhd \
   $g/io/command_interface/vhdl_source/command_protocol.vhd \
   $g/io/command_interface/vhdl_source/command_interface.vhd $hd/uci_unit.vhd \
-  $hd/flash_gate.vhd $hd/ultimate_sys.vhd ]
+  $hd/flash_gate.vhd {*}$sdvhdl $hd/ultimate_sys.vhd ]

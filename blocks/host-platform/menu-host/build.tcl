@@ -71,6 +71,8 @@ read_xdc ddr2_pins.xdc
 read_xdc pins.xdc
 read_xdc gtp_pins.xdc
 read_xdc usb_pins.xdc
+# the SD card block's pin timing (sd-fast brings sd_pins.xdc; sd-slow has none)
+if {[file exists sd_pins.xdc]} { read_xdc sd_pins.xdc }
 # T239.4.2 P3: the true random generator's ring oscillators (loops allowed, kept, placed)
 read_xdc trng.xdc
 
@@ -198,6 +200,10 @@ if {[catch {report_cdc -details -file $bdir/cdc.rpt} e]} {
 if {[catch {report_qor_suggestions -max_paths 20 -file $bdir/qor_suggestions.rpt} e]} {
   puts "report_qor_suggestions: $e"
 }
+# the SD pins: timing of the card's data into the IOB flop, the pins' placement (empty with sd-slow: no flop in the IOB, no constraint)
+catch {report_timing -from [get_ports SD_MISO] -delay_type min_max -max_paths 2 -file $bdir/sd_timing.rpt} e
+catch {report_timing -to [get_ports {SD_MOSI SD_SSn SD_CLK}] -delay_type min_max -max_paths 4 -append -file $bdir/sd_timing.rpt} e
+catch {report_io -file $bdir/sd_io.rpt} e
 # every endpoint that fails, worst first, one path each
 report_timing -delay_type max -max_paths 60 -nworst 1 -slack_lesser_than 0 -sort_by slack -file $bdir/timing_neg.rpt
 puts "=== done"
