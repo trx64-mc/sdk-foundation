@@ -150,18 +150,18 @@ class Gateware(unittest.TestCase):
         self.assertEqual(len(gateware.resolve(self.index, [CPU]).ambiguities), 1)
 
     def test_s05_sd_block_choice_in_the_real_kit(self):
-        # T322 D5: this checkout's kit: large-core-host alone gets sd-fast; the other block by a binding or by asking for it; both interchangeable by capability
+        # T322 D5: this checkout's kit: large-core-host alone gets sd-slow; sd-fast by a binding or by asking for it; both interchangeable by capability
         k = kit_release.produce(support.ROOT, "kit-0.3.0", self.root / "release")
         ids = lambda p: [c.id for c in p.components if c.id.startswith("host-platform/sd-")]
         provided = {p for c in k.components for p in c.provides} | {"block:" + c.id.split("/")[1] for c in k.components}
         need = {n: "local" for c in k.components for n in c.needs if n not in provided}      # what no block gives: the core's own wiring
         plan = gateware.resolve(k, ["host-platform/large-core-host"], need)
         self.assertEqual([a for a in plan.ambiguities if a["need"] == "sd-card:spi-port"], [])
+        self.assertEqual(ids(plan), ["host-platform/sd-slow"])
+        plan = gateware.resolve(k, ["host-platform/large-core-host"], {**need, "sd-card:spi-port": "host-platform/sd-fast"})
         self.assertEqual(ids(plan), ["host-platform/sd-fast"])
-        plan = gateware.resolve(k, ["host-platform/large-core-host"], {**need, "sd-card:spi-port": "host-platform/sd-slow"})
-        self.assertEqual(ids(plan), ["host-platform/sd-slow"])
-        plan = gateware.resolve(k, ["host-platform/large-core-host", "host-platform/sd-slow"], need)
-        self.assertEqual(ids(plan), ["host-platform/sd-slow"])
+        plan = gateware.resolve(k, ["host-platform/large-core-host", "host-platform/sd-fast"], need)
+        self.assertEqual(ids(plan), ["host-platform/sd-fast"])
         for cid in ("host-platform/sd-fast", "host-platform/sd-slow"):
             self.assertIn("sd-card:spi-port", k.get(cid).provides)
 

@@ -42,9 +42,9 @@ Building works before the first commit. `update` needs a git checkout with a com
   `trx64mc-cli restore --archive trx64-sdk-<version>.tar.gz` from a copy.
 - `Unable to find image` / `--pull=never`: build your Vivado image first (`trx64mc-cli setup vivado --dry-run` lists the steps).
 - `Missing or failing WNS`: timing failed; see `build/@CORE_ID@/out/timing.rpt` and `vivado.log`.
-- Timing fails on the SD card pins or the core does not fit with the SD block `sd-fast` (+600 LUT, `host/sd_pins.xdc`): take `sd-slow`, Gideon's byte block behind the same
-  `sd_port`. `trx64mc-cli add host-platform/sd-slow --bind clock:sys_clk=local --bind pins:SD=local --bind clock:any=local --yes`, then `remove host-platform/sd-fast --confirm-unreferenced`,
-  and in `stage.toml` delete the rows of `host/sd_phy.vhd`, `host/sd_pins.xdc`, `host/sd_stream.vhd` and point `host/sd_port.vhd` at `blocks/host-platform/sd-slow/sd_port.vhd`. Nothing else changes.
+- The SD block is `sd-slow` (byte block, no `sd_pins.xdc`). To read large files faster take `sd-fast` (+600 LUT): see the README of `blocks/host-platform/sd-fast`
+  (`add host-platform/sd-fast` with the bindings listed there, `remove host-platform/sd-slow --confirm-unreferenced`, the stage rows). If timing then fails on the SD pins or the core does not fit,
+  go back to `sd-slow` the same way: nothing else changes.
 - A file `tests/test_project.py` (test_source_history, `bash tools/test.sh`) reports missing from `trx64.sources.toml`: restore it from
   git, or stop tracking it with `trx64mc-cli detach ID`.
 

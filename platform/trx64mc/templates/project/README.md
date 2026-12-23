@@ -35,15 +35,16 @@ The Standard starter has a build flow: `tools/build_local.sh` stages the project
 without the SDK.
 
 `standard.toml [stage]` is core-example's `cores/example/blocks.lock` at the same commit: the same 201 stage paths, each from the same
-bytes, and four more for the SD card block (`host/sd_port.vhd`, `sd_stream.vhd`, `sd_phy.vhd`, `sd_pins.xdc`: `host-platform/sd-fast`, T322 D5); two rows take a file of the Standard set instead of a component outside it (`host/hdmi_enc/hdmi.v`: the vc20 variant of
+bytes, and one more for the SD card block (`host/sd_port.vhd` of `host-platform/sd-slow`, T322 D5); two rows take a file of the Standard set instead of a component outside it (`host/hdmi_enc/hdmi.v`: the vc20 variant of
 large-core-host instead of reference-machines/ddt-mandelbrot; `vendor/icepi/ORIGIN.md`: the notice of hdmi-hdl-util instead of
 chipsets/chipset-c64). `[bindings]` are the needs of the 20 Standard components in kit-0.1.0 (foundation `157b13a`) that no component
 provides. Nothing here is fetched from core-example at run time.
 
 ## The SD card block (T322 D5)
 
-The Standard set takes `host-platform/sd-fast`, the streaming SD card port, as the default. The other block, `host-platform/sd-slow` (Gideon's byte block behind the
-same entity `sd_port`), is for a core that has no room for the engine (+600 LUT) or misses its timing with it. To move a project to sd-slow:
-`trx64mc-cli add host-platform/sd-slow --bind clock:sys_clk=local --bind pins:SD=local --bind clock:any=local --yes`, then `remove host-platform/sd-fast --confirm-unreferenced`, and in `cores/<id>/stage.toml`
-replace the four `host/sd_*` rows by `host/sd_port.vhd` of sd-slow. Nothing else changes: `ultimate_sys.vhd`, `gideon_vhdl.tcl` (it takes the files it finds) and `tools/large_core.tcl`
-(it reads `sd_pins.xdc` only if there is one) are the same for both.
+The Standard set takes `host-platform/sd-slow` (Gideon's byte block behind the entity `sd_port`) and stages its one file, `host/sd_port.vhd`; no `sd_pins.xdc`. A core that reads large files from the SD card
+and has the room and the timing for it takes `host-platform/sd-fast` (streaming engine, about +600 LUT, `sd_pins.xdc`). To move a project to sd-fast:
+`trx64mc-cli add host-platform/sd-fast --bind clock:sys_clk=local --bind pins:SD=local --bind bus:memory-port=local --bind clock:tick_1kHz=local --bind clock:any=local --yes`, then
+`remove host-platform/sd-slow --confirm-unreferenced`, and in `cores/<id>/stage.toml` point `host/sd_port.vhd` at sd-fast and add the rows `host/sd_stream.vhd`, `host/sd_phy.vhd`, `host/sd_pins.xdc`.
+Nothing else changes: `ultimate_sys.vhd`, `gideon_vhdl.tcl` (it takes the files it finds) and `tools/large_core.tcl` (it reads `sd_pins.xdc` only if there is one) are the same for both.
+If the timing fails with sd-fast, go back the same way.
