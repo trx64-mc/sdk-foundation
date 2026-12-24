@@ -445,6 +445,13 @@ def run(cmd, **kw):
     return r.stdout
 
 
+def drop_retired(base_blocks, where):
+    """a block an older SDK had and nothing needs any more is said and left out, not refused"""
+    for gone in [b for b in base_blocks if b in RETIRED_BASE_BLOCKS]:
+        print("app_build: %s: base_blocks names %s, which the base no longer has (%s): left out, the line can go" % (where, gone, RETIRED_BASE_BLOCKS[gone]))
+    return [b for b in base_blocks if b not in RETIRED_BASE_BLOCKS]
+
+
 def cmd_build(a):
     sdk, out = os.path.abspath(a["sdk"]), os.path.abspath(a["out"])
     tools = os.path.join(sdk, "tools")
@@ -458,9 +465,7 @@ def cmd_build(a):
     base_blocks = app.get("base_blocks", [])
     if not isinstance(base_blocks, list) or not all(isinstance(x, str) and IDENT.match(x) for x in base_blocks):
         raise BuildError("%s: [app] base_blocks is a list of block names of the base's TOML A" % a["toml-b"])
-    for gone in [b for b in base_blocks if b in RETIRED_BASE_BLOCKS]:      # a block an older SDK had and nothing needs any more: said, not refused
-        print("app_build: %s: base_blocks names %s, which the base no longer has (%s): left out, the line can go" % (a["toml-b"], gone, RETIRED_BASE_BLOCKS[gone]))
-    base_blocks = [b for b in base_blocks if b not in RETIRED_BASE_BLOCKS]
+    base_blocks = drop_retired(base_blocks, a["toml-b"])
     if base_blocks:
         merge_a(a, base_blocks, maps, out)
     else:

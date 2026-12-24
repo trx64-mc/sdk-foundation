@@ -199,6 +199,20 @@ class Split(unittest.TestCase):
         self.assertEqual(got, {"ops.cc", "descrec.cc", "diag.cc"})
 
 
+class RetiredBaseBlocks(unittest.TestCase):
+    def test_a_toml_b_of_sdk_0_7_may_still_name_partition(self):
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = A.drop_retired(["cart_regs", "partition", "audio_master"], "sdk.toml")
+        self.assertEqual(got, ["cart_regs", "audio_master"])
+        self.assertIn("base_blocks names partition", out.getvalue())
+        self.assertIn("left out", out.getvalue())
+
+    def test_a_block_that_is_not_retired_stays(self):
+        self.assertEqual(A.drop_retired(["cart_regs"], "sdk.toml"), ["cart_regs"])
+
+
 class CoreAppToml(unittest.TestCase):
     """V-4: a core's app is linked against its own TOML A and the blocks of the base's TOML A that its TOML B names (descrec.merge_toml_a). T336 S9: the core is diag, the only one of this tree (the VIC-20 was)."""
 

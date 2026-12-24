@@ -17,6 +17,15 @@ int main()
     RomResult res[2];
     char sum[300];
 
+    // the name of SDK 0.7: rom_roots[r] reads the same list as rom_roots_list()
+    {
+        const char *const *l = rom_roots_list();
+        int n = 0;
+        for (; l[n]; n++) CHECK_STR(rom_roots[n], l[n]);
+        CHECK(n > 0);
+        CHECK(rom_roots[n] == 0);
+    }
+
     // nothing anywhere: the message names the file and every root searched
     RomStatus st = rom_scan(&fs, "dummy800", specs, 2, res, sum, sizeof(sum));
     CHECK_EQ(st, ROM_MISSING);
