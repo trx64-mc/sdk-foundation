@@ -96,7 +96,7 @@ released = true
 headers = "b06c3e04388750757aded47aac3501f5d76aee67d854bd65317487944b888e7b"
 #
 # 4.6 (T358 D10, SDK 0.8.0): fsif.h: the exception of the flash guard for the host's /Flash/boot.cfg is gone, a file named lib_attempt below /flash is the one exception that a core in the
-# flash has (fs_flash_mark); no call table changes; U2A_BASE_MINOR 6. Unreleased: SDK 0.8.0 is not out; its hash follows until then (tools/sdk_api.py update).
+# flash has (fs_flash_mark); no call table changes; U2A_BASE_MINOR 6. Released with SDK 0.8.0: the hash is fixed.
 [[lock]]
 version = "4.6"
 released = true
