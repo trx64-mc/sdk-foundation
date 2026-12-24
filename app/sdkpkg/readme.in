@@ -164,6 +164,33 @@ for the core; the objects of every other source are in `lib/libtrxbase.a`, with 
 
 The example core is `example/app/`: `make app` in `example/` links it. The TOML A is `gateware/shared.toml`, the reference.
 
+## Blocks
+
+The base of an application is a kernel and blocks (T354, SDK 0.8.0). A block is a part of the base that an application gets only when it uses it: `freeze` (the menu over a running machine), `media` (the
+window drives, the sector units, the mounts kept across a restart, the configs), `saves` (what a game writes goes back to the user's file), `hotkeys`, `roms` (the ROM scan, the choice per role, a ROM set), `sound` (Volume and Tone), `ultimate_rest` (the Ultimate's REST routes, below),
+and for every core `start`, `coreloop` and `install`. A host takes none of the core's blocks. `libs/blocks.toml` lists them, with what makes the build take each.
+
+- The build chooses them, you name none. `tools/app_build.py build` reads the record, the TOML A and the sources of the core and its libraries and writes `sdkblocks.txt` into the output directory: one line per block taken
+  with its reasons (`media: the record has [mount]; the record has [media]`, `hotkeys: vc20.cc includes hotkeys.h`, `media: amiga.cc names "window.mount"`), and the blocks it did not take. A block is taken by a table of the
+  record, by an operation or state name that starts with a prefix the block owns (in the record, or as a string literal in the C++ of the core or its libraries: not in a comment, not in an `#include` line), by a driver of the TOML A
+  (`sound`: `audio_master`) or by a source that includes one of its headers (the file the include resolves to counts, a core's own `ui.h` is not the block's).
+- A refusal says what and where: `<where>: the operation "window.eject" needs the block "media", which this application does not have` (a row of the record names what only an absent block registers);
+  `block 'hotkeys' is not for an application of kind "host" ...: hostui.cc includes hotkeys.h`; `the source volume.cc of library mine has the file stem of the source of block sound: the objects are named by stem and would shadow each other (rename it)`
+  (the objects are named by stem: rename the file). `tools/libtab.py mapcheck` checks the link map against the choice: every source of a block taken is in the link, no source of a block not taken is.
+- A core without a block has none of its rows and operations: a remote call of an operation of an absent block answers "no such operation". A core without `[freeze]` in its record has no machine to hold: its menu opens
+  over a machine that keeps running, the status chip and the session box say RUNNING, and the sound is not muted.
+- The Ultimate's REST routes are the block `ultimate_rest` (SDK 0.8.0, issue 505): the alias rows (`machine:`, `runners:`, `drives/`, `streams/`, `configs/`), `GET /v1/version`, `GET /v1/drives`, `GET` and `POST /v1/machine:input` and the
+  `apps` rows (`api.md` 5.7). Every core has them by default, as before. A core that does not want them sets `no_ultimate_rest = true` in `[core]` of its `desc.toml`: the block is not linked (no `ultimate_rest` line in
+  `sdkblocks.txt`), each of these paths answers 404 `No such route` like any path nobody knows, and `GET /v1/info` says `"ultimate_rest":false` (the member is missing when the routes are there). `/v1/ui`, `ops`, `state`,
+  `events`, `report`, `info` and the WebSocket stay, and so do the operations the rows call (`machine.warm_reset`, `drive.mount`, `prg.run`, ...): the menu, the RPC and the command interface reach them by name. The keys and
+  joystick calls of a library (`api->io->keys_*`, `joy_*`, 4.15.20) work with and without the block. A reset by any way (the menu, a hotkey, the RPC, the command interface, REST) lets go of what REST and a library hold on keys,
+  joystick lines and the mouse, at the operation `machine.warm_reset` or `machine.cold_reset` itself.
+- What moved out of the kernel with the cut, and what to use: `Engines::win` and `Engines::sec` (the window drives, the sector units) are `win_all()` and `sec_all()` (`winslot.h`, `sectors.h`); `Engines::rs` (the ROM set) is `romset_state()`
+  (`romset.h`); `rom_scan_chosen`, `rom_choice_note`, `rom_choice_list`, `rom_choice_warning`, `boot_rom_generation`, `boot_rom_choice_changed`, `boot_put_roms` and `boot_put_builtin_rom` are declared in `bootroms.h` under the same names
+  (`boot.h` no longer includes `romfind.h`). `engines.h` no longer includes `winslot.h`, `sectors.h`, `romset.h`, `rawkeys.h` and `writeback.h` (it gives `hkapi.h`, `wbwhy.h`, `kickstart.h` and `romsetspec.h`) and `descrec.h` no
+  longer includes `hotkeys.h`, `winslot.h`, `sectors.h` and `rawkeys.h` (it includes the record types `hkrec.h`, `winrec.h`, `secrec.h`): a source that used a function of one of them includes its header itself, which also
+  tells the build that the core uses the block.
+
 ## The menu simulator
 
 `bin/menusim --desc example/app/desc.toml` opens the menu of a core on this machine, in a window, from its description: the identity (`[core]`), the tabs, the nodes, the settings and
@@ -309,6 +336,15 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.8.0 (base API 4.6)
+
+The base is cut into a kernel and blocks (T354, "Blocks" above). The base API is 4.6 (T358 D10): no call table changed; `fsif.h` has one rule less and one more (a core writes no `/Flash/boot.cfg` any more; the crash guard's mark is the file `lib_attempt` in the core's own folder, in the flash only for a core whose `.cor` lies there, `api.md` 4.4.3). A library built against 4.5 loads and runs unchanged. An application links only the blocks it uses, so a core that has no
+freeze, no media, no ROMs or no hotkeys carries none of their code; the build writes the choice with its reasons to `sdkblocks.txt`. What a core's library may have to change: a read of `Engines::win`, `Engines::sec`
+or `Engines::rs`, and an include that came through `engines.h`, `boot.h` or `descrec.h` (the list is in "Blocks"). A core without `[freeze]` shows RUNNING, not FROZEN, under its open menu.
+
+New in 0.8.0: `no_ultimate_rest = true` in `[core]` of a core's `desc.toml` leaves the Ultimate's REST routes out of the image (the block `ultimate_rest`, "Blocks" above). Without the flag nothing changes: the same routes
+answer the same bytes. A reset by any way now lets go of the keys, joystick lines and mouse buttons that REST or a library holds (before, only the REST aliases `machine:reset` and `:reboot` did).
+
 ## What is new in 0.7.5 (base API 4.5)
 
 The drive library `cbm1541` knows which of the three drives runs (T332 of TRX64U MultiCore). For a gateware with all three (`cbm_drive_l2`):
@@ -383,7 +419,7 @@ The base API is 4.4 (4.3 is released with SDK 0.6.6 and 0.6.7 and stays as it wa
 A fix and the power rows of T305; the base API stays 4.1.
 
 - **RUN/STOP in the dialog `ROM files` no longer locks the libraries out.** The way back to the host before a start finished left the crash
-  guard's counter (`lib_attempt=1` in the host's `boot.cfg`) set, so every later start skipped the libraries and then stopped on an operation
+  guard's counter (`lib_attempt=1` in the host's `boot.cfg`, until 0.8.0) set, so every later start skipped the libraries and then stopped on an operation
   of a skipped library ("no operation"). The way back now clears the counter; a start message of a start whose libraries were skipped says so.
 - **Power cycle and Power off of every core (`api.md` 4.16.4.5, 6.15.1a).** The base registers the operations `board.power_cycle` and `board.power_off`: the ESP32 control
   module has to answer first, the mounted media are written back, then the board is switched off and on, or off. F8 System > Actions has both rows after `Return to host menu`,
