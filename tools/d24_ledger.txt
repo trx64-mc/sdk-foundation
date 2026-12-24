@@ -52,4 +52,5 @@ ids uicore/uic_svc.cc null 1
 # t233-cpc-fdc merged into main 2026-11-18 (e6f960c1f): T92 D-17a/D-17b's exception (+2, Alex 2026-11-16/17) folded into the file line above.
 exception coreapp/cores/c64_cart.cc +192 T228-R20 (Alex 2026-11-18: "repair. It has to work if it is there")
 exception coreapp/cores/c64_cart.h +9 T228-R20 (Alex 2026-11-18: "repair. It has to work if it is there")
-exception coreapp/cores/cbm1541.cc +1 T170-D11 (Alex 2026-12-06: "that belongs in the SDK anyway, it makes sense for other machines too"; the drive library's `hw.drive_a` state)
+exception coreapp/cores/cbm1541.cc +8 T332-D3 (Alex 2026-12-21: "Exactly. 1. The machine sets it at first, and otherwise the medium."; the drive library's model Auto; one of the 8 lines is T170-D11's `hw.drive_a` state, Alex 2026-12-06)
+exception coreapp/cores/cbm1541_desc.h +24 T332-D3 (Alex 2026-12-21, the same; the row Drive model and its values)

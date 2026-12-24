@@ -265,10 +265,11 @@ int main()
         setloc_set_pointer(SETM_FLASH, false, 0);
         CHECK(setloc_protect_secrets(fm, &bad) == 0);
         for (SetFile sf : secrets) { CHECK(fm->is_private_path(SetPath(sf).path) && !strncmp(SetPath(sf).path, "/Flash/trx/", 11)); }
-        // a medium that is not there: no path, nothing registered, nothing refused
+        // a medium that is not there: no path, nothing registered, nothing refused; the name rule still hides a secret in any folder trx (a card with the same serial, another board's card)
         fm->set_private_file(0);
         setloc_set_pointer(SETM_SD, true, 0x1234);
-        CHECK(setloc_protect_secrets(fm, &bad) == 0 && !fm->is_private_path("/SD/trx/tls.sessions") && !fm->is_private_path("/?no-medium/tls.sessions"));
+        CHECK(setloc_protect_secrets(fm, &bad) == 0 && fm->is_private_path("/SD/trx/tls.sessions") && fm->is_private_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_private_path("/SD/MultiCore/trx/netdrives.pw"));
+        CHECK(!fm->is_private_path("/?no-medium/tls.sessions") && !fm->is_private_path("/SD/trx/host.cfg") && !fm->is_private_path("/SD/xtrx/ui.token") && !fm->is_private_path("/SD/cores/vc20/ui.token") && !fm->is_private_path("/SD/trx/my ui.token"));
         // the longest folder the pointer can name (SETLOC_FOLDER_MAX - 1 characters) on the longest volume name: every secret path still fits the list whole
         {
             static char longf[SETLOC_FOLDER_MAX];

@@ -563,7 +563,7 @@ FRESULT FileManager::get_directory(Path *p, IndexedList<FileInfo *> &target, con
                 break;
             if ((info.lfname[0] == '.') || (info.attrib & AM_HID))
                 continue; // skip files to be hidden.
-            if (private_files[0][0]) {  // T352 D3: a private file is not in any listing
+            if (private_files[0][0] || private_rule) {  // T352 D3: a private file is not in any listing
                 mstring one(p->get_path());
                 if (one.length() == 0 || one.c_str()[one.length() - 1] != '/') {
                     one += "/";
@@ -775,6 +775,9 @@ bool FileManager::set_private_file(const char *path)
 
 bool FileManager::is_private_name(const char *p, size_t n)
 {
+    if (private_rule && private_rule(p, n)) {
+        return true;
+    }
     for (int i = 0; i < FM_PRIVATE_MAX; i++) {
         if (private_files[i][0] && n == strlen(private_files[i]) && !strncasecmp(p, private_files[i], n)) {
             return true;
@@ -785,7 +788,7 @@ bool FileManager::is_private_name(const char *p, size_t n)
 
 bool FileManager::is_private(PathInfo &pi)
 {
-    if (!private_files[0][0]) {
+    if (!private_files[0][0] && !private_rule) {
         return false;
     }
     const char *p = pi.workPath.get_path();      // "/dir/name/": a Path keeps a slash at its end

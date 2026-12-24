@@ -167,6 +167,7 @@ class FileManager
 	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false);
     // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions, the API token): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
     char private_files[FM_PRIVATE_MAX][FM_PRIVATE_PATH];
+    bool (*private_rule)(const char *p, size_t n) = 0;      // beside the list: a rule over the path (set_private_rule)
     bool is_private(PathInfo &pi);
     bool is_private_name(const char *p, size_t n);          // p: a path with no slash at its end, n its length
 	FRESULT rename_impl(PathInfo &from, PathInfo &to);
@@ -355,6 +356,9 @@ public:
     // FM_PRIVATE_PATH - 1 or the list is full; nothing is cut and nothing is added then (a name cut short would protect another file than the secret). set_private_file replaces the list by one path.
     bool set_private_file(const char *path);
     bool add_private_file(const char *path);
+    // A path (n characters, no slash at its end) for which the rule says true is private as well, wherever it lies: for files whose place is not known at the time (T358: the secrets of a
+    // settings folder on a card that is not, or not certainly, this board's). Kept when the list is cleared; null: no rule.
+    void set_private_rule(bool (*rule)(const char *p, size_t n)) { private_rule = rule; }
     bool is_private_path(const char *path);
     FRESULT fopen_private(const char *path, uint8_t flags, File **);
     FRESULT fstat_private(const char *path, FileInfo &info);
