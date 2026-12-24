@@ -22,6 +22,9 @@ uint32_t hostreport_fattime(bool *valid);
 // T203: writes the start log's block (startfile.h) to STARTFILE_DIR on the SD card; false when nothing could be written (no SD card, read-only).
 bool hostreport_startlog_store(const char *app, const char *built);
 
+// T322: the SD driver's counters for the report ("SD counters" line); the firmware registers sd_stats_text once, a bench registers nothing.
+void hostreport_set_sd_stats(int (*fn)(char *out, int cap));
+
 // What the board calls itself (getProductString); hostlog.cc, which only the firmware links, as a bench brings its own.
 const char *hostreport_board(void);
 

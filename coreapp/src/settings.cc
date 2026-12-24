@@ -3,6 +3,7 @@
 #include "cfgfile.h"
 #include "picture.h"
 #include "hostshare.h"
+#include "setloc_corefs.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -757,7 +758,8 @@ void HostCfgLayer::read(const char *store)
     if (!text) {
         return;
     }
-    int got = fs_->load(HOSTSHARE_CFG_PATH, text, HOSTSHARE_CFG_MAX);
+    SetIoCoreFs io(fs_);
+    int got = setloc_load(io, SETF_HOST_CFG, text, HOSTSHARE_CFG_MAX);
     if (got > 0) {
         cfgfile_parse(text, got, on_item, this);
     }

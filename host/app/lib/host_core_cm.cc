@@ -76,7 +76,7 @@ void lines_build(void)
     } else if (g_rep.incomplete) {
         cm_add(HCT_BAD, "A folder was too large to read: delete is off.");
     }
-    cm_add(HCT_HOST, "Cores (%s)", g_rep.ncores ? "folder beside the .cor, its ROM files, its saves" : "none found in cores/ of any medium");
+    cm_add(HCT_HOST, "Cores (%s)", g_rep.ncores ? "folder beside the .cor, its ROM files, its saves" : "none found in the cores folder of any medium");
     for (int i = 0; i < g_rep.ncores; i++) {
         const CmCore &c = g_rep.core[i];
         char rom[100], f[24];
@@ -269,6 +269,7 @@ struct ProgressFs : CmFs {
     CmFs &in;
     const HcCmEnv &env;
     ProgressFs(CmFs &i, const HcCmEnv &e) : in(i), env(e) { }
+    bool dir_exists(const char *d) { return in.dir_exists(d); }
     int list(const char *dir, CmEntry *out, int max) { return in.list(dir, out, max); }
     bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
@@ -330,9 +331,9 @@ static void key_inner(const HcCmEnv &e, int act)
         n.cm_top = n.cm_top < maxtop ? n.cm_top + 1 : maxtop;
         return;
     }
-    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {              // T296: a page of the lines (the page has a window and no cursor: the window moves by the rows it shows)
-        int rows = hc_nav_cores_rows() > 0 ? hc_nav_cores_rows() : 1;
-        n.cm_top = act == HCA_LIST_PAGE_DOWN ? (n.cm_top + rows < maxtop ? n.cm_top + rows : maxtop) : (n.cm_top > rows ? n.cm_top - rows : 0);
+    if (hc_page_dir(act)) {                                                  // T296: a page of the lines (the page has a window and no cursor: the window moves by the rows it shows); T348: a jump is HC_JUMP_PAGES of them
+        const int rows = (hc_nav_cores_rows() > 0 ? hc_nav_cores_rows() : 1) * hc_page_n(act);
+        n.cm_top = hc_page_dir(act) > 0 ? (n.cm_top + rows < maxtop ? n.cm_top + rows : maxtop) : (n.cm_top > rows ? n.cm_top - rows : 0);
         return;
     }
     if (n.cm_mode == HCM_LIST) {

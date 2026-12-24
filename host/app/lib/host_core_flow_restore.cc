@@ -228,6 +228,7 @@ private:
     uint32_t t0, ms;
     HcPage pg;
     RestartSub rsub;
+    UnlockSub usub;
     int k;
 };
 
@@ -236,6 +237,18 @@ private:
 bool RestoreJob::run()
 {
     HJ_BEGIN();
+    if (env.flash_locked && env.flash_locked(env.ctx)) {       // #499: the same question as the update's, before the file is opened
+        usub.begin(env, false);
+        HJ_SUB(usub);
+        return finish(false);
+    }
+    if (env.flash_ask_once && env.flash_ask_once(env.ctx)) {   // #499: the setting is on, the chip is open: no firmware restore without asking
+        usub.begin(env, true);
+        HJ_SUB(usub);
+        if (!usub.went) {
+            return finish(false);
+        }
+    }
     snprintf(file, sizeof(file), "%s", base_of(path));
     snprintf(title, sizeof(title), "Cannot restore %s", file);
     known = 0;

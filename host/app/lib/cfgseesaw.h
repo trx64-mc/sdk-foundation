@@ -24,8 +24,9 @@ class Flash;
 #define CS_TMP        "flash_config.tmp"            // the new file is written here, read back, and only then takes the name (S6)
 #define CS_FW_FILE    ".settings.bin"               // D4: "<dir>/<name>.cfw" -> "<dir>/<name>.cfw.settings.bin"
 #define CS_FW_TMP     ".settings.tmp"
-#define CS_REC_DIR    "/Flash/trx"
-#define CS_REC_PATH   CS_REC_DIR "/seesaw.state"    // "last=<path of the firmware file>\n": the stock firmware that started last; absent = none
+#include "setloc.h"
+#define CS_REC_DIR    SetPath(SETF_SEESAW_STATE).dir                 // T358: where it lies is the settings block's (setloc.h)
+#define CS_REC_PATH   setloc_cpath(SETF_SEESAW_STATE)    // "last=<path of the firmware file>\n": the stock firmware that started last; absent = none
 #define CS_PATH_MAX   200                           // a path this long or longer is no record (cs_rec_load) and is not written as one (cs_rec_save)
 
 // The settings file of a stock firmware: "<core folder>/settings/flash_config.bin" for a .cor, "<dir>/<name>.<ext>.settings.bin" for a .cfw/.ue2 (D4). false for a

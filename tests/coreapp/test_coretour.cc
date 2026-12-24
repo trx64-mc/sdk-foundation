@@ -48,6 +48,7 @@ struct Rig {
         memset(&c, 0, sizeof(c));
         c.desc = &testcore::desc; c.io = &io; c.fs = &fs;
         snprintf(c.cor_path, sizeof(c.cor_path), "%s", cor);
+        c.cor_file = core_file_from_cor;
         snprintf(c.settings_path, sizeof(c.settings_path), "/usb0/cores/test/test.cfg");
         OpRegistry *reg = ops_of(&c);
         reg->contributor("t");
@@ -191,6 +192,7 @@ int main(int argc, char **argv)
         c.desc = &testcore::desc;
         c.fs = &fs;
         snprintf(c.cor_path, sizeof(c.cor_path), "/usb0/cores/test.cor");
+        c.cor_file = core_file_from_cor;
         static TourFlow f;
         char why[120];
         const char *from = "";

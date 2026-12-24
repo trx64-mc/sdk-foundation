@@ -100,7 +100,7 @@ static inline bool joymenu_keyboard_only(bool f8_on, bool test_allows) { return 
 // reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1", and (T287) "joymenu=0|1" - a reader that does not know a line skips it.
 #define STARTFILE_NAME "trx64-start.txt"
 #define STARTFILE_MAX  (HANDOVER_PATH_MAX + 96)
-bool startfile_path(const char *cor_path, char *out, int outlen);                 // "/SD/cores/x.cor" -> "/SD/trx64-start.txt"; false for a path with no medium
+bool startfile_path(const char *cor_path, char *out, int outlen);                 // "/SD/cores/x.cor" or "/SD/MultiCore/cores/x.cor" -> "/SD/trx64-start.txt" (the root of the medium); false for a path with no medium
 int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu = false);   // the text; its length, 0 when it does not fit
 // False for text that is not this file (other first line, no cor=, a config over HANDOVER_CONFIG_MAX characters).
 bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu = 0);

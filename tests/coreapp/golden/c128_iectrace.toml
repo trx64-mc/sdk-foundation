@@ -1,0 +1,75 @@
+# Frozen block (T336 S9): the C128 left this tree (github.com/trx64-mc/c128); this is the block `iectrace` of its cores/c128/app/gateware.toml, the source of the offsets of
+# coreapp/src/iectrace.cc that tools/test_descrec.py (IecTracePage) holds equal. Change it only with that test.
+
+[[block]]
+name = "iectrace"
+module = "c128_iectrace"
+owner = "core"
+address = 0x101AF000
+size = 0x38
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "version"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "depth_log2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "tick_hz"
+  offset = 0x8
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x10
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "ev_total"
+  offset = 0x14
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "live"
+  offset = 0x18
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cnt_atn"
+  offset = 0x20
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_clk"
+  offset = 0x24
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_data"
+  offset = 0x28
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_srq"
+  offset = 0x2C
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "rd_idx"
+  offset = 0x30
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "rd_data"
+  offset = 0x34
+  width = 32
+  dir = "r"
+# 0x10020000: the drive of the core (Gideon's mm_drive, c128_drive_l2 behind drv_io_*): the 1541, the 1571 or the 1581 as the app selects (T170 D8), with the shipped maps cbm1541 (the 1541 and the parameter RAM) and wd177x (the 1581's controller)

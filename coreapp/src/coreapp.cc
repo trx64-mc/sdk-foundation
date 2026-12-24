@@ -1,6 +1,7 @@
 // The core-application blueprint (T93): the program that runs after the host app has loaded a core from a .cor bundle.
 // One image for every core with a descriptor (D14); the descriptor is chosen at run time from the core's ID block (D4).
 // FreeRTOS, USB, SD, FatFS, the file system layer, lwIP and FTP are Gideon's GPL firmware (host-app/PROVENANCE.md).
+#include "netdrive_store.h"
 #include <stdio.h>
 #include <string.h>
 #include "FreeRTOS.h"
@@ -21,6 +22,7 @@
 #include "board.h"
 #include "fsif.h"
 #include "fm_fs.h"
+#include "fm_setio.h"
 #include "bundle.h"
 #include "libtab.h"
 #include "run.h"
@@ -97,6 +99,15 @@ static void app_task(void *)
     coreapp_run(desc, hp, &board);                // never returns
 }
 
+static void usb_up_once(void)
+{
+    static bool up;
+    if (!up) {
+        up = true;
+        usb2.initHardware();
+    }
+}
+
 extern "C" void ultimate_main(void *a)
 {
     hw_read_id((uint8_t *)raw_id);                // before the init functions: the RTC asks trx_io_caps() there, which would cache "no block" for an ID other than TRX2
@@ -120,7 +131,10 @@ extern "C" void ultimate_main(void *a)
     puts("Executing init functions.");
     InitFunction :: executeAll();
     STARTLOG("phase init functions done");
-    usb2.initHardware();
+    fm_setloc_set_usb_up(usb_up_once);
+    fm_setloc_ensure();                 // T358: the settings pointer is read before the first settings file; a pointer that names a stick brings the USB hardware up first
+    netdrive_start();                   // T352: the network drives of /Flash/trx/netdrives.cfg become drives of the file manager (nothing is contacted yet)
+    usb_up_once();
     STARTLOG("phase USB hardware initialised (the USB task enumerates in the background)");
     board = board_detect(hw_board_probe());
     printf("[core] board: %s (%s)\n", board_name(board), board.why);

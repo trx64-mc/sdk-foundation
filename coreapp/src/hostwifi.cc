@@ -2,6 +2,7 @@
 #include "cfgfile.h"
 #include "config.h"
 #include "fsif.h"
+#include "setloc_corefs.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -62,15 +63,17 @@ int hostwifi_load(CoreFs *fs)
         printf("[wifi] host settings: no WiFi store, defaults stay\n");
         return -1;
     }
-    int n = fs->load(HOSTWIFI_FILE, text, HOSTWIFI_MAX);
+    SetIoCoreFs io(fs);
+    const SetPath where(SETF_HOST_CFG);
+    int n = setloc_load(io, SETF_HOST_CFG, text, HOSTWIFI_MAX);
     if (n <= 0) {
-        printf("[wifi] host settings: %s cannot be read, defaults stay (DHCP)\n", HOSTWIFI_FILE);
+        printf("[wifi] host settings: %s cannot be read, defaults stay (DHCP)\n", where.path);
         return -1;
     }
     int k = hostwifi_apply(s, text, n);
     if (k > 0) {
         s->effectuate();
     }
-    printf("[wifi] host settings: %d value(s) taken over from %s (%s)\n", k, HOSTWIFI_FILE, k > 0 ? "host" : "defaults");
+    printf("[wifi] host settings: %d value(s) taken over from %s (%s)\n", k, where.path, k > 0 ? "host" : "defaults");
     return k;
 }

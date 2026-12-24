@@ -1,6 +1,8 @@
 #include "legacy.h"
 #include "stageguard.h"
 #include "legacyhave.h"
+#include "corecopy.h"
+#include "legacy_bar.h"
 #include "handover.h"
 #include "fatwalk.h"
 #include "hostfs.h"
@@ -13,6 +15,7 @@
 #include "flashhealth_board.h"
 #include "flashfw.h"
 #include "espreboot.h"
+#include "sd_card.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "itu.h"
@@ -36,7 +39,6 @@ extern "C" void get_current_time(int &wd, int &year, int &month, int &day, int &
 #define HOST_WIFI_FLOWCTRL  (*(volatile uint8_t *)(WIFI_UART_BASE + 0x03))   // dma_uart.h flowctrl; bit 7 = soft_reset (uart_dma.vhd c_uart_flowctrl)
 
 #define LEGACY_PATH      LEGACY_DIR "/" LEGACY_FILE
-#define LEGACY_STAMP_PATH LEGACY_DIR "/" LEGACY_STAMP
 #define LEGACY_APP_PATH  LEGACY_DIR "/" LEGACY_APP_FILE
 #define LEGACY_CHUNK     32768u
 #define TRAMP_SEQ_OFFSET 0x200u         // the ICAP bytes wait in DDR2 this far behind the trampoline code
@@ -68,6 +70,9 @@ static int report(core_progress_t cb, void *ctx, int step, int pct, const char *
     return cb ? cb(step, pct, msg, ctx) : 0;
 }
 
+// T356 D2: the one bar of a copy (legacy_bar.h) counts what is read from the SD card and written to the flash drive, equal weight per byte (T356 section 5).
+static LegacyBar g_bar;
+
 enum Scratch { SC_OK, SC_MISSING, SC_FRAGMENTED, SC_CHAIN, SC_ERROR };
 
 // Where does the flash file lie? It must have the length `len` and be one run of clusters; sets *faddr then. Reads the directory entry and the FAT chain, never the file's data.
@@ -80,7 +85,7 @@ static Scratch locate_file(FlashVol &fv, const FatGeo &geo, const char *name, ui
     }
     uint32_t size = f->get_size32(), first = f->get_inode();
     fm->fclose(f);
-    if (size < len) {                                            // T327 D1: a slot is larger than the content; its real length is the stamp's
+    if (size < len) {                                            // T327 D1: a slot is larger than the content; its real length is the record's
         return SC_MISSING;
     }
     uint32_t vol_off = 0;
@@ -97,7 +102,6 @@ static Scratch locate_file(FlashVol &fv, const FatGeo &geo, const char *name, ui
     return SC_OK;
 }
 
-static void stamp_remove(void);
 // T290 review S1: the fast-start record points at the bitstream copy and the application file; it is cleared before the first flash write of a stage
 // (a power cut in between must not leave a record over changed files). Cleared once per stage, only when something is about to be written.
 static bool g_fast_dropped;
@@ -108,36 +112,36 @@ static void fast_drop(void)
         legacy_fast_clear();
     }
 }
-// Writes the RAM copy into the flash file (nothing is compared before, nothing read back after; T297 D14). T327 D1: the file is a SLOT: a run of clusters reserved once (f_expand) that
-// every start writes over in place; the file keeps the slot's size and the stamp names the real lengths. Only a missing or too small file is made again, reserved in one run.
+// Writes the RAM copy into the flash file (nothing is compared before, nothing read back after; T297 D14). T358: a slot that exists is written by sector without FatFS (fh_write_slot). T327 D1: the file is a SLOT: a run of clusters reserved once (f_expand) that
+// every start writes over in place; the file keeps the slot's size and the record names the real lengths. Only a missing or too small file is made again, reserved in one run.
 struct WriteProg {
     core_progress_t cb;
     void *ctx;
     const char *msg;
+    int phase;                   // T356: LB_WRITE_BIT or LB_WRITE_APP of g_bar
 };
 
 static int write_prog(void *c, uint32_t done, uint32_t total)
 {
     WriteProg *w = (WriteProg *)c;
-    report(w->cb, w->ctx, STEP_STAGE, (int)((uint64_t)done * 100 / total), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
+    (void)total;
+    if (!done) {
+        return 0;                                                // a write that failed reports 0 (fh_write_slot): the bar does not fall back for it, the start ends with the reason
+    }
+    report(w->cb, w->ctx, STEP_STAGE, g_bar.pct(w->phase, done), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
     return 0;
 }
 
-static bool write_file(const FatGeo &geo, const char *name, const char *path, bool drop_stamp, const uint8_t *bit, uint32_t len, const char *msg, const char **why, core_progress_t cb, void *ctx)
+static bool write_file(const FatGeo &geo, const char *name, const uint8_t *bit, uint32_t len, const char *msg, const char **why, core_progress_t cb, void *ctx, int bar_phase)
 {
     static char no_run[192];
-    (void)path;
-    fast_drop();
-    if (drop_stamp) {
-        stamp_remove();                                          // T135 D10: a half-written file must not keep a stamp that names it complete
-    }
     FhConfig fc = FH_DEFAULT_CONFIG;
     fc.bit_clusters = fh_board_bit_clusters();                   // D6: the slot follows the FPGA (935 clusters on a 100T)
     fc.app_clusters = fh_board_app_clusters();
     const bool is_bit = !strcmp(name, LEGACY_FILE);
     char vpath[48];
     snprintf(vpath, sizeof(vpath), "/legacy/%s", name);
-    WriteProg wp = { cb, ctx, msg };
+    WriteProg wp = { cb, ctx, msg, bar_phase };
     bool nr = false;
     const char *w = "";
     if (!fh_board_write_slot(vpath, (is_bit ? fc.bit_clusters : fc.app_clusters) * geo.csize, bit, len, write_prog, &wp, &nr, &w)) {
@@ -154,52 +158,11 @@ static bool write_file(const FatGeo &geo, const char *name, const char *path, bo
 }
 
 
-static void stamp_remove(void)
-{
-    fast_drop();
-    FileManager :: getFileManager()->delete_file(LEGACY_STAMP_PATH);
-}
-
-// The stamp file as bytes (false: none). T297: read whole; lh_stamp_parse decides what it says.
-static bool stamp_read_file(char *buf, uint32_t max, uint32_t *n)
-{
-    FileManager *fm = FileManager :: getFileManager();
-    File *f = NULL;
-    if (fm->fopen(LEGACY_DIR, LEGACY_STAMP, FA_READ, &f) != FR_OK || !f) {
-        return false;
-    }
-    uint32_t size = f->get_size32(), tr = 0;
-    bool ok = size > 0 && size <= max && f->read(buf, size, &tr) == FR_OK && tr == size;
-    fm->fclose(f);
-    if (ok) {
-        *n = size;
-    }
-    return ok;
-}
-
-// The stamp is the last write of a copy: the identity and the application's length (lh_stamp_build).
-static bool stamp_write(const char *line, int len)
-{
-    FileManager *fm = FileManager :: getFileManager();
-    stamp_remove();
-    File *f = NULL;
-    if (fm->fopen(LEGACY_DIR, LEGACY_STAMP, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
-        return false;
-    }
-    uint32_t tr = 0;
-    bool ok = len > 0 && f->write(line, (uint32_t)len, &tr) == FR_OK && tr == (uint32_t)len;
-    fm->fclose(f);
-    if (!ok) {
-        stamp_remove();
-    }
-    return ok;
-}
-
 // Progress and staging for sv_read: the share of the VERIFY bar a part takes, and (the application) the staging under the map.
 struct StageCtx {
     core_progress_t cb;
     void *ctx;
-    int base, span;
+    int phase;                   // T356 D2: the phase of g_bar this read counts in (LB_READ_BIT, LB_READ_APP), or -1: the read stands alone, its own bytes are the bar (legacy_restage_app)
     uint32_t total;
     const CfwInfo *ci;           // set for the application: every chunk is padded to 128 bytes and permuted into the staging area
     int step;                    // the panel's step and the line of text its one row shows (T297 D12)
@@ -214,7 +177,7 @@ static int stage_sink(void *vc, uint32_t done, uint8_t *buf, uint32_t n)
         memset(buf + n, 0, padded - n);                          // the last 128-byte block is whole, its tail zero
         cfw_stage_copy(c->ci->map, (void *)STAGE_APP_ADDR, done, buf, padded);
     }
-    return report(c->cb, c->ctx, c->step, c->base + (int)((uint64_t)(done + n) * c->span / c->total), c->msg);
+    return report(c->cb, c->ctx, c->step, c->phase < 0 ? (int)((uint64_t)(done + n) * 100 / c->total) : g_bar.pct(c->phase, done + n), c->msg);
 }
 
 static const char *sv_why(sv_result_t r, bool app)
@@ -244,58 +207,11 @@ static uint8_t *patched(const CfwInfo &ci, uint8_t *bit)
     return bit;
 }
 
-// T297 D3: is this core in the flash drive already? The glue between legacyhave.cc (the decision) and the flash drive.
-struct HaveCtx {
-    FlashVol *fv;
-    const FatGeo *geo;
-};
-
-static bool have_stamp_read(void *, char *buf, uint32_t max, uint32_t *n)
-{
-    return stamp_read_file(buf, max, n);
-}
-
-static bool have_file_info(void *, int which, uint32_t *size, uint32_t *first)
-{
-    FileManager *fm = FileManager :: getFileManager();
-    File *f = NULL;
-    if (fm->fopen(LEGACY_DIR, which ? LEGACY_APP_FILE : LEGACY_FILE, FA_READ, &f) != FR_OK || !f) {
-        return false;
-    }
-    *size = f->get_size32();
-    *first = f->get_inode();
-    fm->fclose(f);
-    return true;
-}
-
-static int have_contiguous(void *c, uint32_t first, uint32_t size, uint32_t *addr)
-{
-    HaveCtx *h = (HaveCtx *)c;
-    uint32_t off = 0;
-    fat_result_t r = fat_contiguous(h->geo, flash_rd, h->fv, first, size, &off);
-    if (r == FAT_ERR_IO) {
-        return -1;
-    }
-    if (r != FAT_OK) {
-        printf("[host] legacy: a flash file is not one run of clusters (%s)\n", fat_result_str(r));
-        return 1;
-    }
-    *addr = h->fv->start + off;
-    return 0;
-}
-
-static LhResult legacy_flash_have(FlashVol &fv, const FatGeo &geo, const char *ident, uint32_t bit_len, uint32_t stage_len, LhFound *found)
-{
-    HaveCtx h = { &fv, &geo };
-    LhIo io = { &h, have_stamp_read, have_file_info, have_contiguous };
-    return lh_decide(io, ident, bit_len, stage_len, found);
-}
-
 // The application, permuted into the staging area under the map (D3). from `s` at off/len, read once; sha: its SHA-256 to check it against, or NULL (not hashed: T297 D14).
-static bool stage_app(const CfwInfo &ci, CorSource &s, uint32_t off, uint32_t len, const char *sha, const char *lpath, int base, int span, core_progress_t cb, void *ctx,
+static bool stage_app(const CfwInfo &ci, CorSource &s, uint32_t off, uint32_t len, const char *sha, const char *lpath, int phase, core_progress_t cb, void *ctx,
                       const char **why, int step = STEP_VERIFY, const char *msg = "Reading the core from the SD card...")
 {
-    StageCtx sc_app = { cb, ctx, base, span, len, &ci, step, msg };
+    StageCtx sc_app = { cb, ctx, phase, len, &ci, step, msg };
     SvJob ja = { off, len, NULL, chunk, sizeof(chunk), sha, false, stage_sink, &sc_app, 3, 1, "application", lpath };
     sv_result_t sr = sv_read(s, ja);
     if (sr != SV_OK) {
@@ -342,7 +258,7 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
 {
     if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that rewrites the drive takes minutes)
-        report(cb, ctx, STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)");
+        report(cb, ctx, STEP_VERIFY, PROGRESS_NONE, "Waiting for the flash drive (its check runs)");
     }
     FdriveHold hold("a large core start");          // T327: one writer of the flash drive at a time (the boot check, the recovery copy, the F8 actions wait or refuse)
     if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy. Asked after the lock is ours (fix check, B4): a boot check that was
@@ -361,7 +277,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         *why = "internal error: the hand-over code is larger than its slot";
         return false;
     }
-    if (report(cb, ctx, STEP_VERIFY, 0)) {
+    if (report(cb, ctx, STEP_VERIFY, PROGRESS_NONE)) {
         *why = CORE_ABORTED;
         return false;
     }
@@ -427,45 +343,57 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             fmtime = 0;
         }
     }
-    // T297 D16: an own large core whose application comes from the SD card ([Start] Core program = SD card): only the bitstream goes into the flash, the stamp names
+    // T297 D16: an own large core whose application comes from the SD card ([Start] Core program = SD card): only the bitstream goes into the flash, the record names
     // the bitstream alone ("app len 0"), and the start hands over from here. A stock firmware and a patch (a stock firmware's) always take the flash way (T290).
     p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;
     const uint32_t flash_app_len = p->app_sd ? 0 : p->stage_len;
     char ident[300];
     bool have_ident = legacy_stamp_text(ci, fmtime, ident, sizeof(ident), patch ? pti.app_sha : NULL, p->app_sd) > 0;
 
-    // T297 D14: the stamp decides, for every start. When it names this core (the identity, the application's length) and both files have the stamp's lengths and each lie in one run
+    // T297 D14, T358 D1: the record decides, for every start. When it names this core (the identity, the application's length) and both files have the record's lengths and each lie in one run
     // of clusters, the core is in the flash: nothing is read from the SD card but the file's header and manifest (above), nothing is compared, nothing is written. D16 (app_sd):
-    // the stamp names the bitstream alone and only its file is looked at; the application is read from the SD card later (legacy_restage_app).
+    // the record names the bitstream alone and only its file is looked at; the application is read from the SD card later (legacy_restage_app).
+    FhIo fio;
+    memset(&fio, 0, sizeof(fio));
+    if (!fh_board_io(&fio)) {
+        *why = "no flash drive";
+        return false;
+    }
     if (have_ident) {
         uint32_t t1 = core_cycles();
         LhFound fnd;
-        LhResult lr = legacy_flash_have(fv, geo, ident, ci.bit_len, flash_app_len, &fnd);
+        LhResult lr = cc_have(fio, ident, ci.bit_len, flash_app_len, &fnd);
         if (lr == LH_HAVE) {
             p->in_flash = true;
             p->app_in_ram = false;
-            p->flash_addr = fnd.bit_addr;
-            p->app_addr = fnd.app_addr;
+            p->flash_addr = fv.start + fnd.bit_addr;
+            p->app_addr = fnd.app_addr ? fv.start + fnd.app_addr : 0;
             p->ms_check = ms_since(t1);
-            printf(p->app_sd ? "[host] legacy: bitstream in flash (stamp, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
-                             : "[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
-            report(cb, ctx, STEP_VERIFY, 100, "Checking the flash...");
-            report(cb, ctx, STEP_STAGE, 100);
-            report(cb, ctx, STEP_READY, 100);
+            printf(p->app_sd ? "[host] legacy: bitstream in flash (record, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
+                             : "[host] legacy: core in flash (record, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
+            report(cb, ctx, STEP_VERIFY, PROGRESS_NONE, "Checking the flash...");     // T356 D3: nothing is read or written, so no bar
+            report(cb, ctx, STEP_STAGE, PROGRESS_NONE);
+            report(cb, ctx, STEP_READY, PROGRESS_NONE);
             stage_finish(p, path, t0, fv, geo);
             return true;
         }
         printf("[host] legacy: core not in flash: %s; copying it\n", lh_result_str(lr));
-        stamp_remove();                                          // an old-format, foreign or incomplete stamp never stays behind, whatever the copy does next
     }
 
     // A miss copies once: each part is read from the SD card once and written to the flash drive, nothing compared before and nothing read back after. A .cor is hashed only when
     // `verify` says it was never hashed (a file started from the browser, not added to the menu): against its manifest's SHA-256, BEFORE the header patch (the patch changes the
-    // bytes). A .cfw has no hash and is read once. The bitstream: 0-40 %, the application: 40-100 % of the VERIFY bar.
+    // bytes). A .cfw has no hash and is read once. One bar counts the bytes of the whole copy (below).
     uint32_t t1 = core_cycles();
     uint8_t *bit = (uint8_t *)STAGE_BIT_ADDR;
+    // T356 D2: the one bar of the copy counts what it reads (the bitstream, the application) and what it writes (the bitstream, and the application's slot unless it stays on the SD
+    // card); the write of a file counts its length, the same bytes the read counted. Equal weight per byte: the same bitstream took 1,680 and 20,938 ms to write on the board (T322 §5.3's logs), so no fixed ratio is true
+    g_bar.plan(ci.bit_len, app_len, p->app_sd ? 0 : p->stage_len);
+    if (report(cb, ctx, STEP_VERIFY, g_bar.pct(LB_READ_BIT, 0), "Reading the core from the SD card...")) {     // the bar comes up at 0
+        *why = CORE_ABORTED;
+        return false;
+    }
     {
-        StageCtx sc_bit = { cb, ctx, 0, 40, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
+        StageCtx sc_bit = { cb, ctx, LB_READ_BIT, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
         SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), verify && ci.from_cor ? ci.bit_sha : NULL, false, stage_sink, &sc_bit, 3, 1, "bitstream", path };
         sv_result_t sr = sv_read(src, jb);
         if (sr != SV_OK) {
@@ -476,8 +404,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     patched(ci, bit);                                            // after the check, before the write: the copy in RAM is what the flash file holds
     {
         uint32_t t2 = core_cycles();
-        bool ok = patch ? stage_app(ci, *psrc.s, pti.app_off, app_len, pti.app_sha, patch, 40, 60, cb, ctx, why)   // a .txp is offered from its folder unregistered too: a copy checks it
-                        : stage_app(ci, src, ci.app_data, app_len, verify && ci.from_cor ? ci.app_sha : NULL, path, 40, 60, cb, ctx, why);
+        bool ok = patch ? stage_app(ci, *psrc.s, pti.app_off, app_len, pti.app_sha, patch, LB_READ_APP, cb, ctx, why)   // a .txp is offered from its folder unregistered too: a copy checks it
+                        : stage_app(ci, src, ci.app_data, app_len, verify && ci.from_cor ? ci.app_sha : NULL, path, LB_READ_APP, cb, ctx, why);
         if (!ok) {
             return false;
         }
@@ -487,9 +415,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     }
     p->ms_read = ms_since(t1);
     printf("[host] legacy: read from the SD card once in %u ms\n", (unsigned)p->ms_read);
-    report(cb, ctx, STEP_VERIFY, 100);
-
-    if (report(cb, ctx, STEP_STAGE, 0)) {
+    if (report(cb, ctx, STEP_STAGE, g_bar.pct(LB_WRITE_BIT, 0))) {
         *why = CORE_ABORTED;
         return false;
     }
@@ -504,35 +430,57 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         { LEGACY_APP_FILE, LEGACY_APP_PATH, "Copying core to flash: application", "flash drive fragmented: the application file does not lie in one run of clusters. Free space on the flash drive",
           img, p->stage_len, &p->app_addr, &p->ms_app },
     };
-    // D16: with the application from the SD card the stamp names the bitstream alone; the application slot stays where it is (T327 D1: a start never gives a slot back)
-    for (int k = 0; k < (p->app_sd ? 1 : 2); k++) {               // T297 D16: the application stays in DDR2 only
-        Part &pt = parts[k];
-        uint32_t t3 = core_cycles();
-        if (!write_file(geo, pt.name, pt.path, true, pt.data, pt.len, pt.msg, why, cb, ctx)) {
-            return false;
-        }
-        Scratch sc = locate_file(fv, geo, pt.name, pt.len, pt.addr, why);   // where it lies (the IPROG address) and that it is one run: the chain, not the data
-        if (sc != SC_OK) {
-            FileManager :: getFileManager()->delete_file(pt.path);       // a file that cannot be started from is not left behind
-            if (sc != SC_ERROR) {
-                *why = sc == SC_MISSING ? "the flash file is missing after writing" : pt.fail_run;
+    // T358 D1: the order of a copy (cc_copy): the record is destroyed before anything of either slot changes (the fast-start record, which names the files, before that), then the
+    // bitstream, the application (D16: not when it stays on the SD card; the slot stays where it is, T327 D1: a start never gives a slot back) and the record last.
+    struct PartRun {
+        Part *parts;
+        const FatGeo *geo;
+        FlashVol *fv;
+        LegacyPlan *p;
+        core_progress_t cb;
+        void *ctx;
+    } pr = { parts, &geo, &fv, p, cb, ctx };
+    struct Writer {
+        static bool run(void *c, int k, const char **why)        // T297 D16: the application stays in DDR2 only (cc_copy asks for part 1 only when it goes to the flash)
+        {
+            PartRun &r = *(PartRun *)c;
+            Part &pt = r.parts[k];
+            uint32_t t3 = core_cycles();
+            if (!write_file(*r.geo, pt.name, pt.data, pt.len, pt.msg, why, r.cb, r.ctx, k == 0 ? LB_WRITE_BIT : LB_WRITE_APP)) {
+                return false;
             }
-            return false;
+            Scratch sc = locate_file(*r.fv, *r.geo, pt.name, pt.len, pt.addr, why);   // where it lies (the IPROG address) and that it is one run: the chain, not the data
+            if (sc != SC_OK) {
+                FileManager :: getFileManager()->delete_file(pt.path);       // a file that cannot be started from is not left behind
+                if (sc != SC_ERROR) {
+                    *why = sc == SC_MISSING ? "the flash file is missing after writing" : pt.fail_run;
+                }
+                return false;
+            }
+            *pt.ms = ms_since(t3);
+            printf("[host] legacy: %s written in %u ms\n", pt.name, (unsigned)*pt.ms);
+            return true;
         }
-        *pt.ms = ms_since(t3);
-        printf("[host] legacy: %s written in %u ms\n", pt.name, (unsigned)*pt.ms);
+    };
+    fast_drop();
+    CcCopy cc = { have_ident ? ident : NULL, flash_app_len, bit, ci.bit_len, img, Writer::run, &pr };
+    const char *rw = "";
+    CcCopyResult cr = cc_copy(fio, cc, &rw);
+    if (cr == CC_COPY_FAILED) {
+        *why = rw;
+        return false;
     }
-    // the stamp is the last write: the files are there (both, or the bitstream alone for D16), written from what was read from the SD card
+    // the record is the last write: the files are there (both, or the bitstream alone for D16), written from what was read from the SD card
     if (have_ident) {
-        char line[512];
-        int n = lh_stamp_build(ident, flash_app_len, line, sizeof(line));
-        if (n > 0) {
-            printf(stamp_write(line, n) ? "[host] legacy: stamp written\n" : "[host] legacy: the stamp could not be written (the next start copies again)\n");
+        if (cr == CC_COPY_OK) {
+            printf("[host] legacy: record written\n");
+        } else {
+            printf("[host] legacy: the record could not be written (%s): the next start copies again\n", rw);
         }
     }
     p->app_in_ram = true;
     report(cb, ctx, STEP_STAGE, 100);
-    report(cb, ctx, STEP_READY, 100);
+    report(cb, ctx, STEP_READY, 100);                             // the bar stays whole while the core is ready (the hand-over after it is text only)
     stage_finish(p, path, t0, fv, geo);
     return true;
 }
@@ -564,14 +512,14 @@ bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_
             *why = txp_result_str(tr);
             return false;
         }
-        ok = stage_app(ci, ps, pti.app_off, pti.app_size, p->verify ? pti.app_sha : NULL, patch, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
+        ok = stage_app(ci, ps, pti.app_off, pti.app_size, p->verify ? pti.app_sha : NULL, patch, -1, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
     } else {
         FileSource s(path);
         if (!s.ok()) {
             *why = "cannot open the firmware file";
             return false;
         }
-        ok = stage_app(ci, s, ci.app_data, ci.app_len, p->verify && ci.from_cor ? ci.app_sha : NULL, path, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
+        ok = stage_app(ci, s, ci.app_data, ci.app_len, p->verify && ci.from_cor ? ci.app_sha : NULL, path, -1, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
     }
     if (ok) {
         p->app_in_ram = true;
@@ -629,6 +577,9 @@ void legacy_jump(const LegacyPlan *p)
     i2c->enable_scan(false, false);
 
     legacy_clocks();
+
+    // before the jump: the SD engine (T322 D3) reads and writes the DDR2 by itself and holds the card in a transfer: it ends here, the card is idle when the FPGA is reconfigured
+    sd_engine_quiesce();
 
     // before the jump: pixel layer off, nothing writing into the old memory, no interrupts
     trx_lv_yield_layer();

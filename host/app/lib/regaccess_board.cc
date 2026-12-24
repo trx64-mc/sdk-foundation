@@ -11,6 +11,7 @@
 #include "fm_fs.h"
 #include "guardnote.h"
 #include "trng.h"
+#include "netlib_board.h"
 #include "FreeRTOS.h"
 #include <stdio.h>
 
@@ -35,7 +36,7 @@ RegLoad *g_rig;                  // made on the first open and kept, as the File
 // regfix.h over the FileManager (hostfs.h) and the client's own environment (regclient_board.cc)
 class BoardFix : public RegFixEnv {
 public:
-    int list(const char *dir, HostDirEntry *out, int max) { return hostfs_list(dir, out, max, false); }
+    int list(const char *dir, HostDirEntry *out, int max) { return !strcmp(dir, "/") ? hostfs_media(out, max) : hostfs_list(dir, out, max, false); }
     int txu_files(const char *dir, HostDirEntry *out, int max) { return hostfs_list_files(dir, out, max, ".txu"); }
     CorSource *open(const char *path)
     {
@@ -64,7 +65,19 @@ RegClient *open_file(char *why, int whylen)
     return rc;
 }
 
+// T352 D1: netdrives.u2a is missing or does not match when the first network drive connects: the same self-repair as F5's, from a .txu of the media
+bool netdrives_repair(void)
+{
+    BoardFix fix;
+    return regfix_run_netdrives(fix);
+}
+
 }  // namespace
+
+void netdrives_repair_install(void)
+{
+    netshare::netlib_set_repair(netdrives_repair);
+}
 
 const void *reghost_table(void)
 {

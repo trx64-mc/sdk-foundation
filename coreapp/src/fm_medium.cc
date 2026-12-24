@@ -3,6 +3,7 @@
 #include "file_device.h"
 #include "mediasniff.h"
 #include "mediaui.h"
+#include "netdrive.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <stdio.h>
@@ -22,6 +23,9 @@ bool fm_path_writable(const char *path)
     }
     memcpy(name, s, n);
     name[n] = 0;
+    if (netdrive_find(name, 0)) {
+        return !netdrive_read_only(name);        // a network drive is read only until its owner turns writing on (T352 D4)
+    }
     FileDevice *d = FileDevice::find(name);
     return !d || !(d->get_block_device()->status() & STA_PROTECT);
 }
@@ -30,6 +34,15 @@ bool fm_path_writable(const char *path)
 // medium and ten seconds; a medium that comes or goes is seen at once (ready, sector count).
 bool fm_medium_info(const char *name, MediumInfo *out)
 {
+    NetDriveInfo ni;
+    if (netdrive_find(name, &ni)) {                // a network drive (T352): no sectors, the words say what it is and how it stands
+        memset(out, 0, sizeof(*out));
+        out->ready = !ni.tried || ni.status == 0;
+        out->writable = !ni.read_only;
+        snprintf(out->size, sizeof(out->size), "network");
+        snprintf(out->contents, sizeof(out->contents), "%s share%s", ni.type == 2 ? "SMB" : "NFS", out->ready ? "" : " not reachable");
+        return true;
+    }
     FileDevice *d = FileDevice::find(name);
     if (!d) {
         return false;

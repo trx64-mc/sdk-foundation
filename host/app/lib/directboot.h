@@ -15,7 +15,7 @@ enum DbDefault {          // what the cheap look at the default entry found (hos
 };
 
 struct DirectIn {
-    bool cfg_loaded;      // boot.cfg was read
+    bool cfg_loaded;      // boot.cfg and menu.cfg were read
     bool cfg_absent;      // not read, and there is no such file (a first start): not a fault, no note (Alex 2026-12-18, translated: "Yes, only the hint")
     int boot;             // T290 D8: boot.cfg boot= (BOOT_AUTO, BOOT_LAST, BOOT_MENU)
     int n;                // entries
@@ -55,6 +55,9 @@ const char *directboot_text(DbReason r, int boot = BOOT_AUTO);
 
 // True when a menu that comes up for this reason shows directboot_text as its note (the others are the person's own doing: a held key, boot behaviour Menu, a core's return; DB_ASK has its question).
 bool directboot_has_note(DbReason r);
+
+// T347 S6: DirectIn::cfg_absent - the menu was not read and NEITHER file is there (boot.cfg, and menu.cfg beside it). A menu.cfg that exists and cannot be read is no first start: the host waits for it and shows no empty menu (DB_NOCFG).
+bool directboot_cfg_absent(bool loaded, bool boot_cfg_exists, bool menu_cfg_exists);
 
 // True when the default's file has to be looked at at all: every rule before the file rule says "start".
 bool directboot_needs_file(const DirectIn &in);

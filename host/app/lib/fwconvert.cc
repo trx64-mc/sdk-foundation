@@ -1,4 +1,5 @@
 #include "fwconvert.h"
+#include "setloc.h"
 #include "sha256.h"
 #include "coretouch.h"
 #include <string.h>
@@ -20,14 +21,14 @@ const char *fwcv_text(FwConvResult r)
     return "?";
 }
 
-FwCvTarget fwcv_target(const char *fw_path, char *out, int n)
+FwCvTarget fwcv_target(const char *fw_path, char *out, int n, const char *cores_dir)
 {
     size_t l = strlen(fw_path);
     if (l < 5 || (strcasecmp(fw_path + l - 4, ".cfw") && strcasecmp(fw_path + l - 4, ".ue2")) || fw_path[l - 5] == '/' || fw_path[0] != '/') {
         return FWCT_NAME;                                // no extension of a firmware, or a file that is nothing but the extension
     }
-    const char *med_end = strchr(fw_path + 1, '/');      // the medium is the first component; the file lies somewhere below it
-    if (med_end == fw_path + 1 || !med_end || med_end >= fw_path + l - 4) {
+    const char *med_end = fw_path + 1 + setloc_volume_len(fw_path + 1);      // the medium (or volume, "SD/Part2") is the first component; the file lies somewhere below it
+    if (med_end == fw_path + 1 || *med_end != '/' || med_end >= fw_path + l - 4) {
         return FWCT_NAME;
     }
     size_t ml = (size_t)(med_end - fw_path - 1);
@@ -36,14 +37,25 @@ FwCvTarget fwcv_target(const char *fw_path, char *out, int n)
     }
     const char *base = strrchr(fw_path, '/') + 1;
     size_t bl = (size_t)(fw_path + l - 4 - base);
-    size_t need = 1 + ml + 7 + bl + 4 + 1;               // "/" medium "/cores/" name ".cor" NUL
-    if ((int)need > n) {
+    // the cores folder of the medium (T358 D12: the settings block's first folder, either layout); without one the root layout's "/<medium>/cores"
+    char dir[64];
+    if (cores_dir) {
+        snprintf(dir, sizeof(dir), "%s", cores_dir);
+    } else {
+        if (1 + ml + 7 > sizeof(dir)) {
+            return FWCT_LONG;
+        }
+        memcpy(dir, fw_path, 1 + ml);
+        snprintf(dir + 1 + ml, sizeof(dir) - 1 - ml, "/cores");
+    }
+    const size_t dl = strlen(dir);
+    if (dl + 1 + bl + 4 + 1 > (size_t)n) {                // dir "/" name ".cor" NUL
         return FWCT_LONG;
     }
-    memcpy(out, fw_path, 1 + ml);
-    memcpy(out + 1 + ml, "/cores/", 7);
-    memcpy(out + 1 + ml + 7, base, bl);
-    memcpy(out + 1 + ml + 7 + bl, ".cor", 5);
+    memcpy(out, dir, dl);
+    out[dl] = '/';
+    memcpy(out + dl + 1, base, bl);
+    memcpy(out + dl + 1 + bl, ".cor", 5);
     return FWCT_OK;
 }
 
@@ -171,8 +183,8 @@ FwConvResult fwcv_plan(FoFs &fs, const CfwInfo &ci, const FwKnown *known, bool h
     }
     char vol[FO_PATH_MAX];
     snprintf(vol, sizeof(vol), "%s", dst);
-    char *vs = strchr(vol + 1, '/');
-    if (vs) {
+    char *vs = vol + 1 + setloc_volume_len(vol + 1);
+    if (*vs == '/') {
         vs[1] = 0;
     }
     if (!fs.free_bytes(vol, &p->free)) {
@@ -288,8 +300,21 @@ FwConvResult fw_convert(FoFs &fs, CorSource &src, const CfwInfo &ci, const FwCon
     }
     uint64_t size = cor_size(ml, ci, icon != 0);
     Out o = { fs, 0, {}, 0, size, cb, ctx, true, false };
-    if (plan.dir_missing && !fs.make_dir(dirname_of(plan.dst, part_dir, sizeof(part_dir)))) {
-        return FWCV_ERR_FS;
+    if (plan.dir_missing) {
+        dirname_of(plan.dst, part_dir, sizeof(part_dir));
+        char up[FO_PATH_MAX];                            // "/<medium>/MultiCore/cores": the folder above it first
+        snprintf(up, sizeof(up), "%s", part_dir);
+        char *s = strrchr(up, '/');
+        FoStat ust;
+        if (s && s > up + 1 + setloc_volume_len(up + 1)) {
+            *s = 0;
+            if (!fs.stat(up, &ust)) {
+                fs.make_dir(up);
+            }
+        }
+        if (!fs.make_dir(part_dir)) {
+            return FWCV_ERR_FS;
+        }
     }
     o.h = fs.open_write(part);
     if (!o.h) {

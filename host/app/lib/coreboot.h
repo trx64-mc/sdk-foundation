@@ -19,8 +19,10 @@
 // The steps of the start screen: the check, the copy to the flash drive, the core ready in it, the hand-over, the restart.
 enum { STEP_VERIFY = 0, STEP_STAGE, STEP_READY, STEP_HANDOVER, STEP_JUMP, STEPS };
 
-// Progress for the screen: step, percent of that step, message (NULL = none).
+// Progress for the screen: step, percent, message (NULL = none). T356 D1: the percent is the place on the start's ONE bar, a running sum over the bytes the copy reads
+// and writes (it never falls); PROGRESS_NONE: this step counts no bytes (the check of the flash, the settings, the hand-over, the restart): its text only, no bar, no number.
 // A non-zero return asks to abort (RUN/STOP, Esc); it is honoured while that is still safe.
+#define PROGRESS_NONE (-1)
 typedef int (*core_progress_t)(int step, int percent, const char *msg, void *ctx);
 
 // Milliseconds (ITU ms timer, unwrapped) for the timing logs.

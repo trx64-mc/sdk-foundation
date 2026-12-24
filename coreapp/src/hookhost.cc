@@ -5,7 +5,7 @@
 #include "libfmt.h"
 #include "baseset.h"
 #include "settings.h"
-#include "mediamounts.h"
+#include "mediarec.h"
 #include <stdio.h>
 #include <stddef.h>
 #include <string.h>

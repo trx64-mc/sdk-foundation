@@ -7,10 +7,6 @@
 
 CoreIo *hw_io(void);
 
-// The write-back service's time, critical section and interrupt line on this board (writeback.h).
-class WbPort;
-WbPort *hw_wb_port(void);
-
 
 // The reads the board profile is made of (board.h); board_detect() takes it.
 BoardProbe *hw_board_probe(void);

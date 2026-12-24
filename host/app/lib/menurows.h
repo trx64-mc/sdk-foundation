@@ -1,5 +1,5 @@
 // T229: the boot menu's row data on the drive (Flash:/menu.rows), beside the picture (menusnap.h). Pure code: the record of one entry and the file
-// that holds up to BOOT_MAX of them, with a format version, the host app's key and CRCs. Nothing here touches a file, LVGL or the menu's state;
+// that holds up to MR_MAX of them, with a format version, the host app's key and CRCs. Nothing here touches a file, LVGL or the menu's state;
 // host_core.cc fills and takes the records, hostui.cc reads and writes the file.
 #ifndef HOST_MENUROWS_H
 #define HOST_MENUROWS_H
@@ -7,12 +7,13 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define MR_PATH "/Flash/menu.rows"
-#define MR_DIR "/Flash"
-#define MR_FILE "menu.rows"
+#include "setloc.h"
+#define MR_PATH setloc_cpath(SETF_MENU_ROWS)          // T358: where it lies is the settings block's (setloc.h)
+#define MR_DIR  SetPath(SETF_MENU_ROWS).dir
+#define MR_FILE setloc_name(SETF_MENU_ROWS)
 #define MR_ICON_PX 1024                 // the icon a row draws: 32 x 32 RGB565
 #define MR_ICON_BYTES (MR_ICON_PX * 2)
-#define MR_MAX 32                       // BOOT_MAX (bootcfg.h); the file never holds more
+#define MR_MAX 32                       // T347 D6: the file holds the first 32 settled rows, not BOOT_MAX (bootcfg.h): at 256 entries it would be 600 KB written to the flash drive; the other rows are read as they come into view
 #define MR_QUIET_MS 2000                // the rows are unchanged for this long before the file is written (the picture's settle time, T146 D2)
 
 // One entry as the menu shows it, and what makes the record still true (the boot.cfg line's own fields and the directory entry as read).

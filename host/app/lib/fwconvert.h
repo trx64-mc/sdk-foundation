@@ -32,7 +32,7 @@ struct FwConvPlan {
     uint64_t size;      // the .cor's length
     uint64_t free;      // free on the target volume
     bool exists;
-    bool dir_missing;   // "<medium>/cores" is not there yet: fw_convert makes it
+    bool dir_missing;   // the cores folder is not there yet: fw_convert makes it
     char name[48];      // what goes into the manifest
     char version[24];
     char id[24];
@@ -45,8 +45,8 @@ enum FwCvTarget {
     FWCT_LONG           // the path does not fit
 };
 
-// The .cor's path for a firmware path: "/<medium>/cores/<name>.cor", <name> being the firmware's file name without .cfw/.ue2 (any case).
-FwCvTarget fwcv_target(const char *fw_path, char *out, int n);
+// The .cor's path for a firmware path: "<cores folder of the medium>/<name>.cor" (cores_dir: the folder the settings block names, T358 D12; none: "/<medium>/cores"), <name> being the firmware's file name without .cfw/.ue2 (any case).
+FwCvTarget fwcv_target(const char *fw_path, char *out, int n, const char *cores_dir = 0);
 
 // What the .cor will say about itself: the table's name and version when `known`, else the .bit header's design and date ("bit 2026/09/10"; Q7).
 void fwcv_names(const CfwInfo &ci, const FwKnown *known, FwConvPlan *p);

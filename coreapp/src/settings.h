@@ -179,7 +179,7 @@ private:
     int stored_value(int i) const;    // value() without the override
 };
 
-// T294 D7: the host layer of the core application: /Flash/trx/host.cfg, read only (hostshare.h). get(store, key): the item `key` of the section [store]
+// T294 D7: the host layer of the core application: host.cfg (setloc.h SETF_HOST_CFG), read only (hostshare.h). get(store, key): the item `key` of the section [store]
 // when host.cfg has it; else, for a setting the host shares with the cores (hostshare.h), the host's item with its label mapped to the core's. The file is
 // read once, at the first get (and again for another store); a missing or unreadable host.cfg gives nothing.
 class HostCfgLayer : public FlashLayer {

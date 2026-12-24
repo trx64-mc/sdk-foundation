@@ -51,10 +51,24 @@ struct FhFs {
     virtual const char *writer() { return 0; }                                    // another writer has a file of the drive open (an FTP upload): who; 0: none
 };
 
+// T358: the volume's 4 KiB erase sectors and 256-byte pages themselves, beside FatFS: the data of a slot that exists is written over in place without a directory entry or a FAT
+// entry being touched (every FatFS write of the directory is an erase of its sector), and the core record (corerec.h) lives in the slot's last sector. Offsets are the volume's
+// byte offsets, as fat_read_t's. FatFS holds no data sector in its window (only directory and FAT sectors) and every FileManager call closes its file, so nothing of FatFS's is
+// stale or dirty beside these writes.
+struct FhRaw {
+    virtual ~FhRaw() { }
+    // D17: the largest erase that starts at off (4096-aligned) and stays inside `remaining` bytes (a multiple of 4096): 4096, 32768 or 65536. Block alignment is the CHIP's: the volume
+    // need not start on a block. 4096 where the chip's block erase is not known (flasherase.h).
+    virtual uint32_t erase_unit(uint32_t off, uint32_t remaining) { (void)off; (void)remaining; return 4096; }
+    virtual bool erase(uint32_t off, uint32_t bytes, const char **why) = 0;                // `bytes` (what erase_unit returned) at off; false when it does not read blank afterwards (*why: Protect Flash)
+    virtual bool program(uint32_t off, const void *buf, uint32_t n, int verify) = 0;      // one 256-byte page (off and n page-sized); bits only go to 0; verify 0: none, 1: read back against the old bits AND the new (3 tries), 2: the page was erased just before (read back = the new, 3 tries)
+};
+
 struct FhIo {
     fat_read_t rd;             // reads the volume's bytes
     void *rctx;
     FhFs *fs;
+    FhRaw *raw;                // 0: the flash is not one this code writes by sector (no record can be kept: every start copies)
 };
 
 // ---- the numbers and the map (D3, D4) -----------------------------------------------------------------------------------------------------------

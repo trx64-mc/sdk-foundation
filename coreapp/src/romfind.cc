@@ -2,11 +2,25 @@
 #include "corefolder.h"
 #include "fsif.h"
 #include "settings.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
-const char *const rom_roots[] = { "/flash", "/usb0", "/usb1", "/usb2", "/usb3", "/sd", 0 };
+// "/flash", then the sticks, then the card, each as the volumes the file manager mounts (T358 D15: "/SD/Part2" when the card has several partitions)
+const char *const *rom_roots_list(void)
+{
+    static char store[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];
+    static const char *list[SETLOC_VOLS_MAX + 2];
+    int n = 0;
+    list[n++] = "/flash";
+    const int nr = setloc_roots(store, SETLOC_VOLS_MAX, false);
+    for (int i = 0; i < nr; i++) {
+        list[n++] = store[i];
+    }
+    list[n] = 0;
+    return list;
+}
 
 #define ROOTS_MAX 8
 #define DIR_ENTRIES 40
@@ -72,8 +86,9 @@ static void list_roots(CoreFs *fs, const char *folder, const char *first, const 
         nlist[ndirs] = fs->list_short(dirs[ndirs], listing[ndirs], DIR_ENTRIES);
         ndirs++;
     }
-    for (int r = 0; rom_roots[r] && ndirs < ROOTS_MAX; r++) {
-        snprintf(dirs[ndirs], sizeof(dirs[ndirs]), "%s/roms/%s", rom_roots[r], folder);
+    const char *const *rr = rom_roots_list();
+    for (int r = 0; rr[r] && ndirs < ROOTS_MAX; r++) {
+        snprintf(dirs[ndirs], sizeof(dirs[ndirs]), "%s/roms/%s", rr[r], folder);
         nlist[ndirs] = fs->list_short(dirs[ndirs], listing[ndirs], DIR_ENTRIES);
         ndirs++;
     }
@@ -82,8 +97,9 @@ static void list_roots(CoreFs *fs, const char *folder, const char *first, const 
 static void list_shared(CoreFs *fs)
 {
     nsdirs = 0;
-    for (int r = 0; rom_roots[r] && nsdirs < ROOTS_MAX; r++) {
-        snprintf(sdirs[nsdirs], sizeof(sdirs[nsdirs]), "%s/roms", rom_roots[r]);
+    const char *const *rr = rom_roots_list();
+    for (int r = 0; rr[r] && nsdirs < ROOTS_MAX; r++) {
+        snprintf(sdirs[nsdirs], sizeof(sdirs[nsdirs]), "%s/roms", rr[r]);
         nslist[nsdirs] = fs->list_short(sdirs[nsdirs], slisting[nsdirs], SHARED_ENTRIES);
         nsdirs++;
     }
@@ -482,13 +498,15 @@ int rom_import(CoreFs *fs, const char *folder, const RomSpec *specs, int n, cons
     if (first_dir && first_dir[0]) {
         snprintf(srcs[ns++], sizeof(srcs[0]), "%s", first_dir);
     }
-    for (int r = 0; rom_roots[r]; r++) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms/%s", rom_roots[r], folder);
+    const char *const *rr = rom_roots_list();
+    for (int r = 0; rr[r]; r++) {
+        snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms/%s", rr[r], folder);
     }
     int shared_first = ns, shared_end = ns;           // srcs[shared_first .. shared_end) are the shared <root>/roms folders
     if (any_shared) {
-        for (int r = 0; rom_roots[r]; r++) {
-            snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms", rom_roots[r]);
+        const char *const *rr = rom_roots_list();
+        for (int r = 0; rr[r]; r++) {
+            snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms", rr[r]);
         }
     }
     shared_end = ns;
@@ -648,8 +666,9 @@ int rom_candidates(CoreFs *fs, const char *folder, const RomSpec &spec, const ch
         if (first_dir && first_dir[0]) {
             snprintf(dirs_[nd++], sizeof(dirs_[0]), "%s", first_dir);
         }
-        for (int r = 0; rom_roots[r] && nd < ROOTS_MAX; r++) {
-            snprintf(dirs_[nd++], sizeof(dirs_[0]), "%s/roms/%s", rom_roots[r], folder);
+        const char *const *rr = rom_roots_list();
+        for (int r = 0; rr[r] && nd < ROOTS_MAX; r++) {
+            snprintf(dirs_[nd++], sizeof(dirs_[0]), "%s/roms/%s", rr[r], folder);
         }
     }
     int n = 0;

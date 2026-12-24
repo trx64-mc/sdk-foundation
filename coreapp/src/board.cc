@@ -1,5 +1,6 @@
 #include "board.h"
 #include "fsif.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -16,7 +17,7 @@ BoardProfile board_detect(BoardProbe *p)
     b.can_return_host = mc;
     b.flash_cfg = !mc;                                 // DC13: the parameter; the standalone installation has no host to keep its settings
     if (mc) {
-        snprintf(b.boot_cfg, sizeof(b.boot_cfg), "%s", FS_FLASH_BOOT_MULTICORE);
+        snprintf(b.boot_cfg, sizeof(b.boot_cfg), "%s", SetPath(SETF_BOOT_CFG).path);
     }
     b.rom_dir = mc ? 0 : BOARD_MONOLITH_ROM_DIR;
 

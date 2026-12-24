@@ -239,8 +239,6 @@ void HkFilter::apply(const HkMap &m, uint8_t mtx[8], uint8_t *restore)
 
 static HkMap g_usb_map = { HK_NONE, HK_NONE, { HK_NONE, HK_NONE, HK_NONE, HK_NONE, HK_NONE, HK_NONE, HK_NONE }, 0, { HK_NONE, HK_NONE, HK_NONE, HK_NONE } };
 static HkFilter g_usb_filter;
-static volatile uint32_t g_usb_lo, g_usb_hi;
-static volatile uint8_t g_usb_restore;
 static uint8_t g_hid_hidden[32];
 
 void hk_usb_set_map(const HkMap &m)
@@ -250,19 +248,8 @@ void hk_usb_set_map(const HkMap &m)
 
 void hk_usb_matrix_filter(uint8_t mtx[8], uint8_t *restore)
 {
-    uint64_t raw = pack(mtx);
-    g_usb_lo = (uint32_t)raw;
-    g_usb_hi = (uint32_t)(raw >> 32);
-    g_usb_restore = restore ? (uint8_t)(*restore & 1) : 0;
+    hk_usb_capture(mtx, restore);                          // the raw state for the detection and the learning (keysin.cc)
     g_usb_filter.apply(g_usb_map, mtx, restore);
-}
-
-HkKeys hk_usb_keys()
-{
-    HkKeys k;
-    k.k = ((uint64_t)g_usb_hi << 32) | g_usb_lo;
-    k.restore = g_usb_restore != 0;
-    return k;
 }
 
 static uint8_t (*g_usage_matrix)(uint8_t);
@@ -851,84 +838,7 @@ uint32_t HkLoop::poll(CoreCtx *c)
     return det.poll(hm, hk_read_keys(c), now);
 }
 
-HkKeys hk_read_keys(CoreCtx *c)
-{
-    HkKeys keys = hk_usb_keys();
-    uint8_t mt[8];
-    bool rs = false;
-    if (c->io && c->io->keys_read(mt, &rs)) {
-        for (int i = 0; i < 8; i++) {
-            keys.k |= (uint64_t)mt[i] << (8 * i);
-        }
-        keys.restore = keys.restore || rs;
-    }
-    return keys;
-}
-
 // ---- learning (T207) ---------------------------------------------------------------------------------------------------------------------
-void HkLearn::begin(const HkKeys &now, bool modifier, uint32_t t, bool pad)
-{
-    pad_ = pad;
-    ign_k_ = now.k;
-    ign_r_ = now.restore;
-    peak_k_ = last_k_ = 0;
-    peak_r_ = last_r_ = false;
-    mod_ = modifier;
-    since_ = t;
-}
-
-bool HkLearn::poll(const HkKeys &now, uint32_t t, HkKeys *got)
-{
-    ign_k_ &= now.k;
-    ign_r_ = ign_r_ && now.restore;
-    const uint64_t ck = now.k & ~ign_k_;
-    const bool cr = now.restore && !ign_r_;
-    const uint64_t shifts = (1ull << 15) | (1ull << 52);
-    if (pad_ && ck && !(ck & ~shifts) && !cr) {            // pad-key row: SHIFT held alone is the start of SHIFT + cursor, keep waiting
-        if (peak_k_ & ~shifts) {                           // the key was released while SHIFT is still held: the keys that were held
-            got->k = peak_k_;
-            got->restore = false;
-            return true;
-        }
-        peak_k_ = 0;
-        last_k_ = 0;
-        since_ = t;
-        return false;
-    }
-    if (!ck && !cr) {
-        if (mod_ && (peak_k_ || peak_r_)) {                // released before it settled: the keys that were held
-            got->k = peak_k_;
-            got->restore = peak_r_;
-            return true;
-        }
-        return false;
-    }
-    if (!mod_) {
-        got->k = 0;
-        got->restore = false;
-        if (ck) {
-            got->k = ck & (~ck + 1);                       // the lowest key index
-        } else {
-            got->restore = true;
-        }
-        return true;
-    }
-    peak_k_ |= ck;
-    peak_r_ = peak_r_ || cr;
-    if (ck != last_k_ || cr != last_r_) {
-        last_k_ = ck;
-        last_r_ = cr;
-        since_ = t;
-        return false;
-    }
-    if (t - since_ >= HK_LEARN_SETTLE_MS) {
-        got->k = ck;
-        got->restore = cr;
-        return true;
-    }
-    return false;
-}
-
 static const char *key_label(const HkSpec *sp, int i)
 {
     return sp && sp->pc_keys ? pc_name(i) : g_keys[i];
@@ -991,13 +901,7 @@ int hk_learn_value(CoreCtx *c, int set, const HkKeys &got, char *line, int n)
         return -1;
     }
     if (set >= 0 && set < c->desc->nsettings && padkeys_is_row(c->desc->settings[set])) {         // T232: pad-key row: the key's matrix place picks the list entry
-        if (got.restore) {                                  // RESTORE has no matrix place, so it is no entry of the list (it said "No key" before)
-            const PadkeysApi *pk = padkeys_api();
-            snprintf(line, n, "%s", pk ? pk->not_available : "");
-            return -1;
-        }
-        const PadkeysApi *pk = padkeys_api();
-        return pk ? pk->learn_value(got.k, line, n) : -1;
+        return hk_pad_learn_value(c, set, got, line, n);
     }
     if (hk_learn_is_modifier(c, set)) {
         for (int p = 1; p < NPRE; p++) {

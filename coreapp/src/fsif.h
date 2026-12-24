@@ -23,8 +23,9 @@ static inline bool fs_path_is_flash(const char *path)
 // file and the boot-attempt counter (libguard.h) live in the internal flash drive, in /flash/<core id>/<folder>.cfg and /flash/<core id>/boot.cfg,
 // the core id from the core's description record (board_set_core, board.cc, registers the two). Gideon's own config sectors (0xFF0000) are not
 // touched, so his firmware stays a clean way back. The comparison is the whole path, case-insensitive like FAT: a sibling, a subdirectory or any
-// other file under /flash is still refused. The MultiCore host's own boot menu file (host-app bootcfg.h BOOTCFG_PATH) is the fixed rest.
-#define FS_FLASH_BOOT_MULTICORE "/Flash/boot.cfg"
+// other file under /flash is still refused. Base 4.6 (T358 D10): the host's boot.cfg is no exception any more (a core does not write it); the one fixed rest is the
+// crash guard's mark, a file named lib_attempt in the folder of a core whose .cor lies in the flash (fs_flash_mark).
+#define FS_FLASH_MARK_NAME "lib_attempt"
 #define FS_FLASH_EXC_MAX 2
 #define FS_FLASH_EXC_LEN 96
 struct FsFlashExceptions {
@@ -56,9 +57,29 @@ static inline bool fs_flash_set_exceptions(const char *a, const char *b)
     }
     return ok;
 }
+// The crash guard's mark (libguard.h): "/flash/<folder>/lib_attempt", a folder of any depth below /flash, the whole last name, no ".." in the path.
+static inline bool fs_flash_mark(const char *path)
+{
+    if (!fs_path_is_flash(path) || path[6] != '/') {
+        return false;
+    }
+    const char *slash = strrchr(path, '/');
+    if (slash <= path + 6 || strcasecmp(slash + 1, FS_FLASH_MARK_NAME) != 0) {
+        return false;
+    }
+    for (const char *p = path + 6; p < slash; ) {
+        const char *e = strchr(p + 1, '/');
+        size_t n = (e && e < slash ? e : slash) - (p + 1);
+        if (n == 0 || (n == 2 && p[1] == '.' && p[2] == '.')) {
+            return false;                // an empty name or ".."
+        }
+        p = e && e < slash ? e : slash;
+    }
+    return true;
+}
 static inline bool fs_flash_exception(const char *path)
 {
-    if (!strcasecmp(path, FS_FLASH_BOOT_MULTICORE)) {
+    if (fs_flash_mark(path)) {
         return true;
     }
     FsFlashExceptions &e = fs_flash_exceptions();

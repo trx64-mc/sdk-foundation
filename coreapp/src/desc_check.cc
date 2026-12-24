@@ -1,4 +1,5 @@
 #include "desc_check.h"
+#include "romsetspec.h"
 #include "pad_api.h"
 #include "bindcheck.h"
 #include <string.h>
@@ -11,7 +12,9 @@
 #include "baseset.h"
 #include "picture.h"
 #include "engines.h"
-#include "mediamounts.h"
+#include "mediarec.h"
+#include "winrec.h"
+#include "secrec.h"
 
 // T272: the width's factor for the descriptor's pixel aspect at its scale (video.cc width_factor's rule); the scale for a square pixel
 static int aspect_wf(const VideoDesc &v)

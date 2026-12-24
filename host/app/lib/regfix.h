@@ -29,4 +29,9 @@ bool regfix_fits(CorSource &src, const TxuInfo &ci, const char *host_version, co
 // fits, written now. false: no .txu had one, or every write failed; the log says what it found.
 bool regfix_run(RegFixEnv &env);
 
+// T352 D1: the same for netdrives.u2a, the second member of the .txu (TXU_MEMBER_NETDRIVES): an app named NDAPP_NAME with major NDAPP_MAJOR that needs the base only;
+// the file is NDAPP_FILE. The host runs it when the first network drive finds the library missing or not matching (regaccess_board.cc, netlib_set_repair).
+bool regfix_fits_netdrives(CorSource &src, const TxuInfo &ci, const char *host_version, const char **why);
+bool regfix_run_netdrives(RegFixEnv &env);
+
 #endif

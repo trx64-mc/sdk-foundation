@@ -464,7 +464,7 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
                 return r.fail("description record, section %s: the hooks library is missing or its name is not 1 to 15 characters of a-z 0-9 _", nm);
             }
             if (bad || !opt_ok(out->sec->ident.needs_program) || !opt_ok(out->sec->ident.program_ext) || !opt_ok(out->sec->ident.type_op) || !opt_ok(out->sec->ident.run_op) || !opt_ok(out->sec->ident.core_id) || !out->sec->ident.name || !out->sec->ident.name[0] || !out->sec->ident.title || !out->sec->ident.title[0] || !out->sec->ident.short_title || !out->sec->ident.short_title[0] ||
-                !out->sec->ident.folder || !out->sec->ident.folder[0] || !out->sec->ident.store || !out->sec->ident.store[0] || (out->sec->ident.flags >> 6) || out->sec->ident.min_contract > 255 ||
+                !out->sec->ident.folder || !out->sec->ident.folder[0] || !out->sec->ident.store || !out->sec->ident.store[0] || (out->sec->ident.flags >> 7) || out->sec->ident.min_contract > 255 ||
                 out->sec->ident.reset_ms > 65535 || out->sec->ident.live_ms > 65535 || out->sec->ident.service_period_ms > 60000 ||
                 (out->sec->ident.service_op == 0) != (out->sec->ident.service_period_ms == 0) || (out->sec->ident.service_op && !out->sec->ident.service_op[0])) {
                 return r.fail("description record, section %s: a text is missing or outside the table, a flag is not known, or a number is out of range", nm);
@@ -1754,6 +1754,7 @@ int descrec_core(DescRecord *rec, const DescCode *hooks, CoreDesc *out, char *wh
     out->own_volume = (fl & 8) != 0;
     out->no_tone = (fl & 16) != 0;
     out->menu_first = (fl & 32) != 0;
+    out->no_ultimate_rest = (fl & 64) != 0;
     out->needs_program = rec->sec->ident.needs_program;
     out->program_ext = rec->sec->ident.program_ext;
     out->type_op = rec->sec->ident.type_op;

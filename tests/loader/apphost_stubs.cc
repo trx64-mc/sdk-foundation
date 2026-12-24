@@ -5,7 +5,9 @@
 #include "ui.h"
 #include "contrib.h"
 #include "filemgr.h"
+#include "netdrive.h"
 
+const char *netdrive_list_error(const char *) { return ""; }       // netfs.cc (T352): the words of a folder that cannot be listed; no network drive here
 bool ui_available(void) { return false; }
 void ops_ask_list(CoreCtx *, const char *, int, const char *, const char *) { }   // T262 P2: ctx.ask_list (libsvc.cc) raises the menu's choice list; no menu here
 void ui_menu_forget_rows(void) { }

@@ -54,7 +54,7 @@ const HcUiEnv &hc_ui_env(void);
 
 // ---- rename an entry (T139 D3) as a job ------------------------------------------------------------------------------------------------------------------
 // The modal "Rename menu entry": the entry's path under the title, the typed name with its cursor, a message line. The screen draws the page (and tells the service); the job
-// reads the keys, edits, and at RETURN saves the name into boot.cfg and reads it back (a note says how it went).
+// reads the keys, edits, and at RETURN saves the name into the boot menu and reads it back (a note says how it went).
 struct HcRenamePage {
     char head[24];                                // the title: "Rename menu entry" / "Rename config"
     char sub[112];                                // the entry's path
@@ -105,7 +105,7 @@ void hc_ui_go(int view);                          // the view changes (a pending
 void hc_ui_cfgov_draw(bool fresh);                // the config overlay's panel (T198)
 void hc_ui_note(const char *text, int tone);      // the feedback line (and its console line and the service's note)
 void hc_ui_net_note(const char *text, int tone);  // the WiFi pages' note
-void hc_ui_cfg_after(int r);                      // what a command that wrote boot.cfg left: the note when it could not be written
+void hc_ui_cfg_after(int r);                      // what a command that wrote the boot menu left: the note when it could not be written
 void hc_ui_refuse(int cor_res, const CorInfo &ci);
 void hc_ui_refuse_full(int cfw_res);
 void hc_ui_pick_end(void);                        // the browser comes back from the target pick

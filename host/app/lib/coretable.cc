@@ -3,6 +3,7 @@
 #include "coretouch.h"
 #include "hostfs.h"
 #include "hostshare.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,38 +26,51 @@ bool ends_cor(const char *s)
     return n > 4 && !strcasecmp(s + n - 4, ".cor");
 }
 
-// "/<medium>/cores/<file>.cor" -> medium and file; false for any other path (it is not kept: the real CmFs answers it)
-bool key_of(const char *path, char *medium, int mcap, char *file, int fcap)
+// "/<medium><folder>/cores/<file>.cor" -> medium, folder part and file; false for any other path (it is not kept: the real CmFs answers it). The folder part is the settings block's
+// (setloc_cores_prefix, D12): "" for the root layout, "/MultiCore" for the new one.
+bool key_of(const char *path, char *medium, int mcap, char *pre, int pcap, char *file, int fcap)
 {
     if (!path || path[0] != '/') {
         return false;
     }
-    const char *m = path + 1, *s1 = strchr(m, '/');
-    if (!s1 || s1 == m || s1 - m >= mcap || strncasecmp(s1, "/cores/", 7)) {
+    const char *m = path + 1, *s1 = m + setloc_volume_len(m);          // "SD" or "SD/Part2" (T358 D15)
+    if (*s1 != '/' || s1 == m || s1 - m >= mcap) {
         return false;
     }
-    const char *f = s1 + 7;
+    const int pl = setloc_cores_prefix(s1);
+    if (pl < 0 || pl >= pcap || s1[pl + 6] != '/') {
+        return false;
+    }
+    const char *f = s1 + pl + 7;
     if (!f[0] || strchr(f, '/') || (int)strlen(f) >= fcap || !ends_cor(f)) {
         return false;
     }
     memcpy(medium, m, (size_t)(s1 - m));
     medium[s1 - m] = 0;
+    memcpy(pre, s1, (size_t)pl);
+    pre[pl] = 0;
     snprintf(file, fcap, "%s", f);
     return true;
 }
 
-// "/<medium>/cores" -> medium; false for any other folder
-bool cores_dir(const char *dir, char *medium, int mcap)
+// "/<medium><folder>/cores" -> medium and folder part; false for any other folder
+bool cores_dir(const char *dir, char *medium, int mcap, char *pre, int pcap)
 {
     if (!dir || dir[0] != '/') {
         return false;
     }
-    const char *m = dir + 1, *s1 = strchr(m, '/');
-    if (!s1 || s1 == m || s1 - m >= mcap || strcasecmp(s1, "/cores")) {
+    const char *m = dir + 1, *s1 = m + setloc_volume_len(m);
+    if (*s1 != '/' || s1 == m || s1 - m >= mcap) {
+        return false;
+    }
+    const int pl = setloc_cores_prefix(s1);
+    if (pl < 0 || pl >= pcap || s1[pl + 6] != 0) {
         return false;
     }
     memcpy(medium, m, (size_t)(s1 - m));
     medium[s1 - m] = 0;
+    memcpy(pre, s1, (size_t)pl);
+    pre[pl] = 0;
     return true;
 }
 
@@ -177,10 +191,10 @@ void CoreTable::drop(CtEntry &e)
     memset(&e, 0, sizeof(e));
 }
 
-CtEntry *CoreTable::find(const char *medium, const char *file)
+CtEntry *CoreTable::find(const char *medium, const char *pre, const char *file)
 {
     for (int i = 0; i < CM_CORES; i++) {
-        if (e_[i].used && !strcasecmp(e_[i].medium, medium) && !strcasecmp(e_[i].file, file)) {
+        if (e_[i].used && !strcasecmp(e_[i].medium, medium) && !strcasecmp(e_[i].pre, pre) && !strcasecmp(e_[i].file, file)) {
             return &e_[i];
         }
     }
@@ -189,9 +203,9 @@ CtEntry *CoreTable::find(const char *medium, const char *file)
 
 // `keep`: the read may be kept (CmFs::core_read true). A read that is not kept, or that the table has no room for (CM_CORES entries, the pool), is put into the
 // spare entry, which no lookup finds: it answers this ask, the next ask reads the .cor again. *why says why it is not kept. Null: no memory for the spare's rows.
-CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead &r, bool keep, const char **why)
+CtEntry *CoreTable::store(const char *medium, const char *pre, const char *file, const CmCoreRead &r, bool keep, const char **why)
 {
-    CtEntry *e = find(medium, file);
+    CtEntry *e = find(medium, pre, file);
     if (e) {
         drop(*e);
         e = 0;
@@ -211,6 +225,7 @@ CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead
         e = &spare_;
     }
     snprintf(e->medium, sizeof(e->medium), "%s", medium);
+    snprintf(e->pre, sizeof(e->pre), "%s", pre);
     snprintf(e->file, sizeof(e->file), "%s", file);
     e->size = r.size;
     e->mtime = r.mtime;
@@ -241,12 +256,12 @@ CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead
 // is false, as the real CmFs gives it.
 CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
 {
-    char m[12], f[56];
-    *keyed = key_of(cor_path, m, sizeof(m), f, sizeof(f));
+    char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX], f[56];
+    *keyed = key_of(cor_path, m, sizeof(m), pre, sizeof(pre), f, sizeof(f));
     if (!*keyed) {
         return 0;
     }
-    CtEntry *e = find(m, f);
+    CtEntry *e = find(m, pre, f);
     if (e) {
         return e;
     }
@@ -257,7 +272,7 @@ CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
     reads_++;
     const bool ok = in_.core_read(cor_path, r);
     const char *why = "a read failed (open, directory entry, probe or record)";
-    e = ok || r->named ? store(m, f, *r, ok, &why) : 0;
+    e = ok || r->named ? store(m, pre, f, *r, ok, &why) : 0;
     if (e && e->used) {
         printf("[host] core table: %s read (%d reads)\n", cor_path, reads_);
     } else {
@@ -270,7 +285,7 @@ CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
 int CoreTable::list(const char *dir, CmEntry *out, int max)
 {
     int n = in_.list(dir, out, max);
-    char m[12];
+    char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX];
     if (dir && !strcmp(dir, "/") && n >= 0 && n < max) {
         for (int i = 0; i < CM_CORES; i++) {          // a medium that is not listed is gone (a stick taken out): its entries go
             bool there = false;
@@ -281,19 +296,19 @@ int CoreTable::list(const char *dir, CmEntry *out, int max)
                 drop(e_[i]);
             }
         }
-    } else if (cores_dir(dir, m, sizeof(m))) {
-        check(m, out, n);
+    } else if (cores_dir(dir, m, sizeof(m), pre, sizeof(pre))) {
+        check(m, pre, out, n);
     }
     return n;
 }
 
 // A listing of <medium>/cores: an entry whose .cor is not in it, or has another size or date, goes. A listing that failed (n < 0) or filled its buffer drops
 // what it does not show as well (it may still be there: it is read again when asked).
-void CoreTable::check(const char *medium, const CmEntry *out, int n)
+void CoreTable::check(const char *medium, const char *pre, const CmEntry *out, int n)
 {
     for (int i = 0; i < CM_CORES; i++) {
         CtEntry &e = e_[i];
-        if (!e.used || strcasecmp(e.medium, medium)) {
+        if (!e.used || strcasecmp(e.medium, medium) || strcasecmp(e.pre, pre)) {
             continue;
         }
         const CmEntry *l = 0;
@@ -313,9 +328,9 @@ void CoreTable::check(const char *medium, const CmEntry *out, int n)
 
 bool CoreTable::core_known(const char *cor_path, const char *key, const char *value)
 {
-    char m[12], f[56];
+    char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX], f[56];
     int row, val;
-    CtEntry *e = key_of(cor_path, m, sizeof(m), f, sizeof(f)) ? find(m, f) : 0;
+    CtEntry *e = key_of(cor_path, m, sizeof(m), pre, sizeof(pre), f, sizeof(f)) ? find(m, pre, f) : 0;
     return e && (!key || (e->shared && share_slot(key, value, &row, &val)));     // core_setting answers that question from the entry, else it asks the .cor
 }
 
@@ -396,9 +411,9 @@ bool CoreTable::core_read(const char *cor_path, CmCoreRead *out)
 
 void CoreTable::touched(const char *path)
 {
-    char m[12], f[56];
-    if (key_of(path, m, sizeof(m), f, sizeof(f))) {
-        CtEntry *e = find(m, f);
+    char m[12], kp[16], f[56];
+    if (key_of(path, m, sizeof(m), kp, sizeof(kp), f, sizeof(f))) {
+        CtEntry *e = find(m, kp, f);
         if (!e) {
             return;                                   // not read yet: the first part that asks for it reads it
         }
@@ -418,7 +433,9 @@ void CoreTable::touched(const char *path)
             continue;
         }
         char p[CM_PATH];
-        snprintf(p, sizeof(p), "/%s/cores/%s", e_[i].medium, e_[i].file);
+        char cd[CM_PATH];
+        cm_cores_path(e_[i].medium, e_[i].pre, cd, sizeof(cd));
+        snprintf(p, sizeof(p), "%s/%s", cd, e_[i].file);
         if (!strncasecmp(p, pre, pl) && (p[pl] == '/' || p[pl] == 0 || pl == 1)) {
             drop(e_[i]);
         }

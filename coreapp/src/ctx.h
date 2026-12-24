@@ -84,7 +84,7 @@ struct CoreCtx {
     char identity_why[240];               // the reason, as the start notice told it
     bool program_loaded;                  // a program the core needs (NES) is in; a hooks core's: what its program slot holds (program_sync, boot.h)
     void (*after_op)(CoreCtx *c);         // T298: called by OpRegistry::run after every operation that answers done (T312 final review A1: not while it answers `more`); program_sync (set by boot_start) does nothing on a task that does not hold the core lock (an operation a direct key row calls on the menu task)
-    int (*op_gate)(CoreCtx *c, const char *op, char *msg, int msglen);   // T312 (final review A5): asked by OpRegistry::run before every handler; non-zero (an OPE_* code, the reason in msg) refuses the call. boot_start sets mounts_op_gate (mediamounts.h)
+    int (*op_gate)(CoreCtx *c, const char *op, char *msg, int msglen);   // T312 (final review A5): asked by OpRegistry::run before every handler; non-zero (an OPE_* code, the reason in msg) refuses the call. boot_start sets the media block's op_gate (mediaapi.h MediaApi), none without the block
     bool program_slot_told;               // T298: the console said that no [mount] slot takes the program type (once)
     char notice[200];                     // one line for the screen from a service (a failed write-back), told once
     bool notice_pending;
@@ -103,6 +103,8 @@ struct CoreCtx {
     char job_note[96];                    // T143 D10: what a job that writes no file is doing now (the menu shows it instead of the task's generic text); emptied by the menu at each start
     // The files the core's bundle installs on the card (record 8, instfiles.h): the application sets it, null in builds that link no bundle; -1 = cannot write.
     int (*install_files)(CoreCtx *c);
+    // One file of the running core's bundle (record 8) by its path; the length, -1 when there is none (no bundle, no record, or an application built without the install block), -2 damaged or longer than cap. Set by the install block.
+    int (*cor_file)(CoreCtx *c, const char *rel, uint8_t *buf, uint32_t cap);
     // T260 P7: the application host's dialogs for a core whose code asks the person (coredlg.h); null in builds that have none (tests, before the start).
     CoreDialogs *dialogs;
     // T104.3: the operation `app.open` asks the application host (apphost.h) to open an application; null: this build has none. The answer is the operation's.

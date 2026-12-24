@@ -3,16 +3,17 @@
 // both of which register none of the libraries linked with `register` (base 4.0: no library is a file any more, T239.3 D58):
 //   - the Commodore key is held while the core starts;
 //   - the previous start never finished: a boot-attempt counter is set before the libraries load and cleared once the core has started.
-// Pure: the file is a CoreFs, the key is a bool the board reads. The counter is one key, `lib_attempt=N`, in the boot.cfg of the profile
-// (BoardProfile::boot_cfg): the host's boot menu file on the MultiCore host (BootCfg, host-app/.../bootcfg.h), "/flash/<core id>/boot.cfg" of the
-// core's description record on the monolith (board_set_core). It is written when its value changes: set 0 -> 1 just before the first library registers, cleared 1 -> 0 after the start, so two
-// writes per start at most (an empty path: no file, the counter stays in memory), none when the app links no such library or the libraries are skipped and the counter was 0. A DDR2 marker would not do: the usual reaction to a
-// hang is a power cycle and DDR2 does not survive one.
+// Pure: the mark is a file of a CoreFs, the key is a bool the board reads. T358 D10: the mark is the file `lib_attempt` in the core's own folder on the medium the
+// core came from (corefolder_dir + "/lib_attempt"; the standalone profile: beside its boot.cfg in the flash). It is made just before the first library registers and
+// removed after the start: two small writes of a file of its own, boot.cfg is not touched. A file that is there counts as an attempt whatever it holds. An empty
+// path (no folder), a folder that cannot be made, a read only medium: the counter stays in memory, said in the log. A DDR2 marker would not do: the usual reaction to
+// a hang is a power cycle and DDR2 does not survive one.
 #ifndef COREAPP_LIBGUARD_H
 #define COREAPP_LIBGUARD_H
 
 #include "fsif.h"
 
+#define LIBGUARD_PATH_MAX 96             // longest folder path of a mark file
 #define LIBGUARD_LIST_MAX 64             // entries listed to prove that boot.cfg is absent
 
 enum LibSkipReason { LIBSKIP_NONE = 0, LIBSKIP_KEY = 1, LIBSKIP_COUNTER = 2 };
@@ -20,12 +21,13 @@ enum LibSkipReason { LIBSKIP_NONE = 0, LIBSKIP_KEY = 1, LIBSKIP_COUNTER = 2 };
 struct LibGuardPlan {
     LibSkipReason skip;
     bool armed;                          // the counter was set by arm(): false before arm(), when no library loaded, or when it could not be written
+    bool log_only;                       // why is for the log: the guard could not read or write its mark (the screen says it only when libraries were skipped)
     char why[200];                       // what the screen and the log say: the libraries were skipped and why, or that the guard could not be armed; "" otherwise
 };
 
 class LibGuard {
 public:
-    explicit LibGuard(CoreFs *fs, const char *path) : fs_(fs), path_(path), stored_(0), known_(false) { }
+    explicit LibGuard(CoreFs *fs, const char *mark_path) : fs_(fs), path_(mark_path), stored_(0), known_(false) { }
 
     // Before the libraries: reads the counter and decides; writes nothing.
     void begin(bool commodore_key_held, LibGuardPlan *out);

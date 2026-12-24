@@ -1,6 +1,6 @@
 #include "bundle.h"
 #include "ops_glue.h"
-#include "hotkeys.h"
+#include "hkapi.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -238,7 +238,7 @@ int bundle_merge(CoreCtx *c, const CoreDesc *base, const BundleExtras *x, LibLoa
         descrec_apply(*x->desc, base, &own);                      // the core's own tasks, media, file types and settings are the record's (T104.2 D10), its pad
                                                                   // (T228 R10) and what its restart clears (R17) too
         // T228 R1: a task of the record that declares a hotkey gets its item on the Hotkeys page, behind the application's own (the record's table holds them)
-        if (const char *why = hk_extend_tasks(&own, const_cast<DescRecord *>(x->desc)->csettings, DR_CSETS)) {
+        if (const char *why = hkx_extend_tasks(&own, const_cast<DescRecord *>(x->desc)->csettings, DR_CSETS)) {
             printf("[menu] description: %s\n", why);
         }
         base = &own;

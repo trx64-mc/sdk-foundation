@@ -1,5 +1,6 @@
 #include "start.h"
 #include "corefolder.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -178,11 +179,21 @@ bool start_file_take(CoreCtx *c, const Handover *h, char *config, int cfglen, bo
     const bool page = h && handover_valid(h) && h->path[0];
     // with a page the file lies on the medium of the .cor; without one (the monolith) the host wrote it on the medium of the .cor it started,
     // which is any of these (T230 P-2)
-    static const char *const media[] = { "/SD/x", "/USB0/x", "/USB1/x" };
-    const int nmedia = page ? 1 : 3;
+    SetVolume vols[SETLOC_VOLS_MAX];                                  // the volumes of the settings block (T358 D15): the file lies in the root of the volume, whatever its cores folder
+    int nmedia = 1;
+    if (!page) {
+        SetVolumesFn vfn = setloc_volumes_fn();
+        nmedia = vfn ? vfn(vols, SETLOC_VOLS_MAX) : 0;
+        if (nmedia == 0) {
+            for (; nmedia < SETLOC_DRIVE_COUNT; nmedia++) {
+                snprintf(vols[nmedia].name, sizeof(vols[nmedia].name), "%s", setloc_drive_name(nmedia));
+            }
+        }
+    }
     for (int m = 0; m < nmedia; m++) {
-        char path[HANDOVER_PATH_MAX + 32];
-        if (!startfile_path(page ? h->path : media[m], path, sizeof(path))) {
+        char path[HANDOVER_PATH_MAX + 32], probe[32];
+        snprintf(probe, sizeof(probe), "/%s/x", page ? "" : vols[m].name);
+        if (!startfile_path(page ? h->path : probe, path, sizeof(path))) {
             continue;
         }
         uint64_t size;

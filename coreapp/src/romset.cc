@@ -1,5 +1,4 @@
 #include "romset.h"
-#include "engines.h"
 #include "romfind.h"
 #include "corefolder.h"
 #include <stdio.h>
@@ -7,6 +6,12 @@
 #include <strings.h>
 
 #define LIST_MAX 128
+
+RomSetState &romset_state()
+{
+    static RomSetState rs;                // one core per run: zero until the first scan
+    return rs;
+}
 
 static FsEntryShort listing[LIST_MAX];
 
@@ -61,8 +66,9 @@ static void romset_import(CoreCtx *c, const char *own)
     if (c->board && c->board->rom_dir && c->board->rom_dir[0]) {
         snprintf(srcs[ns++], sizeof(srcs[0]), "%s", c->board->rom_dir);
     }
-    for (int r = 0; rom_roots[r] && ns < 8; r++) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms/%s", rom_roots[r], c->desc->folder);
+    const char *const *rr = rom_roots_list();
+    for (int r = 0; rr[r] && ns < 8; r++) {
+        snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms/%s", rr[r], c->desc->folder);
     }
     for (int d = 0; d < ns && total < s.max; d++) {
         if (!strcasecmp(srcs[d], own)) {
@@ -99,7 +105,7 @@ static void romset_import(CoreCtx *c, const char *own)
 RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
 {
     const RomSetSpec &s = *c->desc->romset;
-    RomSetState &rs = engines_of(c)->rs;
+    RomSetState &rs = romset_state();
     const int max = s.max > ROMSET_MAX ? ROMSET_MAX : s.max;
     // the directories, in the order of the ROM manager: the folder beside the .cor, the board's own, then <root>/roms/<folder>
     char dirs[8][96];
@@ -112,8 +118,9 @@ RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
         if (c->board && c->board->rom_dir && c->board->rom_dir[0]) {
             snprintf(dirs[ndirs++], sizeof(dirs[0]), "%s", c->board->rom_dir);
         }
-        for (int r = 0; rom_roots[r] && ndirs < 8; r++) {
-            snprintf(dirs[ndirs++], sizeof(dirs[0]), "%s/roms/%s", rom_roots[r], c->desc->folder);
+        const char *const *rr = rom_roots_list();
+        for (int r = 0; rr[r] && ndirs < 8; r++) {
+            snprintf(dirs[ndirs++], sizeof(dirs[0]), "%s/roms/%s", rr[r], c->desc->folder);
         }
     }
     char other[ROMSET_NAME] = "";
@@ -198,7 +205,7 @@ RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
 int romset_choice(CoreCtx *c)
 {
     const RomSetSpec &s = *c->desc->romset;
-    RomSetState &rs = engines_of(c)->rs;
+    RomSetState &rs = romset_state();
     if (rs.count <= 0) {
         return -1;
     }
@@ -222,7 +229,7 @@ bool romset_stale(CoreCtx *c)
     if (!c->desc->romset) {
         return false;
     }
-    RomSetState &rs = engines_of(c)->rs;
+    RomSetState &rs = romset_state();
     int i = romset_choice(c);
     return i >= 0 && strcmp(rs.loaded, rs.m[i].name) != 0;
 }
@@ -238,7 +245,7 @@ void romset_clear(CoreCtx *c)
 
 bool romset_hit(CoreCtx *c, RomHit *hit)
 {
-    RomSetState &rs = engines_of(c)->rs;
+    RomSetState &rs = romset_state();
     int i = romset_choice(c);
     if (i < 0) {
         return false;
@@ -254,7 +261,7 @@ bool romset_hit(CoreCtx *c, RomHit *hit)
 int romset_put(CoreCtx *c, const uint8_t *data, uint32_t size, char *msg, int msglen)
 {
     const RomSetSpec &s = *c->desc->romset;
-    RomSetState &rs = engines_of(c)->rs;
+    RomSetState &rs = romset_state();
     int copies = (s.mirror_size && size == s.mirror_size) ? 2 : 1;
     static uint8_t back[4096];
     for (int k = 0; k < copies; k++) {

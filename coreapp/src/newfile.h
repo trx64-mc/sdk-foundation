@@ -14,7 +14,8 @@
 #include "textcopy.h"
 
 // The folders a new file may go to, in this order: `hint` (the one asked for), else `pref` (the menu's folder, the folder of the last disk),
-// then the media of the browser. `out` takes six. Returns the count.
+// then the media of the browser, each volume (setloc_roots). `out` takes NF_FOLDERS_MAX. Returns the count.
+#define NF_FOLDERS_MAX 14
 int nf_folders(const char *pref, const char *hint, const char **out);
 
 // A free name for a new file without its extension: `stem`, `stem2` ... in the first folder the browser can read. false: none was found and

@@ -4,6 +4,7 @@
 #include "listwin.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <strings.h>
 #include "configlist.h"
 #include "handover.h"
@@ -39,6 +40,112 @@ int hc_act_by_name(const char *name)
     return HCA_NONE;
 }
 
+int hc_jump_key(int k, bool usb_shift)
+{
+    switch (k) {
+    case '+': return usb_shift ? HC_KEY_JUMP_DOWN : k;
+    case '-': return usb_shift ? HC_KEY_JUMP_UP : k;
+    case '_': return usb_shift ? HC_KEY_JUMP_UP : k;
+    case '{': return usb_shift ? k : HC_KEY_JUMP_DOWN;
+    case '}': return usb_shift ? k : HC_KEY_JUMP_UP;
+    default: return k;
+    }
+}
+
+int hc_page_dir(int act)
+{
+    return act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_JUMP_DOWN ? 1 : (act == HCA_LIST_PAGE_UP || act == HCA_LIST_JUMP_UP ? -1 : 0);
+}
+
+int hc_page_n(int act)
+{
+    return act == HCA_LIST_JUMP_DOWN || act == HCA_LIST_JUMP_UP ? HC_JUMP_PAGES : (hc_page_dir(act) ? 1 : 0);
+}
+
+bool hc_list_pages(int *sel, int *first, int count, int rows, int act)
+{
+    bool moved = false;
+    for (int i = 0; i < hc_page_n(act); i++) {
+        moved = listwin_page(sel, first, count, rows, hc_page_dir(act)) || moved;
+    }
+    return moved;
+}
+
+int hc_logical_key(int k, bool (*usb_shift)(void))
+{
+    if (k != '+' && k != '-' && k != '_' && k != '{' && k != '}') {
+        return k;
+    }
+    return hc_jump_key(k, usb_shift ? usb_shift() : false);
+}
+
+// The USB keyboard's SHIFT for a key that came from it, as the core application's menu reads it (menuctl.cc sample_shift): the modifier byte of the report, and the SHIFT of the latest
+// press for a tap that is gone from the report before the main loop reads the key (the latch: the press's own time, 400 ms, the first key after the press only).
+namespace {
+const uint8_t USB_SHIFT_MASK = 0x22;
+const uint32_t USB_SHIFT_LATCH_MS = 400;
+volatile uint8_t g_u_mods;
+volatile uint32_t g_u_press_ms;                         // the time of the latest press, taken when the report came (not when the UI task asks)
+volatile bool g_u_press_shift;                          // its SHIFT
+volatile uint32_t g_u_count;                            // the presses so far (written last: a reader that sees a new count finds the press's SHIFT and time)
+uint8_t g_u_prev[6];
+uint32_t g_u_seen;
+bool g_u_latch;
+uint32_t g_u_latch_ms;
+}  // namespace
+
+void hc_usb_report(const uint8_t r[8], uint32_t now)
+{
+    bool fresh = false;
+    for (int i = 0; i < 6 && !fresh; i++) {
+        bool was = false;
+        for (int j = 0; j < 6; j++) {
+            was = was || (r[2 + i] && r[2 + i] == g_u_prev[j]);
+        }
+        fresh = r[2 + i] && !was;
+    }
+    for (int i = 0; i < 6; i++) {
+        g_u_prev[i] = r[2 + i];
+    }
+    g_u_mods = r[0];                                    // a keyboard that goes away reports nothing held: the modifiers are cleared with it
+    if (fresh) {
+        g_u_press_ms = now;
+        g_u_press_shift = (r[0] & USB_SHIFT_MASK) != 0;
+        g_u_count = g_u_count + 1;
+    }
+}
+
+bool hc_usb_shift(uint32_t now)
+{
+    const uint32_t c = g_u_count;
+    if (c != g_u_seen) {
+        g_u_seen = c;
+        g_u_latch = g_u_press_shift;
+        g_u_latch_ms = g_u_press_ms;
+    }
+    const bool shift = (g_u_mods & USB_SHIFT_MASK) != 0 || (g_u_latch && now - g_u_latch_ms < USB_SHIFT_LATCH_MS);
+    g_u_latch = false;                                  // the latch serves the first key after the press only
+    return shift;
+}
+
+void hc_usb_reset(void)
+{
+    g_u_mods = 0;
+    g_u_press_ms = 0;
+    g_u_press_shift = false;
+    g_u_count = 0;
+    memset(g_u_prev, 0, sizeof(g_u_prev));
+    g_u_seen = 0;
+    g_u_latch = false;
+    g_u_latch_ms = 0;
+}
+
+int hc_input_key(int k, bool from_usb, uint32_t now)
+{
+    const bool usb_shift = from_usb && hc_usb_shift(now);      // every key of the USB keyboard takes the latch; a key of another source never sees the USB SHIFT
+    return hc_jump_key(k, usb_shift);
+}
+
 // ---- the key map: the ONE table ----------------------------------------------------------------------------------------------------------
 // A letter is two entries (the screen takes both cases); the first entry of an intent names its key in the legends. In a context the first matching entry
 // wins, so HC_KEY_ANY goes last. The global entries are consulted before the context's own (not in HCX_PICTURE).
@@ -56,6 +163,8 @@ static const HcKey KEYMAP[] = {
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
     K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
+    // T348 D1: SHIFT with + / - (hc_jump_key makes the two codes) jumps HC_JUMP_PAGES pages; in F7 too, where the bare + / - move an entry: the jump moves the selection only
+    K(HCX_LIST, HC_KEY_JUMP_DOWN, LIST_JUMP_DOWN), K(HCX_LIST, HC_KEY_JUMP_UP, LIST_JUMP_UP),
     // T192.4: C= SPACE opens the search overlay from the pages that are lists or F8 (every tab); not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
     // While it is open every key is its own (the global keys are not consulted in HCX_FIND).
     K(HCX_MENU, KEY_CBM_SPACE, FIND_OPEN), K(HCX_BROWSE, KEY_CBM_SPACE, FIND_OPEN), K(HCX_EDIT, KEY_CBM_SPACE, FIND_OPEN), K(HCX_SET, KEY_CBM_SPACE, FIND_OPEN),
@@ -64,6 +173,7 @@ static const HcKey KEYMAP[] = {
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
     K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
+    K(HCX_MENU, '1', SETLOC_PICK1), K(HCX_MENU, '2', SETLOC_PICK2),            // T358 D13: the answer to "two media have your serial number"; the intent does nothing when there is no such question
     // the config overlay (T198): UP/DOWN pick, RETURN start, LEFT/ESC close, A auto, R rename, DEL delete (twice)
     K(HCX_CFG, KEY_UP, CURSOR_UP), K(HCX_CFG, KEY_DOWN, CURSOR_DOWN), K(HCX_CFG, KEY_RETURN, CONFIG_START), K(HCX_CFG, KEY_LEFT, BACK), K(HCX_CFG, KEY_ESCAPE, BACK),
     K(HCX_CFG, KEY_BREAK, BACK), LET(HCX_CFG, 'a', CONFIG_DEFAULT), LET(HCX_CFG, 'r', CONFIG_RENAME), K(HCX_CFG, KEY_DELETE, CONFIG_DELETE), K(HCX_CFG, KEY_BACK, CONFIG_DELETE),
@@ -91,10 +201,11 @@ static const HcKey KEYMAP[] = {
     K(HCX_SET, KEY_UP, CURSOR_UP), K(HCX_SET, KEY_DOWN, CURSOR_DOWN), K(HCX_SET, KEY_LEFT, SET_DEC), K(HCX_SET, KEY_RIGHT, SET_INC), K(HCX_SET, KEY_RETURN, SET_ACTIVATE),
     K(HCX_SET, KEY_SPACE, SET_INC),
     // T328 D4: the digits pick the tab; D5: B, P, O are the letters of the rows Bug report, Power cycle and Power off (tab 1 only, the screen checks); C opens the colour test (tab 1's foot)
-    K(HCX_SET, '1', SET_TAB1), K(HCX_SET, '2', SET_TAB2), K(HCX_SET, '3', SET_TAB3), K(HCX_SET, '4', SET_TAB4),
+    K(HCX_SET, '1', SET_TAB1), K(HCX_SET, '2', SET_TAB2), K(HCX_SET, '3', SET_TAB3), K(HCX_SET, '4', SET_TAB4), K(HCX_SET, '5', SET_TAB5),
     LET(HCX_SET, 'b', SET_KEY_REPORT), LET(HCX_SET, 'p', SET_KEY_CYCLE), LET(HCX_SET, 'o', SET_KEY_OFF), LET(HCX_SET, 'c', NET_COLORS),
     // T328 D14, D16: tab 4 Registries: A adds a registry by its URL (the letter of the row "Add registry by URL"), DEL removes the selected one after a question
     LET(HCX_SET, 'a', REG_ADD), K(HCX_SET, KEY_DELETE, REG_REMOVE), K(HCX_SET, KEY_BACK, REG_REMOVE),
+    LET(HCX_SET, 't', ND_TEST),                                // T352: tab 5 Network drives: T tests the connection of the selected drive (A and DEL are the registries' keys, read on the tab that is up)
     // F8, the question of Power cycle / Power off (T305 D2, S5): RETURN says yes, every other key no
     K(HCX_SET_ASK, KEY_RETURN, SET_POWER_YES), K(HCX_SET_ASK, KEY_ESCAPE, SET_POWER_NO), K(HCX_SET_ASK, HC_KEY_ANY, SET_POWER_NO),
     // F5 Download (T328 D15, D16, D21): RETURN and I install or update, D downloads only, DEL removes after a question, U updates every row marked update after a question
@@ -199,6 +310,8 @@ static void name_of(int key, char *out, int cap)
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
     case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
     case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
+    case HC_KEY_JUMP_DOWN: snprintf(out, cap, "SHIFT +"); return;            // T348 D1
+    case HC_KEY_JUMP_UP: snprintf(out, cap, "SHIFT -"); return;
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
@@ -256,6 +369,7 @@ static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add"
 static const Seg F_BROWSE[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
                                 S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), PIC };
+static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
 static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_FILE[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
                                  S1("% up a folder", BROWSE_UP), PIC };
@@ -292,11 +406,12 @@ static const Seg F_DL_ASK[] = { S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_HOME[] = { S2("%/% medium", DL_HOME_PREV, DL_HOME_NEXT), S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_GATE[] = { S1("% try again", DL_RETRY) };            // T328 D20
 static const Seg F_DL_BUSY[] = { S1("% cancels", BACK) };                  // T328 D22
-static const Seg F_SET_REG[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), S1("% add", REG_ADD), S1("% remove", REG_REMOVE), SX("1-4 tab") };   // T328 D14, D16: tab 4
+static const Seg F_SET_REG[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), S1("% add", REG_ADD), S1("% remove", REG_REMOVE), SX("1-5 tab") };   // T328 D14, D16: tab 4
 
-static const Seg F_SET[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab"), PIC, S1("% colour test", NET_COLORS) };      // T328 D4: tab 1
-static const Seg F_SET_TAB[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab") };                                     // tabs 2-4
-static const Seg F_SET_ACT[] = { SEL, S1("% run", SET_ACTIVATE), SX("1-4 tab") };                                                                  // tab 3, an action row: only RETURN runs it (T327 Q7: RIGHT, LEFT and SPACE do nothing)
+static const Seg F_SET[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-5 tab"), PIC, S1("% colour test", NET_COLORS) };      // T328 D4: tab 1
+static const Seg F_SET_TAB[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-5 tab") };                                     // tabs 2-4
+static const Seg F_SET_ND[] = { SEL, S1("% change", SET_ACTIVATE), S1("% add", REG_ADD), S1("% remove", REG_REMOVE), S1("% test", ND_TEST), SX("1-5 tab") };      // T352: tab 5
+static const Seg F_SET_ACT[] = { SEL, S1("% run", SET_ACTIVATE), SX("1-5 tab") };                                                                  // tab 3, an action row: only RETURN runs it (T327 Q7: RIGHT, LEFT and SPACE do nothing)
 static const Seg F_SET_JOB[] = { S1("% stops", BACK) };                                                                                         // tab 3, a flash job runs (Compact's progress): the one key that acts
 static const Seg F_SET_WRITE[] = { SX("Writing the drive: do not power off") };                                                                   // tab 3, a flash job past its stop point (the write-back, a restore, Free lost clusters): no key acts
 static const Seg F_ET[] = { SEL, S3("%/% or % change", WIFI_DEC, WIFI_INC, WIFI_ACTIVATE), S1("% back", BACK) };                                // T328 D13: the Ethernet page
@@ -321,7 +436,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_BROWSE_INSPECT, F_BR_INSPECT), FT(HCX_BROWSE, F_BR_CFW), FT(HCX_EDIT, F_EDIT), FT(HCX_DOWNLOAD, F_DOWNLOAD), FT(HCX_SET, F_SET), FT(HCX_CORES, F_CM_LIST),
     FT(HCX_CORES_ASK1, F_CM_ASK1), FT(HCX_CORES_ASK2, F_CM_ASK2), FT(HCX_WIFI, F_WM), FT(HCX_CORES, F_CM_EMPTY), FT(HCX_PICMODES, F_PM), FT(HCX_CFG, F_CFG), FT(HCX_BROWSE, F_BR_ZIP),
     FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH), FT(HCX_BROWSE_ASK_REG, F_BR_ASK_REG), FT(HCX_BROWSE, F_BR_PATCH), FT(HCX_SET_ASK, F_SET_ASK), FT(HCX_SET, F_SET_TAB), FT(HCX_ETH, F_ET),
-    FT(HCX_DOWNLOAD, F_DL_NOU), FT(HCX_DL_ASK, F_DL_ASK), FT(HCX_DL_HOME, F_DL_HOME), FT(HCX_DL_GATE, F_DL_GATE), FT(HCX_DL_BUSY, F_DL_BUSY), FT(HCX_SET, F_SET_REG), FT(HCX_MENU, F_MENU_EMPTY), FT(HCX_SET, F_SET_ACT), FT(HCX_DL_BUSY, F_SET_JOB), FT(HCX_SET, F_SET_WRITE),
+    FT(HCX_DOWNLOAD, F_DL_NOU), FT(HCX_DL_ASK, F_DL_ASK), FT(HCX_DL_HOME, F_DL_HOME), FT(HCX_DL_GATE, F_DL_GATE), FT(HCX_DL_BUSY, F_DL_BUSY), FT(HCX_SET, F_SET_REG), FT(HCX_MENU, F_MENU_EMPTY), FT(HCX_SET, F_SET_ACT), FT(HCX_DL_BUSY, F_SET_JOB), FT(HCX_SET, F_SET_WRITE), FT(HCX_SET, F_SET_ND), FT(HCX_BROWSE, F_BR_NOMED),
 };
 
 #define FOOT_MAX 240
@@ -399,12 +514,26 @@ bool hc_seg_text(int ctx, int act, char *out, int cap)
     return false;
 }
 
+static bool (*g_fit)(const char *base, const char *with);
+void hc_foot_set_fit(bool (*fit)(const char *base, const char *with)) { g_fit = fit; }
+
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
 {
     char dn[16], up[16];
     hc_key_name(ctx, HCA_LIST_PAGE_DOWN, dn, sizeof(dn));
     hc_key_name(ctx, HCA_LIST_PAGE_UP, up, sizeof(up));
     snprintf(buf, cap, "%s    %s/%s page", base, dn, up);
+    // T348 D1: the jump is named only where it fits the line the foot already has (the screen measures: hc_foot_set_fit); no line is added for it
+    char jd[16], ju[16];
+    hc_key_name(ctx, HCA_LIST_JUMP_DOWN, jd, sizeof(jd));
+    hc_key_name(ctx, HCA_LIST_JUMP_UP, ju, sizeof(ju));
+    if (g_fit && !strncmp(jd, "SHIFT ", 6) && !strncmp(ju, "SHIFT ", 6)) {
+        char with[320];
+        snprintf(with, sizeof(with), "%s    SHIFT %s/%s %d pages", buf, jd + 6, ju + 6, HC_JUMP_PAGES);
+        if (g_fit(base, with)) {
+            snprintf(buf, cap, "%s", with);
+        }
+    }
     return buf;
 }
 
@@ -445,7 +574,22 @@ static void hc_record(const char *line)
 }
 int g_pic_sys = VID_SYS_PAL50;                  // what the picture is set to now (the screen's mirror of hostvideo's state)
 int g_pic_hdmi = -1;                            // -1: the screen was asked and nobody chose
-char g_text[BOOT_MAX * 260 + 128];
+// T347 D6: the text of the whole list is too big to stay as an array of the library: one buffer from the heap, made at the first use
+char *g_text;
+char *text_buf()
+{
+    if (!g_text) {
+        g_text = (char *)malloc(BOOT_LIST_TEXT_MAX);
+    }
+    return g_text;
+}
+bool g_list_known;                              // T347 S6: menu.cfg was written by this host: what the drive holds is known (a first start has no boot.cfg to load, and no menu.cfg)
+bool g_menu_ok;                                 // T347 D3: the list is in menu.cfg (read from it, or written and read back): boot.cfg then holds no core= line
+bool g_boot_lines;                              // boot.cfg as the drive holds it has core= lines (read so, or written so)
+bool g_list_partial;                            // the list in memory was read from a file that is not whole (no `end=` line, or lines that do not parse): the first write keeps it as menu.bak
+bool g_order_dirty;                             // T347 D5: a move that is not written yet
+uint32_t g_order_t;
+bool g_order_noted;
 char g_state[BOOTSTATE_MAX];                  // T290 D8: boot.state as last read or written ("" = none known to be on the flash)
 
 // T290 D8: the behaviour and the last record come from boot.state when it agrees with boot.cfg's direct=, otherwise direct= decides (bootstate_apply).
@@ -487,6 +631,19 @@ void changed()
 }
 }  // namespace
 
+int hc_pick_medium(int idx)
+{
+    char t[160];
+    if (setloc_state() != SETS_AMBIGUOUS || setloc_global().picked || !setloc_pick(idx, t, sizeof(t))) {
+        return 0;
+    }
+    if (!g_plat.pointer_save || !g_plat.pointer_save(t, (int)strlen(t))) {
+        return -1;                                       // T358 review F5: nothing in memory changed: the question stays open
+    }
+    setloc_pick_commit(idx);
+    return 1;
+}
+
 void hc_init(const HcPlatform *p)
 {
     g_plat = *p;
@@ -504,6 +661,7 @@ void hc_cfg_clear(void)
     bootcfg_init(&g_cfg);
     g_loaded = false;
     g_edited = false;
+    g_menu_ok = g_boot_lines = g_order_dirty = g_order_noted = g_list_known = g_list_partial = false;
     g_state[0] = 0;
 }
 
@@ -513,6 +671,9 @@ void hc_cfg_reset(const char *text)
     if (text) {
         bootcfg_parse(&g_cfg, text);
     }
+    g_menu_ok = false;
+    g_boot_lines = g_cfg.n > 0;
+    g_order_dirty = g_order_noted = g_list_partial = false;
     state_read();
     g_loaded = true;
 }
@@ -520,29 +681,159 @@ void hc_cfg_reset(const char *text)
 static unsigned g_cfg_saves;
 unsigned hc_cfg_saves(void) { return g_cfg_saves; }
 
-int hc_cfg_save(void)
+namespace {
+// T347 D1: menu.cfg: the list. True when the platform wrote it (and read it back).
+bool list_write()
+{
+    char *t = text_buf();
+    int n = t ? bootcfg_format_list(&g_cfg, t, BOOT_LIST_TEXT_MAX) : -1;
+    if (n < 0 || !g_plat.list_save) {
+        return false;
+    }
+    if (g_list_partial && g_plat.list_keep) {
+        g_plat.list_keep();                                     // a file that was cut short is replaced: what could be read of it stays as menu.bak (a failed copy does not stop the write)
+    }
+    if (!g_plat.list_save(t, n)) {
+        return false;
+    }
+    g_list_known = true;
+    g_list_partial = false;
+    return true;
+}
+
+// boot.cfg: the settings, and the list's lines until the list is in menu.cfg (an older reader of boot.cfg, the core application's, then still finds them)
+bool boot_write()
+{
+    char *t = text_buf();
+    int n = t ? (g_menu_ok ? bootcfg_format_settings(&g_cfg, t, BOOT_LIST_TEXT_MAX) : bootcfg_format(&g_cfg, t, BOOT_LIST_TEXT_MAX)) : -1;
+    if (n < 0 || !g_plat.cfg_save || !g_plat.cfg_save(t, n)) {
+        return false;
+    }
+    g_boot_lines = !g_menu_ok && g_cfg.n > 0;
+    return true;
+}
+
+// boot.cfg alone holds the menu (no list file on the platform, or menu.cfg cannot be written)
+bool flat_write()
+{
+    if (!boot_write()) {
+        return false;
+    }
+    g_order_dirty = false;
+    return true;
+}
+
+// The one place the move from boot.cfg to menu.cfg is made, in this order (D3): a cut after any single write leaves a complete list.
+bool migrate_write()
+{
+    if (!list_write()) {
+        return false;
+    }
+    g_menu_ok = true;
+    g_order_dirty = false;                                      // the list as it is now is on the drive
+    return boot_write();
+}
+
+// A menu.cfg that exists and was not read must not be overwritten (S6): a save before the first load writes only where the list is certainly not there.
+bool list_may_be_written()
+{
+    if (g_loaded || g_list_known || !g_plat.list_load) {
+        return true;
+    }
+    char *t = text_buf();
+    return t && g_plat.list_load(t, BOOT_LIST_TEXT_MAX - 1) == -2;
+}
+
+// What changed is written: the list (menu.cfg) when it changed or is not yet the place of the list, boot.cfg when a setting changed or core= lines are still in it.
+int store(bool list, bool settings)
+{
+    if (!g_plat.list_save) {                                    // no list file: boot.cfg holds the whole menu
+        return flat_write() ? HCR_OK : HCR_SAVE_FAILED;
+    }
+    if (list || !g_menu_ok) {
+        if (!list_may_be_written()) {
+            return HCR_SAVE_FAILED;
+        }
+        if (g_menu_ok) {
+            if (!list_write()) {
+                return HCR_SAVE_FAILED;
+            }
+            g_order_dirty = false;
+            return (settings || g_boot_lines) && !boot_write() ? HCR_SAVE_FAILED : HCR_OK;
+        }
+        if (migrate_write()) {
+            return HCR_OK;
+        }
+        if (g_menu_ok) {
+            return HCR_SAVE_FAILED;                             // menu.cfg holds the list, boot.cfg still has the old lines: the lines win, the same list
+        }
+        if (g_cfg.n > BOOT_CORE_MAX) {
+            return HCR_SAVE_FAILED;                             // menu.cfg cannot be written: boot.cfg keeps the list only while the core application's reader takes all of it
+        }
+        return flat_write() ? HCR_OK : HCR_SAVE_FAILED;         // nothing is lost: the lines in boot.cfg are the list, as before T347
+    }
+    return settings && !boot_write() ? HCR_SAVE_FAILED : HCR_OK;
+}
+
+int cfg_store(bool list, bool settings)
 {
     g_cfg_saves++;
     changed();                                          // the entries changed: an arm on one of them does not hold
+    if (g_plat.list_save && (list || !g_menu_ok) && !list_may_be_written()) {
+        return HCR_SAVE_FAILED;                         // S6: not "edited": the list is read when the drive answers, and replaces this change
+    }
     g_edited = true;
-    int n = bootcfg_format(&g_cfg, g_text, sizeof(g_text));
-    if (n < 0 || !g_plat.cfg_save || !g_plat.cfg_save(g_text, n)) {
+    if (store(list, settings) != HCR_OK) {
         return HCR_SAVE_FAILED;
     }
     return state_write() ? HCR_OK : HCR_SAVE_FAILED;
 }
+}  // namespace
+
+int hc_cfg_save(void)
+{
+    return cfg_store(true, false);
+}
 
 bool hc_cfg_readback_ok(int i)
 {
-    static char text[BOOT_MAX * 260 + 128];
-    static BootCfg back;
-    int n = g_plat.cfg_load ? g_plat.cfg_load(text, (int)sizeof(text) - 1) : -1;
-    if (n < 0) {
-        return false;
+    const bool in_list = g_menu_ok && g_plat.list_load;
+    char *text = (char *)malloc(BOOT_LIST_TEXT_MAX);
+    BootCfg *back = (BootCfg *)malloc(sizeof(BootCfg));
+    bool ok = false;
+    if (text && back) {
+        int n = in_list ? g_plat.list_load(text, BOOT_LIST_TEXT_MAX - 1) : g_plat.cfg_load ? g_plat.cfg_load(text, BOOT_LIST_TEXT_MAX - 1) : -1;
+        if (n >= 0) {
+            text[n] = 0;
+            if (in_list) {
+                bootcfg_init(back);
+                bootcfg_parse_list(back, text);
+            } else {
+                bootcfg_parse(back, text);
+            }
+            ok = i >= 0 && i < g_cfg.n && back->n == g_cfg.n && !strcmp(back->e[i].name, g_cfg.e[i].name);
+        }
     }
-    text[n] = 0;
-    bootcfg_parse(&back, text);
-    return i >= 0 && i < g_cfg.n && back.n == g_cfg.n && !strcmp(back.e[i].name, g_cfg.e[i].name);
+    free(text);
+    free(back);
+    return ok;
+}
+
+// T347 review: the list that is on the drive differs from `now` (the text the installer's lines make): the old one is kept as menu.bak, once. A copy that cannot be made does not stop the move.
+static void keep_replaced_list(const char *now)
+{
+    if (!g_plat.list_load || !g_plat.list_keep) {
+        return;
+    }
+    char *old = (char *)malloc(BOOT_LIST_TEXT_MAX);
+    int ln = old ? g_plat.list_load(old, BOOT_LIST_TEXT_MAX - 1) : -1;
+    if (ln >= 0) {
+        old[ln] = 0;
+    }
+    if (ln == -1 || (ln >= 0 && strcmp(old, now))) {
+        g_plat.list_keep();
+    }
+    free(old);
 }
 
 bool hc_cfg_try_load(int *save)
@@ -550,32 +841,105 @@ bool hc_cfg_try_load(int *save)
     if (save) {
         *save = HCR_REFUSED;
     }
-    int n = g_plat.cfg_load ? g_plat.cfg_load(g_text, (int)sizeof(g_text) - 1) : -1;
-    if (n < 0) {
+    char *t = text_buf();
+    if (!t) {
         return false;
     }
-    g_text[n] = 0;
-    bootcfg_parse(&g_cfg, g_text);
+    int n = g_plat.cfg_load ? g_plat.cfg_load(t, BOOT_LIST_TEXT_MAX - 1) : -1;
+    if (n == -1 || !g_plat.cfg_load) {
+        return false;                                           // boot.cfg is there or may be and cannot be read: wait; defaults are never taken (and written) in its place
+    }
+    const bool boot_absent = n < 0;                             // -2: certainly not there
+    t[boot_absent ? 0 : n] = 0;
+    bootcfg_parse(&g_cfg, t);
+    g_boot_lines = g_cfg.n > 0;                                 // the parse decides, not a scan of the text: a cut or broken core= line gives no entry
+    g_menu_ok = false;
+    g_list_partial = false;
+    g_order_dirty = g_order_noted = false;
+    if (!g_boot_lines && g_plat.list_load) {                    // D3: no entry in boot.cfg: the list is menu.cfg's
+        int ln = g_plat.list_load(t, BOOT_LIST_TEXT_MAX - 1);
+        if (ln == -1 || (ln == -2 && boot_absent)) {            // menu.cfg is there or may be: the host waits, shows no empty menu and writes nothing (S6); neither file: a first start
+            bootcfg_init(&g_cfg);
+            g_boot_lines = false;
+            return false;
+        }
+        if (ln >= 0) {
+            t[ln] = 0;
+            bootcfg_parse_list(&g_cfg, t);
+            int proven = -1;
+            g_list_partial = !bootcfg_list_complete(t, &proven) || proven != g_cfg.n;
+            g_menu_ok = true;
+        }
+    } else if (!g_boot_lines && boot_absent) {
+        bootcfg_init(&g_cfg);
+        return false;
+    }
     state_read();
     g_loaded = true;
     changed();
     hv_av_apply(g_cfg.vid_av, g_cfg.vid_avcol);       // T265 P4: the stored A/V port setting goes to the host (its power-on value is RGB, Auto)
+    int r = HCR_REFUSED;
+    if (g_boot_lines && g_plat.list_save) {             // D3: the lines of boot.cfg move to menu.cfg: written and read back, and only then boot.cfg without them
+        char *now = (char *)malloc(BOOT_LIST_TEXT_MAX);
+        if (now && bootcfg_format_list(&g_cfg, now, BOOT_LIST_TEXT_MAX) >= 0) {
+            keep_replaced_list(now);
+        }
+        free(now);
+        r = migrate_write() ? HCR_OK : HCR_SAVE_FAILED;
+    }
     // T164 WP17: boot.cfg's `video=` is read once. The first start that finds a choice there and none in host.cfg moves it over and clears the line.
     if (hc_picture_load_default(g_cfg.vid_sys, g_cfg.vid_hdmi)) {
         g_cfg.vid_sys = -1;
         g_cfg.vid_hdmi = -1;
-        int r = hc_cfg_save();
-        if (save) {
-            *save = r;
-        }
+        int v = cfg_store(false, true);
+        r = r == HCR_SAVE_FAILED ? r : v;
+    }
+    if (save) {
+        *save = r;
     }
     return true;
 }
 
+// T347 D5: the order is in memory at once; the file is written when the keys have rested, when F7 is left and before a core starts. The default follows an entry (bootcfg_move).
 int hc_entry_move(int i, int dir)
 {
     bootcfg_move(&g_cfg, i, dir);
-    return hc_cfg_save();
+    changed();
+    g_edited = true;
+    g_order_dirty = true;
+    g_order_t = hc_now_ms();
+    g_order_noted = false;
+    return HCR_OK;
+}
+
+bool hc_order_pending(void) { return g_order_dirty; }
+
+int hc_order_flush(void)
+{
+    if (!g_order_dirty) {
+        return HCR_REFUSED;
+    }
+    int r = cfg_store(true, false);
+    g_order_dirty = r != HCR_OK;
+    return r;
+}
+
+int hc_order_tick(void)
+{
+    if (!g_order_dirty || (uint32_t)(hc_now_ms() - g_order_t) < HC_ORDER_REST_MS) {
+        return HCR_REFUSED;
+    }
+    int r = hc_order_flush();
+    if (r == HCR_SAVE_FAILED) {
+        g_order_t = hc_now_ms();                                // tried again in a second, noted once
+        if (g_order_noted) {
+            return HCR_REFUSED;
+        }
+        g_order_noted = true;
+    } else {
+        g_order_noted = false;
+    }
+    return r;
 }
 
 int hc_entry_default(int i)
@@ -665,7 +1029,7 @@ int hc_boot_set(int boot)
     if (!bootcfg_set_boot(&g_cfg, boot)) {
         return HCR_REFUSED;
     }
-    return hc_cfg_save();
+    return cfg_store(false, true);
 }
 
 int hc_boot_cycle(int dir)
@@ -684,14 +1048,14 @@ static void hc_last_record(const char *path, const char *cfgname)
 void hc_av_set(int mode)
 {
     g_cfg.vid_av = mode < 0 ? 0 : mode > 2 ? 1 : mode;
-    hc_cfg_save();
+    cfg_store(false, true);
     hv_av_apply(g_cfg.vid_av, g_cfg.vid_avcol);
 }
 
 void hc_avcol_set(int col)
 {
     g_cfg.vid_avcol = col == 1 || col == 2 ? col : 0;
-    hc_cfg_save();
+    cfg_store(false, true);
     hv_av_apply(g_cfg.vid_av, g_cfg.vid_avcol);
 }
 
@@ -762,6 +1126,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         out = &local;
     }
     out->staged = false;
+    if (hc_order_flush() == HCR_SAVE_FAILED && h.cfg_failed) {  // T347 D5: a moved order is written before any core starts; when it cannot be, the screen says so and the core starts all the same
+        h.cfg_failed(h.ctx);
+    }
     char cfgname[CONFIG_NAME_MAX + 1];
     snprintf(cfgname, sizeof(cfgname), "%s", e.config && e.config[0] ? e.config : g_start_cfg);
     g_start_cfg[0] = 0;                                         // one-shot: a start that fails leaves nothing behind for the next one
@@ -837,9 +1204,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             h.lap(h.ctx, "firmware ready");
         } else {
             h.lap(h.ctx, "firmware ready");
-            int ab = h.progress(STEP_READY, 100, NULL, h.ctx);
-            ab |= h.progress(STEP_HANDOVER, 0, NULL, h.ctx);
-            ab |= h.progress(STEP_JUMP, 0, NULL, h.ctx);
+            int ab = h.progress(STEP_READY, plan.in_flash ? PROGRESS_NONE : 100, NULL, h.ctx);     // T356 D3: a core that was copied keeps its whole bar, one that was in the flash has none
+            ab |= h.progress(STEP_HANDOVER, PROGRESS_NONE, NULL, h.ctx);
+            ab |= h.progress(STEP_JUMP, PROGRESS_NONE, NULL, h.ctx);
             h.settle(h.ctx);
             if (ab) {
                 return CORE_ABORTED;                            // the last point to stop: nothing is handed over after this check
@@ -921,7 +1288,22 @@ struct Ent {
     char bitsha[65], bitpath[96];                       // T271: the SHA-256 of a large .cor's bitstream (the manifest's), read when a patch asks; bitpath: the entry it was read for
     uint32_t dsize, dmtime;                             // T229: the directory entry as the state was read (what the background stat compares)
 };
-Ent g_ent[BOOT_MAX];
+// T347 D6: BOOT_MAX entries of ~1 KB are too much for an array of the library: the table comes from the heap at the first use. Without the table the state of every entry is
+// unknown: E() hands out one scratch object, cleared at every call, so what a caller writes to it is gone at the next call and no entry reads as anything but unknown.
+void *(*g_ent_alloc)(size_t, size_t) = calloc;
+Ent *g_entv;
+Ent g_ent_none;
+Ent &E(int i)
+{
+    if (!g_entv) {
+        g_entv = (Ent *)g_ent_alloc(BOOT_MAX, sizeof(Ent));
+    }
+    if (g_entv && i >= 0 && i < BOOT_MAX) {
+        return g_entv[i];
+    }
+    memset(&g_ent_none, 0, sizeof(g_ent_none));
+    return g_ent_none;
+}
 uint8_t g_pend[BOOT_MAX];                               // 0 done, 1 = state and icon wait, 2 = the icon waits, 3 = a cached row waits for its stat (T229)
 bool g_mig_tried[BOOT_MAX];
 
@@ -968,9 +1350,16 @@ EState probe_full(CorSource &s, CorInfo &ci, cfw_result_t *res = 0)
 }
 }  // namespace
 
-EState hc_est(int i) { return i >= 0 && i < BOOT_MAX ? g_ent[i].st : ES_UNKNOWN; }
-const CorInfo &hc_einfo(int i) { return g_ent[i < 0 || i >= BOOT_MAX ? 0 : i].info; }
-bool hc_efull(int i) { return i >= 0 && i < BOOT_MAX && g_ent[i].full; }
+void hc_ent_alloc_set(void *(*alloc)(size_t n, size_t each))
+{
+    free(g_entv);
+    g_entv = 0;
+    g_ent_alloc = alloc ? alloc : calloc;
+}
+
+EState hc_est(int i) { return i >= 0 && i < BOOT_MAX ? E(i).st : ES_UNKNOWN; }
+const CorInfo &hc_einfo(int i) { return E(i < 0 || i >= BOOT_MAX ? 0 : i).info; }
+bool hc_efull(int i) { return i >= 0 && i < BOOT_MAX && E(i).full; }
 // T223 D4: every entry takes configs and the rescue start but a foreign firmware (.cfw/.ue2): a large .cor is full firmware too, and gets them through the start file.
 // T271: a foreign firmware has no configs, but it takes the patches that fit it: its Config overlay lists them.
 bool hc_ecfg_ok(int i)
@@ -978,10 +1367,10 @@ bool hc_ecfg_ok(int i)
     if (i < 0 || i >= g_cfg.n) {
         return false;
     }
-    if (!(g_ent[i].full && cfw_is_name(g_cfg.e[i].path))) {
+    if (!(E(i).full && cfw_is_name(g_cfg.e[i].path))) {
         return true;
     }
-    return g_ent[i].st != ES_UNKNOWN && hc_entry_patch_count(i) > 0;      // the first frame reads nothing: the registry is looked at once the entry is read
+    return E(i).st != ES_UNKNOWN && hc_entry_patch_count(i) > 0;      // the first frame reads nothing: the registry is looked at once the entry is read
 }
 
 // ---- the bitstream of an entry (T271 D7) ---------------------------------------------------------------------------------------------------------------
@@ -1043,14 +1432,14 @@ bool hc_bitsha_now(const char *path, char out[65])
 
 const char *hc_ebitsha(int i)
 {
-    if (i < 0 || i >= g_cfg.n || !g_ent[i].full || g_ent[i].st != ES_OK) {
+    if (i < 0 || i >= g_cfg.n || !E(i).full || E(i).st != ES_OK) {
         return "";                                          // a file that changed since adding (or was not read yet) has no hash we can trust
     }
     const BootEntry &b = g_cfg.e[i];
     if (cfw_is_name(b.path)) {
         return strlen(b.hash) == 64 ? b.hash : "";
     }
-    Ent &e = g_ent[i];
+    Ent &e = E(i);
     if (!e.bitsha[0] || strcmp(e.bitpath, b.path)) {
         e.bitsha[0] = 0;
         if (bitsha_large(b.path, e.bitsha)) {
@@ -1059,9 +1448,9 @@ const char *hc_ebitsha(int i)
     }
     return e.bitsha;
 }
-void hc_entry_origin(int i, int origin) { if (i >= 0 && i < BOOT_MAX) g_ent[i].info.origin = origin; }
+void hc_entry_origin(int i, int origin) { if (i >= 0 && i < BOOT_MAX) E(i).info.origin = origin; }
 
-bool hc_startable(int i) { return i >= 0 && i < g_cfg.n && (g_ent[i].st == ES_OK || g_ent[i].st == ES_CHANGED || g_ent[i].st == ES_UNKNOWN); }
+bool hc_startable(int i) { return i >= 0 && i < g_cfg.n && (E(i).st == ES_OK || E(i).st == ES_CHANGED || E(i).st == ES_UNKNOWN); }
 
 int hc_in_menu(const char *path)
 {
@@ -1109,7 +1498,7 @@ static void large_version(const char *path, CorInfo &ci)
 
 void hc_probe_state(int i)
 {
-    Ent &e = g_ent[i];
+    Ent &e = E(i);
     e.full = hc_is_full(g_cfg.e[i].path);
     if (e.full) {
         FileStat fst;
@@ -1149,10 +1538,13 @@ void hc_lazy_reset(void)
     for (int i = 0; i < BOOT_MAX; i++) {
         g_pend[i] = i < g_cfg.n ? 1 : 0;
         g_mig_tried[i] = false;
-        g_ent[i].st = ES_UNKNOWN;
-        g_ent[i].full = false;
-        g_ent[i].dsize = g_ent[i].dmtime = 0;
-        memset(&g_ent[i].info, 0, sizeof(g_ent[i].info));
+        if (i >= g_cfg.n && E(i).st == ES_UNKNOWN && !E(i).full) {
+            continue;                                   // T347: a slot never read (most of the 256) is not cleared again at every move
+        }
+        E(i).st = ES_UNKNOWN;
+        E(i).full = false;
+        E(i).dsize = E(i).dmtime = 0;
+        memset(&E(i).info, 0, sizeof(E(i).info));
     }
 }
 
@@ -1193,8 +1585,8 @@ int hc_lazy_next(int sel_hint)
 static bool migrate_one(int i, HcLazy *out)
 {
     // T271: a .cfw / .ue2 entry of before the patches has its size and mtime but not the bitstream's SHA-256: it is hashed once, here, while nothing else waits
-    const bool need_bit = cfw_is_name(g_cfg.e[i].path) && g_cfg.e[i].mtime && strlen(g_cfg.e[i].hash) != 64 && g_ent[i].st == ES_OK;
-    if ((g_cfg.e[i].mtime && !need_bit) || g_mig_tried[i] || g_ent[i].st == ES_MISSING || g_ent[i].st == ES_UNKNOWN) {
+    const bool need_bit = cfw_is_name(g_cfg.e[i].path) && g_cfg.e[i].mtime && strlen(g_cfg.e[i].hash) != 64 && E(i).st == ES_OK;
+    if ((g_cfg.e[i].mtime && !need_bit) || g_mig_tried[i] || E(i).st == ES_MISSING || E(i).st == ES_UNKNOWN) {
         return false;
     }
     g_mig_tried[i] = true;
@@ -1221,7 +1613,7 @@ static bool migrate_one(int i, HcLazy *out)
     out->unit = HCL_MIGRATE;
     out->save = HCR_REFUSED;
     CorSource *fsrc = g_plat.fs->open(g_cfg.e[i].path);
-    bool bad = !fsrc || probe_full(*fsrc, g_ent[i].info) != ES_OK;
+    bool bad = !fsrc || probe_full(*fsrc, E(i).info) != ES_OK;
     delete fsrc;
     if (bad) {
         return true;                                 // not a usable firmware: hc_probe_state says so
@@ -1255,7 +1647,7 @@ bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out)
     out->index = i;
     if (g_pend[i] == 3) {                                // T229 D5: one stat against the cached directory entry; no open, no probe, no hash, no icon
         FileStat st;
-        Ent &e = g_ent[i];
+        Ent &e = E(i);
         bool have = g_plat.fs->stat(g_cfg.e[i].path, &st);
         bool same = have ? (e.st != ES_MISSING && st.size == e.dsize && st.mtime == e.dmtime) : e.st == ES_MISSING;
         out->unit = HCL_VERIFY;
@@ -1265,7 +1657,7 @@ bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out)
     }
     if (g_pend[i] == 1) {
         hc_probe_state(i);
-        g_pend[i] = (g_ent[i].st == ES_OK || g_ent[i].st == ES_CHANGED || g_ent[i].st == ES_PARTIAL) ? 2 : 0;
+        g_pend[i] = (E(i).st == ES_OK || E(i).st == ES_CHANGED || E(i).st == ES_PARTIAL) ? 2 : 0;
         out->unit = HCL_STATE;
         out->icon_next = g_pend[i] == 2;
     } else {
@@ -1277,11 +1669,11 @@ bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out)
 // T229 D2: the settled row as the cache file holds it. Not an entry that is unread, waits for a unit or is the cache's own unverified copy.
 bool hc_row_export(int i, MrRec *r)
 {
-    if (i < 0 || i >= g_cfg.n || g_pend[i] != 0 || g_ent[i].st == ES_UNKNOWN) {
+    if (i < 0 || i >= g_cfg.n || g_pend[i] != 0 || E(i).st == ES_UNKNOWN) {
         return false;
     }
     const BootEntry &b = g_cfg.e[i];
-    const Ent &e = g_ent[i];
+    const Ent &e = E(i);
     memset(r, 0, sizeof(*r));
     snprintf(r->path, sizeof(r->path), "%s", b.path);
     snprintf(r->hash, sizeof(r->hash), "%s", b.hash);
@@ -1313,7 +1705,7 @@ bool hc_row_import(int i, const MrRec &r)
     if (strcmp(b.path, r.path) || strcmp(b.hash, r.hash) || b.size != r.size || b.mtime != r.mtime || b.hdr != r.hdr) {
         return false;
     }
-    Ent &e = g_ent[i];
+    Ent &e = E(i);
     memset(&e.info, 0, sizeof(e.info));
     e.st = (EState)r.st;
     e.full = r.full != 0;

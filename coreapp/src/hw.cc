@@ -13,11 +13,11 @@
 #include "esp32.h"
 #include "wifi_cmd.h"
 #include "board.h"
-#include "writeback.h"
 #include "handover.h"
 #include "walltime.h"
 #include "product.h"
 #include "joystick_output.h"
+#include "sd_card.h"
 #include "drvtab.h"
 #define C64_DMA_MEMONLY_REG (*(volatile uint8_t *)(C64_IO_BASE + 0x3))
 #define C64_MODE_REG(v)  DRV_cart_regs_mode_WR(v)
@@ -259,25 +259,6 @@ public:
 
 }
 
-// T154: the write-back service's view of the board. The interrupt is the TRX block's (trx_io.cc, ITU high 2), the clock the tick counter, which
-// is readable from the interrupt as well.
-namespace {
-class HwWbPort : public WbPort {
-public:
-    uint32_t ticks_ms() { return (uint32_t)((uint64_t)xTaskGetTickCountFromISR() * 1000u / configTICK_RATE_HZ); }
-    void enter() { portENTER_CRITICAL(); }
-    void leave() { portEXIT_CRITICAL(); }
-    void irq_attach(uint8_t causes, uint8_t (*handler)(uint8_t)) { trx_irq_attach(causes, handler); }
-    void irq_enable(uint8_t causes, bool on) { trx_irq_enable(causes, on); }
-};
-}
-
-WbPort *hw_wb_port(void)
-{
-    static HwWbPort port;
-    return &port;
-}
-
 CoreIo *hw_io(void)
 {
     static HwIo io;
@@ -501,6 +482,9 @@ int hw_esp32_rpc(uint8_t cmd, const uint8_t *args, int nargs, uint8_t *reply, in
     if (nargs < 0 || nargs > 100) {
         return -2;
     }
+    if (cmd == CMD_MACHINE_OFF || cmd == CMD_MACHINE_REBOOT) {
+        sd_engine_quiesce();                          // T322 D3: nor when the power goes
+    }
     command_buf_t *buf;
     if (esp32.uart->GetBuffer(&buf, 1000) != pdTRUE) {
         return -3;
@@ -555,6 +539,7 @@ bool hw_return_to_host(char *msg, int n)
         0x30, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x0F,
         0x20, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
     };
+    sd_engine_quiesce();                              // T322 D3: no SD transfer is under way when the FPGA is configured again (nothing to do on a core with the byte block)
     printf("[core] returning to the host: ICAP IPROG, WBSTAR 0\n");
     handover_menu_request((void *)HANDOVER_ADDR);     // T135 D3: the host shows its menu and does not start the default again; DDR2 keeps the page across the IPROG
     trx_lv_yield_layer();

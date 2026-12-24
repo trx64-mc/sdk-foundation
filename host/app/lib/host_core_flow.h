@@ -54,6 +54,10 @@ struct HcFlowEnv {
     // T299 D15: a MultiCore update was written and verified: the host's next start plays the update flow once (hostsetup.h hs_wizard_mark_update). False: the mark
     // did not land (the console says so); null: nothing is marked (a bench)
     bool (*updated)(void *ctx);
+    // #499: the flash is locked now (Protect Flash, held until the power is removed): a host update asks before it reads anything (null: never locked, a bench)
+    bool (*flash_locked)(void *ctx);
+    // #499: Protect Flash is on, the chip is open (a core started by a power cycle clears the lock) and this update was not yet allowed: the update asks first ("Deactivate once and update?"). Null: never
+    bool (*flash_ask_once)(void *ctx);
 };
 
 bool hc_is_zip_name(const char *name);                    // T197: ".zip" in any case (host_core_flow_zip.cc)
@@ -62,7 +66,8 @@ bool hc_is_zip_name(const char *name);                    // T197: ".zip" in any
 // Returns true when something was written and verified. Every refusal is a page of its own and returns false.
 bool hc_update_run(const HcFlowEnv &env, const char *path);
 class HcJob;
-HcJob *hc_update_job(const HcFlowEnv &env, const char *path);     // the same as a job: the caller steps it (host_core_job.h) and deletes it
+HcJob *hc_update_job(const HcFlowEnv &env, const char *path);
+HcJob *hc_unlock_job(const HcFlowEnv &env, bool once);                        // #499: only the question "the flash is protected, deactivate and reboot?" (once: "deactivate once and update?"; ok when the person said yes to that one) (the F5 host update asks before it downloads)     // the same as a job: the caller steps it (host_core_job.h) and deletes it
 int hc_update_writes(void);                  // writes started (the bench's counter)
 
 #endif

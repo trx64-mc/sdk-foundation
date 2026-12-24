@@ -1,265 +1,17 @@
 #include "boot.h"
+#include "romapi.h"
 #include "ops_glue.h"
 #include "video.h"
 #include "regset.h"
 #include "engines.h"
-#include "mediamounts.h"
+#include "mediaapi.h"
 #include "picture.h"
-#include "writeback.h"
+#include "wbwhy.h"
 #include "exec.h"
 #include <stdio.h>
 #include <string.h>
-#include "corefolder.h"
 #include "keyboard.h"
-
-// T311 D1: the file the person chose for each role, from the settings' rows "ROM <role>" (rom_choice_extend); "" is Auto. names[i] is spec i's, the pointers are what rom_scan takes.
-struct RomChoices {
-    char name[ROMS_MAX][ROM_CHOICE_MAX];
-    const char *ptr[ROMS_MAX];
-};
-
-static void read_choices(CoreCtx *c, RomChoices *ch)
-{
-    const CoreDesc *d = c->desc;
-    for (int i = 0; i < ROMS_MAX; i++) {
-        ch->name[i][0] = 0;
-        ch->ptr[i] = ch->name[i];
-    }
-    for (int k = 0; c->settings && k < c->desc->nsettings; k++) {
-        const Setting &s = d->settings[k];
-        const int i = rom_choice_is(s) ? rom_choice_spec(d, s) : -1;
-        if (i < 0 || i >= ROMS_MAX) {
-            continue;
-        }
-        const char *t = c->settings->text(k);
-        while (*t == ' ') {
-            t++;
-        }
-        snprintf(ch->name[i], sizeof(ch->name[i]), "%s", t);
-        for (size_t l = strlen(ch->name[i]); l && ch->name[i][l - 1] == ' '; l--) {
-            ch->name[i][l - 1] = 0;
-        }
-    }
-}
-
-static char g_note[ROMS_MAX][100];                // what the last scan said about each role's choice: "" or why the chosen file was not used
-static char g_loaded[ROMS_MAX][ROM_CHOICE_MAX];   // the choices the ROMs now in the machine were put for
-static uint32_t g_rom_gen;
-
-// The one scan of a core's ROM files with the person's choices (T311): the start, a reload, the F8 status and the flash check all read the same choice.
-RomStatus rom_scan_chosen(CoreCtx *c, RomResult *res, char *msg, int msglen)
-{
-    const CoreDesc *d = c->desc;
-    char own[96];
-    RomChoices ch;
-    read_choices(c, &ch);
-    RomStatus st = rom_scan(c->fs, d->folder, d->roms, d->nroms, res, msg, msglen, c->board ? c->board->rom_dir : 0, rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0, ch.ptr);
-    for (int i = 0; i < ROMS_MAX; i++) {
-        snprintf(g_note[i], sizeof(g_note[i]), "%s", i < d->nroms ? res[i].fell : "");
-    }
-    return st;
-}
-
-const char *rom_choice_note(const CoreDesc *d, const Setting &s)
-{
-    const int i = rom_choice_spec(d, s);
-    return i >= 0 && i < ROMS_MAX ? g_note[i] : "";
-}
-
-// T311 D2: the rows of a role's list, as picklist.h reads them (value TAB label TAB right): "Auto" first (the empty value), then every file of the core's roms folder whose size is one of the
-// role's sizes, under any name. Made again when `fresh`, else the last one made is handed back.
-#define CHOICE_CANDS 48
-const char *rom_choice_list(CoreCtx *c, int setting, bool fresh)
-{
-    static char text[CHOICE_CANDS * 140 + 32];
-    static int made = -1;
-    const CoreDesc *d = c->desc;
-    const int i = rom_choice_spec(d, d->settings[setting]);
-    if (i < 0) {
-        return "";
-    }
-    if (!fresh && made == setting) {
-        return text;
-    }
-    static RomCand cand[CHOICE_CANDS];
-    char own[96];
-    const int n = rom_candidates(c->fs, d->folder, d->roms[i], c->board ? c->board->rom_dir : 0, rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0, cand, CHOICE_CANDS);
-    int w = snprintf(text, sizeof(text), "\tAuto\n");
-    for (int k = 0; k < n && w < (int)sizeof(text) - 140; k++) {
-        const uint32_t sz = cand[k].size;
-        char right[16];
-        if (sz && !(sz % 1024)) {
-            snprintf(right, sizeof(right), "%uK", (unsigned)(sz / 1024));
-        } else {
-            snprintf(right, sizeof(right), "%u", (unsigned)sz);
-        }
-        char label[48];                               // a long name is cut in the middle for the row (the compact screens have room for about 44 characters); the value keeps the whole name
-        const int len = (int)strlen(cand[k].name);
-        if (len <= 44) {
-            snprintf(label, sizeof(label), "%s", cand[k].name);
-        } else {
-            char head[24];
-            memcpy(head, cand[k].name, 20);
-            head[20] = 0;
-            snprintf(label, sizeof(label), "%s...%s", head, cand[k].name + len - 21);
-        }
-        w += snprintf(text + w, sizeof(text) - w, "%s\t%s\t%s\n", cand[k].name, label, right);
-    }
-    made = setting;
-    return text;
-}
-
-bool rom_choice_warning(const CoreDesc *d, char *out, int n)
-{
-    int count = 0;
-    out[0] = 0;
-    for (int i = 0; i < d->nroms && i < ROMS_MAX; i++) {
-        if (!g_note[i][0] || d->roms[i].into || !d->roms[i].put_op) {
-            continue;
-        }
-        if (!count++) {
-            snprintf(out, n, "%s: %s", d->roms[i].role, g_note[i]);
-        }
-    }
-    if (count > 1) {
-        const size_t l = strlen(out);
-        snprintf(out + l, n - l, " (+%d more)", count - 1);
-    }
-    return count > 0;
-}
-
-uint32_t boot_rom_generation()
-{
-    return g_rom_gen;
-}
-
-// What the person chose now differs from what the ROMs in the machine were put for.
-static bool choices_stale(CoreCtx *c)
-{
-    RomChoices ch;
-    read_choices(c, &ch);
-    for (int i = 0; i < c->desc->nroms && i < ROMS_MAX; i++) {
-        if (strcmp(ch.name[i], g_loaded[i]) != 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// T148: a core reads its ROMs from its own folder only. What lies in the old places is copied there first (rom_import: it does nothing once
-// every spec has its file), then the folder is scanned. Without a .cor path (a developer start) the old search over the roots stays.
-static RomStatus scan_roms(CoreCtx *c, RomResult *res, char *msg, int msglen)
-{
-    const CoreDesc *d = c->desc;
-    char own[96], old[96];
-    const char *own_dir = rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0;
-    const char *first = c->board ? c->board->rom_dir : 0;
-    if (own_dir) {
-        rom_import(c->fs, d->folder, d->roms, d->nroms, own_dir, first, corefolder_old_roms(c->cor_path, old, sizeof(old)) ? old : 0);
-    }
-    return rom_scan_chosen(c, res, msg, msglen);
-}
-
-static uint8_t rombuf[1u << 19];
-
-int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
-{
-    const CoreDesc *d = c->desc;
-    RomChoices ch;
-    read_choices(c, &ch);
-    for (int i = 0; i < d->nroms; i++) {
-        const RomSpec &s = d->roms[i];
-        if (i < ROMS_MAX && res[i].status != ROM_MISSING) {      // T311: the machine's ROM of this role is now the one that choice names (ROM_MISSING: a role put_builtin_rom leaves alone)
-            memcpy(g_loaded[i], ch.name[i], sizeof(g_loaded[i]));
-        }
-        if (s.into) {                             // T258: a part is put with the image it belongs to
-            continue;
-        }
-        if (res[i].why[0]) {                      // T185 S3: an optional file that was refused: told on the screen's notice line and the console
-            printf("[core] %s\n", res[i].why);
-            if (!c->notice_pending) {
-                snprintf(c->notice, sizeof(c->notice), "%s", res[i].why);
-                c->notice_pending = true;
-            }
-        }
-        if (res[i].status != ROM_FOUND) {
-            continue;
-        }
-        if (res[i].hit.size > sizeof(rombuf) ||
-            !(res[i].composed ? rom_compose(c->fs, d->roms, d->nroms, i, res, rombuf) : rom_read(c->fs, &res[i].hit, rombuf))) {
-            if (res[i].composed) {
-                snprintf(msg, msglen, "%s: cannot read the parts of the image in %s (the medium is gone?)", s.role, res[i].hit.dir);
-            } else {
-                snprintf(msg, msglen, "%s: cannot read %s/%s (the medium is gone?)", s.role, res[i].hit.dir, res[i].hit.name);
-            }
-            return 1;
-        }
-        OpIn in = in_blob("data", rombuf, res[i].hit.size);
-        OpResult r;
-        int rc = ops_call(c, s.put_op, &in, 1, &r);
-        if (rc) {
-            snprintf(msg, msglen, "%s", r.msg[0] ? r.msg : "the core did not take the ROM");
-            return rc;
-        }
-        if (res[i].composed) {
-            printf("[core] %s: made from its parts in %s (%u bytes)\n", s.role, res[i].hit.dir, (unsigned)res[i].hit.size);
-        } else {
-            printf("[core] %s: %s/%s (%u bytes)\n", s.role, res[i].hit.dir, res[i].hit.name, (unsigned)res[i].hit.size);
-        }
-    }
-    c->rom_key_loaded = d->rom_key ? d->rom_key(c) : 0;      // T216 D16: what the ROMs now in the machine were chosen by
-    g_rom_gen++;
-    // the ROM set (T104 5.2): the member the choice names, read like a named file and handed to the base's own placement
-    if (d->romset) {
-        RomHit hit;
-        if (!romset_hit(c, &hit)) {
-            snprintf(msg, msglen, "%s not found.", d->romset->role);
-            return 1;
-        }
-        if (hit.size > sizeof(rombuf) || !rom_read(c->fs, &hit, rombuf)) {
-            snprintf(msg, msglen, "%s: cannot read %s/%s", d->romset->role, hit.dir, hit.name);
-            return 1;
-        }
-        OpIn in = in_blob("data", rombuf, hit.size);
-        OpResult r;
-        int rc = ops_call(c, "romset.put", &in, 1, &r);
-        if (rc) {
-            snprintf(msg, msglen, "%s", r.msg[0] ? r.msg : "the core did not take the ROM");
-            return rc;
-        }
-    }
-    return 0;
-}
-
-int boot_rom_choice_changed(CoreCtx *c, char *msg, int msglen)
-{
-    if (!c->started || !c->desc->nroms || !choices_stale(c)) {
-        return 0;                                 // not started: the start reads the choice; unchanged: nothing to do
-    }
-    return boot_cold_reset(c, msg, msglen);       // reloads the ROMs of the new choice (choices_stale) and releases the machine again
-}
-
-int boot_put_builtin_rom(CoreCtx *c, const char *put_op, char *msg, int msglen)
-{
-    bool known = false;
-    for (int i = 0; put_op && i < c->desc->nroms; i++) {
-        known = known || (c->desc->roms[i].put_op && !strcmp(c->desc->roms[i].put_op, put_op));
-    }
-    if (!known) {
-        snprintf(msg, msglen, "no ROM of this core is put by \"%s\"", put_op ? put_op : "");
-        return 1;
-    }
-    RomResult res[ROMS_MAX];
-    if (scan_roms(c, res, msg, msglen) != ROM_FOUND) {
-        return 1;
-    }
-    for (int i = 0; i < c->desc->nroms; i++) {
-        if (!c->desc->roms[i].into && (!c->desc->roms[i].put_op || strcmp(c->desc->roms[i].put_op, put_op))) {
-            res[i].status = ROM_MISSING;                 // only this one goes in
-        }
-    }
-    return boot_put_roms(c, res, msg, msglen);
-}
+#include "restinput.h"
 
 void boot_apply_settings(CoreCtx *c, bool all)
 {
@@ -428,58 +180,25 @@ BootResult boot_start(CoreCtx *c, BootUi *ui)
     if (d->init) {
         d->init(c, msg, sizeof(msg));
     }
-    // step 4: the ROMs, as often as it takes. The core is never released with a required ROM missing or a file that did
-    // not go in; inserting the medium is all it takes to go on.
-    RomResult res[ROMS_MAX];
-    RomWait wait;
-    bool told = false;
-    bool refused = false;                         // a ROM set found and refused: told at once, looked at again after 5 s (T104 5.1)
-    const bool way_back = boot_offers_return(c);
-    char shown[400 + 160];
-    while (d->nroms || d->romset) {
-        RomStatus st = d->nroms ? scan_roms(c, res, msg, sizeof(msg)) : ROM_FOUND;
-        if (st == ROM_FOUND && d->romset) {
-            st = romset_scan(c, msg, sizeof(msg));
+    // step 4: the ROMs (the block "roms", romapi.h): as often as it takes. The core is never released with a required ROM missing or a file that did not go in; inserting the medium is all it takes to go on.
+    // A core whose record names no ROM has no wait screen.
+    if (const RomsApi *rx = roms_api()) {
+        rx->start(c, ui);
+    } else if (d->nroms || d->romset) {
+        for (;;) {                                // the record names ROMs and the application has no block for them: never released without them
+            ui->message("ROM files", "This application was built without the ROM block.", true);
+            ui->tick();
+            c->io->delay_ms(500);
         }
-        if (st == ROM_FOUND) {
-            if (d->romset) {
-                romset_clear(c);                  // a cold start leaves nothing of the last run in the machine's RAM
-            }
-            int rc = boot_put_roms(c, res, msg, sizeof(msg));
-            if (rc == 0) {
-                break;
-            }
-            st = ROM_BAD_CONTENT;                 // the file was found but did not go in: told like a bad file
-        }
-        refused = d->romset && st >= ROM_WRONG_SIZE;
-        if (wait.step(st, msg)) {
-            snprintf(shown, sizeof(shown), "%s%s", msg, way_back ? "\n\nPress RUN/STOP to return to the host menu." : "");
-            ui->message("ROM files", shown, true);
-            told = true;
-        }
-        ui->tick();
-        for (uint32_t waited = 0, total = refused ? 5000 : wait.delay_ms(); waited < total; waited += 50) {
-            if (way_back && ui->leave_asked()) {
-                char err[120];
-                if (!ui->return_to_host(err, sizeof(err))) {          // it does not come back when it works; the core stays held and the wait goes on
-                    snprintf(shown, sizeof(shown), "%s\n\nThe way back did not work: %s", msg, err);
-                    ui->message("ROM files", shown, true);
-                }
-            }
-            c->io->delay_ms(50);
-        }
-    }
-    if (told) {
-        ui->clear();
     }
     // steps 5 and 6: the window (the layer is the run loop's to hand over), the settings
     if (c->video) {
         c->video->init();
     }
     boot_apply_settings(c, true);
-    mounts_restore(c, ui);                        // T180 D2: with "Persist medium mounts" the media of the last run, so that the core sees them from its first cycle
+    mx_restore(c, ui);                            // T180 D2: with "Persist medium mounts" the media of the last run, so that the core sees them from its first cycle
     c->after_op = program_sync;                   // T298: from here a mount or an eject of a hooks core's program slot, by whatever operation, is seen
-    c->op_gate = mounts_op_gate;                  // T312 (final review A5): an operation that changes a slot is refused while the menu's config job waits
+    c->op_gate = media_api() ? media_api()->op_gate : 0;   // T312 (final review A5): an operation that changes a slot is refused while the menu's config job waits
     program_sync_flag(c);                         // a hooks core's program is what its slot holds
     if (d->needs_program && !c->program_loaded) {
         return BOOT_WAITING_PROGRAM;
@@ -517,14 +236,9 @@ int boot_cold_reset(CoreCtx *c, char *msg, int msglen)
     if (need_program(c, msg, msglen)) {
         return 1;                                 // nothing to run yet: the machine stays as it is
     }
-    if (d->romset && romset_stale(c)) {
-        return reload(c, msg, msglen, false);     // the choice names another file than the one in the window (reload_on_change)
-    }
-    if (d->nroms && choices_stale(c)) {
-        return reload(c, msg, msglen, false);     // T311 D4: a new choice of a ROM file: the chosen file goes in through the role's put operation and the machine starts again, the core is not loaded again
-    }
-    if (d->rom_key && d->rom_key(c) != c->rom_key_loaded) {
-        return reload(c, msg, msglen, false);     // T216 D16: a setting that chooses the ROM files changed: the ROMs of the new choice go in, as "Reload ROMs, reset"
+    const RomsApi *rx = roms_api();
+    if (rx && rx->stale(c)) {
+        return reload(c, msg, msglen, false);     // the choice names another file than the machine holds (reload_on_change, T311 D4, T216 D16): the ROMs of the new choice go in, the core is not loaded again
     }
     printf("[core] cold reset\n");
     c->paused = false;                            // a reset runs the machine
@@ -585,21 +299,18 @@ static int reload(CoreCtx *c, char *msg, int msglen, bool rescan, bool cold)
 {
     const CoreDesc *d = c->desc;
     RomResult res[ROMS_MAX];
-    RomStatus st = scan_roms(c, res, msg, msglen);
-    if (st == ROM_FOUND && d->romset && rescan) {
-        st = romset_scan(c, msg, msglen);
-    }
-    if (st != ROM_FOUND) {
+    const RomsApi *rx = roms_api();
+    if (rx && !rx->reload_scan(c, rescan, res, msg, msglen)) {
         return 1;                                 // the machine keeps running; msg says what is missing
     }
     d->init(c, msg, msglen);                      // hold
-    if (d->romset && c->started) {
-        romset_clear(c);                          // a cold start: no leftovers in chip, slow and fast RAM
+    if (rx && d->romset && c->started) {
+        rx->clear(c);                              // a cold start: no leftovers in chip, slow and fast RAM
     }
     if (cold && d->cold_ram_bytes) {
         clear_machine_ram(c);
     }
-    int rc = boot_put_roms(c, res, msg, msglen);
+    int rc = rx ? rx->put(c, res, msg, msglen) : 0;
     if (rc) {
         return rc;                                // held, with the ROMs half in: the menu stays up and says so
     }
@@ -630,18 +341,23 @@ int boot_warm_reset(CoreCtx *c, char *msg, int msglen)
     return boot_cold_reset(c, msg, msglen);
 }
 
-// base 3.3 (svc_board.h): a library puts back the ROM of one role of the descriptor, by the put operation that role names
-static const ArgSpec put_builtin_args[] = { ARG_STRING("put_op", 63) };
-static int op_put_builtin_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
+// T333 D7, T354 D16: a reset lets go of every key, joystick line and mouse button REST or a library holds (restinput_release_all), once, at the operation: the menu's Reset, the hotkey,
+// the RPC, the command interface and the REST aliases all call machine.warm_reset or machine.cold_reset, so no way of a reset needs the routes (a core may leave them out). A reset that fails lets go of nothing.
+template <int (*H)(CoreCtx *, char *, int)>
+static int op_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
-    return boot_put_builtin_rom(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
+    const int rc = op_hook<H>(c, a, o);
+    if (rc == OPE_OK) {
+        restinput_release_all();
+    }
+    return rc;
 }
 
 void boot_register(OpRegistry &r)
 {
-    r.add_op("machine.warm_reset", 0, 0, op_hook<boot_warm_reset>);
-    r.add_op("machine.cold_reset", 0, 0, op_hook<boot_cold_reset>);
+    r.add_op("machine.warm_reset", 0, 0, op_reset<boot_warm_reset>);
+    r.add_op("machine.cold_reset", 0, 0, op_reset<boot_cold_reset>);
     r.add_op("machine.reload_roms", 0, 0, op_hook<boot_reload>);
     r.add_op("machine.restart", 0, 0, op_hook<boot_restart>);
-    r.add_op("machine.put_builtin_rom", put_builtin_args, 1, op_put_builtin_rom);
+    libtab_base_ops(r, BS_ROMS);                  // machine.put_builtin_rom: a library puts back the ROM of one role (the ROM block)
 }

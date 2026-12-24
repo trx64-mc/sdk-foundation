@@ -53,7 +53,7 @@ open(t + "/menu_poll.bin", "wb").write(descrec.compile_text('[poll]\nop = "pa.ti
 PY
 
 loader_args() {   # loader_args SRCDIR: the compiler flags LA and the files LF of the test, for the product in SRCDIR
-  LA=($FLAGS "-DFIXDIR=\"$T\"" -I"$ROOT/host-app/software/io/c64" -I"$ROOT/tests/loader/netfsstub" -I"$1" -I"$SRC" -I"$ROOT/host/app/lib" -I"$ROOT/coreapp/src" -I"$ROOT/tests/coreapp" -I"$ROOT/app/video" -I"$ROOT/app/edit")
+  LA=($FLAGS "-DFIXDIR=\"$T\"" -I"$ROOT/host-app/software/io/c64" -I"$ROOT/host-app/software/netshare" -I"$ROOT/tests/loader/netfsstub" -I"$1" -I"$SRC" -I"$ROOT/host/app/lib" -I"$ROOT/coreapp/src" -I"$ROOT/tests/coreapp" -I"$ROOT/app/video" -I"$ROOT/app/edit")
   LF=("$TST/test_libload.cc" "$1/libload.cc" "$1/libmenu.cc" "$1/descrec.cc" "$1/overlay.cc" "$1/ops.cc" "$1/service.cc" "$ROOT/app/lib/testlib/testlib.cc"
       "$1/libsvc.cc" "$1/screensvc.cc" "$1/netfs.cc" "$1/apphost.cc" "$TST/apphost_stubs.cc" "$1/settings.cc" "$1/cfgfile.cc" "$1/corefolder.cc" "$ROOT/tests/coreapp/sha256_cc.cc")      # base 3.3: the groups of api (libsvc.cc) over a real Settings and corefolder; apphost.cc (the base's job table) over stubs of the screens
 }

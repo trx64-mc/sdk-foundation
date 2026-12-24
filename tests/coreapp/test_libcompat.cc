@@ -1,5 +1,5 @@
 // T262, SDK 0.5.0 and 0.5.1 (base 3.5, 3.6), kept for base API 4.0 (T239.3 P2-6, D57, D58): a program built against the table of base 3.4 or 3.5 still runs on this base, and the additions are told by what the table carries.
-//   S1 an application image of abi 4 that needs `base >= 3.4` (or 4.0, 4.1, 4.2, 4.3) loads on this base; one that needs `base >= 4.6` is refused by this base of 4.5, with the sentence that names both; an image of
+//   S1 an application image of abi 4 that needs `base >= 3.4` (or 4.0, 4.1, 4.2, 4.3) loads on this base; one that needs `base >= 4.7` is refused by this base of 4.5, with the sentence that names both; an image of
 //      major 3 is refused (no fallback, D57), and a file of kind lib is refused by load (D58: base 4.0 loads no library file)
 //   S2 the program's code, compiled against the 3.4 headers (the frozen struct layouts of this file, written from them), calls api->ctx through the old layout: every member it
 //      knows is where it was and does what it did; the new table is the old one with one member appended (the old size is a prefix, the old members have the same offsets)
@@ -99,7 +99,7 @@ int main()
         ld.add_services();
         ld.set_ctx(&c);
         MemSource old;
-        old.d = image("oldapp", 3, 4);                               // built against 3.4: base 4.5 is newer
+        old.d = image("oldapp", 3, 4);                               // built against 3.4: base 4.6 is newer
         int h = -1;
         char err[LIB_ERR_MAX] = "";
         CHECK_EQ(ld.load(&old, &h, err, LIB_ERR_MAX), 0);
@@ -133,12 +133,16 @@ int main()
         b45.d = image("base45app", 4, 5);                            // built against 4.5 (T335): this base is that
         int h11 = -1;
         CHECK_EQ(ld.load(&b45, &h11, err, LIB_ERR_MAX), 0);
+        MemSource b46;
+        b46.d = image("base46app", 4, 6);                            // built against 4.6 (T358 D10): this base is that
+        int h12 = -1;
+        CHECK_EQ(ld.load(&b46, &h12, err, LIB_ERR_MAX), 0);
         MemSource future;
-        future.d = image("base46app", 4, 6);                         // needs 4.6: this base is 4.5 and says so
+        future.d = image("base47app", 4, 7);                         // needs 4.7: this base is 4.6 and says so
         int h3 = -1;
         err[0] = 0;
         CHECK_EQ(ld.load(&future, &h3, err, LIB_ERR_MAX), LIB_NEEDS);
-        CHECK(strstr(err, "needs base 4.6, this base is 4.5") != 0);
+        CHECK(strstr(err, "needs base 4.7, this base is 4.6") != 0);
         MemSource major3;
         major3.d = image("major3app", 3, 4, 3);                      // built for base API 3: refused, nothing of major 3 runs (D57)
         err[0] = 0;
@@ -149,7 +153,7 @@ int main()
         err[0] = 0;
         CHECK_EQ(ld.load(&libfile, &h3, err, LIB_ERR_MAX), LIB_BAD_FILE);
         CHECK(strstr(err, "\"libfile\" is a library file: base 4.0 loads no library file; a library is linked into the core's app through its TOML B.") != 0);
-        CHECK_EQ(ld.count(), 8);                                     // the eight that load (3.4, 3.6, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5): the refusals left nothing behind
+        CHECK_EQ(ld.count(), 9);                                     // the nine that load (3.4, 3.6, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6): the refusals left nothing behind
     }
     // S2, S3: the library's view of the table
     {

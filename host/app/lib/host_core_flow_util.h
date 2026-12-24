@@ -54,6 +54,27 @@ private:
     HcPage pg;
     FwcState hooked;
 };
+// #499: the flash is locked (Protect Flash holds until the power is removed): one question, RETURN yes (the board is power-cycled; when the ESP32 control module does not answer the
+// page says to switch the power off and on), <- no. The setting is not touched. step() is true when the page was left. once: the chip is open and only the setting is on: "Deactivate once
+// and update?", RETURN yes sets `went` and leaves (nothing is restarted, the setting stays on), <- no.
+struct UnlockSub {
+    bool went;
+    void begin(const HcFlowEnv &e, bool once_)
+    {
+        env = &e;
+        once = once_;
+        went = false;
+        pc = 0;
+    }
+    bool step(HcJob &j);
+private:
+    const HcFlowEnv *env;
+    HcPage pg;
+    int pc;
+    bool once;
+    uint32_t t1;
+    const char *why;
+};
 // A written firmware or update starts with the next power-up (T152 D11): the page counts down, then the board is asked to power-cycle itself.
 struct RestartSub {
     void begin(const HcFlowEnv &e, const HcPage &p, int ln, const char *w)

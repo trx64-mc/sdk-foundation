@@ -2,6 +2,7 @@
 // then picture_safe), over the fake medium, with the functions run.cc calls. Happy path only (coordinator brief, 2026-12-12).
 #include <string>
 #include "check.h"
+#include "setloc.h"
 #include "fakes.h"
 #include "settings.h"
 #include "hostshare.h"
@@ -101,7 +102,7 @@ int main()
     items_init();
     {   // a core without a .cfg takes the host's PAL-60; its layer is the host's
         FakeFs fs;
-        fs.put_text(HOSTSHARE_CFG_PATH, HOSTCFG);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), HOSTCFG);
         HostCfgLayer hl(&fs);
         Settings s(items, 2, "C128", &fs, CFG, &hl);
         settings_start(&s, SS_NORMAL);
@@ -114,7 +115,7 @@ int main()
     }
     {   // a core with its own saved PAL keeps it
         FakeFs fs;
-        fs.put_text(HOSTSHARE_CFG_PATH, HOSTCFG);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), HOSTCFG);
         fs.put_text(CFG, "[C128]\nSystem Mode=PAL\n");
         HostCfgLayer hl(&fs);
         Settings s(items, 2, "C128", &fs, CFG, &hl);
@@ -124,7 +125,7 @@ int main()
     }
     {   // a host value the row maps to nothing gives nothing: the record's default
         FakeFs fs;
-        fs.put_text(HOSTSHARE_CFG_PATH, "[Video]\nSystem=SECAM\n");
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[Video]\nSystem=SECAM\n");
         HostCfgLayer hl(&fs);
         Settings s(items, 2, "C128", &fs, CFG, &hl);
         settings_start(&s, SS_NORMAL);
@@ -133,7 +134,7 @@ int main()
     {   // S12 / S13 (D8): a saved PAL, a saved Scale and a persisted mount; the fallback start as run.cc makes it (settings_start, then picture_safe) runs the
         // host's PAL-60, Scale Integer and no medium, and writes nothing by itself; the next normal start has PAL, its Scale and the mount again
         FakeFs fs;
-        fs.put_text(HOSTSHARE_CFG_PATH, HOSTCFG);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), HOSTCFG);
         const std::string saved = "[C128]\nSystem Mode=PAL\nPersist medium mounts=On\nScale=Fill\nMount Drive A=/SD/games/disk.d64\n";
         fs.put_text(CFG, saved);
         HostCfgLayer hl(&fs);
@@ -167,7 +168,7 @@ int main()
     {   // S16 (D8, review B1): in the fallback start the person sets System Mode = PAL-60: it is written at once, and every item, pad map and mount the run did
         // not change is still in the .cfg; the start's Scale Integer is not written; in the run itself value() never read the .cfg. A second change merges too.
         FakeFs fs;
-        fs.put_text(HOSTSHARE_CFG_PATH, "[Video]\nSystem=NTSC 60 Hz\n");
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[Video]\nSystem=NTSC 60 Hz\n");
         fs.put_text(CFG, "[C128]\nSystem Mode=PAL\nPersist medium mounts=Off\nScale=Fill\nPad 1 map=abc\nMount Drive A=/SD/games/disk.d64\n");
         HostCfgLayer hl(&fs);
         {
@@ -321,7 +322,7 @@ int main()
     {   // review nit 1: Discard in the fallback start brings the start's state back (the host's defaults, the Scale override), not the .cfg's values; what the
         // person changed stays written
         FakeFs fs;
-        fs.put_text(HOSTSHARE_CFG_PATH, HOSTCFG);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), HOSTCFG);
         fs.put_text(CFG, "[C128]\nSystem Mode=PAL\nScale=Fill\n");
         HostCfgLayer hl(&fs);
         Settings s(items, 3, "C128", &fs, CFG, &hl);

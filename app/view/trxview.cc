@@ -191,7 +191,7 @@ static lv_obj_t *nav_item(lv_obj_t *par, int y, const char *label, const char *k
 }
 
 // A tab of the strip: the number in a keycap, then the label (tab_item.xml).
-static int tab_item(lv_obj_t *par, int x, int y, int n, const char *label, bool active, lv_obj_t **obj)
+static int tab_item(lv_obj_t *par, int x, int y, int n, const char *label, bool active, lv_obj_t **obj, int pad = -1)
 {
     const TrxTheme &t = trx_theme();
     char num[4];
@@ -199,11 +199,12 @@ static int tab_item(lv_obj_t *par, int x, int y, int n, const char *label, bool 
     num[1] = 0;
     label = shout(label);
     int lw = trx_text_w(label, t.caption);
-    int w = 14 + t.space_xs + lw + 2 * t.space_sm;
+    const int sp = pad < 0 ? t.space_sm : pad;                 // T352: a strip that does not fit its page is drawn with less room round each tab
+    int w = 14 + t.space_xs + lw + 2 * sp;
     lv_obj_t *b = trx_box(par, x, y, w, 20, active ? t.accent_soft : t.surface2);
-    lv_obj_t *cap = trx_box(b, t.space_sm, 3, 12, 14, active ? t.accent : t.line);
+    lv_obj_t *cap = trx_box(b, sp, 3, 12, 14, active ? t.accent : t.line);
     trx_txt(cap, 3, 1, num, t.caption, active ? t.bg : t.muted);
-    trx_txt(b, t.space_sm + 14 + t.space_xs, 3, label, t.caption, active ? t.ink : t.muted);
+    trx_txt(b, sp + 14 + t.space_xs, 3, label, t.caption, active ? t.ink : t.muted);
     if (obj) {
         *obj = b;
     }
@@ -1676,9 +1677,10 @@ void trx_brow_select(TrxBoxRow *r, bool on)
 
 int trx_tabstrip_h(void) { return 20; }
 
-void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s)
+void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s, int max_w)
 {
     const TrxTheme &t = trx_theme();
+    s->pad = max_w > 0 && n >= 5 && trx_compact() ? 3 : -1;   // T352: five tabs on the compact canvas (480p, 576p) take less room round each tab
     s->par = par;
     s->y = y;
     s->n = n < TRX_TABS_MAX ? n : TRX_TABS_MAX;
@@ -1687,7 +1689,7 @@ void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, 
     for (int i = 0; i < s->n; i++) {
         s->title[i] = titles[i];
         s->x[i] = tx;
-        tx += tab_item(par, tx, y, i + 1, titles[i], i == active, &s->tab[i]) + t.space_xs;
+        tx += tab_item(par, tx, y, i + 1, titles[i], i == active, &s->tab[i], s->pad) + t.space_xs;
     }
 }
 
@@ -1707,7 +1709,7 @@ void trx_tabstrip_set(TrxTabStrip *s, int active)
             lv_obj_delete(s->tab[i]);
             s->tab[i] = 0;
         }
-        tab_item(s->par, s->x[i], s->y, i + 1, s->title[i], i == active, &s->tab[i]);
+        tab_item(s->par, s->x[i], s->y, i + 1, s->title[i], i == active, &s->tab[i], s->pad);
     }
 }
 
@@ -1734,7 +1736,7 @@ void trx_help(lv_obj_t *par, int x, int w, int top, int pitch, int first_y, TrxH
     h->pitch = pitch;
     h->y = first_y;
     h->help = trx_txt(par, x, first_y, "", &lv_font_montserrat_14, m, w);
-    h->note = trx_lbl_fit(trx_txt(par, x, first_y, "", &lv_font_montserrat_14, m, w), w);
+    h->note = trx_txt(par, x, first_y, "", &lv_font_montserrat_14, m, w);        // T352: a note is as long as the info text it takes the place of: it wraps (up to four lines) and is never cut
 }
 
 void trx_help_place(TrxHelp *h, int nrows)
@@ -2468,6 +2470,7 @@ void trx_start_open(TrxStartPanel *p, const char *title, const char *text, const
     trx_lbl_set(p->pct, "");
     trx_lbl_set(p->hint, hint);
     trx_pbar_set(p->bar, 0, 100);
+    trx_lbl_hide(p->bar, true);          // T356: a start has no bar until it counts bytes (trx_start_bar)
 }
 
 void trx_start_step(TrxStartPanel *p, const char *text, const char *hint)
@@ -2486,6 +2489,12 @@ void trx_start_text(TrxStartPanel *p, const char *text)
 
 void trx_start_bar(TrxStartPanel *p, int pct)
 {
+    if (pct < 0) {                       // T356: a step that counts nothing shows its line of text only
+        trx_lbl_set(p->pct, "");
+        trx_lbl_hide(p->bar, true);
+        return;
+    }
+    trx_lbl_hide(p->bar, false);
     char sp[8];
     snprintf(sp, sizeof(sp), "%d", pct);
     strcat(sp, "%");                     // not through the format: the firmware's printf has no %%
@@ -2507,7 +2516,7 @@ void trx_start_close(TrxStartPanel *p)
 
 int trx_start_bar_px(const TrxStartPanel *p, int *track_w)
 {
-    lv_obj_t *f = p->bar ? lv_obj_get_child(p->bar, 0) : NULL;
+    lv_obj_t *f = p->bar && !lv_obj_has_flag(p->bar, LV_OBJ_FLAG_HIDDEN) ? lv_obj_get_child(p->bar, 0) : NULL;     // T356: a bar that is not shown has no fill
     if (track_w) {
         *track_w = p->bar ? lv_obj_get_width(p->bar) : 0;
     }

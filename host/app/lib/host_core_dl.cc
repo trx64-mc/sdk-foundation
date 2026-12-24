@@ -328,6 +328,7 @@ void home_ask(int act, int row)
 }
 
 void act(int row, int what);
+int g_pend_row = -1;                                               // #499: the row of the host update the question was asked for
 
 void act(int row, int what)                                       // what: 1 install (RETURN, I), 2 download (D)
 {
@@ -341,6 +342,11 @@ void act(int row, int what)                                       // what: 1 ins
         return;
     }
     const RcEntry e = g_rc->entry_of(row);
+    if (e.kind == RCK_HOST && what == 1 && g_e.locked && g_e.locked(g_e.ctx)) {
+        g_pend_row = row;                                          // #499: the question is up, the update is not downloaded (D only downloads: no write follows); a yes to "once" goes on (hc_dl_resume)
+        return;
+    }
+    g_pend_row = -1;
     RcOutcome o;
     memset(&o, 0, sizeof(o));
     char m[200];
@@ -510,6 +516,18 @@ bool hc_dl_poll(void)
     return false;
 }
 
+bool hc_dl_link(void)
+{
+    if (!g_rc || g_state != HDL_LIST || g_rd || g_busy || g_ask != HDQ_NONE) {
+        return false;                                             // only on a settled list: not while a read, a download or a question is under way
+    }
+    if (g_rc->link_step() != RCLK_LINKED) {
+        return false;
+    }
+    clamp();
+    return true;
+}
+
 void hc_dl_leave(void)
 {
     g_ask = HDQ_NONE;
@@ -574,8 +592,8 @@ static void overlay(HcDlView *v)
         }
     } else {
         copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
-        if (w.nsrc > 1) {
-            snprintf(v->pstep, sizeof(v->pstep), "registry %d of %d", w.src + 1, w.nsrc);
+        if (w.nsrc > 1) {                                          // T356 D4: the step and the name; the one registry of a single read is named by the line above
+            snprintf(v->pstep, sizeof(v->pstep), "registry %d of %d%s%s", w.src + 1, w.nsrc, w.name[0] && w.step != RCS_INDEX ? ": " : "", w.step == RCS_INDEX ? "" : w.name);   // the index step's own line names it
         }
     }
     char a[24], b[24];
@@ -597,8 +615,14 @@ static void overlay(HcDlView *v)
     } else {
         copy(v->pwhat, sizeof(v->pwhat), g_busy ? "Starting the download" : "Checking the network and the clock");
     }
+    // T356 D1, D5: the bytes and the bar of a download only while its file is received (the connection is made: "Receiving from <host>"); a read of the registries has none
+    // (its bytes are the index files', too short for a percentage, T356 section 1 P3); a try that resumes shows its bytes in its text and its bar comes back at them
+    if (!g_busy || w.step != RCS_FILE || !w.host[0] || g_stop) {
+        return;
+    }
     group(a, sizeof(a), done);
     if (total) {
+        v->pbar = true;
         group(b, sizeof(b), total);
         snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
         const unsigned pct = (unsigned)((uint64_t)done * 100 / total);
@@ -831,7 +855,9 @@ void hc_dl_key(int a)
         break;
     case HCA_LIST_PAGE_DOWN:
     case HCA_LIST_PAGE_UP:                                         // + / - and PGDN / PGUP: a page, as every host list (T296)
-        listwin_page(&g_sel, &g_first, g_rc->count(), g_rows, a == HCA_LIST_PAGE_DOWN ? 1 : -1);
+    case HCA_LIST_JUMP_DOWN:                                       // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
+        hc_list_pages(&g_sel, &g_first, g_rc->count(), g_rows, a);
         clamp();
         g_note[0] = 0;
         break;
@@ -996,4 +1022,40 @@ bool hc_reg_show_test_toggle(char *note_, int n)
     }
     copy(note_, n, on ? "Show test entries: On - F5 Download lists the test entries too" : "Show test entries: Off - F5 Download lists the stable entries");
     return true;
+}
+
+#ifdef HOSTUI_RENDER_TEST
+// T356 S4: the overlay of a download (busy) or of a read at a state of the client's watch that the bench cannot hold still (a connection that is made, a resume): the bench
+// writes the watch and the counts, the overlay is built from them as hc_dl_view builds it, and everything is put back.
+void hc_dl_test_overlay(HcDlView *v, const RcWatch &w, bool busy, uint32_t done, uint32_t total)
+{
+    const RcWatch w0 = g_w;
+    const RcWatch wv0 = g_wv;
+    const bool busy0 = g_busy, app0 = g_app;
+    const uint32_t d0 = g_pdone, t0 = g_ptotal;
+    memcpy((void *)&g_w, &w, sizeof(w));
+    g_w.seq = 0;
+    g_busy = busy;
+    g_app = false;
+    g_pdone = done;
+    g_ptotal = total;
+    memset(v, 0, sizeof(*v));
+    overlay(v);
+    g_w = w0;
+    g_wv = wv0;
+    g_busy = busy0;
+    g_app = app0;
+    g_pdone = d0;
+    g_ptotal = t0;
+}
+#endif
+
+// #499: the person allowed this one host update at the question that came before its download: the update starts now, as the key that asked would have started it
+void hc_dl_resume(void)
+{
+    const int row = g_pend_row;
+    g_pend_row = -1;
+    if (row >= 0 && g_rc) {
+        act(row, 1);
+    }
 }

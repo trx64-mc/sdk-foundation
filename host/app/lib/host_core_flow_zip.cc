@@ -3,6 +3,7 @@
 #include "host_core_flow_zip.h"
 #include "host_core_flow_util.h"
 #include "appindex.h"
+#include "setloc_corefs.h"
 #include "ops.h"
 #include "ctx.h"
 #include "keyboard.h"
@@ -35,7 +36,6 @@ void copy_n(char *out, int cap, const char *s, int n)
 }
 
 #define ZIP_APP "unzip"
-#define ZIP_SHARED "/SD/cores/apps"            // APP_SHARED_FOLDER on the card: where the package puts the applications
 
 // What stays between two unzips: the loader, the registry and the index (made once; unzip.u2a carries its own miniz, T239.3 D60).
 struct ZipRig {
@@ -93,7 +93,7 @@ private:
     ZipRig *rig_;
     const AppEntry *ent;
     int handle, app_rc, said;
-    char folders[2][APP_PATH_MAX];
+    char folders[4][APP_PATH_MAX];
     int nf;
     char reply[240], err[LIB_ERR_MAX];
     int bar_total;
@@ -275,8 +275,7 @@ void ZipJob::tab_init()
 bool medium_of(const char *p, char *out, int n)
 {
     if (p[0] != '/') return false;
-    const char *e = strchr(p + 1, '/');
-    int len = e ? (int)(e - p) : (int)strlen(p);
+    int len = 1 + setloc_volume_len(p + 1);                       // "/SD/Part2" (T358 D15)
     if (len < 2 || len >= n) return false;
     memcpy(out, p, len);
     out[len] = 0;
@@ -288,13 +287,27 @@ bool ZipJob::run()
     HJ_BEGIN();
     snprintf(file, sizeof(file), "%s", base_of(path));
     {
+        // T358 D12: the shared applications folder is "<cores folder>/apps" of the zip's medium and of the SD card, whichever layout each holds (the settings block names the folders)
         char med[24];
         nf = 0;
-        if (medium_of(path, med, sizeof(med))) {
-            snprintf(folders[nf++], APP_PATH_MAX, "%s/cores/" APP_SHARED_FOLDER, med);
-        }
-        if (!nf || strcasecmp(folders[0], ZIP_SHARED)) {
-            snprintf(folders[nf++], APP_PATH_MAX, "%s", ZIP_SHARED);
+        for (int pass = 0; pass < 2; pass++) {
+            char dirs[2][SETLOC_PATH_MAX];
+            if (pass == 0 ? !medium_of(path, med, sizeof(med)) : snprintf(med, sizeof(med), "%s", setloc_sd()) <= 0) {
+                continue;
+            }
+            SetIoCoreFs io(zenv.fs);
+            const int nd = setloc_cores_dirs(io, med, dirs);
+            for (int d = 0; d < nd && nf < 4; d++) {
+                char f[APP_PATH_MAX];
+                snprintf(f, sizeof(f), "%s/" APP_SHARED_FOLDER, dirs[d]);
+                bool dup = false;
+                for (int k = 0; k < nf; k++) {
+                    dup = dup || !strcasecmp(folders[k], f);
+                }
+                if (!dup) {
+                    snprintf(folders[nf++], APP_PATH_MAX, "%s", f);
+                }
+            }
         }
     }
     if (!zenv.rig) {
@@ -308,7 +321,7 @@ bool ZipJob::run()
     ent = rig_->idx.find(ZIP_APP);
     {
         if (!ent) {
-            refuse("Unzip is not installed.", "Copy unzip.u2a from the release\ninto the folder cores/apps on the SD card.");
+            refuse("Unzip is not installed.", "Copy unzip.u2a from the release\ninto the apps folder\nin the cores folder of the SD card.");
             HJ_WAIT_KEY(k);
             return finish(false);
         }

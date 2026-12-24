@@ -96,6 +96,12 @@ const char *hc_wifi_last_sub(void);                                // what the l
 // The data of the screens for the bench's pictures (the modal loops being out of reach of the bench).
 void hc_wifi_aps_pick(HcWifiPick *p, const WifiNetAp *aps, int n, int sel, int first, const WifiNetStatus &st, const char *msg, int msgtone);
 void hc_wifi_auth_pick(HcWifiPick *p, const char *title, const char *sub, int sel, int first);
+void hc_choice_pick(HcWifiPick *p, const char *title, const char *sub, const char *const *names, int n, int sel, int first);   // T352: any list of names to choose from
 void hc_wifi_entry_make(HcWifiEntry *o, const char *title, const char *sub, const char *keys, const LineEdit &e, bool secret, const char *msg, int vis);
+
+// T352: F8 tab 5. Adding or changing a network drive: the entry and choice pages one after the other (name when adding, kind, server, folder, user, password, access, connect
+// at start); the pages are the WiFi page's. `done` gets the finished form once, after the last page. A drive that is changed starts from its row (host_core_nd.h).
+struct HcNdForm;
+HcJob *hc_netdrive_job(const HcWifiEnv &env, const HcNdForm &start, bool adding, int open_key, void (*done)(void *ctx, const HcNdForm &f), void *ctx);
 
 #endif

@@ -1,4 +1,5 @@
 #include "handover.h"
+#include "setloc.h"
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -223,8 +224,8 @@ bool startfile_path(const char *cor_path, char *out, int outlen)
     if (!cor_path || cor_path[0] != '/') {
         return false;
     }
-    const char *end = strchr(cor_path + 1, '/');
-    if (!end) {
+    const char *end = cor_path + 1 + setloc_volume_len(cor_path + 1);       // the root of the VOLUME: "/SD/Part2" (T358 D15)
+    if (*end != '/') {
         return false;
     }
     int n = (int)(end - cor_path);

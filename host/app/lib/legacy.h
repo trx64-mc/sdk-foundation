@@ -10,12 +10,11 @@
 #include <stdint.h>
 #include "coreboot.h"          // core_progress_t, the STEP_* numbers
 #include "cfw.h"
-#include "legacyhave.h"     // legacy_stamp_text (T297: pure, with the stamp and the decision)
+#include "legacyhave.h"     // legacy_stamp_text (T297: pure); the record and the decision are corerec.h (T358)
 
 #define LEGACY_DIR   "/Flash/legacy"
 #define LEGACY_FILE  "fullcore.bit"
 #define LEGACY_APP_FILE "fullcore.app"      // T290: the staged application beside the bitstream copy, one run of clusters (the boot ROM copies it from the flash)
-#define LEGACY_STAMP "fullcore.stm"        // T135 D10, T297: what the two flash files hold (identity and the application's length), written last, after both
 
 struct LegacyPlan {
     CfwInfo info;

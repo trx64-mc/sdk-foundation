@@ -2,6 +2,7 @@
 // unchanged. The screen's own work (drawing, the flows' pages, the picture mode, the start page) comes through HcUiEnv.
 #include "host_core_ui.h"
 #include "host_core_wiz.h"
+#include "setloc.h"
 #include "tour.h"
 #include "host_core_nav_rw.h"
 #include "hostvideo.h"
@@ -87,7 +88,7 @@ void hc_ui_cfg_after(int r)
     g_changed = true;
     if (r == HCR_SAVE_FAILED) {
         char b[96];
-        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save Flash:/boot.cfg"), HCT_BAD);
+        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save the boot menu"), HCT_BAD);
     }
 }
 
@@ -157,6 +158,8 @@ void hc_ui_set_tab_enter(void)
         }
     } else if (hc_nav().stab == 3) {
         hc_reg_refresh();
+    } else if (hc_nav().stab == 4) {
+        hc_nd_refresh();                             // T352: the drives and how they stand now
     }
 }
 
@@ -539,6 +542,7 @@ void hc_ui_power_ask_end(void)
 }
 
 static int g_reg_ask;                                   // the source the question of DEL is about (pw_ask 6)
+static int g_nd_ask;                                    // T352: the network drive the question of DEL is about (pw_ask 7)
 
 // T328 D14, T239.4.2 D1: A (or RETURN on "Add registry by URL") opens the entry field; RETURN there adds the typed address, the note says what came of it
 static void reg_added(void *, const char *text)
@@ -571,13 +575,15 @@ void power_answer(int act)
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
         return;
     }
-    if (q == 4 || q == 5 || q == 6) {                   // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry
+    if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive
         char m[200];
         bool ok;
         if (q == 4) {
             ok = hc_fh_compact(m, sizeof(m));
         } else if (q == 5) {
             ok = hc_fh_delete_copy(m, sizeof(m));
+        } else if (q == 7) {
+            ok = hc_nd_remove(g_nd_ask, m, sizeof(m));
         } else {
             ok = hc_reg_remove(g_reg_ask, m, sizeof(m));
         }
@@ -618,6 +624,73 @@ void power_answer(int act)
     }
 }
 
+// ---- T352: F8 tab 5, the network drives. The pages are the WiFi page's (host_core_flow_wifi.cc: hc_netdrive_job), the list and the connection are the board's (host_core_nd.h)
+int g_nd_at;                                            // the drive the entry pages are for (-1: a new one)
+
+void nd_saved(void *, const HcNdForm &f)
+{
+    char m[200];
+    const bool ok = hc_nd_save(f, g_nd_at, m, sizeof(m));
+    int kinds[HC_SET_KINDS_CAP];
+    hc_nav_clamp_ssel(hc_set_kinds(kinds));
+    hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+}
+
+void nd_open(int at, int open_key)
+{
+    if (!g_env.wifi || !g_env.job) {
+        hc_ui_note("There is no entry field on this screen.", HCT_BAD);
+        return;
+    }
+    if (!hc_nd_available()) {
+        hc_ui_note(hc_nd_unavailable(), HCT_BAD);
+        return;
+    }
+    if (at < 0 && hc_nd_count() >= HC_ND_MAX) {
+        hc_ui_note("8 drives: remove one first.", HCT_WARN);
+        return;
+    }
+    static HcNdForm form;
+    hc_nd_form_of(at, &form);
+    g_nd_at = at;
+    hc_note_clear();
+    g_env.job(g_env.ctx, hc_netdrive_job(*g_env.wifi, form, at < 0, open_key, nd_saved, 0));
+}
+
+void nd_key(int act, int rawk)
+{
+    int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+    const int k = n ? kinds[hc_nav().ssel < n ? hc_nav().ssel : 0] : -1;
+    const int at = k >= SK_ND0 && k < SK_COUNT ? k - SK_ND0 : -1;
+    char m[200];
+    if (act == HCA_REG_ADD) {
+        for (int i = 0; i < n; i++) {
+            if (kinds[i] == SK_NDADD) {
+                hc_nav_set_ssel(i);
+            }
+        }
+        nd_open(-1, rawk);
+    } else if (act == HCA_REG_REMOVE) {
+        if (at >= 0 && hc_nd_remove_ask(at, m, sizeof(m))) {
+            g_nd_ask = at;
+            hc_nav_rw().pw_ask = 7;
+            hc_ui_note(m, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, m, KEY_RETURN, KEY_ESCAPE);
+            }
+        } else {
+            hc_ui_note("Select a drive first.", HCT_MUTED);
+        }
+    } else if (act == HCA_ND_TEST) {
+        if (at < 0) {
+            hc_ui_note("Select a drive first.", HCT_MUTED);
+        } else {
+            const bool ok = hc_nd_test(at, m, sizeof(m));
+            hc_ui_note(m, ok ? HCT_HOST : HCT_BAD);
+        }
+    }
+}
+
 void settings_key(int act, int rawk)
 {
     if (hc_nav().cm_mode != HCM_OFF) {
@@ -641,10 +714,17 @@ void settings_key(int act, int rawk)
         return;
     }
     g_changed = true;
-    if (act >= HCA_SET_TAB1 && act <= HCA_SET_TAB4) {                       // T328 D4: the digits pick the tab
+    if (act >= HCA_SET_TAB1 && act <= HCA_SET_TAB5) {                       // T328 D4: the digits pick the tab
         hc_note_clear();
         hc_ui_set_tab(act - HCA_SET_TAB1);
         return;
+    }
+    if ((act == HCA_REG_ADD || act == HCA_REG_REMOVE || act == HCA_ND_TEST) && hc_nav().stab == 4) {      // T352: tab 5's A, DEL and T
+        nd_key(act, rawk);
+        return;
+    }
+    if (act == HCA_ND_TEST) {
+        return;                                                             // T is a key of tab 5 only
     }
     if (act == HCA_REG_ADD || act == HCA_REG_REMOVE) {                     // T328 D14, D16: tab 4's A and DEL
         if (hc_nav().stab != 3) {
@@ -662,7 +742,7 @@ void settings_key(int act, int rawk)
         }
         const int k = n ? kinds[hc_nav().ssel] : -1;
         char q[160];
-        if (k >= SK_SRC0 && k < SK_COUNT && hc_reg_remove_ask(k - SK_SRC0, q, sizeof(q))) {
+        if (k >= SK_SRC0 && k < SK_SRCEND && hc_reg_remove_ask(k - SK_SRC0, q, sizeof(q))) {
             g_reg_ask = k - SK_SRC0;
             hc_nav_rw().pw_ask = 6;
             hc_ui_note(q, HCT_WARN);
@@ -699,6 +779,10 @@ void settings_key(int act, int rawk)
         hc_note_clear();                    // S9: the note of the last change belongs to that row; it goes when the selection moves
     } else if (kinds[hc_nav().ssel] == SK_HDMI && act == HCA_SET_ACTIVATE) {
         hc_ui_pm_open();
+    } else if ((kinds[hc_nav().ssel] == SK_NDADD || (kinds[hc_nav().ssel] >= SK_ND0 && kinds[hc_nav().ssel] < SK_COUNT)) && act == HCA_SET_ACTIVATE) {
+        nd_open(kinds[hc_nav().ssel] == SK_NDADD ? -1 : kinds[hc_nav().ssel] - SK_ND0, rawk);      // T352: RETURN adds a drive or changes the one under the cursor
+    } else if (kinds[hc_nav().ssel] >= SK_ND0 && kinds[hc_nav().ssel] < SK_COUNT) {
+        // T352: LEFT, RIGHT and SPACE do nothing on a drive row (a change is a page, and RETURN opens it)
     } else if (kinds[hc_nav().ssel] == SK_REGADD && (act == HCA_SET_ACTIVATE || act == HCA_SET_INC)) {
         hc_ui_reg_add_open(rawk);           // the key that opened the field: its auto-repeat is not typed into it, as with A (above) and the WiFi page
     } else if ((act == HCA_SET_DEC || act == HCA_SET_INC) && hc_set_is_action(kinds[hc_nav().ssel])) {
@@ -813,9 +897,9 @@ void hc_ui_pm_open(void)
 
 void hc_ui_pm_key(int act)
 {
-    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {          // T296: the modes are all in view: a page goes to the last or the first
+    if (hc_page_dir(act)) {                                              // T296: the modes are all in view: a page goes to the last or the first
         int first = 0;
-        listwin_page(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        hc_list_pages(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act);
         return;
     }
     int pk = act == HCA_CURSOR_UP ? PMK_UP : act == HCA_CURSOR_DOWN ? PMK_DOWN : act == HCA_PM_APPLY ? PMK_OK : act == HCA_BACK ? PMK_BACK : PMK_OTHER;
@@ -912,8 +996,12 @@ bool cfgov_input(int act, HcUiResult *res)
     switch (act) {
     case HCA_CURSOR_UP: hc_cfgov_move(-1); break;
     case HCA_CURSOR_DOWN: hc_cfgov_move(+1); break;
-    case HCA_LIST_PAGE_DOWN: hc_cfgov_page(+1); break;
-    case HCA_LIST_PAGE_UP: hc_cfgov_page(-1); break;
+    case HCA_LIST_PAGE_DOWN:
+    case HCA_LIST_PAGE_UP:
+    case HCA_LIST_JUMP_DOWN:                                               // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
+        hc_cfgov_page(hc_page_dir(act) * hc_page_n(act));
+        break;
     case HCA_BACK:
         cfgov_close();
         res->redraw = true;
@@ -1271,7 +1359,15 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCA_NAV_MENU: hc_ui_go(HCV_MENU); res->redraw = true; return;
     case HCA_NAV_BROWSE: hc_ui_go(HCV_BROWSE); res->redraw = true; return;
     case HCA_NAV_DOWNLOAD: hc_ui_go(HCV_DOWNLOAD); res->redraw = true; return;
-    case HCA_NAV_EDIT: hc_ui_go(HCV_EDIT); res->redraw = true; return;
+    case HCA_NAV_EDIT:
+        if (setloc_menu_text(' ')[0] && setloc_state() != SETS_THERE && setloc_medium() != SETM_FLASH) {     // T358 S8: the boot menu is on a medium that is not there: nothing to edit and nothing that could be saved
+            hc_ui_note(setloc_menu_text(' '), HCT_BAD);
+            res->redraw = true;                                  // the note is on the page now
+            return;
+        }
+        hc_ui_go(HCV_EDIT);
+        res->redraw = true;
+        return;
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
     // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
@@ -1357,6 +1453,14 @@ void hc_ui_input(int k, HcUiResult *res)
             } else {
                 hc_ui_note("this entry cannot be started (see its badge)", HCT_WARN);
             }
+        } else if (act == HCA_SETLOC_PICK1 || act == HCA_SETLOC_PICK2) {
+            const int r = hc_pick_medium(act == HCA_SETLOC_PICK1 ? 0 : 1);     // T358 D13: nothing happens when no question is up
+            if (r > 0) {
+                hc_ui_note(setloc_menu_text(' '), HCT_OK);
+            } else if (r < 0) {
+                hc_ui_note("The answer could not be saved in the flash.", HCT_BAD);
+            }
+            g_changed = true;
         } else if (act == HCA_ENTRY_RECHECK) {
             hc_fo_recheck(*g_env.fo, v.sel);                    // R: the full check of the selected entry again, storing size, mtime and header digest anew
             if (g_env.lazy_mark) {
@@ -1657,7 +1761,7 @@ bool hc_ui_wiz_go(void *, const char *name)
 }
 
 // ---- rename an entry as a job ---------------------------------------------------------------------------------------------------------------------------
-// The code of hostui.cc's rename_flow: modal, it returns when the person has saved or cancelled. The name goes into boot.cfg and is read back.
+// The code of hostui.cc's rename_flow: modal, it returns when the person has saved or cancelled. The name goes into the boot menu's list and is read back.
 namespace {
 
 class RenameJob : public HcJob {
@@ -1752,7 +1856,7 @@ bool RenameJob::run()
     }
     hc_ui_cfg_after(rr);
     ok_rb = hc_cfg_readback_ok(idx);
-    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (boot.cfg read back)" : "Renamed to %s, but boot.cfg does not hold it", hc_cfg().e[idx].name);
+    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (read back)" : "Renamed to %s, but the boot menu does not hold it", hc_cfg().e[idx].name);
     hc_ui_note(m, ok_rb ? HCT_OK : HCT_BAD);
     return finish(true);
     HJ_END();

@@ -1,17 +1,15 @@
 #include "menutree.h"
 #include "contrib.h"
 #include "overlay.h"
-#include "mediamounts.h"
+#include "mediarec.h"
 #include "home.h"
 #include "ctx.h"
 #include "keyboard.h"
 #include "picture.h"
-#include "volume.h"
-#include "tone.h"
-#include "hotkeys.h"
+#include "hkapi.h"
 #include "baseset.h"
 #include "power.h"
-#include "romfind.h"
+#include "romrec.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -985,8 +983,8 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
         for (int b = 0; b < t->a[a].ntabs; b++) {
             for (int i = t->a[a].tabs[b].count - 1; i >= 0; i--) {
                 const MenuEntry &e = t->e[t->a[a].tabs[b].first + i];
-                const int s = e.kind == EK_SETTING && e.index >= 0 && e.index < d->nsettings ? hk_sys_of(d->settings[e.index]) : -1;
-                if (s >= 0 && !menu_fixed_stands(mm, hk_sys_kind(s))) {
+                const int s = e.kind == EK_SETTING && e.index >= 0 && e.index < d->nsettings ? hkx_sys_of(d->settings[e.index]) : -1;
+                if (s >= 0 && !menu_fixed_stands(mm, hkx_sys_kind(s))) {
                     menu_drop_entry(t, a, b, i);
                 }
             }

@@ -226,6 +226,8 @@ int main()
         CHECK(startfile_path("/SD/cores/demo.cor", p, sizeof(p)));
         CHECK_STR(p, "/SD/trx64-start.txt");
         CHECK(startfile_path("/USB0/cores/c20.cor", p, sizeof(p)) && !strcmp(p, "/USB0/trx64-start.txt"));
+        CHECK(startfile_path("/SD/Part2/TRX64/My Cores/cores/x.cor", p, sizeof(p)) && !strcmp(p, "/SD/Part2/trx64-start.txt"));          // T358 D15: the root of the volume
+        CHECK(startfile_path("/USB1/Part0/cores/x.cor", p, sizeof(p)) && !strcmp(p, "/USB1/Part0/trx64-start.txt") && !startfile_path("/SD/Part2", p, sizeof(p)));
         CHECK(!startfile_path("c.cor", p, sizeof(p)) && !startfile_path("/c.cor", p, sizeof(p)));
         int n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "Demo collection", true);
         CHECK(n > 0 && startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe));

@@ -2,6 +2,7 @@
 // contract); what changed is where it is built: here, as data, against an environment that does the drawing and the key reading.
 #include "host_core_flow.h"
 #include "host_core_flow_util.h"
+#include "coremaint.h"
 #include "stageguard.h"
 #include "fwconfirm.h"
 #include "mediaui.h"
@@ -267,6 +268,88 @@ bool AskSub::step(HcJob &j)
     return true;
 }
 
+bool UnlockSub::step(HcJob &j)
+{
+    const HcFlowEnv &e = *env;
+    int k;
+    switch (pc) {
+    case 0:
+        while (e.getch_nowait(e.ctx) >= 0) {
+        }                                                  // a key from before the page is not an answer to it
+        hp_page(&pg, HCT_WARN, "Flash protected");
+        if (once) {
+            hp_line(&pg, 0, HCT_WARN, "Sorry, the flash is protected.");           // two lines: the whole sentence is cut at 480p (the panel holds about 50 characters)
+            hp_line(&pg, 1, HCT_WARN, "Deactivate once and update?");
+        } else {
+            hp_line(&pg, 0, HCT_WARN, "Sorry, the flash is protected. Deactivate and reboot?");
+        }
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+        pg.hint_foot = true;
+        draw(e, pg);
+        pc = 1;
+    case 1:
+        hook(e, -1, 0, 0);
+        idle(e);                                           // first: the service marks the page as waiting, so that a key of the board reaches it
+        k = j.poll_key_nowait();
+        if (k < 0) {
+            sleep_ms(e, 20);
+            return false;
+        }
+        if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
+            pc = -1;
+            return true;                                   // no: back to where the person was, nothing was read
+        }
+        if (k != KEY_RETURN) {
+            return false;
+        }
+        if (once) {
+            flog(e, "[host] Protect Flash is on, the chip is open: this one update is allowed");
+            went = true;
+            pc = -1;
+            return true;                                   // yes: this update goes on, the setting stays on, nothing is restarted
+        }
+        hp_line(&pg, 0, HCT_INK, "Restarting the board now.");
+        pg.hint[0] = 0;
+        draw(e, pg);
+        why = NULL;
+        if (e.power_cycle && e.power_cycle(e.ctx, &why)) {
+            flog(e, "[host] power cycle sent to the control module (flash protected)");
+            t1 = e.now(e.ctx);
+            pc = 2;
+        } else {
+            why = why ? why : "no control module";
+            pc = 3;
+            return false;
+        }
+    case 2:
+        if (e.now(e.ctx) - t1 < RESTART_ALIVE_MS) {
+            sleep_ms(e, 20);
+            return false;
+        }
+        why = "the board is still powered";
+        pc = 3;
+    case 3:
+        flog(e, "[host] power cycle not done: %s", why);
+        hp_page(&pg, HCT_WARN, "Flash protected");
+        hp_line(&pg, 0, HCT_WARN, "The restart did not happen.");
+        hp_line(&pg, 1, HCT_INK, "Switch the power off and on.");
+        snprintf(pg.hint, sizeof(pg.hint), "any key returns");
+        pg.hint_foot = true;
+        draw(e, pg);
+        pc = 4;
+    case 4:
+        hook(e, -1, 0, 0);
+        idle(e);
+        if (j.poll_key_nowait() < 0) {
+            sleep_ms(e, 20);
+            return false;
+        }
+        pc = -1;
+        return true;
+    }
+    return true;
+}
+
 // T152 D11: a written firmware or update starts with the next power-up. The page counts down and then asks the ESP32 to power-cycle the board; a key does it at once.
 bool RestartSub::step(HcJob &j)
 {
@@ -356,6 +439,13 @@ TxuInfo up_info;
 TxuStaged up_staged;
 TxuSurvey up_survey;
 
+bool env_dir_there(void *ctx, const char *dir)
+{
+    static HostDirEntry one[1];
+    const HcFlowEnv &e = *(const HcFlowEnv *)ctx;
+    return e.list(e.ctx, dir, one, 1, false) >= 0;
+}
+
 // The cores on the media (D1, T284): a partial core of 0.3.x is not started by any host of 0.4.x, a large core is never affected by an update.
 void up_survey_cores(const HcFlowEnv &e, TxuSurvey *s)
 {
@@ -366,21 +456,24 @@ void up_survey_cores(const HcFlowEnv &e, TxuSurvey *s)
         if (!media[m].dir || !strcasecmp(media[m].name, "flash")) {
             continue;
         }
-        char dirp[80];
-        snprintf(dirp, sizeof(dirp), "/%s/cores", media[m].name);
-        int n = e.list(e.ctx, dirp, cores, 48, true);
-        for (int i = 0; i < n; i++) {
-            size_t l = strlen(cores[i].name);
-            if (cores[i].dir || l < 4 || strcasecmp(cores[i].name + l - 4, ".cor")) {
-                continue;
-            }
-            char p[160];
-            snprintf(p, sizeof(p), "%s/%s", dirp, cores[i].name);
-            CorSource *fs = e.open(e.ctx, p);
-            static CorInfo ci;
-            if (fs) {
-                txu_survey_add(s, cor_probe(*fs, ci));
-                delete fs;
+        char dirs[2][CM_PATH];
+        const int nd = cm_cores_dirs_fn(env_dir_there, (void *)&e, media[m].name, dirs);       // T358 D12: either layout
+        for (int d = 0; d < nd; d++) {
+            const char *dirp = dirs[d];
+            int n = e.list(e.ctx, dirp, cores, 48, true);
+            for (int i = 0; i < n; i++) {
+                size_t l = strlen(cores[i].name);
+                if (cores[i].dir || l < 4 || strcasecmp(cores[i].name + l - 4, ".cor")) {
+                    continue;
+                }
+                char p[160];
+                snprintf(p, sizeof(p), "%s/%s", dirp, cores[i].name);
+                CorSource *fs = e.open(e.ctx, p);
+                static CorInfo ci;
+                if (fs) {
+                    txu_survey_add(s, cor_probe(*fs, ci));
+                    delete fs;
+                }
             }
         }
     }
@@ -665,6 +758,7 @@ private:
     HcPage pg;
     int rl, k;
     RestartSub rsub;
+    UnlockSub usub;
 };
 
 // a page that says no before anything is written: amber, one reason; it waits for a key and the job ends not ok
@@ -673,6 +767,18 @@ private:
 bool UpdateJob::run()
 {
     HJ_BEGIN();
+    if (env.flash_locked && env.flash_locked(env.ctx)) {       // #499: before the file is opened, read or checked
+        usub.begin(env, false);
+        HJ_SUB(usub);
+        return finish(false);
+    }
+    if (env.flash_ask_once && env.flash_ask_once(env.ctx)) {   // #499: the setting is on, the chip is open: no update without asking
+        usub.begin(env, true);
+        HJ_SUB(usub);
+        if (!usub.went) {
+            return finish(false);
+        }
+    }
     snprintf(file, sizeof(file), "%s", base_of(path));
     snprintf(title, sizeof(title), "Cannot update from %s", file);
     srcp = env.open(env.ctx, path);
@@ -870,5 +976,28 @@ bool UpdateJob::run()
 }  // namespace
 
 HcJob *hc_update_job(const HcFlowEnv &e, const char *path) { return new UpdateJob(e, path); }
+
+namespace {
+class UnlockJob : public HcJob {
+public:
+    UnlockJob(const HcFlowEnv &e, bool o) : HcJob(e), once(o) { kind = 1; }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        usub.begin(env, once);
+        HJ_SUB(usub);
+        return finish(usub.went);                          // ok: this one update was allowed (the caller goes on with it)
+        HJ_END();
+    }
+
+private:
+    UnlockSub usub;
+    bool once;
+};
+}  // namespace
+
+HcJob *hc_unlock_job(const HcFlowEnv &e, bool once) { return new UnlockJob(e, once); }
 
 bool hc_update_run(const HcFlowEnv &e, const char *path) { return hc_job_run(new UpdateJob(e, path)); }

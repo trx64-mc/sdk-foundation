@@ -4,6 +4,7 @@
 // for a restore); what this layer guarantees is that nothing is erased before fw_image_seal() was given a package whose checks passed.
 #include "flashfw.h"
 #include "flash.h"
+#include "flasherase.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -216,7 +217,10 @@ static bool sector_sum(Flash *fl, uint32_t addr, uint32_t *sum)
     return true;
 }
 
-static bool erase_sector_at(Wr &w, uint32_t addr, int phase)
+// `bytes` (4096, or 32768 / 65536 for a block erase of flasherase.h) at addr, which the unit of fe_unit() fixed: the chip's block alignment is the address itself here (the slots lie in
+// the chip's own address space). The checks are those of the sector: the first erase of a write tells a locked chip from a failing one by the first sector's sum, and every page of
+// the span reads blank afterwards.
+static bool erase_at(Wr &w, uint32_t addr, uint32_t bytes, int phase)
 {
     // The very first erase of a write: a locked flash (Protect Flash, status register lock-down; it holds until the power is removed) refuses it and
     // keeps its data. Then nothing is changed: started stays false, the page says "nothing was written" and not "do not switch off".
@@ -224,14 +228,13 @@ static bool erase_sector_at(Wr &w, uint32_t addr, int phase)
     uint32_t before = 0;
     const bool have_before = first && sector_sum(w.fl, addr, &before);
     w.r->started = true;
-    int sector = w.fl->page_to_sector((int)(addr / FW_PAGE));
-    if (!w.fl->erase_sector(sector)) {
+    if (!fe_erase(w.fl, addr, bytes)) {
         w.r->phase = phase; w.r->sector = addr; w.r->why = "the flash did not finish an erase";
         return false;
     }
-    w.r->erases++;
+    w.r->erases += bytes / FW_SECTOR;
     // an erased sector reads 0xFF; anything else means the erase did not take (write protection)
-    for (uint32_t off = 0; off < FW_SECTOR; off += FW_PAGE) {
+    for (uint32_t off = 0; off < bytes; off += FW_PAGE) {
         if (!w.fl->read_page((int)((addr + off) / FW_PAGE), rd_buf)) {
             w.r->phase = phase; w.r->sector = addr; w.r->why = "the flash could not be read after an erase";
             return false;
@@ -252,6 +255,8 @@ static bool erase_sector_at(Wr &w, uint32_t addr, int phase)
     }
     return true;
 }
+
+static bool erase_sector_at(Wr &w, uint32_t addr, int phase) { return erase_at(w, addr, FW_SECTOR, phase); }
 
 // one page of src (padded with 0xFF behind len), three tries, read back
 static bool program_page(Wr &w, uint32_t addr, const uint8_t *src, uint32_t len, uint32_t index, int phase)
@@ -287,25 +292,35 @@ static bool write_range(Wr &w, uint32_t addr, const uint8_t *src, uint32_t len, 
     if (w.cb) {
         w.cb(w.ctx, phase, 0, sectors, "erasing");
     }
-    if (header_last && !erase_sector_at(w, addr, phase)) {
-        return false;
-    }
-    for (uint32_t s = header_last ? 1 : 0; s < sectors; s++) {
-        if (w.cb) {
+    // T358 D17: a chunk is one erase - a block of 64 KiB or 32 KiB where a whole aligned block lies inside the sectors this write replaces (fe_unit; the first sector of a
+    // header_last write is inside the first chunk, so it is destroyed before any page of the image is written, as before), else one sector - then the pages of its sectors. Every
+    // sector is erased once, none outside [0, sectors).
+    for (uint32_t s = 0; s < sectors;) {
+        uint32_t unit = fe_unit(w.fl, addr + s * FW_SECTOR, (sectors - s) * FW_SECTOR) / FW_SECTOR;
+        if (unit < 1 || unit > sectors - s) {
+            unit = 1;
+        }
+        if (w.cb && !(header_last && s == 0)) {
             w.cb(w.ctx, phase, s, sectors, "erasing");
         }
-        if (!erase_sector_at(w, addr + s * FW_SECTOR, phase)) {
+        if (!erase_at(w, addr + s * FW_SECTOR, unit * FW_SECTOR, phase)) {
             return false;
         }
-        if (w.cb) {
-            w.cb(w.ctx, phase, s, sectors, "programming");
-        }
-        for (uint32_t i = s * spp; i < (s + 1) * spp && i < pages; i++) {
-            if (!program_page(w, addr, src, len, i, phase)) {
-                return false;
+        for (uint32_t k = s; k < s + unit; k++) {
+            if (header_last && k == 0) {
+                continue;                                       // the first sector is programmed last
             }
+            if (w.cb) {
+                w.cb(w.ctx, phase, k, sectors, "programming");
+            }
+            for (uint32_t i = k * spp; i < (k + 1) * spp && i < pages; i++) {
+                if (!program_page(w, addr, src, len, i, phase)) {
+                    return false;
+                }
+            }
+            done = k + 1;
         }
-        done = s + 1;
+        s += unit;
     }
     if (header_last) {
         if (w.cb) {

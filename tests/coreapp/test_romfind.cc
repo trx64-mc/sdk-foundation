@@ -21,8 +21,9 @@ int main()
     RomStatus st = rom_scan(&fs, "dummy800", specs, 2, res, sum, sizeof(sum));
     CHECK_EQ(st, ROM_MISSING);
     CHECK(strstr(sum, "DUMMYXL.ROM") != 0);
-    for (int r = 0; rom_roots[r]; r++) {
-        std::string root = std::string(rom_roots[r]) + "/roms/dummy800";
+    const char *const *rr = rom_roots_list();
+    for (int r = 0; rr[r]; r++) {
+        std::string root = std::string(rr[r]) + "/roms/dummy800";
         CHECK(strstr(sum, root.c_str()) != 0);
     }
 

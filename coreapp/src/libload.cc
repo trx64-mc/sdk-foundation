@@ -5,7 +5,7 @@
 #include "contrib.h"
 #include "overlay.h"
 #include "screensvc.h"
-#include "writeback.h"
+#include "wbsvc.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -494,6 +494,15 @@ uint64_t LibLoader::svc_fsize(SvcFile *f) { return f ? f->f->size() : 0; }
 bool LibLoader::svc_fwritable(SvcFile *f) { return f && f->f->writable(); }
 bool LibLoader::svc_fsync(SvcFile *f) { return f && f->f->sync(); }
 
+// The app ABI's close has no result and neither has CoreFs::close: a file that was written is synced first, so that a network drive's lost last block is at least said.
+static void close_synced(SvcFile *f)
+{
+    if (f->f->writable() && !f->f->sync()) {
+        printf("[lib] a file that was written could not be synced\n");
+    }
+    f->fs->close(f->f);
+}
+
 void LibLoader::svc_close(SvcFile *f)
 {
     if (!f) {
@@ -511,7 +520,7 @@ void LibLoader::svc_close(SvcFile *f)
         f->next->prev = f->prev;
     }
     L->host_->leave();
-    f->fs->close(f->f);
+    close_synced(f);
     L->host_->release(f);
 }
 
@@ -631,7 +640,7 @@ void LibLoader::free_account(int si)
     while (*fh) {
         SvcFile *f = *fh;
         *fh = f->next;
-        f->fs->close(f->f);
+        close_synced(f);
         host_->release(f);
     }
     free_mutexes(si);

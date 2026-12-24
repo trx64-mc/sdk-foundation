@@ -86,7 +86,7 @@ void hc_txp_forget(void) { g_loaded = false; }
 bool hc_txp_has_sd(void)
 {
     FoStat st;
-    return g_fo && g_fo->stat("/SD", &st) && st.dir;
+    return g_fo && g_fo->stat(setloc_sd(), &st) && st.dir;
 }
 
 int hc_txp_n(void)

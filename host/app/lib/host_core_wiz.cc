@@ -126,6 +126,7 @@ void record(bool acted, uint8_t tone, const char *fmt, ...)
 struct ProgressCm : CmFs {
     CmFs &in;
     explicit ProgressCm(CmFs &i) : in(i) { }
+    bool dir_exists(const char *d) { return in.dir_exists(d); }
     int list(const char *dir, CmEntry *out, int max) { return in.list(dir, out, max); }
     bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
@@ -292,10 +293,10 @@ void find_example_core(void)
             char path[CM_PATH];
             wz_core_path(g_m->cores[i], path, sizeof(path));
             if (!g_cores_dir[0]) {
-                snprintf(g_cores_dir, sizeof(g_cores_dir), "/%s/cores", g_m->cores[i].medium);
+                cm_cores_path(g_m->cores[i].medium, g_m->cores[i].pre, g_cores_dir, sizeof(g_cores_dir));
             }
             if (!wz_folder_missing(*g_env.fo, path) && corefolder_dir(path, g_core_dir, sizeof(g_core_dir))) {
-                snprintf(g_cores_dir, sizeof(g_cores_dir), "/%s/cores", g_m->cores[i].medium);
+                cm_cores_path(g_m->cores[i].medium, g_m->cores[i].pre, g_cores_dir, sizeof(g_cores_dir));
                 snprintf(g_core_stem, sizeof(g_core_stem), "%s", g_m->cores[i].file);
                 g_core_stem[strlen(g_core_stem) - 4] = 0;
                 return;
@@ -784,8 +785,10 @@ void hc_wiz_key(int act)
         return;
     case HCA_LIST_PAGE_DOWN:
     case HCA_LIST_PAGE_UP:
+    case HCA_LIST_JUMP_DOWN:                                 // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
         if (s.type == WZT_ROMS && g_m->roms.n) {
-            listwin_page(&g_rom_sel, &g_rom_first, g_m->roms.n, g_rom_rows, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+            hc_list_pages(&g_rom_sel, &g_rom_first, g_m->roms.n, g_rom_rows, act);
             changed();
         }
         return;
@@ -1061,7 +1064,9 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         break;
     }
     case WZT_FOLDERS: {
-        char ex[CM_PATH] = "/SD/cores/<core>.cor", stem[56] = "<core>";
+        char ex[CM_PATH], stem[56] = "<core>", sdcores[CM_PATH];
+        cm_cores_path("SD", "", sdcores, sizeof(sdcores));                  // the placeholder of a medium with no core: the root layout's folder
+        snprintf(ex, sizeof(ex), "%s/<core>.cor", sdcores);
         if (g_ncores) {
             wz_core_path(g_m->cores[0], ex, sizeof(ex));
             snprintf(stem, sizeof(stem), "%s", g_m->cores[0].file);
@@ -1069,7 +1074,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         }
         char dir[CM_PATH + 8];
         if (!corefolder_dir(ex, dir, sizeof(dir))) {
-            snprintf(dir, sizeof(dir), "/SD/cores/%s", stem);
+            snprintf(dir, sizeof(dir), "%s/%s", sdcores, stem);
         }
         // D11: the two choices only when a core misses its folders, and directly above them the line that names those cores (UX second review); they keep their
         // rows, the layout gives way (a blank row first, then its last rows)
@@ -1126,7 +1131,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         v->nrows = n;
         v->total = n;
         if (!g_ncores) {
-            snprintf(v->foot1, sizeof(v->foot1), "No .cor found in cores/ of a medium.");
+            snprintf(v->foot1, sizeof(v->foot1), "No .cor found in the cores folder of a medium.");
             v->foot1_tone = HCT_MUTED;
         } else if (!g_nfold) {
             snprintf(v->foot1, sizeof(v->foot1), "Every core (%d) has its folders.", g_ncores);
@@ -1179,13 +1184,15 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
                 snprintf(v->foot1, sizeof(v->foot1), "%s", c.need ? "Every ROM it needs is there." : "This core needs no ROM file.");
                 v->foot1_tone = HCT_OK;
             }
-            snprintf(v->foot2, sizeof(v->foot2), "Folder: /%s/cores/%s/roms/", c.medium, base);
+            char cdir[CM_PATH];
+            cm_cores_path(c.medium, c.pre, cdir, sizeof(cdir));
+            snprintf(v->foot2, sizeof(v->foot2), "Folder: %s/%s/roms/", cdir, base);
             snprintf(sel, sizeof(sel), "%s/%s select    ", k_up, k_dn);
             if (g_m->roms.n > rows) {
                 snprintf(page, sizeof(page), "%s/%s page    ", k_pd, k_pu);
             }
         } else {
-            snprintf(v->foot1, sizeof(v->foot1), "%s", g_roms_stopped ? "The scan was stopped with <-." : "No .cor found in cores/ of a medium.");
+            snprintf(v->foot1, sizeof(v->foot1), "%s", g_roms_stopped ? "The scan was stopped with <-." : "No .cor found in the cores folder of a medium.");
             v->foot1_tone = HCT_MUTED;
         }
         if (g_m->roms.found > g_m->roms.n && !g_roms_stopped) {   // stopped: the note says it, with the same counts

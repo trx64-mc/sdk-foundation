@@ -98,6 +98,17 @@ void flashprot_status_text(char *out, int n)
     }
 }
 
+bool flashprot_is_locked(void)
+{
+    static BoardSpi spi;
+    portENTER_CRITICAL();
+    SPI_FLASH_CTRL = 0;
+    const bool locked = flashlock_locked(spi);
+    SPI_FLASH_CTRL = 0;
+    portEXIT_CRITICAL();
+    return locked;
+}
+
 bool flashprot_before_handover(const char **msg)
 {
 #if !HOSTAPP_FLASH_LOCK

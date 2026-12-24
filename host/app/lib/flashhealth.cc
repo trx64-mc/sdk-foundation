@@ -1,5 +1,6 @@
 // T327: the flash drive's health. See flashhealth.h.
 #include "flashhealth.h"
+#include "corecopy.h"
 #include "fileops.h"
 #include "flashfw.h"
 #include "flashhealth_whys.h"
@@ -1061,6 +1062,14 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
             bool got = get_data(r, h.size, buf, IOBUF, write_cb, &w);
             ok = io.fs->close(f) && got;
             if (!ok) *why = FHW_A_FILE_CANNOT_BE_WRITTEN_BAC;
+            if (ok && !strcmp(path, FH_PATH_BIT)) {
+                // T358: the bitstream slot came back with its record (the tail of its last sector) before the application slot did: the record goes, the next start copies
+                const char *dw = "";
+                if (!cc_drop(io, &dw)) {
+                    *why = dw;
+                    ok = false;
+                }
+            }
             if (ok) {
                 io.fs->set_meta(path, FhMeta{ (uint16_t)(h.aux >> 16), (uint16_t)h.aux, (uint8_t)h.attr });   // best effort: the bytes are the data, the date is a nicety
             }
@@ -1359,6 +1368,10 @@ int fh_delete_core_copy(const FhIo &io)
 {
     // T327 Q10 review: decided here, from the drive before and after; the stamp alone going is no success (remove() is false for a path that is not there, and a read-only file refuses it)
     const bool had = file_there(io, FH_PATH_APP) || file_there(io, FH_PATH_BIT);
+    const char *dw = "";
+    if (!cc_drop(io, &dw)) {                                   // T358: the record goes first: it lies in the bitstream slot's last sector, which a slot made new at the same place would keep
+        return had ? FH_DEL_REFUSED : FH_DEL_NONE;
+    }
     io.fs->remove(FH_PATH_STAMP);                              // the stamp first: a stamp without its files is not believed, files without a stamp are written again
     io.fs->remove(FH_PATH_APP);
     io.fs->remove(FH_PATH_BIT);
@@ -1370,13 +1383,18 @@ int fh_delete_core_copy(const FhIo &io)
 static bool make_slot(const FhIo &io, int q, uint32_t clusters, uint32_t csize, bool exists, bool *no_run)
 {
     *no_run = false;
+    const char *dw = "";
+    if (q != FH_SLOT_REC && !cc_drop(io, &dw)) {               // T358: the core record (bitstream slot's last sector) never names what a slot made new holds
+        return false;
+    }
     io.fs->remove(q == FH_SLOT_REC ? FH_PATH_RSTAMP : FH_PATH_STAMP);
     if (exists && !io.fs->remove(slot_path[q])) {
         return false;
     }
     io.fs->mkdir(q == FH_SLOT_REC ? "/trx" : "/legacy");
     void *f = io.fs->create(slot_path[q], clusters * csize, no_run);
-    return f && io.fs->close(f);
+    const bool made = f && io.fs->close(f);
+    return made && (q == FH_SLOT_REC || cc_drop(io, &dw));     // the new file may lie over the old one's sectors: a record that survived there is destroyed at once
 }
 
 bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t prog, void *pctx, FhResult *r)
@@ -1536,12 +1554,24 @@ bool fh_write_slot(const FhIo &io, const char *path, uint32_t want_bytes, const 
     }
     // the slot is found by its name wherever it is in the walk (past the list of entries too): a slot that is there is never made again by mistake
     bool inplace = s.pin_found[0] && !s.pin[0].dir && s.pin[0].one_run && s.pin[0].size >= len;
+    const uint32_t data_off = inplace ? s.g.data_off + (s.pin[0].first - 2) * s.g.csize : 0;
+    const uint32_t slot_bytes = inplace ? s.pin[0].clusters * s.g.csize : 0;
     fat_scan_free(&s);
     free(e);
     void *f;
     if (inplace) {
+        // T358 D1: a slot that exists is written by sector, beside FatFS: no directory entry and no FAT entry changes (every one is an erase of its 4 KiB sector). The core record is
+        // destroyed by cc_begin before the first slot is written; nothing here changes it.
+        bool attempted = false;
+        bool ok = cc_inplace_write(io, data_off, slot_bytes, data, len, prog, pctx, &attempted, why);
+        if (attempted) {
+            return ok;
+        }
         f = io.fs->open_inplace(path);
     } else {
+        if (!cc_drop(io, why)) {                                 // T358: the record of the slot about to be removed
+            return false;
+        }
         io.fs->remove(path);                                     // create() never overwrites: a file that cannot be removed stops the write
         char dir[FAT_PATH_MAX];
         snprintf(dir, sizeof(dir), "%s", path);
@@ -1551,6 +1581,10 @@ bool fh_write_slot(const FhIo &io, const char *path, uint32_t want_bytes, const 
             io.fs->mkdir(dir);
         }
         f = io.fs->create(path, len > want_bytes ? len : want_bytes, no_run);
+        if (f && !cc_drop(io, why)) {                            // the new file may lie over sectors that still hold a record: destroyed before any data is written
+            io.fs->close(f);
+            return false;
+        }
     }
     if (!f) {
         *why = *no_run ? "no free run for the file" : "cannot create the file in the flash drive";

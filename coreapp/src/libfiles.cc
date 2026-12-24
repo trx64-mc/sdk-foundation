@@ -7,7 +7,6 @@
 #include "libfiles.h"
 #include "home.h"
 #include "ops_glue.h"
-#include "ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -341,13 +340,18 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
             c->fs->remove(j->out_path);
             j->in = j->out = 0;
         } else if (j->pos >= j->size) {
-            j->out->sync();
+            const bool synced = j->out->sync();            // CoreFs::close has no result: the last block's fate is what sync says
             c->fs->close(j->in);
             c->fs->close(j->out);
             j->in = j->out = 0;
-            j->done_files++;
-            if (j->delete_in_after && !c->fs->remove(j->in_path)) {
-                note_error(j, "copied but not deleted", j->in_path);
+            if (!synced) {
+                note_error(j, "copy failed (the last block was not written)", j->in_path);
+                c->fs->remove(j->out_path);
+            } else {
+                j->done_files++;
+                if (j->delete_in_after && !c->fs->remove(j->in_path)) {
+                    note_error(j, "copied but not deleted", j->in_path);
+                }
             }
         }
         int sub = j->size ? (int)(j->pos * 100 / j->size) : 100;

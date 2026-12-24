@@ -55,7 +55,7 @@ const HcCfgOv &hc_cfgov(void);
 bool hc_cfgov_is_open(void);
 
 bool hc_cfgov_paged(void);                                // more rows than the overlay shows
-void hc_cfgov_page(int dir);                              // T296: a page of rows; the window follows
+void hc_cfgov_page(int pages);                            // T296: a page of rows; the window follows (T348: `pages` of them, negative up)
 void hc_cfgov_move(int dir);                              // UP / DOWN; the window follows
 const char *hc_cfgov_cur_name(void);                     // "" on "No config" and on the safe row; "@<file>" on a patch row (the name a start and the default take, T271)
 bool hc_cfgov_on_patch(void);                            // T271: the cursor is on a patch row

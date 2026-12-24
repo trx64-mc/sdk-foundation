@@ -26,7 +26,9 @@
 //   12  char name[32]          its file name in TXU_MEMBER_DIR, NUL-terminated, no folder
 //   44  u8 sha256[32]          of the bytes
 //   76  u32 CRC-32 of the 76 bytes before it
-// Then the bytes, then zeros up to the first part (the next multiple of 4): nothing else lies between the header and the first part.
+// Then the bytes, then zeros up to the next multiple of 4. The first part starts there: nothing else lies before it.
+// T352 D1: a second member (netdrives.u2a, the library of the network drives) in the same form lies between the two parts. A host up to 0.3.7 takes exactly one member before the first
+// part and passes over the bytes between the parts: it can read the package, writes registry.u2a, and the new host fetches netdrives.u2a from the .txu when it needs it (regaccess_board.cc).
 #ifndef HOST_TXU_H
 #define HOST_TXU_H
 
@@ -39,12 +41,14 @@
 #define TXU_PART_BYTES   48u
 #define TXU_KIND_HOST    1u
 #define TXU_KIND_APP     2u
+#include "setloc_paths.h"
 #define TXU_MEMBER_MAGIC "TXM1"
 #define TXU_MEMBER_HDR   80u
 #define TXU_MEMBER_NAME  32
 #define TXU_MEMBER_MAX   0x100000u
-#define TXU_MEMBER_DIR      "/Flash/trx"         // where a member is written (regapp.h REGAPP_FILE is TXU_MEMBER_DIR "/" TXU_MEMBER_REGISTRY)
-#define TXU_MEMBER_REGISTRY "registry.u2a"       // the one member this host takes
+#define TXU_MEMBER_DIR      SETLOC_FLASH_TRX      // where a member is written (regapp.h REGAPP_FILE is TXU_MEMBER_DIR "/" TXU_MEMBER_REGISTRY)
+#define TXU_MEMBER_REGISTRY "registry.u2a"       // the members this host takes: the registry app ...
+#define TXU_MEMBER_NETDRIVES "netdrives.u2a"     // ... and the library of the network drives (netshare/netlib.h NDAPP_FILE)
 
 // The host-app interface (D5): what the host gateware offers the app and what the app expects of it. The running host app is built for ONE host; the
 // number moves whenever the interface between them changes in a way an old app or host cannot live with. A package's app and host must agree on it,
@@ -81,8 +85,8 @@ struct TxuInfo {
     int nparts;
     TxuPart part[2];
     uint32_t file_size;
-    bool has_member;
-    TxuMember member;
+    bool has_member, has_member2;
+    TxuMember member, member2;      // the registry app; the network drive library (T352 D1)
     const TxuPart *host() const { for (int i = 0; i < nparts; i++) if (part[i].kind == TXU_KIND_HOST) return &part[i]; return 0; }
     const TxuPart *app() const { for (int i = 0; i < nparts; i++) if (part[i].kind == TXU_KIND_APP) return &part[i]; return 0; }
 };
@@ -130,7 +134,7 @@ enum { TXU_MEMBER_FAILED = -1, TXU_MEMBER_SAME = 0, TXU_MEMBER_WRITTEN = 1 };
 // TXU_MEMBER_SAME: dir/<name> holds these bytes already, nothing written. TXU_MEMBER_FAILED: *why says what, in words that follow "it ...".
 int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *dir, const char **why);
 // The update's step after the parts are written, or when the flash holds them already (host_core_flow.cc UpdateJob): the member goes to TXU_MEMBER_DIR when
-// it is TXU_MEMBER_REGISTRY. 1: written, `line` says so; -1: it failed, `line` says it for the result page; 0: nothing to do (no member, a member this host does
+// it is TXU_MEMBER_REGISTRY or TXU_MEMBER_NETDRIVES (both members, T352 D1). 1: written (one at least), `line` says so; -1: it failed, `line` says it for the result page; 0: nothing to do (no member, a member this host does
 // not take, no file layer (fs null: a bench without the board's glue), or the file is there already). One log line ("[host] update: ...") either way.
 int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx);
 

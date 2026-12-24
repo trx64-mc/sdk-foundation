@@ -10,13 +10,17 @@
 
 #include <stdint.h>
 
+// The block ultimate_rest's (restinput_http.cc, T354 D16; the kernel's restinput.cc has the rest of this header).
 // The body of a POST (its Content-Type `ctype`) or a GET (post false, no body): the answer's JSON into out[0..cap), its length (-1: does not fit), the status in *status
 // (200; 400 a bad batch, "events[i]: ..." naming the first bad event, nothing applied; 429 the mouse queue has no room for the batch; 500 no memory).
 // menu_open: the base's menu is on the screen (CoreCtx::menu_open).
+typedef int (*RestInputFn)(bool post, const char *ctype, const char *body, int len, bool menu_open, char *out, int cap, int *status);
+// The block ultimate_rest's table binds restinput_serve into its route (restx.cc); a unit that does not link this file leaves the route as the unit set it.
+void restx_bind(RestInputFn *into);
 int restinput_serve(bool post, const char *ctype, const char *body, int len, bool menu_open, char *out, int cap, int *status);
 
-// Every REST key, joystick line and mouse button let go, the pending mouse reports dropped (release_all of a batch; a successful machine:reset or :reboot, T268 B7,
-// as trx64g's route_machine.cc). Nothing to do before the first request or the first call of a library below; what a library holds is in the same sources and goes too.
+// Every REST key, joystick line and mouse button let go, the pending mouse reports dropped (release_all of a batch; a successful machine.warm_reset or machine.cold_reset operation, boot.cc, T354 D16: every way of a reset, the REST
+// routes included, as trx64g's route_machine.cc). Nothing to do before the first request or the first call of a library below; what a library holds is in the same sources and goes too.
 void restinput_release_all(void);
 
 // T333 (base 4.4, svc_io.h): a library's keys and joystick lines, on the sources a batch drives and under its mutex; libboard.cc forwards the members of SvcIo here.

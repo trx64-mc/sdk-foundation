@@ -48,6 +48,7 @@ char fo_label[56];                              // the file the progress line sp
 const HcFoEnv *fo_env;                          // the operation that runs (the progress callback has no other way to its environment)
 
 bool is_boot_cfg(const char *path) { return !strcasecmp(path, BOOTCFG_PATH); }
+bool is_menu_cfg(const char *path) { return !strcasecmp(path, MENUCFG_PATH) || !strcasecmp(path, MENUNEW_PATH); }          // T347 D1: the list of the boot menu, and the copy it is written to first (a whole menu.new is the list when a cut left no menu.cfg)
 void note(const HcFoEnv &e, const char *text, int tone) { e.base->note(e.base->ctx, text, tone); }
 const char *base_of(const char *p) { return hcf::base_of(p); }
 void join_path(char *out, int n, const char *dir, const char *name) { snprintf(out, n, "%s%s%s", dir, strcmp(dir, "/") ? "/" : "", name); }
@@ -84,6 +85,7 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
 void fo_say(const HcFoEnv &e, FoResult r, const FoPlan *p)
 {
     char t[160];
+    const char *why = hostfs_fo()->refuse_why();                              // T352: a network drive says why a copy or a delete failed (read only, server gone), once
     if (r == FO_ERR_NOROOM && p) {
         char fr[24], nd[24];
         ui_size_text(fr, sizeof(fr), p->free);
@@ -92,7 +94,10 @@ void fo_say(const HcFoEnv &e, FoResult r, const FoPlan *p)
     } else if (r == FO_CANCELLED) {
         snprintf(t, sizeof(t), "Cancelled. The source is untouched; no half copy is left.");
     } else {
-        snprintf(t, sizeof(t), "%s", fo_text(r));
+        snprintf(t, sizeof(t), "%s", why && (r == FO_ERR_WRITE || r == FO_ERR_READ || r == FO_ERR_VERIFY || r == FO_ERR_FS || r == FO_ERR_DELETE) ? why : fo_text(r));
+    }
+    if (fo_left_part() && r != FO_OK && r != FO_CANCELLED && strlen(t) < sizeof(t) - 80) {       // F18: the half copy could not be removed (the server is gone): it is there, and the next copy tries again
+        snprintf(t + strlen(t), sizeof(t) - strlen(t), " %s stays on the drive.", base_of(fo_left_part()));
     }
     note(e, t, r == FO_CANCELLED ? HCT_MUTED : (r == FO_ERR_NOROOM || r == FO_ERR_SAME || r == FO_ERR_NOTDIR || r == FO_ERR_DIR_NOTEMPTY ? HCT_WARN : HCT_BAD));
 }
@@ -168,7 +173,7 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         fo_say(e, r, &plan);
         return;
     }
-    if (!strncmp(plan.src, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1) || !strncmp(plan.dst, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1)) {
+    if (hc_txp_under(plan.src) || hc_txp_under(plan.dst)) {
         hc_cfgov_forget();                                // T271: a file that came into or left /SD/patches changes what the Config menus offer (a plain copy changes nothing there)
     }
     if (reg) {
@@ -207,6 +212,12 @@ bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char 
         note(e, t, HCT_BAD);
         return false;
     }
+    if (!bootcfg_path_fits(path)) {                             // T358 review F4 (D16): a deep folder: refused with a word, never a path cut short
+        char t[120];
+        snprintf(t, sizeof(t), "cannot add: the path is longer than %d characters", BOOT_PATH_MAX);
+        note(e, t, HCT_BAD);
+        return false;
+    }
     int ar = hc_entry_add(name, path, hash, size, fst.mtime, hdr, old_name);     // T254 D7: an entry named old_name takes name
     if (ar == HCR_REFUSED) {
         note(e, "cannot add: the name has a '|' or a line break", HCT_BAD);
@@ -231,7 +242,12 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
         return false;
     }
     if (is_boot_cfg(sel_path)) {
+
         note(e, "Flash:/boot.cfg is the boot menu itself and is not copied or moved here", HCT_WARN);
+        return false;
+    }
+    if (is_menu_cfg(sel_path)) {
+        note(e, "menu.cfg is the boot menu's list and is not copied or moved here", HCT_WARN);
         return false;
     }
     snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
@@ -372,6 +388,10 @@ int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **war
         *warn = "Flash:/boot.cfg is the boot menu itself and is not deleted here";
         return 2;
     }
+    if (is_menu_cfg(path)) {
+        *warn = "menu.cfg is the boot menu's list and is not deleted here";
+        return 2;
+    }
     if (row.is_dir && hostfs_fo()->dir_entries(path) > 0) {
         *warn = "The folder is not empty: only empty folders are deleted";
         return 2;
@@ -408,10 +428,10 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     for (int k = 0; k < nref && k < BOOT_MAX; k++) {
         e.mark(e.ctx, idx[k]);                           // the menu shows them as missing, as for any file that is gone
     }
-    if (!strncmp(path, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1)) {
+    if (hc_txp_under(path)) {
         hc_cfgov_forget();                               // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
     }
-    if (!row.is_dir && !strncmp(path, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1) && strlen(base_of(path)) <= HC_TXP_FILE_MAX) {
+    if (!row.is_dir && hc_txp_under(path) && strlen(base_of(path)) <= HC_TXP_FILE_MAX) {
         char want[CONFIG_NAME_MAX + 1];
         snprintf(want, sizeof(want), "@%s", base_of(path));
         for (int k = 0; k < hc_cfg().n; k++) {           // a core that had it as its default starts plain (S8), the way the delete of a config clears its default

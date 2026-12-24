@@ -5,18 +5,9 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-// The NEORV32 instruction cache has no fence.i on this core: executing 2 KB of NOPs from firmware text refills every block with something that is not the heap
-// (libboard.cc lib_icache_sweep, app_loader.cc app_icache_sweep). The heap block an image lands in may have held other code before.
-extern "C" void host_icache_sweep(void);
-__asm__(".pushsection .text.host_icache_sweep, \"ax\", @progbits\n"
-        ".balign 4\n"
-        ".global host_icache_sweep\n"
-        "host_icache_sweep:\n"
-        ".rept 512\n"
-        "nop\n"
-        ".endr\n"
-        "ret\n"
-        ".popsection\n");
+// The NEORV32 instruction cache has no fence.i on this core: the 2 KB run of NOPs of libboard.cc (lib_icache_sweep) refills every block with something that is not the heap.
+// The heap block an image lands in may have held other code before. One sled in the program: the network library's loader (netlib_board.cc) takes it too.
+extern "C" void lib_icache_sweep(void);
 
 namespace {
 
@@ -25,7 +16,7 @@ public:
     void *alloc(uint32_t n) { return pvPortMalloc(n); }
     void release(void *p) { vPortFree(p); }
     uint32_t addr_of(const void *p) { return (uint32_t)(uintptr_t)p; }
-    void sync_code(void *, uint32_t) { host_icache_sweep(); }
+    void sync_code(void *, uint32_t) { lib_icache_sweep(); }
     bool has_capability(const char *) { return false; }                      // the host is no core: an image that needs one is refused
     const char *core_name() { return "host"; }
     int call_register(const Entry &e, const LibApi *api, LibRecord *rec)

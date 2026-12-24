@@ -31,11 +31,12 @@ bool txu_is_name(const char *name)
 
 char txu_running_version[32];
 
-// T239.4.2 D9: the member's block at `at`, the first part at `first` (txu.h). Only a member and its padding may lie between them.
-static txu_result_t member_probe(CorSource &src, uint32_t at, uint32_t first, TxuInfo *ci)
+// T239.4.2 D9: the member's block at `at`, behind which the first part (or the next member, T352 D1) starts at `limit` at the latest (txu.h). *next is where the block's bytes
+// and their padding end.
+static txu_result_t member_read(CorSource &src, uint32_t at, uint32_t limit, TxuMember *mo, uint32_t *next)
 {
     uint8_t m[TXU_MEMBER_HDR];
-    if (first - at < TXU_MEMBER_HDR) {
+    if (limit - at < TXU_MEMBER_HDR) {
         return TXU_ERR_FORMAT;
     }
     if (!src.read(at, m, TXU_MEMBER_HDR)) {
@@ -48,7 +49,7 @@ static txu_result_t member_probe(CorSource &src, uint32_t at, uint32_t first, Tx
         return TXU_ERR_CRC;
     }
     uint32_t size = le32(m + 8), off = at + TXU_MEMBER_HDR;
-    if (size == 0 || size > TXU_MEMBER_MAX || first - off < size || first - off - size != ((0u - size) & 3u)) {
+    if (size == 0 || size > TXU_MEMBER_MAX || limit - off < size || limit - off - size < ((0u - size) & 3u)) {
         return TXU_ERR_FORMAT;
     }
     const char *name = (const char *)m + 12;
@@ -56,12 +57,40 @@ static txu_result_t member_probe(CorSource &src, uint32_t at, uint32_t first, Tx
     if (nl == 0 || nl == TXU_MEMBER_NAME || strpbrk(name, "/\\:") || name[0] == '.') {
         return TXU_ERR_FORMAT;
     }
-    memcpy(ci->member.name, name, nl + 1);
-    ci->member.off = off;
-    ci->member.size = size;
-    memcpy(ci->member.sha, m + 44, 32);
-    ci->has_member = true;
+    memcpy(mo->name, name, nl + 1);
+    mo->off = off;
+    mo->size = size;
+    memcpy(mo->sha, m + 44, 32);
+    *next = off + size + ((0u - size) & 3u);
     return TXU_OK;
+}
+
+// The first member (registry.u2a) lies between the header and the first part, the second (T352 D1: netdrives.u2a) between the two parts: a host up to 0.3.7 takes exactly one member
+// before the first part and passes over what lies between the parts, so it can still read the package (2026-12-24: two before the first part were "damaged or incomplete" to it).
+static txu_result_t member_probe(CorSource &src, uint32_t at, uint32_t first, TxuInfo *ci)
+{
+    uint32_t next = 0;
+    txu_result_t r = member_read(src, at, first, &ci->member, &next);
+    if (r != TXU_OK) {
+        return r;
+    }
+    ci->has_member = true;
+    return next == first ? TXU_OK : TXU_ERR_FORMAT;
+}
+
+static txu_result_t member2_probe(CorSource &src, TxuInfo *ci)
+{
+    const uint32_t end = ci->part[0].off + ci->part[0].size, at = end + ((0u - end) & 3u);
+    if (ci->nparts < 2 || ci->part[1].off <= at) {
+        return TXU_OK;                                        // the parts lie side by side: no second member
+    }
+    uint32_t next = 0;
+    txu_result_t r = member_read(src, at, ci->part[1].off, &ci->member2, &next);
+    if (r != TXU_OK) {
+        return r;
+    }
+    ci->has_member2 = true;
+    return ci->has_member && next == ci->part[1].off ? TXU_OK : TXU_ERR_FORMAT;
 }
 
 txu_result_t txu_probe(CorSource &src, TxuInfo *ci)
@@ -136,9 +165,12 @@ txu_result_t txu_probe(CorSource &src, TxuInfo *ci)
         return TXU_ERR_FORMAT;
     }
     if (ci->part[0].off > hdr_len) {                          // T239.4.2 D9: bytes between the header and the first part are the member
-        return member_probe(src, hdr_len, ci->part[0].off, ci);
+        txu_result_t r = member_probe(src, hdr_len, ci->part[0].off, ci);
+        if (r != TXU_OK) {
+            return r;
+        }
     }
-    return TXU_OK;
+    return member2_probe(src, ci);
 }
 
 void txu_check(const TxuInfo &ci, const TxuRunning &run, TxuCheck *o)
@@ -225,7 +257,7 @@ bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app
     if (!hp && !ap) {
         return fail(o, "the package holds no part");
     }
-    uint32_t total = (hp ? hp->size : 0) + (ap ? ap->size : 0) + (ci.has_member ? ci.member.size : 0), done = 0;
+    uint32_t total = (hp ? hp->size : 0) + (ap ? ap->size : 0) + (ci.has_member ? ci.member.size : 0) + (ci.has_member2 ? ci.member2.size : 0), done = 0;
     o->host_len = hp ? hp->size : 0;
     o->app_len = ap ? ap->size : 0;
     if (hp) {
@@ -250,15 +282,19 @@ bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app
             return fail(o, "the app part does not match its SHA-256");
         }
     }
-    if (ci.has_member) {                                      // T239.4.2 D9: read through, not kept: the write takes the bytes from the file again
+    for (int mi = 0; mi < 2; mi++) {                          // T239.4.2 D9: read through, not kept: the write takes the bytes from the file again
+        const TxuMember &mem = mi ? ci.member2 : ci.member;
+        if (!(mi ? ci.has_member2 : ci.has_member)) {
+            continue;
+        }
         FwHash h;
         fw_hash_begin(&h, 0);
-        for (uint32_t got = 0; got < ci.member.size;) {
+        for (uint32_t got = 0; got < mem.size;) {
             if (abort && abort(ctx)) {
                 return fail(o, "cancelled");
             }
-            uint32_t c = ci.member.size - got > TXU_CHUNK ? TXU_CHUNK : ci.member.size - got;
-            if (!src.read(ci.member.off + got, tx_buf, c)) {
+            uint32_t c = mem.size - got > TXU_CHUNK ? TXU_CHUNK : mem.size - got;
+            if (!src.read(mem.off + got, tx_buf, c)) {
                 return fail(o, "the file cannot be read");
             }
             fw_hash_feed(&h, tx_buf, c);
@@ -270,7 +306,7 @@ bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app
         }
         char hex[65];
         fw_hash_sha_hex(&h, hex);
-        if (!sha_equal(hex, ci.member.sha)) {
+        if (!sha_equal(hex, mem.sha)) {
             return fail(o, "the file the package carries for the flash drive does not match its SHA-256");
         }
     }
@@ -391,28 +427,26 @@ int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *d
     return TXU_MEMBER_WRITTEN;
 }
 
-int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx)
+// one member
+static int member_apply_one(FoFs *fs, CorSource &src, const TxuMember &m, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx)
 {
     char l[200];
-    line[0] = 0;
-    if (!ci.has_member) {
-        return 0;
-    }
-    if (strcmp(ci.member.name, TXU_MEMBER_REGISTRY)) {
-        snprintf(l, sizeof(l), "[host] update: the package carries %s, which this host does not take", ci.member.name);
+    const char *what = !strcmp(m.name, TXU_MEMBER_REGISTRY) ? "The registry app" : "The network drive library";
+    if (strcmp(m.name, TXU_MEMBER_REGISTRY) && strcmp(m.name, TXU_MEMBER_NETDRIVES)) {
+        snprintf(l, sizeof(l), "[host] update: the package carries %s, which this host does not take", m.name);
     } else if (!fs) {
-        snprintf(l, sizeof(l), "[host] update: no file layer, %s not written", ci.member.name);
+        snprintf(l, sizeof(l), "[host] update: no file layer, %s not written", m.name);
     } else {
         const char *why = "";
-        int r = txu_member_write(*fs, src, ci.member, TXU_MEMBER_DIR, &why);
+        int r = txu_member_write(*fs, src, m, TXU_MEMBER_DIR, &why);
         if (r == TXU_MEMBER_SAME) {
-            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s holds the package's already", ci.member.name);
+            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s holds the package's already", m.name);
         } else if (r == TXU_MEMBER_WRITTEN) {
-            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s written, %u bytes, read back", ci.member.name, (unsigned)ci.member.size);
-            snprintf(line, n, "The registry app is written to the flash drive and checked.");
+            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s written, %u bytes, read back", m.name, (unsigned)m.size);
+            snprintf(line, n, "%s is written to the flash drive and checked.", what);
         } else {
-            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s NOT written: %s", ci.member.name, why);
-            snprintf(line, n, "The registry app could not be written: %s. F5 tries it again.", why);
+            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s NOT written: %s", m.name, why);
+            snprintf(line, n, "%s could not be written: %s. %s", what, why, !strcmp(m.name, TXU_MEMBER_REGISTRY) ? "F5 tries it again." : "The first network drive tries it again.");
         }
         if (log) {
             log(ctx, l);
@@ -423,6 +457,28 @@ int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, in
         log(ctx, l);
     }
     return 0;
+}
+
+int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx)
+{
+    line[0] = 0;
+    int res = 0;
+    for (int mi = 0; mi < 2; mi++) {
+        if (!(mi ? ci.has_member2 : ci.has_member)) {
+            continue;
+        }
+        char one[160];
+        one[0] = 0;
+        int r = member_apply_one(fs, src, mi ? ci.member2 : ci.member, one, sizeof(one), log, ctx);
+        if (r == TXU_MEMBER_FAILED || (r == TXU_MEMBER_WRITTEN && res != TXU_MEMBER_FAILED)) {
+            res = r;
+            snprintf(line, n, "%s", one);       // a failure wins over a success, the first failure over a later one
+        }
+        if (r == TXU_MEMBER_FAILED) {
+            break;
+        }
+    }
+    return res;
 }
 
 void txu_survey_add(TxuSurvey *s, cor_result_t r)

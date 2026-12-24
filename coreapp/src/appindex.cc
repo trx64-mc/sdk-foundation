@@ -1,6 +1,7 @@
 #include "appindex.h"
 #include "corefolder.h"
 #include "libmenu.h"
+#include "setloc_corefs.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -8,7 +9,6 @@
 #include <string.h>
 #include <strings.h>
 
-static const char *const k_roots[] = { "/sd", "/usb0", "/usb1", "/usb2", "/usb3", 0 };
 
 static void say(LibLog *log, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 static void say(LibLog *log, const char *fmt, ...)
@@ -47,11 +47,22 @@ int AppIndex::folders(const CoreCtx *c, char out[][APP_PATH_MAX], int max)
         core[i] = (*p >= 'A' && *p <= 'Z') ? (char)(*p + 32) : *p;
     }
     core[i] = 0;
-    for (int r = 0; k_roots[r] && n < max; r++) {
-        snprintf(out[n++], APP_PATH_MAX, "%s/cores/%s/%s", k_roots[r], core, APP_FOLDER);
-    }
-    for (int r = 0; k_roots[r] && n < max; r++) {
-        snprintf(out[n++], APP_PATH_MAX, "%s/cores/%s", k_roots[r], APP_SHARED_FOLDER);
+    // T358 D12: the cores folder(s) of a root are the settings block's (either layout; the pointer's folder when it names one)
+    SetIoCoreFs io(c->fs);
+    char roots[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];                    // T358 D15: the card, then the sticks, each volume ("/sd/Part2")
+    const int nr = setloc_roots(roots, SETLOC_VOLS_MAX, true);
+    for (int pass = 0; pass < 2; pass++) {                           // the cores' own application folders first, then the shared one of each root
+        for (int r = 0; r < nr; r++) {
+            char dirs[2][SETLOC_PATH_MAX];
+            const int nd = setloc_cores_dirs(io, roots[r], dirs);
+            for (int d = 0; d < nd && n < max; d++) {
+                if (pass == 0) {
+                    snprintf(out[n++], APP_PATH_MAX, "%s/%s/%s", dirs[d], core, APP_FOLDER);
+                } else {
+                    snprintf(out[n++], APP_PATH_MAX, "%s/%s", dirs[d], APP_SHARED_FOLDER);
+                }
+            }
+        }
     }
     return n;
 }

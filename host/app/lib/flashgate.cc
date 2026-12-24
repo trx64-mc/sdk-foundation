@@ -130,6 +130,7 @@ public:
         return ok;
     }
     const char *busy_why() { return g_busy[0] ? g_busy : 0; }
+    const char *refuse_why() { return in->refuse_why(); }
 };
 }
 

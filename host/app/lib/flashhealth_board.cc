@@ -1,8 +1,10 @@
 // T327: the board's half of the flash drive's health. See flashhealth_board.h.
 #include "flashhealth_board.h"
+#include "flasherase.h"
 #include "guard.h"
 #include "flashfw.h"
 #include "hostfs.h"
+#include "setloc.h"
 #include "coreboot.h"
 #include "fatwalk.h"
 #include "filemanager.h"
@@ -190,6 +192,67 @@ public:
     const char *writer() { return fm()->count_open_writes(FH_ROOT "/") > 0 ? "an FTP upload" : 0; }
 };
 
+// T358: the volume's sectors by the chip's own erase and page program (what blockdev_flash.cc does for FatFS), see FhRaw.
+class BoardRaw : public FhRaw {
+public:
+    uint32_t erase_unit(uint32_t off, uint32_t remaining) { return fe_unit(g_vol.fl, g_vol.start + off, remaining); }
+    bool erase(uint32_t off, uint32_t bytes, const char **why)
+    {
+        *why = "";
+        Flash *fl = g_vol.fl;
+        if (!fe_erase(fl, g_vol.start + off, bytes)) {
+            return false;
+        }
+        uint8_t b[256];
+        for (uint32_t s = 0; s < bytes; s += 4096) {
+            for (uint32_t o = 0; o < 4096; o += 256) {
+                if (!fl->read_page((int)((g_vol.start + off + s + o) / 256), b)) {
+                    return false;
+                }
+                for (uint32_t i = 0; i < 256; i++) {
+                    if (b[i] != 0xFF) {
+                        *why = "the flash did not erase (Protect Flash?): switch the power off and on, then start again";
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+    bool program(uint32_t off, const void *buf, uint32_t n, int verify)
+    {
+        if (n != 256 || (off % 256)) {
+            return false;
+        }
+        Flash *fl = g_vol.fl;
+        const int page = (int)((g_vol.start + off) / 256);
+        uint8_t old[256], now[256], want[256];
+        if (verify == 1) {
+            if (!fl->read_page(page, old)) {
+                return false;
+            }
+            for (int i = 0; i < 256; i++) {
+                want[i] = (uint8_t)(old[i] & ((const uint8_t *)buf)[i]);       // a program only clears bits
+            }
+        } else if (verify) {
+            memcpy(want, buf, 256);                                             // the page was erased just before
+        }
+        for (int tries = 0; tries < (verify ? 3 : 1); tries++) {
+            if (!fl->write_page(page, buf)) {
+                continue;
+            }
+            if (!verify) {
+                return true;
+            }
+            if (fl->read_page(page, now) && !memcmp(now, want, 256)) {
+                return true;
+            }
+        }
+        return false;
+    }
+};
+BoardRaw g_raw;
+
 FmFs g_fs;
 bool g_have;
 uint32_t g_app_clusters = 512;
@@ -233,6 +296,9 @@ bool fh_board_io(FhIo *io)
     io->rd = flash_rd;
     io->rctx = &g_vol;
     io->fs = &g_fs;
+    // T358: by-sector writes only on the flash the drive's FatFS sectors are made for: 4 KiB erase sectors, 256-byte pages, an erase before a program, the drive aligned to a sector
+    Flash *fl = g_vol.fl;
+    io->raw = fl->get_page_size() == 256 && fl->get_sector_size((int)g_vol.start) == 4096 && fl->need_erase() && !(g_vol.start % 4096) ? &g_raw : 0;
     return true;
 }
 
@@ -265,15 +331,23 @@ static FhSink *medium_at(int i, char *name, int max)
 {
     FoFs *fo = hostfs_fo();
     FoStat st;
-    char p[24], b[40];
+    char p[24], b[48];
     if (i == 0) {
-        if (!fo->stat("/SD", &st) || !st.dir) {
+        const char *sd = setloc_sd();                                     // the card's volume (T358 D15)
+        if (!fo->stat(sd, &st) || !st.dir) {
             return 0;
         }
         snprintf(name, (size_t)max, "SD card");
-        return fh_file_sink(fo, "/SD/flashdrive.bak", "SD card");
+        snprintf(b, sizeof(b), "%s/flashdrive.bak", sd);
+        return fh_file_sink(fo, b, "SD card");
     }
-    snprintf(p, sizeof(p), "/USB%d", i - 1);
+    {
+        char dr[8];
+        snprintf(dr, sizeof(dr), "USB%d", i - 1);
+        if (!setloc_drive_root(dr, p, sizeof(p))) {
+            snprintf(p, sizeof(p), "/%s", dr);
+        }
+    }
     if (!fo->stat(p, &st) || !st.dir) {
         return 0;
     }

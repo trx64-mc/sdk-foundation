@@ -1,6 +1,7 @@
 // T184 D3: the core application takes the host's "WiFi settings" (Use DHCP, Static IP / Netmask / Gateway / DNS) from /Flash/trx/host.cfg at its start,
 // read only. Real ConfigManager / ConfigStore, a store with the items of Gideon's WiFi store (same item texts, ids and defaults), FakeFs for the file.
 #include "check.h"
+#include "setloc.h"
 #include "fakes.h"
 #include "hostwifi.h"
 #include "config.h"
@@ -44,7 +45,7 @@ int main()
     {
         ConfigStore *s = boot();
         CHECK_EQ(s->get_value(ID_DHCP), 1);
-        fs.put_text(HOSTWIFI_FILE, host);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), host);
         CHECK_EQ(hostwifi_load(&fs), 5);
         CHECK_EQ(s->get_value(ID_DHCP), 0);
         CHECK(!s->need_effectuate());                 // applied to the interface
@@ -59,7 +60,7 @@ int main()
     // S3b: DHCP in the host file
     {
         ConfigStore *s = boot();
-        fs.put_text(HOSTWIFI_FILE, "[WiFi settings]\nUse DHCP=Enabled\nStatic IP=10.1.1.1\n");
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[WiFi settings]\nUse DHCP=Enabled\nStatic IP=10.1.1.1\n");
         CHECK_EQ(hostwifi_load(&fs), 2);
         CHECK_EQ(s->get_value(ID_DHCP), 1);
     }
@@ -70,14 +71,14 @@ int main()
         CHECK_EQ(hostwifi_load(&none), -1);
         CHECK_EQ(s->get_value(ID_DHCP), 1);
         CHECK_STR(s->get_string(ID_IP), "192.168.2.64");
-        fs.put_text(HOSTWIFI_FILE, "[Network Settings]\nFTP File Service=Enabled\n");
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[Network Settings]\nFTP File Service=Enabled\n");
         CHECK_EQ(hostwifi_load(&fs), 0);
         CHECK_EQ(s->get_value(ID_DHCP), 1);
-        fs.put_text(HOSTWIFI_FILE, "[WiFi settings]\nUse DHCP=Maybe\nStatic IP=\nFoo=1\n");
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[WiFi settings]\nUse DHCP=Maybe\nStatic IP=\nFoo=1\n");
         CHECK_EQ(hostwifi_load(&fs), 0);
         CHECK_EQ(s->get_value(ID_DHCP), 1);
         CHECK_STR(s->get_string(ID_IP), "192.168.2.64");
-        fs.put_text(HOSTWIFI_FILE, host);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), host);
         fs.fail_loads = 1;
         CHECK_EQ(hostwifi_load(&fs), -1);
         CHECK_EQ(s->get_value(ID_DHCP), 1);
@@ -85,9 +86,29 @@ int main()
     // a section of another store is not taken
     {
         ConfigStore *s = boot();
-        fs.put_text(HOSTWIFI_FILE, "[Ethernet Settings]\nUse DHCP=Disabled\nStatic IP=1.2.3.4\n");
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[Ethernet Settings]\nUse DHCP=Disabled\nStatic IP=1.2.3.4\n");
         CHECK_EQ(hostwifi_load(&fs), 0);
         CHECK_EQ(s->get_value(ID_DHCP), 1);
+    }
+    // T358 S10: the pointer names the card: the core reads host.cfg from there; with the card missing the defaults stay and nothing is read from the flash copy
+    {
+        ConfigStore *s = boot();
+        setloc_set_pointer(SETM_SD, true, 0xBEEF);
+        setloc_set_state(SETS_THERE);
+        FakeFs card;
+        card.put_text("/SD/trx/host.cfg", host);
+        card.put_text(setloc_cpath(SETF_BOOT_CFG), "direct=0\n");
+        CHECK_STR(setloc_cpath(SETF_HOST_CFG), "/SD/trx/host.cfg");
+        CHECK_EQ(hostwifi_load(&card), 5);
+        CHECK_EQ(s->get_value(ID_DHCP), 0);
+        CHECK_STR(s->get_string(ID_IP), "10.0.0.7");
+        s = boot();
+        setloc_set_state(SETS_MISSING);
+        FakeFs flash_copy;
+        flash_copy.put_text("/Flash/trx/host.cfg", host);               // an older copy in the flash is no second truth
+        CHECK_EQ(hostwifi_load(&flash_copy), -1);
+        CHECK_EQ(s->get_value(ID_DHCP), 1);
+        setloc_set_pointer(SETM_FLASH, false, 0);
     }
     DONE("hostwifi");
 }

@@ -73,11 +73,11 @@ int main(int argc, char **argv)
         s << f.rdbuf();
         src = s.str();
     }
-    size_t inst = src.find("core_files_install(&ctx);");
+    size_t inst = src.find("libtab_files(&ctx);");
     size_t scan = src.find("app_index.scan(");
     CHECK(inst != std::string::npos && scan != std::string::npos);
     CHECK(inst < scan);
-    CHECK(src.find("core_files_install(&ctx);", inst + 1) == std::string::npos);           // once
+    CHECK(src.find("libtab_files(&ctx);", inst + 1) == std::string::npos);           // once
 
     DONE("test_firststart");
 }

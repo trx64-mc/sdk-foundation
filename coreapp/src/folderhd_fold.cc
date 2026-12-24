@@ -563,9 +563,14 @@ bool Impl::step_material()
         tmp_off = 0;
         tmp_left = p.size;
         if (tmp_left == 0) {
-            tmp->sync();
+            bool ok = tmp->sync();
             fs->close(tmp);
             tmp = 0;
+            if (!ok) {
+                printf("[folderhd] unit %d: syncing the temp file failed\n", unit);
+                phase = PH_IDLE;
+                return true;
+            }
             p.ops |= OP_TMP;
             cursor++;
         }
@@ -856,7 +861,9 @@ bool Impl::step_patch()
             done++;
         }
         if (sub >= hi) {
-            h->f->sync();
+            if (!h->f->sync()) {
+                fail("a patched file was not synced", 0);
+            }
             h->wrote = false;
             st->patched++;
             cursor++;

@@ -69,6 +69,12 @@ bool flashlock_is_set(uint8_t sr1, uint8_t sr2)
     return (sr1 & (FL_SR1_SRP | FL_SR1_SEC | FL_SR1_TB | FL_SR1_BP)) == FL_SR1_WANT && (sr2 & FL_SR2_CMP) == 0 && (sr2 & FL_SR2_SRL) != 0;
 }
 
+bool flashlock_locked(FlashSpi &spi)
+{
+    FlashLockInfo info;
+    return flashlock_status(spi, &info) && flashlock_is_set(info.sr1, info.sr2);
+}
+
 bool flashlock_status(FlashSpi &spi, FlashLockInfo *info)
 {
     memset(info, 0, sizeof(*info));
@@ -116,4 +122,15 @@ FlashLockResult flashlock_apply(FlashSpi &spi, bool enabled, FlashLockInfo *info
         return done(info, FLR_FAILED, "the flash status registers do not read back as set");
     }
     return done(info, FLR_LOCKED, "flash 0x000000-0x3FFFFF protected, lock-down set");
+}
+
+FlashAsk flashprot_ask(bool chip_locked, bool setting_on, bool allowed_once)
+{
+    if (chip_locked) {
+        return FPA_REBOOT;                                       // allowed once or not: the chip refuses every erase until the power is removed
+    }
+    if (setting_on && !allowed_once) {
+        return FPA_ONCE;
+    }
+    return FPA_NONE;
 }

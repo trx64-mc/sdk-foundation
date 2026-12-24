@@ -1,4 +1,5 @@
 #include "fm_fs.h"
+#include "setloc.h"
 #include "board.h"
 #include "filemanager.h"
 #include "file_info.h"
@@ -202,7 +203,7 @@ public:
         }
         memcpy(dir, path, slash - path);
         dir[slash - path] = 0;
-        if (fs_path_is_flash(path) && fs_flash_exception(path) && strcasecmp(path, FS_FLASH_BOOT_MULTICORE)) {   // the standalone core's two files: the directory may not exist yet (FR_EXIST is fine)
+        if (fs_path_is_flash(path) && fs_flash_exception(path) && !fs_flash_mark(path)) {   // the standalone core's two files; the mark's folder is the core's, made by the core: the directory may not exist yet (FR_EXIST is fine)
             FileManager :: getFileManager()->create_dir(dir);
         }
         uint32_t tr = 0;

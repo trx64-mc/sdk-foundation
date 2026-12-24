@@ -5,6 +5,7 @@
 #include "cfgfile.h"
 #include "fsif.h"
 #include "bootcfg.h"
+#include "setloc_corefs.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -641,7 +642,8 @@ static int read_host_av(CoreCtx *c)
     if (!c->fs) {
         return VID_AV_RGB;
     }
-    int n = c->fs->load(FS_FLASH_BOOT_MULTICORE, text, sizeof(text) - 1);
+    SetIoCoreFs io(c->fs);
+    int n = setloc_load(io, SETF_BOOT_CFG, text, (int)sizeof(text) - 1);
     if (n <= 0) {
         return VID_AV_RGB;
     }
@@ -887,7 +889,6 @@ static void set_machine_sys(CoreCtx *c, int sys)
 
 // T164 D10c: the host's own Picture choice, read from the file the host writes it to (the same [section] text as the core's .cfg, cfgfile.h). The flash disk
 // is readable here (only writes are refused, fsif.h). "From the screen" matches no resolution, so it stays -1, as do a missing file and a failed read.
-#define HOST_CFG_PATH "/Flash/trx/host.cfg"
 #define HOST_CFG_MAX  8192                         // the host's HOSTCFG_MAX: the whole file
 static void host_mode_item(void *user, const char *store, const char *key, const char *value)
 {
@@ -908,7 +909,8 @@ static int read_host_choice(CoreCtx *c)
     if (!c->fs) {
         return -1;
     }
-    int n = c->fs->load(HOST_CFG_PATH, text, HOST_CFG_MAX);
+    SetIoCoreFs io(c->fs);
+    int n = setloc_load(io, SETF_HOST_CFG, text, HOST_CFG_MAX);
     if (n > 0) {
         cfgfile_parse(text, n, host_mode_item, &hdmi);
     }

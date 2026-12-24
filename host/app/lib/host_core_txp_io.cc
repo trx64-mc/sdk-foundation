@@ -5,7 +5,7 @@
 #include "espreboot.h"
 
 static bool txp_esp_version(uint16_t *major, uint16_t *minor) { return esp_module_version(major, minor); }
-static int txp_ack_load(char *buf, int cap) { return hostfs_load(HC_TXP_ACK_DIR "/" HC_TXP_ACK_FILE, buf, cap); }
+static int txp_ack_load(char *buf, int cap) { return hostfs_load(setloc_cpath(SETF_TXP_CFG), buf, cap); }
 static bool txp_ack_save(const char *text, int n) { return hostfs_save(HC_TXP_ACK_DIR, HC_TXP_ACK_FILE, text, n); }
 
 const HcTxpIo *hc_txp_board_io(void)

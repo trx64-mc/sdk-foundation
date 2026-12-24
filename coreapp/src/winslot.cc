@@ -10,6 +10,16 @@
 static uint8_t chunk[CHUNK];                 // the image in blocks, the zero fill
 static uint8_t track_buf[TRACK_MAX];         // one track on its way to the file
 
+// The state of the slots (T354 step 2: it was Engines::win): the block's own, zero until a disk is mounted, no constructor. engines_of(c) is still asked where the slots were reached
+// through it, since it makes the engines of the run (the mouse sink, the raw keys) on first use.
+static WinState s_win;
+WinState &win_all(void) { return s_win; }
+static WinSlot &slot_of(CoreCtx *c, int n)
+{
+    engines_of(c);
+    return s_win.slot[n];
+}
+
 static const WindowMediaSpec *spec_of(CoreCtx *c)
 {
     return c->desc->window_media;
@@ -33,7 +43,7 @@ void win_mark_dirty(CoreCtx *c, int n, int track)
     if (!w || n < 0 || n >= w->nslots) {
         return;
     }
-    WinSlot &f = engines_of(c)->win.slot[n];
+    WinSlot &f = slot_of(c, n);
     if (!f.mounted || !f.writable || track < 0 || track >= w->ntracks) {
         return;
     }
@@ -61,7 +71,7 @@ static void mark_all_dirty(CoreCtx *c)
 static bool flush_drive(CoreCtx *c, int n)
 {
     const WindowMediaSpec *w = spec_of(c);
-    WinSlot &f = engines_of(c)->win.slot[n];
+    WinSlot &f = slot_of(c, n);
     if (!f.mounted || !f.writable || (f.ndirty == 0 && !f.unsynced)) {
         return true;
     }
@@ -108,7 +118,7 @@ bool win_pending(CoreCtx *c)
         return false;
     }
     for (int n = 0; n < w->nslots; n++) {
-        WinSlot &f = c->eng->win.slot[n];
+        WinSlot &f = s_win.slot[n];
         if (f.mounted && f.writable && (f.ndirty || f.unsynced)) {
             return true;
         }
@@ -148,7 +158,7 @@ void win_reannounce(CoreCtx *c)
         return;
     }
     for (int n = 0; n < w->nslots; n++) {
-        if (c->eng->win.slot[n].mounted) {
+        if (s_win.slot[n].mounted) {
             c->io->wr(w->mount_reg + w->mount_step * n, 1);
         }
     }
@@ -156,10 +166,10 @@ void win_reannounce(CoreCtx *c)
 
 const char *win_name(CoreCtx *c, int n)
 {
-    if (!spec_of(c) || !c->eng || n < 0 || n >= WIN_SLOTS_MAX || !c->eng->win.slot[n].mounted) {
+    if (!spec_of(c) || !c->eng || n < 0 || n >= WIN_SLOTS_MAX || !s_win.slot[n].mounted) {
         return 0;
     }
-    return c->eng->win.slot[n].name;
+    return s_win.slot[n].name;
 }
 
 // The disk is let go: written back first, announced absent, closed. 5 and the reason when the write-back failed. Stores nothing (the callers do).
@@ -170,8 +180,7 @@ static int eject_slot(CoreCtx *c, int n, char *msg, int msglen)
         snprintf(msg, msglen, "no such drive");
         return 1;
     }
-    Engines *e = engines_of(c);
-    WinSlot &f = e->win.slot[n];
+    WinSlot &f = slot_of(c, n);
     if (f.mounted && !flush_drive(c, n)) {         // this disk only; the hard disks are not a floppy's business (a folder disk's fold-back is the idle work and takes seconds)
         failed(c, n, msg, msglen);                 // T180 D4: the disk stays mounted, nothing is dropped
         return 5;
@@ -241,7 +250,7 @@ int win_mount(CoreCtx *c, int n, const char *path, char *msg, int msglen)
         c->io->ddr_write(slot + (uint32_t)done, chunk, want);
         done += want;
     }
-    WinSlot &f = engines_of(c)->win.slot[n];
+    WinSlot &f = slot_of(c, n);
     f.file = file;
     f.writable = writable;
     f.size = (uint32_t)size;
@@ -285,7 +294,7 @@ void win_service(CoreCtx *c)
     // a burst of writes is over (idle_flush_ms without a new entry), or the drive has been dirty for max_dirty_ms
     uint32_t now = c->io->now_ms();
     for (int n = 0; n < w->nslots; n++) {
-        WinSlot &f = c->eng->win.slot[n];
+        WinSlot &f = s_win.slot[n];
         if (f.mounted && f.writable && f.ndirty && (now - f.last_ms >= w->idle_flush_ms || now - f.first_ms >= w->max_dirty_ms)) {
             flush_drive(c, n);
         }

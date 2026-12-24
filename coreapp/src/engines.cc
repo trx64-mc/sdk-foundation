@@ -3,6 +3,7 @@
 #include "mouse_api.h"
 #include "pad_api.h"
 #include "libtab.h"
+#include "mediaapi.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -23,11 +24,12 @@ Engines *engines_of(CoreCtx *c)
 {
     if (!c->eng) {
         c->eng = new Engines();                   // value-initialised: every slot empty, no list
+        mx_clear(c);                              // the media block's slots the same (their state was in Engines)
         if (const MouseApi *m = mouse_lib()) {
             m->configure(c->desc ? c->desc->mouse : 0);
             m->reset();
         }
-        rawkeys_configure(c->desc ? c->desc->rawkeys : 0);
+        rkx_configure(c->desc ? c->desc->rawkeys : 0);
     }
     return c->eng;
 }
@@ -38,17 +40,17 @@ int media_writeback(CoreCtx *c, WbWhy why, char *msg, int msglen)
     char m[200];
     int bad = 0;
     const CoreDesc *d = c->desc;
-    MediaSaving saving(c, wb_pending() || win_pending(c) || sec_pending(c) || (d && d->media_pending && d->media_pending(c)));
-    if (wb_flush(c, why, m, sizeof(m))) {
+    MediaSaving saving(c, libtab_save_pending() || mx_pending(c) || (d && d->media_pending && d->media_pending(c)));
+    if (libtab_save_flush(c, why, m, sizeof(m))) {
         snprintf(msg, msglen, "%s", m);
         bad++;
     }
     m[0] = 0;
-    if (!win_flush_all(c, m, sizeof(m)) && !bad++) {
+    if (!mx_flush_windows(c, m, sizeof(m)) && !bad++) {
         snprintf(msg, msglen, "%s", m);
     }
     m[0] = 0;
-    if (!sec_sync_all(c, m, sizeof(m)) && !bad++) {
+    if (!mx_sync_sectors(c, m, sizeof(m)) && !bad++) {
         snprintf(msg, msglen, "%s", m);
     }
     m[0] = 0;
@@ -63,8 +65,8 @@ void engines_before_hold(CoreCtx *c)
     if (!c->eng) {
         return;
     }
-    win_flush_all(c);                             // a disk is consistent in its file before the machine starts over
-    sec_sync_all(c);
+    mx_flush_windows(c, 0, 0);                    // a disk is consistent in its file before the machine starts over
+    mx_sync_sectors(c, 0, 0);
 }
 
 void engines_after_hold(CoreCtx *c)
@@ -72,40 +74,23 @@ void engines_after_hold(CoreCtx *c)
     if (!c->eng) {
         return;
     }
-    win_reannounce(c);
-    sec_reannounce(c);
-    rawkeys_reset();                              // the machine starts with no key down
+    mx_reannounce(c);
+    rkx_reset();                              // the machine starts with no key down
 }
 
 // ---- the operations ----
-static int op_win_mount(CoreCtx *c, const OpArgs &a, OpOut &o) { return win_mount(c, a.i(1), a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static int op_win_eject(CoreCtx *c, const OpArgs &a, OpOut &o) { return win_eject(c, a.i(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static int op_sec_mount(CoreCtx *c, const OpArgs &a, OpOut &o) { return sec_mount(c, a.i(1), a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static int op_sec_eject(CoreCtx *c, const OpArgs &a, OpOut &o) { return sec_eject(c, a.i(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-
-static int op_sec_mount_folder(CoreCtx *c, const OpArgs &a, OpOut &o) { return sec_mount_folder(c, a.i(1), a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-
-static int op_romset_put(CoreCtx *c, const OpArgs &a, OpOut &o)
-{
-    if (!c->desc->romset) {
-        snprintf(o.msg, o.msglen, "This machine has no ROM set.");
-        return OPE_UNSUPPORTED;
-    }
-    return romset_put(c, a.p(0), a.len(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
-}
+// window.* and sectors.* are the media block's (media_block.cc, at BS_MEDIA)
 
 // The service: the sector mailbox first (a disk is read sector after sector, so a pass that served any asks to be called again at once), then
 // the dirty log and its flush policy, then the idle sync, then the mouse, then the USB keyboard's key events (rawkeys.h), then the picture window (fbwin.h).
 bool engines_poll(CoreCtx *c)
 {
     engines_of(c);
-    bool more = sec_service(c, 16) != 0;
-    win_service(c);
-    sec_idle(c);
+    bool more = mx_poll(c);                       // the media block's share: the sector mailbox, the dirty log, the idle sync
     if (const MouseApi *m = mouse_lib()) {
         m->pace(c);
     }
-    rawkeys_pace(c);
+    rkx_pace(c);
     if (const PadApi *p = pad_lib()) {
         p->pace(c);
     }
@@ -144,11 +129,6 @@ static int op_poll(CoreCtx *c, const OpArgs &, OpOut &o)
     return OPE_OK;
 }
 
-static const ArgSpec win_mount_args[] = { ARG_PATH("path"), ARG_INT("slot", 0, WIN_SLOTS_MAX - 1) };
-static const ArgSpec win_eject_args[] = { ARG_INT("slot", 0, WIN_SLOTS_MAX - 1) };
-static const ArgSpec sec_mount_args[] = { ARG_PATH("path"), ARG_INT("unit", 0, SEC_UNITS_MAX - 1) };
-static const ArgSpec sec_folder_args[] = { ARG_STRING("path", 255), ARG_INT("unit", 0, SEC_UNITS_MAX - 1) };   // the menu's typed text: "<folder>/<GB>"
-static const ArgSpec sec_eject_args[] = { ARG_INT("unit", 0, SEC_UNITS_MAX - 1) };
 static const char *const led_values[] = { "On", "Off" };
 static const ArgSpec led_args[] = { ARG_ENUM("value", led_values, 2) };
 static const ArgSpec mouse_sens_args[] = { ARG_INT("value", 1, 16) };
@@ -156,7 +136,6 @@ static const char *const mouse_accel_values[] = { "Off", "Adaptive" };
 static const ArgSpec mouse_accel_args[] = { ARG_ENUM("value", mouse_accel_values, 2) };
 static const char *const mouse_mode_values[] = { "Port 1", "Port 2", "Off" };
 static const ArgSpec mouse_mode_args[] = { ARG_ENUM("value", mouse_mode_values, 3) };
-static const ArgSpec put_args[] = { ARG_BLOB("data") };
 
 // T192.3 (the controller's "Return to host menu", menutree.cc FixedDef::pre_op): the media are written back first; one that cannot be written back keeps the core.
 static int op_flush_for_core(CoreCtx *c, const OpArgs &, OpOut &o)
@@ -169,13 +148,8 @@ static int op_flush_for_core(CoreCtx *c, const OpArgs &, OpOut &o)
 
 void engines_register(OpRegistry &r)
 {
-    r.add_op("window.mount", win_mount_args, 2, op_win_mount);
-    r.add_op("window.eject", win_eject_args, 1, op_win_eject);
-    r.add_op("sectors.mount", sec_mount_args, 2, op_sec_mount);
-    r.add_op("sectors.eject", sec_eject_args, 1, op_sec_eject);
-    r.add_op("sectors.mount_folder", sec_folder_args, 2, op_sec_mount_folder);
-    r.add_state("sectors.folder.offer", sec_folder_offer);
-    r.add_op("romset.put", put_args, 1, op_romset_put);
+    libtab_base_ops(r, BS_MEDIA);                 // window.*, sectors.* and the state sectors.folder.offer: the window drives and the sector units (the media block)
+    libtab_base_ops(r, BS_ROMSET);                // romset.put: the chosen member of the ROM set into the window (the ROM block)
     r.add_op("led.load", led_args, 1, op_led_load);
     r.add_op("mouse.sens", mouse_sens_args, 1, op_mouse_sens);
     r.add_op("mouse.accel", mouse_accel_args, 1, op_mouse_accel);

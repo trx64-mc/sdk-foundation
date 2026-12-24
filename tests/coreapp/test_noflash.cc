@@ -21,19 +21,23 @@ int main()
     CHECK(!fs_path_is_flash("/sd/a.cfg"));
     CHECK(!fs_path_is_flash(""));
 
-    // T104.2 Q1, T239.3 P1-5: the exceptions are the standalone core's two files, registered from its record (board_set_core); the host's boot menu file is fixed.
-    // The whole path, case-insensitive like FAT; nothing next to it. Before a core is registered only the host's file passes.
-    CHECK(!fs_flash_exception("/flash/trx64u/c64.cfg") && !fs_flash_exception("/flash/trx64u/boot.cfg") && fs_flash_exception("/Flash/boot.cfg"));
-    CHECK(fs_write_refused("/flash/trx64u/c64.cfg") && !fs_write_refused("/Flash/boot.cfg"));
+    // T104.2 Q1, T239.3 P1-5: the exceptions are the standalone core's two files, registered from its record (board_set_core), and (base 4.6, T358 D10) the crash guard's mark.
+    // The whole path, case-insensitive like FAT; nothing next to it. Before a core is registered only the mark passes; the host's boot.cfg is no exception any more.
+    CHECK(!fs_flash_exception("/flash/trx64u/c64.cfg") && !fs_flash_exception("/flash/trx64u/boot.cfg") && !fs_flash_exception("/Flash/boot.cfg"));
+    CHECK(fs_write_refused("/flash/trx64u/c64.cfg") && fs_write_refused("/Flash/boot.cfg"));
+    // T358 D10: the mark of a core whose .cor lies in the flash: a file lib_attempt in a folder below /flash, whole name, any case, nothing next to it
+    CHECK(fs_flash_mark("/Flash/cores/x/lib_attempt") && fs_flash_mark("/flash/x/LIB_ATTEMPT") && fs_flash_exception("/Flash/x/lib_attempt") && !fs_write_refused("/Flash/x/lib_attempt"));
+    CHECK(!fs_flash_mark("/flash/lib_attempt") && !fs_flash_mark("/flash/x/lib_attempt2") && !fs_flash_mark("/flash/x/lib_attempt/y") && !fs_flash_mark("/flash/x/my_lib_attempt"));
+    CHECK(!fs_flash_mark("/flash/../lib_attempt") && !fs_flash_mark("/flash/x/../lib_attempt") && !fs_flash_mark("/flash//lib_attempt") && !fs_flash_mark("/usb0/x/lib_attempt") && !fs_flash_mark("/flashy/x/lib_attempt"));
+    CHECK(fs_write_refused("/flash/x/lib_attempt2") && fs_write_refused("/flash/lib_attempt") && fs_write_refused("/flash/x/../lib_attempt") && !fs_write_refused("/usb0/x/lib_attempt"));
     CHECK(fs_flash_set_exceptions("/flash/trx64u/boot.cfg", "/flash/trx64u/c64.cfg"));
     CHECK(fs_flash_exception("/flash/trx64u/c64.cfg"));
     CHECK(fs_flash_exception("/Flash/TRX64U/C64.CFG"));
     CHECK(!fs_write_refused("/flash/trx64u/c64.cfg"));
-    // T104.1 5.5: the boot-attempt counter's file, one per profile - the second file of /flash/<core id>, and the host's boot menu file. Nothing else.
+    // T104.1 5.5: the standalone core's second file. Nothing else.
     CHECK(fs_flash_exception("/flash/trx64u/boot.cfg"));
-    CHECK(fs_flash_exception("/Flash/boot.cfg"));
     CHECK(fs_flash_exception("/FLASH/TRX64U/BOOT.CFG"));
-    CHECK(!fs_write_refused("/flash/trx64u/boot.cfg") && !fs_write_refused("/Flash/boot.cfg"));
+    CHECK(!fs_write_refused("/flash/trx64u/boot.cfg") && fs_write_refused("/Flash/boot.cfg"));
     CHECK(fs_write_refused("/flash/trx64u/boot.cfg.bak"));
     CHECK(fs_write_refused("/flash/trx64u/boot.cfg/x"));
     CHECK(fs_write_refused("/flash/boot.cfg.bak"));
@@ -52,7 +56,7 @@ int main()
     // a registration replaces the last one; a path that is no "/flash/<dir>/<file>" is refused and registers nothing
     CHECK(fs_flash_set_exceptions("/flash/demo/boot.cfg", 0));
     CHECK(fs_write_refused("/flash/trx64u/c64.cfg") && fs_write_refused("/flash/trx64u/boot.cfg") && !fs_write_refused("/flash/demo/boot.cfg"));
-    CHECK(!fs_flash_set_exceptions("/flash/boot.cfg", 0) && !fs_flash_exception("/flash/demo/boot.cfg"));    // no directory: registers nothing (the path is the host's fixed file, so its write is not refused)
+    CHECK(!fs_flash_set_exceptions("/flash/boot.cfg", 0) && !fs_flash_exception("/flash/demo/boot.cfg") && fs_write_refused("/flash/boot.cfg"));    // no directory: registers nothing
     CHECK(!fs_flash_set_exceptions("/flash/x.cfg", 0) && fs_write_refused("/flash/x.cfg"));                   // no directory
     CHECK(!fs_flash_set_exceptions("/flash/a/b/c.cfg", 0) && fs_write_refused("/flash/a/b/c.cfg"));            // too deep
     CHECK(!fs_flash_set_exceptions("/flash/a/", 0) && !fs_flash_set_exceptions("/flash", 0) && !fs_flash_set_exceptions("/flash/", 0));

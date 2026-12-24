@@ -5,7 +5,7 @@
 #include "hostos.h"
 #include "check.h"
 #include "fakes.h"
-#include "boot.h"
+#include "bootroms.h"
 #include "settings.h"
 #include "ops_glue.h"
 #include "romfind.h"

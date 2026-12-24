@@ -1,5 +1,5 @@
 // T163 D5: the host application's own settings store. The stores that register with the ConfigManager ("Network Settings",
-// "Ethernet Settings") keep their values in one text file, /Flash/trx/host.cfg, in the [section] "Item text=Value" format of the
+// "Ethernet Settings") keep their values in one text file, host.cfg (setloc.h SETF_HOST_CFG), in the [section] "Item text=Value" format of the
 // cores' .cfg (coreapp/src/cfgfile.cc is the shared reader/writer). Gideon's and Commodore's firmware never read that file, so
 // neither can change ours, and ours never writes their SPI-flash config pages.
 //
@@ -10,8 +10,6 @@
 
 #include "config.h"
 
-#define HOSTCFG_DIR  "/Flash/trx"
-#define HOSTCFG_FILE "host.cfg"
 #define HOSTCFG_MAX  8192      // the whole file; a save that would not fit is refused and the old file stays
 
 // The file access, supplied by the application (hostcfg_io.cc on the board, memory in the test).

@@ -3,6 +3,7 @@
 #include "listgrow.h"
 #include "keyboard.h"
 #include "ops_glue.h"
+#include "libtab.h"
 #include "diag.h"
 #include "settings_ops.h"
 #include "contrib.h"
@@ -10,10 +11,10 @@
 #include "menuflows.h"
 #include "picmodes.h"
 #include "picture.h"
-#include "romfind.h"
+#include "romapi.h"
 #include "boot.h"
 #include "listwin.h"
-#include "rawkeys.h"
+#include "setloc.h"
 #include "coretour.h"                 // T299: the core's tour (tour.h, the shared player)
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
@@ -122,7 +123,9 @@ void MenuCtl::held_open()
     for (int i = 0; i < n; i++) {
         OpResult r;
         r.msg[0] = 0;
-        m_call(c_, fl[i].open, 0, 0, &r);
+        if (m_call(c_, fl[i].open, 0, 0, &r) == OPE_NOT_FOUND) {
+            continue;                                           // the module that asks (saves: writeback.open) is not in this application: no question, no status line
+        }
         if (r.msg[0]) {
             set_status(r.msg, true);
         }
@@ -378,7 +381,7 @@ const char *MenuCtl::session_word(bool upper) const
     if (!closable()) {
         return upper ? "WAITING" : "Waiting";
     }
-    if (c_->menu_open && c_->started) {
+    if (c_->menu_open && c_->started && libtab_holds()) {          // a core without the freeze block has nothing held: its machine runs under the menu
         return upper ? "FROZEN" : "Frozen";
     }
     return upper ? "RUNNING" : "Running";
@@ -387,7 +390,9 @@ const char *MenuCtl::session_word(bool upper) const
 void MenuCtl::set_status(const char *s, bool bad)
 {
     snprintf(status_, sizeof(status_), "%s", s);
-    rom_parts_one_line(status_);                         // T258 D12: the status is one line: the names of an image parts read on as one; other texts with lines stay as they were
+    if (const RomsApi *rx = roms_api()) {
+        rx->parts_one_line(status_);                         // T258 D12: the status is one line: the names of an image parts read on as one; other texts with lines stay as they were
+    }
     status_bad_ = bad;
 }
 
@@ -1095,7 +1100,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
     if (entry_ && entry_text_mode_) {
         if (learn_ >= 0) {                                                        // T207: the row being learned says what it waits for
             const Setting &ls = c_->desc->settings[learn_];
-            snprintf(left, ln, "%s", hk_learn_is_modifier(c_, learn_) ? "Press the new modifier key" : "Press the new key");
+            snprintf(left, ln, "%s", hkx_learn_is_modifier(c_, learn_) ? "Press the new modifier key" : "Press the new key");
             snprintf(right, rn, "<- or RUN/STOP cancels");   // <- is ESC (menukeytab.cc KS_ALIAS): text_key cancels; RUN/STOP (a USB ESC): learn_poll
             if (sub && sn) {
                 snprintf(sub, sn, "For %s", ls.label);
@@ -1226,7 +1231,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
             while (*t == ' ') {
                 t++;
             }
-            const char *nt = rom_choice_note(c_->desc, s);
+            const char *nt = rx_note(c_->desc, s);
             snprintf(right, rn, "%s", nt[0] ? nt : *t ? t : s.values[1]);          // a chosen file that was not used: the row says so (amber) in place of the name
             if (sub && sn) {
                 snprintf(sub, sn, "%s", nt[0] ? nt : "RETURN lists the files of the core's roms folder that fit");
@@ -1278,7 +1283,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         h_->info(e.index, right, rn);
         if (e.index == 4) {                                            // T311 D3: "ROMs": a role whose chosen file was not used is told first, with the role
             char warn[120];
-            if (rom_choice_warning(c_->desc, warn, sizeof(warn))) {
+            if (rx_warning(c_->desc, warn, sizeof(warn))) {
                 char all[160];
                 snprintf(all, sizeof(all), "%s; %s", warn, right);
                 snprintf(right, rn, "%s", all);
@@ -1361,10 +1366,10 @@ bool MenuCtl::row_warn(int i) const
     const MenuEntry &e = tree_.e[cur().first + i];
     if (e.kind == EK_SETTING) {
         const Setting &s = c_->desc->settings[e.index];
-        return rom_choice_is(s) && rom_choice_note(c_->desc, s)[0];
+        return rom_choice_is(s) && rx_note(c_->desc, s)[0];
     }
     char w[120];
-    return e.kind == EK_INFO && e.index == 4 && rom_choice_warning(c_->desc, w, sizeof(w));
+    return e.kind == EK_INFO && e.index == 4 && rx_warning(c_->desc, w, sizeof(w));
 }
 
 // The line that explains the mark: shown at the foot of a list that has marked rows while the status row says nothing else.
@@ -1691,7 +1696,7 @@ void MenuCtl::begin_learn(int set)
     confirm_node_ = 0;
     confirm_task_ = 0;
     learn_ = set;
-    lrn_.begin(hk_read_keys(c_), hk_learn_is_modifier(c_, set) || padkeys_is_row(c_->desc->settings[set]), c_->io->now_ms(), padkeys_is_row(c_->desc->settings[set]));   // T232: a pad-key row takes the keys held as the modifier does (SHIFT + cursor arrives as two keys); SHIFT alone does not end it
+    lrn_.begin(hk_read_keys(c_), hkx_learn_is_modifier(c_, set) || padkeys_is_row(c_->desc->settings[set]), c_->io->now_ms(), padkeys_is_row(c_->desc->settings[set]));   // T232: a pad-key row takes the keys held as the modifier does (SHIFT + cursor arrives as two keys); SHIFT alone does not end it
     status_[0] = 0;                                                  // the row and the foot already say it
     status_bad_ = false;
 }
@@ -1713,7 +1718,7 @@ bool MenuCtl::learn_poll()
         return true;
     }
     char line[96];
-    const int v = hk_learn_value(c_, set, got, line, sizeof(line));
+    const int v = hkx_learn_value(c_, set, got, line, sizeof(line));
     if (v < 0) {
         set_status(line, true);
         return true;
@@ -1808,11 +1813,11 @@ void MenuCtl::start_path(char *out, int n) const
         return;
     }
     FsEntry probe[1];
-    for (int i = 0; i < 4; i++) {
-        char p[8];
-        snprintf(p, sizeof(p), "/usb%d", i);
-        if (c_->fs->list(p, probe, 1) >= 0) {
-            snprintf(out, n, "%s", p);
+    char roots[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];                    // T358 D15: each volume of the sticks ("/usb0", "/usb1/Part2"), then the card's, which is skipped
+    const int nr = setloc_roots(roots, SETLOC_VOLS_MAX, false);
+    for (int i = 0; i < nr; i++) {
+        if (strncasecmp(roots[i], "/sd", 3) != 0 && c_->fs->list(roots[i], probe, 1) >= 0) {
+            snprintf(out, n, "%s", roots[i]);
             return;
         }
     }
@@ -1979,7 +1984,7 @@ void MenuCtl::begin_pick_list(const char *title, const char *src, const char *op
     picklist_free(&pl_);
     pick_sel_ = 0;
     if (setting >= 0 && rom_choice_is(c_->desc->settings[setting])) {
-        rom_choice_list(c_, setting, true);
+        rx_list(c_, setting, true);
     }
     pick_list_refresh();
     pick_sel_ = 0;
@@ -2040,7 +2045,7 @@ void MenuCtl::begin_list_view(const char *title, const char *src, const char *op
 // The rows come from the state's text each time: a scan that finishes fills the list while it is up. The cursor stays on the same value.
 bool MenuCtl::pick_list_refresh()
 {
-    const char *t = pl_set_ >= 0 && rom_choice_is(c_->desc->settings[pl_set_]) ? rom_choice_list(c_, pl_set_, false) : ops_state(c_, pl_src_);       // T311 D2: a ROM role's files are listed once, when the list opens
+    const char *t = pl_set_ >= 0 && rom_choice_is(c_->desc->settings[pl_set_]) ? rx_list(c_, pl_set_, false) : ops_state(c_, pl_src_);       // T311 D2: a ROM role's files are listed once, when the list opens
     if (picklist_same(pl_, t)) {
         return false;
     }
@@ -2158,10 +2163,10 @@ MenuCtl::Result MenuCtl::pick_list_take()
     }
     if (set >= 0) {                                                  // a setting: the same operation a REST client calls (a blank text clears it)
         const bool rom = rom_choice_is(c_->desc->settings[set]);
-        const uint32_t gen = boot_rom_generation();
+        const uint32_t gen = rx_generation();
         rc = settings_set(c_, c_->desc->settings[set].key, value[0] ? value : " ", &r);
         set_status(r.msg, rc != 0);
-        return rom && !rc && gen != boot_rom_generation() && closable() ? R_CLOSE : R_REDRAW;       // T311 D4: the machine was reset with the new ROM: the menu closes as after any reset
+        return rom && !rc && gen != rx_generation() && closable() ? R_CLOSE : R_REDRAW;       // T311 D4: the machine was reset with the new ROM: the menu closes as after any reset
     }
     OpIn in[2] = { in_int("phase", phase), in_str("answer", value) };
     rc = m_call(c_, op, in, 2, &r);
@@ -2706,7 +2711,7 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     job_cancel_seen_ = false;
     job_cancel_calls_ = 0;
     job_fetch_ = false;
-    action_job_end();                                                // T312 (self-review S4): a new job; nothing of an earlier file action's job is noted as half in
+    mx_job_end();                                                // T312 (self-review S4): a new job; nothing of an earlier file action's job is noted as half in
     c_->job_pct = 0;
     c_->job_path[0] = 0;
     c_->job_note[0] = 0;
@@ -2753,9 +2758,9 @@ MenuCtl::Result MenuCtl::start_load(int kind, const FileAction *a, const char *l
     start_job(job_load_, file, true);                               // bare: job_name_ is the file (or the config's name) as given
     job_kind_ = kind;
     job_ask_ = ask;
-    job_token_ = kind == JOB_CONFIG ? config_job_token(c_) : 0;    // third review 3: config.load_job takes only this job's calls
+    job_token_ = kind == JOB_CONFIG ? mx_config_token(c_) : 0;    // third review 3: config.load_job takes only this job's calls
     if (kind == JOB_ACTION) {                                        // final review A3: noted from here, before the first call: config.save, config.load and the Persist apply wait
-        action_job_begin(op, job_load_.bind, job_load_.nbind, job_name_, ask);    // for its end (a call queued right behind the first one would see the slot half in)
+        mx_job_begin(op, job_load_.bind, job_load_.nbind, job_name_, ask);    // for its end (a call queued right behind the first one would see the slot half in)
     }
     set_status("<- cancels", false);                                 // D5: the cancel key stands in the status line, not in the row
     return R_REDRAW;
@@ -2820,10 +2825,10 @@ bool MenuCtl::tick()
     if (!busy_) {
         return false;
     }
-    if (job_kind_ == JOB_ACTION && action_job_dropped()) {          // T312 (self-review S4): the menu closed with the load half in and the base cancelled it (mediamounts.cc
+    if (job_kind_ == JOB_ACTION && mx_job_dropped()) {          // T312 (self-review S4): the menu closed with the load half in and the base cancelled it (mediamounts.cc
         busy_ = false;                                               // action_drop_due): the job ends here, without a call
         c_->job_cancel = false;
-        action_job_end();
+        mx_job_end();
         job_pend_close(true);
         char cm[96];
         snprintf(cm, sizeof(cm), "Cancelled: %s (the menu closed)", job_task_->label);
@@ -2835,7 +2840,7 @@ bool MenuCtl::tick()
         sf_after_ = -1;
         c_->job_cancel = false;
         if (job_kind_ == JOB_ACTION) {
-            action_job_end();                                        // final review A3: noted since start_load
+            mx_job_end();                                        // final review A3: noted since start_load
             job_pend_close(true);                                    // self-review: the job's end closes run_action's pend_begin here too
         }
         if (job_bare_ && job_task_->label && job_task_->label[0]) {                       // the operation names its own target: say the task, not a file
@@ -2884,11 +2889,11 @@ bool MenuCtl::tick()
         c_->job_cancel = false;
         set_status(r.msg[0] ? r.msg : "failed", true);
         if (job_kind_ == JOB_ACTION) {
-            action_job_end();
+            mx_job_end();
             job_pend_close(job_cancel_seen_);                        // T312: the action's pend_end comes when its job ends (an /Online file still fetching runs it again); not after <- (final review A7)
         }
         if (job_kind_ == JOB_CONFIG) {
-            config_load_abandon(c_);                                 // T312 (review 2a): a failed call leaves no load waiting (config.load_job ends it first); were one to, its cancel path drops it
+            mx_config_abandon(c_);                                 // T312 (review 2a): a failed call leaves no load waiting (config.load_job ends it first); were one to, its cancel path drops it
         }
         if (job_kind_ == JOB_TASK && is_browser()) {                // a load wrote nothing: the folder stays as it is
             fm_.load_dir();
@@ -2898,12 +2903,12 @@ bool MenuCtl::tick()
     }
     if (r.more && job_kind_ != JOB_TASK) {
         if (job_kind_ == JOB_ACTION && !was_started) {               // T312 (self-review S4): the load is half in from here; should the menu close, the base cancels it
-            action_job_loading();
+            mx_job_loading();
         }
         if (job_kind_ == JOB_ACTION && job_cancel_seen_ && ++job_cancel_calls_ >= STEP_STALL_MAX) {
             busy_ = false;                                           // final review A2: an operation that answers `more` to STEP_STALL_MAX calls since <- ignores the cancel; KS_BUSY takes every
             c_->job_cancel = false;                                  // key, so without this end nobody could leave the menu. The base knows no slot and ejects nothing: what the operation
-            action_job_end();                                        // holds stays with it (a config's load has its own bound, StepWatch)
+            mx_job_end();                                        // holds stays with it (a config's load has its own bound, StepWatch)
             job_pend_close(true);
             char cm[OP_MSG_MAX];
             snprintf(cm, sizeof(cm), "Cancelled: %s (no answer to the cancel)", t.label);
@@ -2936,7 +2941,7 @@ bool MenuCtl::tick()
         return load_end(r, r.ndata > 0 && r.data[0] == CONFIG_JOB_CANCELLED);
     }
     if (job_kind_ != JOB_TASK) {
-        action_job_end();
+        mx_job_end();
         return load_end(r, job_cancel_seen_ || dropped);             // self-review S2: <- in any call of the job, not only this one
     }
     c_->lib.nmarked = c_->lib.marked_cut = 0;                                            // a job used the marks up
@@ -3526,11 +3531,11 @@ MenuCtl::Result MenuCtl::change_setting(int dir)
     int v = (c_->settings->value(e.index) + dir + s.nvalues) % s.nvalues;
     char first[96];
     first[0] = 0;
-    if (hk_learn_item(c_, e.index)) {                                // T207 D2: stepping skips a key another hotkey uses; when only the current one is left, it stays
+    if (hkx_learn_item(c_, e.index)) {                                // T207 D2: stepping skips a key another hotkey uses; when only the current one is left, it stays
         char why[96];
         why[0] = 0;
         int hops = 0;
-        while (hops < s.nvalues && hk_value_refused(c_, e.index, v, why, sizeof(why))) {
+        while (hops < s.nvalues && hkx_value_refused(c_, e.index, v, why, sizeof(why))) {
             if (!first[0]) {
                 snprintf(first, sizeof(first), "%s", why);
             }
@@ -3901,7 +3906,7 @@ MenuCtl::Result MenuCtl::activate(bool primary, bool all)
             begin_pick_modes();
             return R_REDRAW;
         }
-        if (hk_learn_item(c_, e.index)) {                              // T207 D1: RETURN on a hotkey row asks for the key; LEFT / RIGHT still step
+        if (hkx_learn_item(c_, e.index)) {                              // T207 D1: RETURN on a hotkey row asks for the key; LEFT / RIGHT still step
             begin_learn(e.index);
             return R_REDRAW;
         }
@@ -4460,14 +4465,14 @@ void MenuCtl::footer_legend_keys(char *out, int n)
     }
     if (cur().page) {                                                 // T187 D2: a page a row opened; gate 1: its way back is worded as every list's
         const int sel = cur().count > 0 ? sel_[area_][tab_] : -1;
-        const bool learn_row = sel >= 0 && tree_.e[cur().first + sel].kind == EK_SETTING && hk_learn_item(c_, tree_.e[cur().first + sel].index);
+        const bool learn_row = sel >= 0 && tree_.e[cur().first + sel].kind == EK_SETTING && hkx_learn_item(c_, tree_.e[cur().first + sel].index);
         snprintf(out, n, "%s", learn_row ? "UP/DOWN  CHOOSE   RETURN  LEARN KEY   LEFT/RIGHT  CHANGE   <-  BACK" : "UP/DOWN  CHOOSE   LEFT/RIGHT  CHANGE   <-  BACK");
         return;
     }
     // T212 D16: every list area's foot reads like the drive list's; what the rail (F1-F8) and the tab strip (the numbers) show is not repeated here.
     // T232: a pad-key row on a tab learns by RETURN, as a hotkey row on a page does (the page's foot above)
     const int tsel = cur().count > 0 ? sel_[area_][tab_] : -1;
-    const bool tab_learn = tsel >= 0 && tree_.e[cur().first + tsel].kind == EK_SETTING && hk_learn_item(c_, tree_.e[cur().first + tsel].index);
+    const bool tab_learn = tsel >= 0 && tree_.e[cur().first + tsel].kind == EK_SETTING && hkx_learn_item(c_, tree_.e[cur().first + tsel].index);
     int p = snprintf(out, n, "%s", tab_learn ? "UP/DOWN  CHOOSE   RETURN  LEARN KEY   LEFT/RIGHT  CHANGE   <-  BACK" : "UP/DOWN  CHOOSE   RETURN  DO IT   <-  BACK");
     // the letters of this page's buttons first, then the core's own that this page does not claim, as far as the line holds (about 92 characters)
     for (int i = cur().first; i < cur().first + cur().count && i < tree_.n && p < n - 12; i++) {
@@ -4787,7 +4792,7 @@ bool MenuCtl::screen_way(const char *layout, char *out, int n) const
                     continue;
                 }
                 char keys[40];
-                hk_task_keys_text(c_, i, keys, sizeof(keys));
+                hkx_task_keys_text(c_, i, keys, sizeof(keys));
                 snprintf(out, n, "%s %s > %s%s%s", tree_.a[a].key, tree_.a[a].name ? tree_.a[a].name : "", t.label, keys[0] ? ", " : "", keys);
                 return true;
             }
@@ -5060,7 +5065,7 @@ void MenuCtl::item(int i, Item *it)
         it->on = it->toggle && c_->settings->value(e.index) == 1;
         snprintf(it->group, sizeof(it->group), "%s", s.group ? s.group : "");
         it->hidden = s.show_state && !cond_holds(s.show_state, node_state_text, c_);       // a row of a feature that is off is not listed
-        if (rom_choice_is(s) && rom_choice_note(c_->desc, s)[0]) {
+        if (rom_choice_is(s) && rx_note(c_->desc, s)[0]) {
             it->tone = 3;                                                  // T311 D3: amber, the chosen file was not used
         }
         break;
@@ -5081,7 +5086,7 @@ void MenuCtl::item(int i, Item *it)
     case EK_INFO:
         it->kind = IK_INFO;
         char warn[120];
-        if (e.index == 4 && rom_choice_warning(c_->desc, warn, sizeof(warn))) {
+        if (e.index == 4 && rx_warning(c_->desc, warn, sizeof(warn))) {
             it->tone = 3;                                              // T311 D3: amber
         }
         snprintf(it->value, sizeof(it->value), "%s", right);
@@ -5545,7 +5550,7 @@ MenuCtl::Result MenuCtl::run_row_op(const KeyRow &row, int k, bool *took)
     }
     OpResult r;
     int rc = (row.flags & KF_DIRECT) ? m_call_direct(c_, row.op, nin ? in : 0, nin, &r) : m_call(c_, row.op, nin ? in : 0, nin, &r);
-    if ((row.flags & KF_UNSUPPORTED_DECLINES) && rc == OPE_UNSUPPORTED) {
+    if ((row.flags & KF_UNSUPPORTED_DECLINES) && (rc == OPE_UNSUPPORTED || rc == OPE_NOT_FOUND)) {
         *took = false;
         return R_NONE;
     }

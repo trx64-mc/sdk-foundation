@@ -14,6 +14,8 @@
 void coreapp_open_early(const Handover *h);
 void coreapp_wait_named(const char *what);      // names a wait on the splash (step 0) and on port 80's 503 text; the bundle's medium wait uses it
 
+bool coreapp_wait_keys_idle(uint32_t timeout_ms);    // the matrix and the USB keyboard are up: true before the time is out (the freeze block, freeze_block.cc)
+
 void coreapp_held(const char *why, const BoardProfile *board) __attribute__((noreturn));
 
 void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *board) __attribute__((noreturn));
