@@ -10,9 +10,10 @@
 #include "tour.h"
 
 // ---- the flow (D3, D4; T299: the reader and the step types are the shared player's, coreapp/src/tour.h) ----------------------------------------------------------
-#define WZ_FLOW_PATH "/Flash/trx/wizardFlow.toml"   // the flow of a new installation and of F8 > Setup (its `occasion` may say otherwise, T299 P1)
-#define WZ_UPDATE_PATH "/Flash/trx/updateFlow.toml" // T299 P2: the flow of the first start after an update
-#define WZ_TOURS_DIR "/Flash/trx/tours"             // T299 D13: one file per tour, <name>.toml; a file replaces the built-in tour of that name
+#include "setloc.h"
+#define WZ_FLOW_PATH setloc_cpath(SETF_WIZ_FLOW)     // the flow of a new installation and of F8 > Setup (its `occasion` may say otherwise, T299 P1)
+#define WZ_UPDATE_PATH setloc_cpath(SETF_WIZ_UPDATE) // T299 P2: the flow of the first start after an update
+// the tours: setloc_tour_dir / setloc_tour_path (setloc.h)           // T299 D13: one file per tour, <name>.toml; a file replaces the built-in tour of that name
 #define WZ_FLOW_MAX TOUR_FILE_MAX                   // the file is read whole (8192 bytes at most); a longer one does not parse
 #define WZ_STEPS TOUR_STEPS
 #define WZ_LINES TOUR_LINES
@@ -62,13 +63,14 @@ bool wz_folder_make(FoFs &fs, const char *cor_path, char *failed, int fcap);
 // ---- the cores (every medium's cores/, as cm_scan reads them) --------------------------------------------------------------------------------
 #define WZ_CORES CM_CORES
 struct WzCore {
-    char medium[12];                                // "SD"
+    char medium[SETLOC_VOL_MAX];                                // "SD"
+    char pre[SETLOC_FOLDER_MAX];                                   // "" or "/MultiCore": the folder in front of "/cores" (T358 D12)
     char file[56];                                  // "c128.cor"
 };
 // The .cor files of every medium's cores/ folder but the flash's, in listing order; at most max. *found (when given): how many there are. The listing buffer is
 // on the heap for the call (0 cores when it cannot be had).
 int wz_cores(CmFs &fs, WzCore *out, int max, int *found);
-// "/<medium>/cores/<file>"
+// "/<medium><pre>/cores/<file>"
 void wz_core_path(const WzCore &c, char *out, int cap);
 
 // ---- T299 S24: a coach step's text with the facts of the live ROM list -------------------------------------------------------------------------

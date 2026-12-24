@@ -217,12 +217,14 @@ static void make_table(bool slots = true)
 // The slots of this unit's "TOML B" (libslot.h): the table of "cmodel" and "cmajor2" is what lib_register delivered at start (g_libslot_bound, written by LibLoader::link).
 static const void *cmodel_table(void) { return g_libslot_bound[0]; }
 static const void *cmajor2_table(void) { return g_libslot_bound[1]; }
+const void *media_table(void);                      // T354 step 2: the media block's table (media_block.cc), where the restore at the start and the media source ask for it
 const LibSlot g_libslot[] = {
     { "cmodel", "corehooks", 1, cmodel_table, 1 },
     { "cmajor2", "corehooks", 2, cmajor2_table, 1 },
+    { "media", "media", 1, media_table, 0 },
 };
-const unsigned g_libslot_n = 2;
-const void *g_libslot_bound[2];
+const unsigned g_libslot_n = 3;
+const void *g_libslot_bound[3];
 
 static std::string g_in;                            // T333: the key and joystick calls of api->io as the host saw them (section 7)
 
@@ -466,6 +468,14 @@ int main(int argc, char **argv)
         CHECK_EQ(descrec_core(n, 0, &nd, why, sizeof(why)), -1);
         CHECK(strstr(why, "mount slots") != 0);
         CHECK(nd.hooks_lib == 0);
+
+        DescRecord *nr = new DescRecord;                                  // T354 D16: [core] no_ultimate_rest is bit 6 of the flags and CoreDesc::no_ultimate_rest; no other flag comes with it
+        CHECK_EQ(parse(slurp("desc_norest.rec"), nr, why, sizeof(why)), 0);
+        CoreDesc nrd;
+        CHECK_EQ(descrec_core(nr, 0, &nrd, why, sizeof(why)), 0);
+        CHECK_EQ(nr->sec->ident.flags, 64u);
+        CHECK(nrd.no_ultimate_rest && !nrd.own_volume && !nrd.no_tone);
+        CHECK(!d.no_ultimate_rest);                                       // the record without the flag: the routes are the default
 
         DescRecord *l = new DescRecord;                                   // 15 characters are the longest name
         CHECK_EQ(parse(slurp("desc_long.rec"), l, why, sizeof(why)), 0);

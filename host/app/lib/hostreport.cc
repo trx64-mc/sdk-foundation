@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, const char *log, int log_len, char *out, int cap, const char *startlog)
+int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, const char *log, int log_len, char *out, int cap, const char *startlog, const char *sdstat)
 {
     BrOut o;
     br_init(&o, out, cap);
@@ -26,13 +26,26 @@ int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, c
     }
     br_kv(&o, "SD card", "%s", s->sd ? "present" : "absent");
     br_kv(&o, "USB", "%s", s->usb ? "present" : "absent");
+    if (sdstat && *sdstat) {
+        // T322 D3: the text is the counters, then "; streaming block: ..." (the SD driver's engine, its sample point map and faults). br_kv keeps 399 characters of a value, so the two parts are two lines.
+        const char *eng = strstr(sdstat, "; streaming block: ");
+        if (eng) {
+            char part[400];                                     // by hand: the board's printf has no "%.*s" (small_printf)
+            size_t pl = (size_t)(eng - sdstat);
+            if (pl >= sizeof part) pl = sizeof part - 1;
+            memcpy(part, sdstat, pl); part[pl] = 0;
+            br_kv(&o, "SD counters", "%s", part);
+            br_kv(&o, "SD streaming block", "%s", eng + strlen("; streaming block: "));
+        } else {
+            br_kv(&o, "SD counters", "%s", sdstat);
+        }
+    }
     br_kv(&o, "Media", "%s", s->media);
 
     br_section(&o, "Settings");
     br_kv(&o, "Boot behaviour", "%s", bootcfg_boot_name(s->boot));
     br_kv(&o, "Auto entry", "%d", s->def);
     br_kv(&o, "Picture", "%s, %s", video_sys_name(s->vid_sys), s->vid_hdmi < 0 ? "from the screen" : video_hdmi_name(s->vid_hdmi));
-    br_kv(&o, "Library attempt under way", "%s", s->lib_attempt ? "yes" : "no");
     br_put(&o, "Stored settings:\n");
     br_text(&o, s->cfgtext, (int)strlen(s->cfgtext));
 

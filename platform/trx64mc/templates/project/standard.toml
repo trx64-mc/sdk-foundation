@@ -18,6 +18,7 @@ components = [
   "host-platform/gideon-usb2-host",
   "host-platform/hdmi-hdl-util",
   "host-platform/large-core-host",
+  "host-platform/sd-slow",
   "host-platform/vivado-build-lib",
   "io-chips/io-via6522",
   "trx-services/dma-window",
@@ -45,6 +46,7 @@ components = [
 "machine:state tap" = "local"
 "pins:IEC" = "local"
 "pins:RMII+MDIO" = "local"
+"pins:SD" = "local"
 "pins:ULPI" = "local"
 "ram:DDR2 disk image window" = "local"
 "tool:vivado 2024.1" = "local"
@@ -116,6 +118,7 @@ components = [
 "host/rv_dcache.vhd"                                                        = "blocks/host-platform/large-core-host/rv_dcache.vhd"
 "host/rv_icache.vhd"                                                        = "blocks/host-platform/large-core-host/rv_icache.vhd"
 "host/rvlite_wrapper_dc.vhd"                                                = "blocks/host-platform/large-core-host/rvlite_wrapper_dc.vhd"
+"host/sd_port.vhd"                                                          = "blocks/host-platform/sd-slow/sd_port.vhd"
 "host/tmds_rep.v"                                                           = "blocks/host-platform/large-core-host/tmds_rep.v"
 "host/top.v"                                                                = "blocks/host-platform/large-core-host/variants/core-example/top.v"
 "host/trx_gain.v"                                                           = "blocks/host-platform/large-core-host/trx_gain.v"

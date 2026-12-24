@@ -8,7 +8,7 @@
 #include "descrec.h"
 #include "overlay.h"
 #include "screensvc.h"
-#include "writeback.h"
+#include "wbsvc.h"
 #include "ops_glue.h"
 #include <stddef.h>
 #include <stdio.h>

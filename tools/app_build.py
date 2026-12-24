@@ -82,6 +82,8 @@ class BuildError(Exception):
     pass
 
 
+RETIRED_BASE_BLOCKS = {"partition": "the partition control of the 0.3 line"}
+
 def default_inc():
     """Where the headers are: the repository's coreapp/src, or the package's base/inc/coreapp/src (the same file at the same repository path)."""
     for p in (os.path.join(HERE, "..", "coreapp", "src"), os.path.join(HERE, "..", "base", "inc", "coreapp", "src")):
@@ -162,6 +164,72 @@ def cmd_record(tomlb, rec, incs):
         descrec.parse_desc(open(rec, "rb").read())
     except (descrec.DescError, OSError) as e:
         raise BuildError("%s against the [sizes] of %s: %s" % (rec, tomlb, e))
+
+
+def parse_record(tomlb, recfile, incs):
+    """The decoded record of a core (--record: descrec.py compile's file), read with the maxima of its TOML B, as the app reads it."""
+    descrec.apply_sizes(effective(load_sizes(tomlb, incs), incs))
+    try:
+        return descrec.parse_desc(open(recfile, "rb").read())
+    except (descrec.DescError, OSError) as e:
+        raise BuildError("%s: %s" % (recfile, e))
+
+
+def choose_blocks(a, app, kind, incs, srcdirs, libsrcs, own, rec):
+    """T354 D5, D6, S10: the blocks this application takes (tools/libtab.py choose) and the check of the record's names against the blocks and libraries it does not have. Writes
+    OUT/sdkblocks.txt (a block and the reasons) and returns the names. An application of an SDK package without libs/blocks.toml (an older one) takes none."""
+    import libtab
+    sdk, out = a["sdk"], a["out"]
+    bfile = os.path.join(sdk, "libs", "blocks.toml")
+    if not os.path.isfile(bfile):
+        return [], None, None
+    blocks = libtab.load(bfile, "block")
+    clash = libtab.block_clashes(blocks, libtab.load(a["toml-b"]), own)      # the objects are named by stem: a library's or an own source with a block source's stem would shadow it
+    if clash:
+        raise BuildError("%s: %s" % (a["toml-b"], "; ".join(clash)))
+    srcdirs_all = srcdirs
+    def src(f):
+        return find_source(sdk, srcdirs_all, f)
+    files = [p for p in (src(f) for f in list(libsrcs) + list(own)) if p]
+    stop = {h for b in blocks for h in b.get("headers", [])}
+    pinc = srcdirs + [os.path.join(sdk, "base", "inc", d) for d in read_lines(os.path.join(sdk, "base", "incdirs.txt")) if not d.startswith("/")]
+    included = libtab.scan_includes(files, pinc, stop, srcdirs)       # by the file the include resolves to: a core's own ui.h is not the block's
+    names = libtab.record_names(rec) if rec else []
+    drvh = os.path.join(out, "drv", "drvtab.h")
+    drivers = set(re.findall(r"^#define DRV_HAS_(\w+)", open(drvh).read(), re.M)) if os.path.isfile(drvh) else set()
+    chosen, why = libtab.choose(blocks, kind, rec if kind == "core" else None, [n for _, n, _ in names], included, start=app.get("start", "sdk"), drivers=drivers, literals=libtab.scan_names(files) if kind == "core" else None)
+    text = libtab.blocks_text(chosen, why, blocks)
+    write_if_changed(os.path.join(out, "sdkblocks.txt"), text)
+    for line in text.splitlines():
+        print("app_build: " + line)
+    def read(f):
+        p = src(f)
+        return open(p, errors="replace").read() if p else ""
+    present = [read(f) for b in chosen for f in b["sources"]] + [read(f) for f in libsrcs] + [read(f) for f in own]
+    for d in srcdirs:
+        for fn in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if fn.endswith((".cc", ".c")):
+                present.append(open(os.path.join(d, fn), errors="replace").read())
+    absent = {b["name"]: ("".join(read(f) for f in b["sources"]), b.get("owns", [])) for b in blocks if b["name"] not in why}
+    cat = os.path.join(sdk, "libs", "shared.toml")
+    if os.path.isfile(cat):
+        have = {l["name"] for l in libtab.load(a["toml-b"])}
+        for l in libtab.load(cat):
+            if l["name"] not in have:
+                absent.setdefault(l["name"], ("".join(read(f) for f in l["sources"]), []))
+    bad = libtab.name_check(names, absent, present)
+    if bad:
+        raise BuildError("%s: %s" % (a["toml-b"], "; ".join(bad)))
+    return [b["name"] for b in chosen], chosen, why
+
+
+def libtab_sources(tomlb):
+    import libtab
+    return [f for lib in libtab.load(tomlb) for f in lib["sources"]]
+
+
+def read_lines(path):
+    return [l.strip() for l in open(path)] if os.path.isfile(path) else []
 
 
 def record_files(tomlb):
@@ -259,7 +327,11 @@ def cmd_pack_base(base_dir, out, shared_tomlb):
     incdirs = read_incdirs(os.path.join(base_dir, "incdirs.txt"))
     sized_real = [l.strip() for l in open(os.path.join(base_dir, "sized.real")) if l.strip()]
     libsrc, libhdr = [], []
-    for lib in libtab.load(shared_tomlb):
+    catalog = libtab.load(shared_tomlb)
+    bfile = os.path.join(os.path.dirname(os.path.abspath(shared_tomlb)), "blocks.toml")
+    if os.path.isfile(bfile):
+        catalog = catalog + libtab.load(bfile, "block")          # T354 D5: the blocks' sources travel like the libraries': an application is linked with the ones it takes
+    for lib in catalog:
         for f in lib["sources"]:
             p = libtab.find_file(root, f)
             if not p:
@@ -373,6 +445,13 @@ def run(cmd, **kw):
     return r.stdout
 
 
+def drop_retired(base_blocks, where):
+    """a block an older SDK had and nothing needs any more is said and left out, not refused"""
+    for gone in [b for b in base_blocks if b in RETIRED_BASE_BLOCKS]:
+        print("app_build: %s: base_blocks names %s, which the base no longer has (%s): left out, the line can go" % (where, gone, RETIRED_BASE_BLOCKS[gone]))
+    return [b for b in base_blocks if b not in RETIRED_BASE_BLOCKS]
+
+
 def cmd_build(a):
     sdk, out = os.path.abspath(a["sdk"]), os.path.abspath(a["out"])
     tools = os.path.join(sdk, "tools")
@@ -386,6 +465,7 @@ def cmd_build(a):
     base_blocks = app.get("base_blocks", [])
     if not isinstance(base_blocks, list) or not all(isinstance(x, str) and IDENT.match(x) for x in base_blocks):
         raise BuildError("%s: [app] base_blocks is a list of block names of the base's TOML A" % a["toml-b"])
+    base_blocks = drop_retired(base_blocks, a["toml-b"])
     if base_blocks:
         merge_a(a, base_blocks, maps, out)
     else:
@@ -399,9 +479,23 @@ def cmd_build(a):
             raise BuildError(str(e))
     if a.get("record"):
         cmd_record(a["toml-b"], a["record"], incs)
-    run(py + [os.path.join(tools, "libtab.py"), "table", a["toml-b"], os.path.join(out, "lib")])
-    libsrcs = run(py + [os.path.join(tools, "libtab.py"), "sources", a["toml-b"]]).split()
     srcdirs = [os.path.abspath(d) for d in a.get("src", [])]
+    kind = app.get("kind", "core")
+    if kind not in ("core", "host"):
+        raise BuildError("%s: [app] kind is \"core\" (the default) or \"host\"" % a["toml-b"])
+    import libtab
+    own_names = app.get("sources", []) if isinstance(app.get("sources", []), list) else []
+    rec = parse_record(a["toml-b"], a["record"], incs) if a.get("record") else None
+    if rec is None and record_files(a["toml-b"]):
+        blob = app_record(a["toml-b"], incs, maps)
+        rec = descrec.parse_desc(blob)
+    for f in libtab_sources(a["toml-b"]):                      # a library's source is in the package's tree or in a directory the core names (checked again below with the blocks')
+        if not find_source(sdk, srcdirs, f):
+            raise BuildError("the source %s of a library of %s is in the package's base/ and in none of %s" % (f, a["toml-b"], ", ".join(srcdirs) or "(no --src)"))
+    taken, chosen, why = choose_blocks(a, app, kind, incs, srcdirs, libtab_sources(a["toml-b"]), own_names, rec)
+    bopts = ["--blocks", os.path.join(sdk, "libs", "blocks.toml"), "--take", ",".join(taken)] if chosen is not None else []
+    run(py + [os.path.join(tools, "libtab.py"), "table", a["toml-b"], os.path.join(out, "lib")] + bopts)
+    libsrcs = run(py + [os.path.join(tools, "libtab.py"), "sources", a["toml-b"]] + bopts).split()
     for f in libsrcs:                                          # a library's source is in the package's tree or in a directory the core names
         if not find_source(sdk, srcdirs, f):
             raise BuildError("the source %s of a library of %s is in the package's base/ and in none of %s" % (f, a["toml-b"], ", ".join(srcdirs) or "(no --src)"))
@@ -414,7 +508,6 @@ def cmd_build(a):
                 if f in files:
                     return os.path.join(root, f)
         return None
-    import libtab
     bad = libtab.slot_needs(libtab.load(a["toml-b"]), find_any)    # base 4.0: a library reaches only the exports of the libraries in its needs (libslot.h)
     if bad:
         raise BuildError("%s: %s" % (a["toml-b"], "; ".join(bad)))
@@ -422,9 +515,6 @@ def cmd_build(a):
     desc = app.get("desc", "")
     if desc and not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", str(desc)):
         raise BuildError("%s: [app] desc is the name of the core's descriptor symbol" % a["toml-b"])
-    kind = app.get("kind", "core")
-    if kind not in ("core", "host"):
-        raise BuildError("%s: [app] kind is \"core\" (the default) or \"host\"" % a["toml-b"])
     start = app.get("start", "sdk")
     if start not in ("sdk", "own"):
         raise BuildError("%s: [app] start is \"sdk\" (the base's start, coreapp.cc) or \"own\" (the app's own ultimate_main, T239.6 D11.1)" % a["toml-b"])
@@ -452,8 +542,8 @@ def cmd_build(a):
         if not any(os.path.isfile(os.path.join(d, f)) for d in srcdirs):
             raise BuildError("the source %s of [app] in %s is in none of %s" % (f, a["toml-b"], ", ".join(srcdirs) or "(no --src)"))
     write_if_changed(os.path.join(out, "build.mk"),
-                     "# generated by tools/app_build.py\nSDK := %s\nSIZED_SRCS := %s\nSRC_DIRS := %s\nLIB_SRCS := %s\nOWN_SRCS := %s\nBASE_SOURCES := %s\nCORE_DESC := %s\nOWN_START := %s\nBLOBS := %s\nAPP_RECORD := %s\n"
-                     % (sdk, " ".join(sized_list), " ".join(srcdirs), " ".join(libsrcs), " ".join(own), " ".join(bsrc), desc, "1" if start == "own" else "", " ".join(blobs),
+                     "# generated by tools/app_build.py\nSDK := %s\nSIZED_SRCS := %s\nSRC_DIRS := %s\nLIB_SRCS := %s\nOWN_SRCS := %s\nBASE_SOURCES := %s\nCORE_DESC := %s\nBLOBS := %s\nAPP_RECORD := %s\n"
+                     % (sdk, " ".join(sized_list), " ".join(srcdirs), " ".join(libsrcs), " ".join(own), " ".join(bsrc), desc, " ".join(blobs),
                         "1" if rec_n else ""))
     print("app_build: %d size%s named in %s, %d sources compiled for the core, %d library sources%s" %
           (len(named), "" if len(named) == 1 else "s", os.path.basename(a["toml-b"]), len(sized_list), len(libsrcs),

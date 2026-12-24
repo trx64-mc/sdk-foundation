@@ -1242,8 +1242,8 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
         }
     } while (n > 0);
 
-    if (file) {
-        vfs_close(file);
+    if (file && vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
+        result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
     }
     return result;
 }

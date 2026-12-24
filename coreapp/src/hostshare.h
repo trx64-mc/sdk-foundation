@@ -7,7 +7,6 @@
 
 #include <strings.h>
 
-#define HOSTSHARE_CFG_PATH "/Flash/trx/host.cfg"   // the host's settings (hostcfg.h HOSTCFG_DIR / HOSTCFG_FILE)
 #define HOSTSHARE_CFG_MAX  8192                    // hostcfg.h HOSTCFG_MAX: the whole file
 #define HOSTSHARE_VALUES   4
 

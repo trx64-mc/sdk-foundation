@@ -1,5 +1,6 @@
 // The WiFi page's actions and modals as the core runs them (host_core_flow_wifi.h). The text of every note, title and key line is the old hostui.cc's, word for word.
 #include "host_core_flow_wifi.h"
+#include "host_core_nd.h"
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
 #include "host_core.h"
@@ -12,6 +13,7 @@ namespace {
 
 const char *const keys_aps = "UP/DOWN   RETURN connect   R rescan   M manual   D disconnect   F forget   <- close";
 const char *const keys_choice = "UP/DOWN select    RETURN choose    <- cancels";
+const char *const keys_entry_next = "RETURN next    <- cancels    LEFT/RIGHT HOME END move    INS blank";
 const char *const keys_entry_save = "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank";
 
 char wf_op[72];                                  // what the last action was ("Connecting to Home"): the driver only says busy and ok / not ok
@@ -176,14 +178,18 @@ private:
 struct ChooseSub {
     const HcWifiEnv *e;
     const char *title, *sub;
+    const char *const *names;       // T352: the list that is picked from (null: the authentication names)
+    int cnt;
     int sel, open_key, result;
-    void begin(const HcWifiEnv &env, const char *t, const char *s, int sl, int ok)
+    void begin(const HcWifiEnv &env, const char *t, const char *s, int sl, int ok, const char *const *nm = 0, int n = WIFI_AUTH_N)
     {
         e = &env;
         title = t;
         sub = s;
         sel = sl;
         open_key = ok;
+        names = nm;
+        cnt = n;
         result = -2;
         pc = 0;
     }
@@ -193,8 +199,8 @@ struct ChooseSub {
         case 0:
             rows = e->pick_rows(e->ctx);
             first = 0;
-            listwin_fix(sel, WIFI_AUTH_N, rows, &first);
-            hc_wifi_auth_pick(&g_pick, title, sub, sel, first);
+            listwin_fix(sel, cnt, rows, &first);
+            hc_choice_pick(&g_pick, title, sub, names ? names : wifi_auth_names, cnt, sel, first);
             e->draw_pick(e->ctx, g_pick, true);
             t0 = now(*e);
             result = -2;
@@ -205,17 +211,17 @@ struct ChooseSub {
                 }
                 if (k == KEY_UP && sel > 0) {
                     sel--;
-                } else if (k == KEY_DOWN && sel + 1 < WIFI_AUTH_N) {
+                } else if (k == KEY_DOWN && sel + 1 < cnt) {
                     sel++;
                 } else if (listwin_key(k)) {                           // T296: the default list keys
-                    listwin_page(&sel, &first, WIFI_AUTH_N, rows, listwin_key(k));
+                    listwin_page(&sel, &first, cnt, rows, listwin_key(k));
                 } else if (k == KEY_RETURN) {
                     result = sel;
                 } else if (k == KEY_ESCAPE || k == KEY_BREAK) {
                     result = -1;
                 }
-                listwin_fix(sel, WIFI_AUTH_N, rows, &first);
-                hc_wifi_auth_pick(&g_pick, title, sub, sel, first);
+                listwin_fix(sel, cnt, rows, &first);
+                hc_choice_pick(&g_pick, title, sub, names ? names : wifi_auth_names, cnt, sel, first);
                 e->draw_pick(e->ctx, g_pick, false);
             }
             e->pick_end(e->ctx);
@@ -619,18 +625,21 @@ void hc_wifi_aps_pick(HcWifiPick *p, const WifiNetAp *aps, int n, int sel, int f
     p->keys = keys_aps;
 }
 
-void hc_wifi_auth_pick(HcWifiPick *p, const char *title, const char *sub, int sel, int first)
+void hc_wifi_auth_pick(HcWifiPick *p, const char *title, const char *sub, int sel, int first) { hc_choice_pick(p, title, sub, wifi_auth_names, WIFI_AUTH_N, sel, first); }
+
+// T352: a list of names to choose from, the authentication pick's page
+void hc_choice_pick(HcWifiPick *p, const char *title, const char *sub, const char *const *names, int n, int sel, int first)
 {
-    for (int i = 0; i < WIFI_AUTH_N; i++) {
+    for (int i = 0; i < n && i < HCW_PICK_MAX; i++) {
         HcWifiItem &it = p->item[i];
-        snprintf(it.a, sizeof(it.a), "%s", wifi_auth_names[i]);
+        snprintf(it.a, sizeof(it.a), "%s", names[i]);
         it.b[0] = it.c[0] = 0;
         it.ctone = HCT_INK;
     }
     snprintf(p->title, sizeof(p->title), "%s", title);
     snprintf(p->sub, sizeof(p->sub), "%s", sub);
     p->subtone = HCT_MUTED;
-    p->n = WIFI_AUTH_N;
+    p->n = n;
     p->sel = sel;
     p->first = first;
     p->msg[0] = 0;
@@ -688,6 +697,112 @@ private:
     char title[96], sub[140], buf[LE_MAX + 1];
 };
 }  // namespace
+
+// T352: the network drive's form, a page after the other. A page cancelled (<-) ends the whole form: nothing is saved.
+namespace {
+const char *const nd_kinds[] = { "NFS export", "SMB share" };
+const char *const nd_access[] = { "Read only", "Read and write" };
+const char *const nd_start[] = { "No", "Yes" };
+const char *const nd_pw[] = { "Keep the password", "Type a new password", "No password" };
+
+const char *check_nd_name(const char *t) { return blank_text(t) || strchr(t, '/') || strchr(t, '\\') ? "No slash, please." : 0; }
+const char *check_nd_need(const char *t) { return blank_text(t) ? "This is needed." : 0; }
+
+enum { NF_NAME, NF_KIND, NF_SERVER, NF_PATH, NF_USER, NF_PWMODE, NF_PW, NF_ACCESS, NF_START, NF_N };
+
+class NdJob : public HcJob {
+public:
+    NdJob(const HcWifiEnv &en, const HcNdForm &st, bool add, int okey, void (*d)(void *, const HcNdForm &), void *c)
+        : HcJob(*en.base), e(en), f(st), adding(add), open_key(okey), done(d), dctx(c), pwtype(1)
+    {
+        kind = 8;
+    }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        for (idx = adding ? 0 : 1; idx < NF_N; idx++) {
+            if (f.row.type != HCND_SMB && idx >= NF_USER && idx <= NF_PW) {                  // NFS has no login here
+                f.row.user[0] = 0;
+                f.pw_mode = HCND_PW_NONE;
+                continue;
+            }
+            if ((idx == NF_PWMODE && (adding || !f.row.has_password)) || (idx == NF_PW && pwtype != 1)) {
+                continue;
+            }
+            setup();
+            if (entry()) {
+                HJ_SUB(esub);
+                ok_page = esub.saved;
+            } else {
+                HJ_SUB(csub);
+                ok_page = csub.result >= 0;
+            }
+            if (!ok_page) {
+                wipe(f.password, sizeof(f.password));
+                return finish(false);
+            }
+            take();
+        }
+        if (done) {
+            done(dctx, f);
+        }
+        wipe(f.password, sizeof(f.password));
+        return finish(true);
+        HJ_END();
+    }
+
+private:
+    bool entry() const { return idx == NF_NAME || idx == NF_SERVER || idx == NF_PATH || idx == NF_USER || idx == NF_PW; }
+    void setup()
+    {
+        static const char *const title[NF_N] = { "name", "kind", "server", "folder", "user", "password", "password", "access", "connect at start" };
+        char *t = tbuf;
+        snprintf(tbuf, sizeof(tbuf), "Network drive: %s", title[idx]);
+        const bool smb = f.row.type == HCND_SMB;
+        switch (idx) {
+        case NF_NAME:   esub.begin(e, t, "Like NAS", f.row.name, 23, false, "", keys_entry_next, open_key, check_nd_name); break;
+        case NF_SERVER: esub.begin(e, t, "Name or address of the server", f.row.server, 63, false, "", keys_entry_next, 0, check_nd_need); break;
+        case NF_PATH:   esub.begin(e, t, smb ? "The share, like Games" : "The export, like /volume1/roms", f.row.path, 127, false, "", keys_entry_next, 0, check_nd_need); break;
+        case NF_USER:   esub.begin(e, t, "Empty: guest", f.row.user, 47, false, "", keys_entry_next, 0, 0); break;
+        case NF_PW:     f.password[0] = 0; esub.begin(e, t, "Shown as *", f.password, 47, true, "", keys_entry_next, 0, 0); break;
+        case NF_KIND:   csub.begin(e, t, f.row.name, smb ? 1 : 0, 0, nd_kinds, 2); break;
+        case NF_PWMODE: csub.begin(e, t, f.row.name, 0, 0, nd_pw, 3); break;
+        case NF_ACCESS: csub.begin(e, t, f.row.name, f.row.read_only ? 0 : 1, 0, nd_access, 2); break;
+        default:        csub.begin(e, t, f.row.name, f.row.connect_at_start ? 1 : 0, 0, nd_start, 2); break;
+        }
+    }
+    void take()
+    {
+        const int r = csub.result;
+        switch (idx) {
+        case NF_KIND:   f.row.type = r == 1 ? HCND_SMB : HCND_NFS; break;
+        case NF_USER:   pwtype = 1; f.pw_mode = HCND_PW_NEW; break;
+        case NF_PWMODE: pwtype = r; f.pw_mode = r == 0 ? HCND_PW_KEEP : r == 2 ? HCND_PW_NONE : HCND_PW_NEW; break;
+        case NF_PW:     f.pw_mode = f.password[0] ? HCND_PW_NEW : HCND_PW_NONE; break;
+        case NF_ACCESS: f.row.read_only = r == 0; break;
+        case NF_START:  f.row.connect_at_start = r == 1; break;
+        }
+    }
+
+    const HcWifiEnv &e;
+    HcNdForm f;
+    bool adding, ok_page;
+    int open_key;
+    void (*done)(void *, const HcNdForm &);
+    void *dctx;
+    EntrySub esub;
+    ChooseSub csub;
+    int pwtype, idx;
+    char tbuf[40];
+};
+}  // namespace
+
+HcJob *hc_netdrive_job(const HcWifiEnv &env, const HcNdForm &start, bool adding, int open_key, void (*done)(void *ctx, const HcNdForm &f), void *ctx)
+{
+    return new NdJob(env, start, adding, open_key, done, ctx);
+}
 
 HcJob *hc_text_entry_job(const HcWifiEnv &e, const char *title, const char *sub, const char *start, int max, int open_key, void (*done)(void *ctx, const char *text), void *ctx)
 {

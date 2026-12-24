@@ -2,10 +2,13 @@
 // WiFi page's value lines, moved with its texts unchanged; what stayed in hostui.cc is the drawing.
 #include <ctype.h>
 #include "host_core_rows.h"
+#include "setloc.h"
 #include "host_core_cfgov.h"
+#include "host_core_brread.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow_fileops.h"
 #include "host_core_flow_wifi.h"
+#include "host_core_nd.h"
 #include "hostdecl.h"
 #include "hostvideo.h"
 #include "flashlock.h"
@@ -32,6 +35,8 @@
 #ifndef HOSTAPP_FLASH_LOCK
 #define HOSTAPP_FLASH_LOCK 0
 #endif
+
+static void br_ops_init(void);
 
 namespace {
 
@@ -68,6 +73,7 @@ void hc_rows_init(const HcRowsPlatform *p)
     if (p) {
         g_pl = *p;
     }
+    br_ops_init();
 }
 void hc_rows_set_compact(bool compact) { g_compact = compact; }
 
@@ -233,7 +239,9 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t)
 {
     snprintf(t->sub, sizeof(t->sub), "%s", total ? "Pick a core." : "");      // UX review 0.3.5: with no entry there is nothing to pick
     t->hint_on = total == 0;
-    snprintf(t->hint, sizeof(t->hint), "%s", HC_NO_CORES_HINT);
+    // T358 D13, S8: the boot menu is on a card or stick that is not there (or two media answer to its serial number): that is what the empty page says, not "No cores yet"
+    const char *gone = setloc_menu_text('\n');
+    snprintf(t->hint, sizeof(t->hint), "%s", gone[0] ? gone : HC_NO_CORES_HINT);
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
 }
 
@@ -286,7 +294,7 @@ void hc_edit_texts(int first, HcEditTexts *t)
     } else {
         snprintf(t->autol, sizeof(t->autol), "Auto: (none)");
     }
-    snprintf(t->menu, sizeof(t->menu), "Menu: %s", BOOTCFG_PATH);
+    snprintf(t->menu, sizeof(t->menu), "Menu: on the flash disk");
     hc_pos_text(t->pos, sizeof(t->pos), first, cfg.n, hc_nav_edit_rows());
 }
 
@@ -300,8 +308,6 @@ bool hc_browse_sel_file(char *path, int n)
     join(path, n, v.bpath, v.bl[v.bsel].name);
     return true;
 }
-
-static bool sel_apponly(const char *path);
 
 // T111 Q1: the File Browser lists every file; only the types the boot menu takes (.cor, .cfw, a large .cor) can be added or started.
 bool hc_browse_sel_bundle(char *path, int n)
@@ -396,6 +402,7 @@ const char *hc_menu_foot(void)
     return hc_foot_page(buf, sizeof(buf), base, HCX_MENU);
 }
 
+static bool media_is_medium(void);
 static const char *browse_foot_base(void)
 {
     const HcNav &v = hc_nav();
@@ -410,10 +417,19 @@ static const char *browse_foot_base(void)
         return hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
     }
     if (hc_browse_at_media()) {
-        return hc_foot(HCF_BR_MEDIA);
+        return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
     }
     if (hc_browse_sel_bundle(path, sizeof(path))) {
-        return cfw_is_name(path) ? hc_foot(sel_apponly(path) ? HCF_BR_PATCH : HCF_BR_CFW) : (hc_is_backup_cor(path) ? hc_foot(HCF_BR_BACKUP) : hc_foot(hc_cfgov_count(path) > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN));
+        // T348 D2: the foot knows what has been read (hc_brread_*); until the keys have rested it is the plain one, and no file is opened to choose it
+        if (cfw_is_name(path)) {
+            const HcBrManifest *m = hc_brread_manifest(path, v.gen);
+            return hc_foot(m && m->apponly ? HCF_BR_PATCH : HCF_BR_CFW);
+        }
+        int nc = 0;
+        if (hc_brread_backup(path, v.gen) == 1) {
+            return hc_foot(HCF_BR_BACKUP);
+        }
+        return hc_foot(hc_brread_configs(path, &nc) && nc > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN);
     }
     if (v.bsel >= 0 && v.bsel < v.bn && v.bl[v.bsel].dir) {
         return strcmp(v.bl[v.bsel].name, "..") ? hc_foot(HCF_BR_DIR) : hc_foot(HCF_BR_PLAIN);
@@ -436,79 +452,157 @@ const char *hc_browse_foot(void)
     return hc_foot_page(buf, sizeof(buf), base, HCX_BROWSE);
 }
 
-// the panel's probe cache: keyed by the row and the generation of the list
+// ---- what the browser reads about the selected file (T348 D2: host_core_brread.h keeps it per file and says when it is read) --------------------------------------
 namespace {
-CorInfo g_bci;
-int g_bci_for = -2;
-uint32_t g_bci_gen;
-int g_bci_res;
-CfwInfo g_bcw;
-int g_bcw_res;
-bool g_bcw_apponly;                                              // the .cfw/.ue2 holds an application and no bitstream (T292 P2)
-int g_bcw_origin;
-char g_bcw_mver[24];                                  // T254: a large .cor's manifest version, "" for a .cfw/.ue2
 MediaInfo g_mi;
 int g_mi_for = -2;
 uint32_t g_mi_gen;
 
-bool bci_valid(void) { return g_bci_for == hc_nav().bsel && g_bci_gen == hc_nav().gen; }
 bool mi_valid(void) { return g_mi_for == hc_nav().bsel && g_mi_gen == hc_nav().gen; }
+}                                                                    // namespace (media_is_medium is file-local, declared above the foot)
+
+static bool media_is_medium(void)
+{
+    const HcNav &v = hc_nav();
+    if (v.bsel < 0 || v.bsel >= v.bn) {
+        return true;
+    }
+    if (!mi_valid()) {
+        media_info(v.bl[v.bsel].name, &g_mi);
+        g_mi_for = v.bsel;
+        g_mi_gen = v.gen;
+    }
+    return g_mi.found;
+}
+
+namespace {
+
+HcBrManifest g_empty_m;                                          // what an accessor says before any probe: nothing read
+const HcBrManifest *g_last_m = &g_empty_m;                       // the manifest hc_browse_probe handed out last (an action's own read)
 }  // namespace
 
-const CorInfo &hc_browse_ci(void) { return g_bci; }
-int hc_browse_ci_res(void) { return g_bci_res; }
-const CfwInfo &hc_browse_cw(void) { return g_bcw; }
-int hc_browse_cw_res(void) { return g_bcw_res; }
+const CorInfo &hc_browse_ci(void) { return g_last_m->ci; }
+int hc_browse_ci_res(void) { return g_last_m->ci_res; }
+const CfwInfo &hc_browse_cw(void) { return g_last_m->cw; }
+int hc_browse_cw_res(void) { return g_last_m->cw_res; }
 
 // T115: the manifest of a .cfw: what the parser found
-static void probe_full(const char *path)
+static bool probe_full(const char *path, HcBrManifest *m)
 {
-    if (bci_valid()) {
-        return;
-    }
     CorSource *s = open_src(path);
-    g_bci_res = COR_ERR_IO;                                            // this row is no .cor: the .cor reading of the last row does not stay valid for it
-    g_bcw_res = s ? cfw_probe(*s, cfw_host_idcode(), g_bcw) : CFW_ERR_IO;
-    g_bcw_apponly = g_bcw_res == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, g_bcw) == CFW_OK;       // T292 P2: an application only: P makes a patch of it
-    g_bcw_origin = COR_ORIGIN_TRX;
-    g_bcw_mver[0] = 0;
-    if (s && g_bcw_res == CFW_OK && g_bcw.from_cor) {                 // T137 D1: who made this .cor
+    m->ci_res = COR_ERR_IO;                                            // this file is no .cor
+    m->cw_res = s ? cfw_probe(*s, cfw_host_idcode(), m->cw) : CFW_ERR_IO;
+    m->apponly = m->cw_res == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, m->cw) == CFW_OK;       // T292 P2: an application only: P makes a patch of it
+    m->origin = COR_ORIGIN_TRX;
+    m->mver[0] = 0;
+    if (s && m->cw_res == CFW_OK && m->cw.from_cor) {                 // T137 D1: who made this .cor
         static CorInfo oc;
         if (cor_probe(*s, oc) == COR_ERR_LARGE) {
-            g_bcw_origin = oc.origin;
-            snprintf(g_bcw_mver, sizeof(g_bcw_mver), "%s", oc.version);
+            m->origin = oc.origin;
+            snprintf(m->mver, sizeof(m->mver), "%s", oc.version);
         }
     }
     // T254: a foreign firmware names itself: a .cfw/.ue2, and a packaged one whose manifest still says its bitstream's date ("bit <date>",
     // packaged before T254). One packaged since carries the name and version in its manifest.
-    if (s && g_bcw_res == CFW_OK && (cfw_is_name(path) || (g_bcw_origin == COR_ORIGIN_FOREIGN && !strncmp(g_bcw_mver, "bit ", 4)))) {
-        cfw_read_self(*s, g_bcw);
+    if (s && m->cw_res == CFW_OK && (cfw_is_name(path) || (m->origin == COR_ORIGIN_FOREIGN && !strncmp(m->mver, "bit ", 4)))) {
+        cfw_read_self(*s, m->cw);
     }
     delete s;
-    g_bci_for = hc_nav().bsel;
-    g_bci_gen = hc_nav().gen;
+    return m->cw_res != CFW_ERR_IO;                                    // no file, or an I/O error: not a result
 }
 
-static void probe_cor(const char *path)
+static bool probe_cor(const char *path, HcBrManifest *m)
 {
-    if (bci_valid()) {
-        return;
-    }
     CorSource *s = open_src(path);
-    g_bcw_res = CFW_ERR_IO;
-    g_bcw_apponly = false;
-    g_bci_res = s ? cor_probe(*s, g_bci) : COR_ERR_IO;
+    m->cw_res = CFW_ERR_IO;
+    m->apponly = false;
+    m->ci_res = s ? cor_probe(*s, m->ci) : COR_ERR_IO;
     delete s;
-    g_bci_for = hc_nav().bsel;
-    g_bci_gen = hc_nav().gen;
+    return m->ci_res != COR_ERR_IO;
 }
 
-static bool sel_apponly(const char *path)
+// T152: a .txu's panel text after its size line: the header read (a few bytes), no part is read. Lower-case hex by hand (the firmware's printf prints the padded forms in capitals).
+static bool txu_text(const char *path, char *out, int n)
 {
-    probe_full(path);
-    return g_bcw_apponly;
+    CorSource *fs = open_src(path);
+    static TxuInfo ti;
+    txu_result_t r = fs ? txu_probe(*fs, &ti) : TXU_ERR_IO;
+    delete fs;
+    if (r != TXU_OK) {
+        snprintf(out, n, "Not a usable update: %s.", txu_result_str(r));
+        return r != TXU_ERR_IO;                                       // an I/O error is no result (the text stays for an action's own read)
+    }
+    const char *what = ti.host() && ti.app() ? "host and host app" : (ti.host() ? "host" : "host app");
+    snprintf(out, n, "MultiCore update %s: %s.\nPress U to install it.", ti.version, what);
+    return true;
 }
 
+// The reads of host_core_brread.h, on the board's file layer.
+static bool br_stat(const char *path, uint32_t *size, uint32_t *mtime)
+{
+    StartFs *fs = hc_fs();
+    FileStat st;
+    if (!fs || !fs->stat(path, &st)) {
+        return false;
+    }
+    *size = st.size;
+    *mtime = st.mtime;
+    return true;
+}
+
+static bool br_probe(const char *path, HcBrManifest *m)
+{
+    if (txu_is_name(path)) {
+        return txu_text(path, m->text, sizeof(m->text));
+    }
+    m->full = hc_is_full(path);
+    return m->full ? probe_full(path, m) : probe_cor(path, m);
+}
+
+// 1 a backup of this board, 0 not, -1 the file could not be read.
+static int br_backup(const char *path)
+{
+    size_t l = strlen(path);
+    if (l < 4 || strcasecmp(path + l - 4, ".cor")) {
+        return 0;
+    }
+    static CorInfo ci;
+    CorSource *s = open_src(path);
+    if (!s) {
+        return -1;
+    }
+    const cor_result_t r = cor_probe(*s, ci);
+    delete s;
+    return r == COR_ERR_IO ? -1 : (r == COR_ERR_LARGE && ci.origin == COR_ORIGIN_BACKUP ? 1 : 0);
+}
+
+static void br_ops_init(void)
+{
+    static const HcBrReadOps ops = { br_stat, br_probe, br_backup, hc_cfgov_count, hc_cfgov_peek };
+    hc_brread_init(&ops);
+}
+
+// The reads of the selected file that are due when the keys have rested, one step per call (T348 D2). True: something was read, the panel and the foot are drawn again.
+bool hc_browse_settle(void)
+{
+    const HcNav &v = hc_nav();
+    char path[200];
+    if (v.view != HCV_BROWSE || v.br_mode == HCB_INSPECT || hc_browse_at_media() || hc_fo_replace_pending() || v.bsel < 0 || v.bsel >= v.bn || v.bl[v.bsel].dir) {
+        return false;
+    }
+    join(path, sizeof(path), v.bpath, v.bl[v.bsel].name);
+    int want = 0;
+    if (txu_is_name(v.bl[v.bsel].name)) {
+        want = HCBR_MANIFEST;
+    } else if (discover_is_bundle(v.bl[v.bsel].name)) {
+        want = cfw_is_name(path) ? HCBR_MANIFEST : (HCBR_MANIFEST | HCBR_BACKUP | HCBR_CONFIGS);
+    } else {
+        return false;
+    }
+    return hc_brread_step(path, v.gen, want);
+}
+
+// An action's own read of the selection: the panel's probe now, when it has not been read.
 void hc_browse_probe(HcBrowseProbe *p)
 {
     char path[200];
@@ -516,16 +610,12 @@ void hc_browse_probe(HcBrowseProbe *p)
     if (!hc_browse_sel_bundle(path, sizeof(path))) {
         return;
     }
-    p->full = hc_is_full(path);
-    if (p->full) {
-        probe_full(path);
-        p->res = g_bcw_res;
-    } else {
-        probe_cor(path);
-        p->res = g_bci_res;
-    }
-    p->ci = &g_bci;
-    p->cw = &g_bcw;
+    const HcBrManifest *m = hc_brread_need(path, hc_nav().gen);
+    g_last_m = m;
+    p->full = m->full;
+    p->res = m->full ? m->cw_res : m->ci_res;
+    p->ci = &m->ci;
+    p->cw = &m->cw;
     p->probed = true;
 }
 
@@ -551,23 +641,6 @@ int hc_boot_rows_on(const char *name)
     return n;
 }
 
-// T152: the side panel of a .txu in the File Browser: the header read (a few bytes), no part is read. Lower-case hex by hand (the firmware's printf prints the padded forms in capitals).
-static void txu_panel(const char *name, const char *size_text, char *out, int n)
-{
-    char p[200];
-    join(p, sizeof(p), hc_nav().bpath, name);
-    CorSource *fs = open_src(p);
-    static TxuInfo ti;
-    txu_result_t r = fs ? txu_probe(*fs, &ti) : TXU_ERR_IO;
-    delete fs;
-    if (r != TXU_OK) {
-        snprintf(out, n, "%s\nNot a usable update: %s.", size_text, txu_result_str(r));
-        return;
-    }
-    const char *what = ti.host() && ti.app() ? "host and host app" : (ti.host() ? "host" : "host app");
-    snprintf(out, n, "%s\nMultiCore update %s: %s.\nPress U to install it.", size_text, ti.version, what);
-}
-
 // The media level (T111 Q1): what the medium under the selection is, and what the format would do to it.
 static void panel_media(HcPanel *p)
 {
@@ -591,12 +664,27 @@ static void panel_media(HcPanel *p)
     const MediaInfo &m = g_mi;
     char t[96];
     cell(&p->title, v.bl[v.bsel].name, HCT_INK);
+    if (!m.found) {                                                  // T352: a network drive says what it is
+        for (int i = 0; i < hc_nd_count(); i++) {
+            const HcNdRow *r = hc_nd_row(i);
+            if (r && !strcmp(r->name, v.bl[v.bsel].name)) {
+                cell(&p->val[0], "network drive");
+                snprintf(t, sizeof(t), "%s  %s", r->type == HCND_SMB ? "SMB" : "NFS", r->server);
+                cell(&p->val[1], t);
+                cell(&p->val[2], "none");
+                cell(&p->val[3], r->read_only ? "read only" : "read-write");
+                cell(&p->val[4], "never");
+                cell(&p->msg, "RETURN opens it", HCT_MUTED);
+                return;
+            }
+        }
+    }
     if (!m.found || !m.ready) {
         cell(&p->val[0], "");
         cell(&p->val[1], !m.found ? "not a medium" : "no medium");
         cell(&p->val[2], "");
         cell(&p->val[3], "");
-        cell(&p->val[4], m.found && !m.formattable ? "never (internal drive)" : "needs a medium");
+        cell(&p->val[4], m.found && !m.formattable ? "never (internal drive)" : "no medium");
         cell(&p->msg, "RETURN opens it", HCT_MUTED);
         return;
     }
@@ -619,11 +707,11 @@ static void panel_media(HcPanel *p)
     }
 }
 
-static void panel_full(HcPanel *p, const char *path)
+static void panel_full(HcPanel *p, const char *path, const HcBrManifest &bm)
 {
     char t[96];
-    probe_full(path);
-    if (g_bcw_apponly) {
+    const CfwInfo &cw = bm.cw;
+    if (bm.apponly) {
         for (int i = 0; i < 7; i++) {
             p->kv_vis[i] = false;
         }
@@ -631,12 +719,12 @@ static void panel_full(HcPanel *p, const char *path)
         p->err_vis = true;
         cell(&p->title, "An application only, no bitstream", HCT_INK);
         char az[24];
-        ui_size_text(az, sizeof(az), g_bcw.app_len);
+        ui_size_text(az, sizeof(az), cw.app_len);
         snprintf(t, sizeof(t), "A patch for a vendor firmware\n(%s application)\nP writes a .txp for a core of the menu", az);
         cell(&p->err, t, HCT_OK);
         return;
     }
-    bool usable = g_bcw_res == CFW_OK;
+    bool usable = bm.cw_res == CFW_OK;
     for (int i = 0; i < 7; i++) {
         p->kv_vis[i] = usable && i < 6;                          // T284: six rows (there is no contract row any more)
     }
@@ -644,17 +732,17 @@ static void panel_full(HcPanel *p, const char *path)
     p->err_vis = !usable;
     if (!usable) {
         cell(&p->title, "Not a usable firmware image", HCT_BAD);
-        cell(&p->err, cfw_result_str((cfw_result_t)g_bcw_res), HCT_MUTED);
+        cell(&p->err, cfw_result_str((cfw_result_t)bm.cw_res), HCT_MUTED);
         return;
     }
-    cell(&p->title, cfw_title(g_bcw), HCT_INK);
+    cell(&p->title, cfw_title(cw), HCT_INK);
     // The Version row holds a version: what a foreign firmware gives itself (T254), else the manifest version of a .cor (a large core of ours: the one the boot menu shows,
     // host_core.cc large_version), unless that is its bitstream's date (packaged before T254) or "unknown". A .cfw/.ue2 that names none says so; a packaged or backup
     // origin is added after it.
     p->keys_mode = 2;
-    const bool mver_ok = g_bcw_mver[0] && strncmp(g_bcw_mver, "bit ", 4) && strcmp(g_bcw_mver, "unknown");
-    const char *ver = g_bcw.self_ver[0] ? g_bcw.self_ver : (mver_ok ? g_bcw_mver : "");
-    const char *kind = g_bcw_origin == COR_ORIGIN_FOREIGN ? "packaged firmware" : (g_bcw_origin == COR_ORIGIN_BACKUP ? "backup of this board" : "");
+    const bool mver_ok = bm.mver[0] && strncmp(bm.mver, "bit ", 4) && strcmp(bm.mver, "unknown");
+    const char *ver = cw.self_ver[0] ? cw.self_ver : (mver_ok ? bm.mver : "");
+    const char *kind = bm.origin == COR_ORIGIN_FOREIGN ? "packaged firmware" : (bm.origin == COR_ORIGIN_BACKUP ? "backup of this board" : "");
     if (ver[0] && kind[0]) {
         snprintf(t, sizeof(t), "%s, %s", ver, kind);
         cell(&p->val[0], t);
@@ -666,12 +754,12 @@ static void panel_full(HcPanel *p, const char *path)
     } else {
         cell(&p->val[0], "not stated");
     }
-    cell(&p->val[1], g_bcw.part);
-    snprintf(t, sizeof(t), "%u B bitstream", (unsigned)g_bcw.bit_len);
+    cell(&p->val[1], cw.part);
+    snprintf(t, sizeof(t), "%u B bitstream", (unsigned)cw.bit_len);
     cell(&p->val[2], t);
-    snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bcw.app_len, (unsigned)g_bcw.app_load);
+    snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)cw.app_len, (unsigned)cw.app_load);
     cell(&p->val[3], t);
-    cell(&p->val[4], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
+    cell(&p->val[4], cw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
     int m = hc_in_menu(path);
     cell(&p->val[5], m >= 0 ? "in the boot menu" : "not in the menu");
     if (cfw_is_name(path)) {                                      // T137: a .cfw/.ue2 can be made into a .cor
@@ -708,8 +796,15 @@ void hc_browse_panel(HcPanel *p)
         if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir) {
             char sz[24], t[200];
             ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
-            if (txu_is_name(v.bl[v.bsel].name)) {                   // T152: a MultiCore update says what it is and how it is installed
-                txu_panel(v.bl[v.bsel].name, sz, t, sizeof(t));
+            if (txu_is_name(v.bl[v.bsel].name)) {                   // T152: a MultiCore update says what it is and how it is installed (read when the keys have rested, T348 D2: the size till then)
+                char tp[200];
+                join(tp, sizeof(tp), v.bpath, v.bl[v.bsel].name);
+                const HcBrManifest *m = hc_brread_manifest(tp, v.gen);
+                if (m) {
+                    snprintf(t, sizeof(t), "%s\n%s", sz, m->text);
+                } else {
+                    snprintf(t, sizeof(t), "%s", sz);
+                }
             } else if (hc_txp_name(v.bl[v.bsel].name)) {                 // T271 D12
                 snprintf(t, sizeof(t), "%s\nApp patch. P registers it: every core it fits then offers it in its Config menu.", sz);
             } else if (hc_is_zip_name(v.bl[v.bsel].name)) {
@@ -725,24 +820,33 @@ void hc_browse_panel(HcPanel *p)
         }
         return;
     }
-    if (hc_is_full(path)) {
-        panel_full(p, path);
+    const HcBrManifest *bm = hc_brread_manifest(path, v.gen);
+    if (!bm) {                                          // T348 D2: not read yet (a move reads nothing): the name and the size from the folder
+        char sz[24];
+        p->msg_vis = false;
+        p->err_vis = true;
+        ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
+        cell(&p->title, v.bl[v.bsel].name, HCT_INK);
+        cell(&p->err, sz, HCT_MUTED);
         return;
     }
-    probe_cor(path);
+    if (bm->full) {
+        panel_full(p, path, *bm);
+        return;
+    }
     // T284 S3: a partial core of 0.3.x names itself and says why it is refused; adding and starting refuse it
     for (int i = 0; i < 7; i++) {
         p->kv_vis[i] = false;
     }
     p->msg_vis = false;
     p->err_vis = true;
-    if (g_bci_res == COR_ERR_PARTIAL) {
-        cell(&p->title, g_bci.name, HCT_INK);
+    if (bm->ci_res == COR_ERR_PARTIAL) {
+        cell(&p->title, bm->ci.name, HCT_INK);
         cell(&p->err, cor_result_str(COR_ERR_PARTIAL), HCT_WARN);
         return;
     }
     cell(&p->title, "Not a usable bundle", HCT_BAD);
-    cell(&p->err, cor_result_str((cor_result_t)g_bci_res), HCT_MUTED);
+    cell(&p->err, cor_result_str((cor_result_t)bm->ci_res), HCT_MUTED);
 }
 
 // ---- the network page and the WiFi page ------------------------------------------------------------------------------------------------------------
@@ -913,15 +1017,16 @@ void hc_wifi_texts(HcWifiTexts *t)
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source" };
-    static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_COUNT - SK_SRC0 == HC_REG_SRC_MAX, "one id per kind; a row per source");
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
+    static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
 const char *hc_set_name(int kind) { return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", hc_set_id(kind)) : ""; }
 
 // T328 D4: F8's tabs. A row is on one tab (D2, D10, D11); the divider separates the options above it from the actions below it (D5, D11).
-static const char *const SET_TAB_TITLE[HC_SET_TABS] = { "Host menu", "Network", "Flash", "Registries" };
+static const char *const SET_TAB_TITLE[HC_SET_TABS] = { "Host menu", "Network", "Flash", "Registries", "Network drives" };
 
 int hc_set_kinds_of_tab(int tab, int *k)
 {
@@ -967,6 +1072,12 @@ int hc_set_kinds_of_tab(int tab, int *k)
         }
         k[n++] = SK_REGADD;
         break;
+    case 4:                                      // T352: the network drives, one row each, then the row that adds one
+        for (int i = 0; i < hc_nd_count() && i < HC_ND_MAX; i++) {
+            k[n++] = SK_ND0 + i;
+        }
+        k[n++] = SK_NDADD;
+        break;
     }
     return n;
 }
@@ -1010,6 +1121,9 @@ int hc_set_foot(void)
     if (hc_nav().stab == 3) {
         return HCF_SET_REG;                                    // T328 D14: tab 4 names A and DEL
     }
+    if (hc_nav().stab == 4) {
+        return HCF_SET_ND;                                     // T352: tab 5 names A, DEL and T
+    }
     if (hc_nav().stab == 2) {                                  // T327 S7 (UX review 2026-12-18): an action row says RETURN run, a running job only <- stops
         if (hc_fh_busy()) {
             return hc_fh_stoppable() ? HCF_SET_JOB : HCF_SET_WRITE;
@@ -1023,8 +1137,9 @@ int hc_set_foot(void)
     return HCF_SET_TAB;
 }
 
-char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD ? 'A' : 0; }   // T328 D14: A adds a registry
-const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? SET_TAB_TITLE[tab] : ""; }
+char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD || kind == SK_NDADD ? 'A' : 0; }   // T328 D14: A adds a registry; T352: or a network drive
+// T352: the fifth tab does not fit the strip of the compact canvas (480p, 576p: 720 wide) with its whole name; there it is "Drives" (the tabs also take less room round them, trx_tabstrip_build)
+const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? (tab == 4 && g_compact ? "Drives" : SET_TAB_TITLE[tab]) : ""; }
 bool hc_set_tab_has_data(int tab) { return tab == 1 || tab == 2; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
@@ -1142,7 +1257,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_APPSLOT:
         name = hc_set_name(SK_APPSLOT);
         snprintf(v, sizeof(v), "%u clusters (%u KiB)", (unsigned)hc_fh_app_slot(), (unsigned)hc_fh_app_slot() * 4);
-        help = "The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
+        help = "The room of the application slot in " SETLOC_FLASH_TRX ": a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
         break;
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
@@ -1179,8 +1294,23 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_REGADD);
         help = "RETURN or A opens the entry field: type the URL of a registry repository on GitHub. F5 Download lists its cores beside the official ones.";
         break;
+    case SK_NDADD:
+        name = hc_set_name(SK_NDADD);
+        help = "RETURN or A adds a network drive: an NFS export or an SMB share.";
+        break;
     default:
-        if (kind >= SK_SRC0 && kind < SK_COUNT) {
+        if (kind >= SK_ND0 && kind < SK_COUNT) {
+            static char nd_help[256];
+            const HcNdRow *r = hc_nd_row(kind - SK_ND0);
+            if (r) {
+                name = r->name;
+                hc_nd_value(*r, v, sizeof(v));
+                hc_nd_help(*r, nd_help, sizeof(nd_help));
+                help = nd_help;
+            }
+            break;
+        }
+        if (kind >= SK_SRC0 && kind < SK_SRCEND) {
             static char src_help[320];
             const int i = kind - SK_SRC0;
             name = hc_reg_name(i);
@@ -1209,7 +1339,8 @@ const char *hc_set_key_name(int kind)
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
                                      "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp",
-                                     "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source" };
+                                     "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
+                                     "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

@@ -4,6 +4,8 @@
 #include "host_core_flow_util.h"
 #include "fileops.h"
 #include "fwconvert.h"
+#include "coremaint.h"
+#include "hostfs.h"
 #include "fwknown.h"
 #include "cfw.h"
 #include "mediaui.h"
@@ -128,6 +130,24 @@ private:
 
 #define CV_REFUSE(t, a_, b_) do { state = HCJ_RESULT; cv_refuse_draw(env, t, a_, b_); HJ_WAIT_KEY(k); return finish(false); } while (0)
 
+// T358 D12: the cores folder of the firmware's medium (a new .cor goes into the first of the block's folders); null: the root layout's, fwcv_target's default
+static const char *cv_cores_dir(const char *path)
+{
+    static char cdir[CM_PATH];
+    char med[SETLOC_VOL_MAX], dirs[2][CM_PATH];
+    const char *me = path[0] == '/' ? path + 1 + setloc_volume_len(path + 1) : 0;           // "SD/Part2" is a medium (T358 D15)
+    if (me && *me != '/') { me = 0; }
+    cdir[0] = 0;
+    if (me && me > path + 1 && me - path - 1 < (int)sizeof(med)) {
+        memcpy(med, path + 1, (size_t)(me - path - 1));
+        med[me - path - 1] = 0;
+        if (cm_cores_dirs(*hostfs_cm(), med, dirs) > 0) {
+            snprintf(cdir, sizeof(cdir), "%s", dirs[0]);
+        }
+    }
+    return cdir[0] ? cdir : 0;
+}
+
 bool ConvertJob::run()
 {
     HJ_BEGIN();
@@ -139,7 +159,7 @@ bool ConvertJob::run()
     if (!srcp || cfw_probe(*srcp, cfw_host_idcode(), ci) != CFW_OK) {
         CV_REFUSE(title, srcp ? "The file is not a usable firmware image." : "The file cannot be read.", "");
     }
-    tgt = fwcv_target(path, dst, sizeof(dst));              // not inside a switch: the waits' labels belong to this function's switch
+    tgt = fwcv_target(path, dst, sizeof(dst), cv_cores_dir(path));              // not inside a switch: the waits' labels belong to this function's switch
     if (tgt == FWCT_FLASH) {
         CV_REFUSE(title, "This firmware lies on the internal drive; the .cor is too large for it.", "Copy it to a card or stick with C, then make the .cor there.");
     } else if (tgt == FWCT_LONG) {

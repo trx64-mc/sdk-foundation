@@ -19,6 +19,11 @@
 
 const CoreDesc *const core_table[] = { 0 };
 
+// T354 D16 (T333 D7): what REST and a library hold on keys and joystick lines goes at a reset, once, at the operation (boot.cc), with the REST routes in the image or not. The unit counts the
+// calls of the kernel's release (restinput.cc on the board); the weak stub of board_stubs.cc does nothing.
+static int g_input_released;
+void restinput_release_all(void) { g_input_released++; }
+
 static std::string g_slot[2];
 static int g_holds, g_releases, g_spec_calls;
 static int fx_init(CoreCtx *c, char *, int) { g_holds++; c->io->mode_reset(true); return 0; }
@@ -221,19 +226,28 @@ int main()
         CHECK(r.c.started);
         CHECK(r.closable());
         CHECK_EQ(g_releases, 1);
+        const int in0 = g_input_released;
         CHECK_EQ(r.op("machine.cold_reset", 0, 0), OPE_OK);                             // a reset is allowed now, and releases once more
         CHECK_EQ(g_releases, 2);
+        CHECK_EQ(g_input_released, in0 + 1);                                            // T354 D16: and lets go of the input REST and a library hold, once
         int holds = g_holds;
         CHECK_EQ(r.op("fx.off", 0, 0), OPE_OK);
         CHECK(!r.c.program_loaded);
         CHECK(r.c.started);                                                             // as the NES's eject leaves it: held, not "not started"
         CHECK_EQ(g_holds - holds, 1);
         CHECK(!r.closable());
+        const int in1 = g_input_released;
         CHECK(r.op("machine.cold_reset", 0, 0, msg, sizeof(msg)) != OPE_OK);            // need_program refuses
         CHECK_EQ(g_releases, 2);
+        CHECK_EQ(g_input_released, in1);                                                // a reset that did not run lets go of nothing
         CHECK_EQ(r.run_file("/usb0/b.gb"), OPE_OK);
         CHECK(r.c.program_loaded);
         CHECK_EQ(g_releases, 3);
+        const int in2 = g_input_released;
+        CHECK_EQ(r.op("machine.warm_reset", 0, 0), OPE_OK);                             // the fixture has no warm hook: the warm reset runs the cold one, and lets go once, not twice
+        CHECK_EQ(g_input_released, in2 + 1);
+        CHECK_EQ(g_releases, 4);
+        g_releases--;                                                                   // the count below goes on as before this check
         CHECK_EQ(r.run_file("/usb0/c.gb"), OPE_OK);                                     // another program while one runs: the library's own business, no second start
         CHECK_EQ(g_releases, 3);
         printf("needs_program_hooks: S1 S2 S5 held, started by the mount, held again by the eject, started again\n");

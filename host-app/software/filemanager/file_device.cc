@@ -8,6 +8,7 @@ static FileDevice *device_list;     // T111
 FileDevice :: FileDevice(BlockDevice *b, const char *n, const char *dn) : CachedTreeNode(NULL, n)
 {
     initialized = false;
+    gen = 0;
     display_name = dn;
     blk = b;
     disk = NULL; //new Disk(b, 512);
@@ -68,6 +69,7 @@ void FileDevice :: attach_disk(int block_size)
     }
     disk = new Disk(blk, block_size);
     initialized = false;
+    gen++;
 }
 
 void FileDevice :: detach_disk(void)
@@ -78,6 +80,7 @@ void FileDevice :: detach_disk(void)
     }
     disk = NULL;
     initialized = false;
+    gen++;
 }
     
 bool FileDevice :: is_ready(void)

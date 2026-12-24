@@ -12,6 +12,8 @@
 #include "ctx.h"
 #include "ops.h"
 #include "svc_wb.h"
+#include "wbwhy.h"                      // WbWhy: the kernel names the reason
+#include "wbsvc.h"                      // SvcWbFile, WbLibSvc: what the loader and the group api->wb see
 
 #define WB_BLOCK_SHIFT 13                    // the map of changes has one bit per 8 KiB of image
 #define WB_BLOCKS_MAX  1024                  // 8 MiB of image: EasyFlash 3's window (the others are addressed with 4 MiB)
@@ -21,9 +23,6 @@
 
 // The values of "Save Changed Cartridge" (list off_ask_auto)
 enum { WB_OFF = 0, WB_ASK = 1, WB_AUTO = 2 };
-
-// Why a flush is asked for (the log and the bench say it)
-enum WbWhy { WB_WHY_RESET, WB_WHY_EJECT, WB_WHY_CORE, WB_WHY_POWER, WB_WHY_MENU, WB_WHY_TIMER };
 
 // What the service needs of the platform: hw.cc implements it on FreeRTOS and the TRX interrupt, the bench over a fake.
 class WbPort {
@@ -117,25 +116,10 @@ bool wb_save_path(CoreCtx *c, const char *game_path, char *out, int outlen);
 // At the start of a game: the save file's bytes, up to size. The count read, 0 when there is no file (a fresh game) - the core puts them into the machine.
 int wb_raw_load(CoreCtx *c, const char *path, void *buf, uint32_t size);
 
-// A file of a library's writer (svc_wb.h): the base's CoreFile behind a handle; valid during the writer's call.
-struct SvcWbFile {
-    CoreFile *f;
-};
-
 // ---- the service for libraries (T239.3 D51, svc_wb.h): the group api->wb answers through it. The owner is the slot LibLoader::owner_at names (a loaded image's code:
 // that image; a linked library's: the calling task's scope);
 // the medium a library registers is the service's one medium, so the base's own drivers and the libraries exclude each other.
-class WbLibSvc {
-public:
-    virtual ~WbLibSvc() { }
-    virtual int add(int owner, const SvcWbMedium *m) = 0;
-    virtual int remove(int owner) = 0;
-    virtual int write_now(int owner, char *msg, int msglen) = 0;
-    virtual int pending(int owner) = 0;
-    virtual void mark(uint32_t off, uint32_t len) = 0;         // of the library's medium only; callable from the interrupt
-    virtual void mark_aux() = 0;
-    virtual void drop_owner(int owner) = 0;                    // the image goes: Auto writes what is pending, then the medium is dropped
-};
+// (the interface is wbsvc.h)
 WbLibSvc *wb_lib_svc(void);
 
 #endif

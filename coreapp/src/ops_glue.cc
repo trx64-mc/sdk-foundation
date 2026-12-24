@@ -3,16 +3,11 @@
 #include "boot.h"
 #include "netops.h"
 #include "picture.h"
-#include "volume.h"
-#include "tone.h"
 #include "baseset.h"
-#include "hotkeys.h"
 #include "power.h"
 #include "home.h"
 #include "engines.h"
-#include "mediamounts.h"
 #include "settings_ops.h"
-#include "writeback.h"
 #include "pad_api.h"
 #include "libtab.h"
 #include "libfiles.h"
@@ -63,16 +58,15 @@ void ops_register_base(OpRegistry &r)
     r.add_op("app.open", app_open_args, 3, op_app_open);
     boot_register(r);
     engines_register(r);
-    mounts_register(r);
+    libtab_base_ops(r, BS_MOUNTS);                                 // media.persist_apply and the configs (the media block), after the media contributor's
     picture_register(r);
-    volume_register(r);
-    tone_register(r);
+    libtab_base_ops(r, BS_AUDIO);                                  // Volume and Tone (the sound block), after the picture's
     baseset_register(r);
-    hk_register(r);
+    libtab_base_ops(r, BS_KEYS);                                   // hotkeys.apply (the hotkeys block), after the base set's
     power_register(r);                                             // T305: Power cycle and Power off of F8 System, every core has them
     home_register(r);
     settings_register(r);
-    wb_register_ops(r);
+    libtab_base_ops(r, BS_SAVES);                                  // writeback.* (the saves block), after the settings'
     if (const PadApi *p = (const PadApi *)libtab_export(PAD_API_NAME, 1)) {       // the gamepad library's operations and states (pad_api.h); an app linked without it has none
         if (p->size >= sizeof(PadApi)) {
             p->register_ops(r);

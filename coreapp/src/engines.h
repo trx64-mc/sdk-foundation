@@ -2,29 +2,24 @@
 // serves them. A core declares the records (CoreDesc::romset, window_media, sector_media, mouse); nothing here names a core.
 //
 // Operations (registered by the base contributor, so every core can bind them by name):
-//   window.mount(path, slot)   window.eject(slot)        a raw image in a window slot (winslot.h)
-//   sectors.mount(path, unit)  sectors.eject(unit)       an image served sector by sector (sectors.h)
-//   sectors.mount_folder(path, unit)                      a folder as a hard disk (folderhd.h); path is "<folder>/<size in GB>"; state sectors.folder.offer suggests the size
-//   romset.put(data)                                      the chosen member of the ROM set into the window (romset.h)
-//   media.poll                                            the service: the sector mailbox, the dirty log and its flush policy, the mouse
+//   media.poll                                            the service: the sector mailbox, the dirty log and its flush policy (the media block), the mouse, the keys, the picture window
+//   media.flush_for_core                                  the media written back first
+// The window drives (window.mount, window.eject: winslot.h), the sector units (sectors.mount, .eject, .mount_folder, the state sectors.folder.offer: sectors.h) and their state are the media block's (T354 step 2,
+// mediaapi.h); romset.put is the ROM block's.
 // A core's poll descriptor names media.poll as its service_op.
 #ifndef COREAPP_ENGINES_H
 #define COREAPP_ENGINES_H
 
 #include "ctx.h"
-#include "romset.h"
-#include "winslot.h"
-#include "sectors.h"
 #include "mouse_api.h"
-#include "rawkeys.h"
+#include "hkapi.h"
 #include "fbwin.h"
 #include "ledload.h"
-#include "writeback.h"
+#include "wbwhy.h"
+#include "kickstart.h"                   // KS_VER_13, ks_pick: the Kickstart reader (app/loaders), which romset.h gave a library through this header
+#include "romsetspec.h"                 // RomSetSpec, ROMSET_MAX, KS_VER_13: the record of a ROM set; a core library that reached it through this header (it included romset.h) still does
 
 struct Engines {
-    WinState win;
-    SecState sec;
-    RomSetState rs;
     FbWinState fw;
     LedLoad led;
     uint8_t flush_div;

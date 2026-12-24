@@ -13,6 +13,7 @@ provides = [
 needs = [
     "block:large-core-host (every file of it that is identical here; see block.toml reuses)",
     "block:gideon-*",
+    "block:sd-fast",
 ]
 used_by = [
     "host",
@@ -127,7 +128,7 @@ differs_see_variants_of_large_core_host = [
 "bootrom/linker.ld" = "f3c0b33e1f98c3e2148c60d005c6c77fd61c32d87f4e6cf1a233a114415a068c"
 "bootrom/mkpkg.py" = "5f8225457ae7ab9cf64112955dcb3aa0b0324e7a95fed2eae5c14293159bec7a"
 "bootrom/packages.sha256" = "15f8233d40e9332670f1e8238ff8f92c9fdef1411ed829eff35546f1f6fa1ec6"
-"build.tcl" = "fc2725f611792bd4b8c535caf65c676a1bc1cfebb132275e4a7a1b4e2b07b186"
+"build.tcl" = "42169e23dc47cb4ae89db4be5e952b8b90ed0ce9da7f5bd03259aa5612ace5eb"
 "c64u.xdc" = "1e0e1474dfa43df9a3bfd6a87e9bd9b7675c2dc5d0db697f4011ff04ef3c066b"
 "cdce_i2c.v" = "a2da3dc90db2f5e1103eca67e8b1b34a6acd8fcdab183c6c55cafdc30ce852f2"
 "check/trx_constraints.tcl" = "dbfa25a570aa1fa2586e6bb817510763278107926eb9818c2d029604c8063306"

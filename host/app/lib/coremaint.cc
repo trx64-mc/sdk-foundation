@@ -2,6 +2,7 @@
 #include "sha256.h"
 #include "descrec.h"
 #include "hostshare.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -550,6 +551,59 @@ static int lst(CmFs &list, const char *dir, CmEntry *out, int max)
     return n;
 }
 
+namespace {
+// The block's SetIo over any "is this folder there" function: the one question setloc_cores_dirs asks
+class DirsIo : public SetIo {
+public:
+    DirsIo(bool (*there)(void *, const char *), void *ctx) : there_(there), ctx_(ctx) { }
+    int read(const char *, char *, int) override { return -2; }
+    int read_at(const char *, uint32_t, void *, int) override { return -1; }
+    bool write(const char *, const char *, const void *, int) override { return false; }
+    bool exists(const char *path) override { return there_(ctx_, path); }
+    bool remove(const char *) override { return false; }
+private:
+    bool (*there_)(void *, const char *);
+    void *ctx_;
+};
+bool cmfs_dir_there(void *ctx, const char *path)
+{
+    return ((CmFs *)ctx)->dir_exists(path);
+}
+}
+
+int cm_cores_dirs_fn(bool (*there)(void *ctx, const char *dir), void *ctx, const char *medium, char out[2][CM_PATH])
+{
+    DirsIo io(there, ctx);
+    char root[SETLOC_PATH_MAX], d[2][SETLOC_PATH_MAX];
+    snprintf(root, sizeof(root), "/%s", medium);
+    const int n = setloc_cores_dirs(io, root, d);
+    for (int i = 0; i < n; i++) {
+        snprintf(out[i], CM_PATH, "%s", d[i]);
+    }
+    return n;
+}
+
+int cm_cores_dirs(CmFs &list, const char *medium, char out[2][CM_PATH])
+{
+    return cm_cores_dirs_fn(cmfs_dir_there, &list, medium, out);
+}
+
+void cm_cores_path(const char *medium, const char *pre, char *out, int cap)
+{
+    snprintf(out, (size_t)cap, "/%s%s/cores", medium, pre);
+}
+
+void cm_cores_pre(const char *medium, const char *cores, char *pre, int cap)
+{
+    const char *p = cores + 1 + strlen(medium);                    // "/MultiCore/cores", "/TRX64/more/cores" (D16)
+    const size_t l = strlen(p) >= 6 ? strlen(p) - 6 : 0;           // less "/cores"
+    pre[0] = 0;
+    if (l < (size_t)cap) {
+        memcpy(pre, p, l);
+        pre[l] = 0;
+    }
+}
+
 static bool sha_of(FoFs &fs, const char *path, uint8_t out[32])
 {
     static uint8_t buf[2048];
@@ -677,11 +731,11 @@ static void old_roms_dir(CmFs &list, CmReport *rep, const char *dir)
 static int g_step, g_steps;                                // the steps of the phase "Reading cores" (the .cor files of every medium) and the one that is running
 static bool g_stopped;                                     // CmFs::progress asked to end the scan
 
-static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
+static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium, const char *cores)
 {
     (void)fs;
-    char cores[CM_PATH];
-    snprintf(cores, sizeof(cores), "/%s/cores", medium);
+    char pre[SETLOC_FOLDER_MAX];
+    cm_cores_pre(medium, cores, pre, sizeof(pre));
     CmEntry *e = le0;
     int n = lst(list, cores, e, CM_DIR);
     if (n < 0) {
@@ -706,6 +760,7 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
         CmCore &c = rep->core[rep->ncores++];
         memset(&c, 0, sizeof(c));
         snprintf(c.medium, sizeof(c.medium), "%s", medium);
+        snprintf(c.pre, sizeof(c.pre), "%s", pre);
         snprintf(c.file, sizeof(c.file), "%s", e[i].name);
         snprintf(base, sizeof(base), "%s", e[i].name);
         base[strlen(base) - 4] = 0;
@@ -801,22 +856,29 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
         if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
             continue;
         }
-        char cores[CM_PATH];
-        snprintf(cores, sizeof(cores), "/%s/cores", media[i].name);
-        int n = list.list(cores, le0, CM_DIR);
-        for (int k = 0; k < n; k++) {
-            char path[CM_PATH];
-            snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
-            g_steps += !le0[k].dir && ends_with(le0[k].name, ".cor") && !list.core_known(path);   // T319: the .cor files that are read
+        char dirs[2][CM_PATH];
+        const int nd = cm_cores_dirs(list, media[i].name, dirs);
+        for (int d = 0; d < nd; d++) {
+            const char *cores = dirs[d];
+            int n = list.list(cores, le0, CM_DIR);
+            for (int k = 0; k < n; k++) {
+                char path[CM_PATH];
+                snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
+                g_steps += !le0[k].dir && ends_with(le0[k].name, ".cor") && !list.core_known(path);   // T319: the .cor files that are read
+            }
         }
     }
     for (int i = 0; i < nm; i++) {
         if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
             continue;
         }
-        scan_medium(list, fs, rep, media[i].name);
-        if (g_stopped) {
-            return false;
+        char dirs[2][CM_PATH];
+        const int nd = cm_cores_dirs(list, media[i].name, dirs);
+        for (int d = 0; d < nd; d++) {
+            scan_medium(list, fs, rep, media[i].name, dirs[d]);
+            if (g_stopped) {
+                return false;
+            }
         }
         char roms[CM_PATH];
         snprintf(roms, sizeof(roms), "/%s/roms", media[i].name);
@@ -908,56 +970,62 @@ bool cm_rom_list(CmFs &list, CmRomList *out)
             if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
                 continue;
             }
-            char cores[CM_PATH];
-            snprintf(cores, sizeof(cores), "/%s/cores", media[i].name);
-            int n = list.list(cores, le0, CM_DIR);
-            for (int k = 0; k < n; k++) {
-                if (le0[k].dir || !ends_with(le0[k].name, ".cor")) {
-                    continue;
+            char dirs[2][CM_PATH];
+            const int nd = cm_cores_dirs(list, media[i].name, dirs);
+            for (int dd = 0; dd < nd; dd++) {
+                const char *cores = dirs[dd];
+                char pre[SETLOC_FOLDER_MAX];
+                cm_cores_pre(media[i].name, cores, pre, sizeof(pre));
+                int n = list.list(cores, le0, CM_DIR);
+                for (int k = 0; k < n; k++) {
+                    if (le0[k].dir || !ends_with(le0[k].name, ".cor")) {
+                        continue;
+                    }
+                    char path[CM_PATH], base[56];
+                    snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
+                    const bool known_here = list.core_known(path);        // T319: a core the table holds is no step
+                    if (pass == 0) {
+                        total++;
+                        steps += !known_here;
+                        continue;
+                    }
+                    if (out->n >= CM_CORES) {
+                        continue;
+                    }
+                    if (!known_here && list.progress("Reading cores", ++step, steps, le0[k].name)) {
+                        return false;
+                    }
+                    CmRomCore &c = out->core[out->n++];
+                    memset(&c, 0, sizeof(c));
+                    snprintf(c.medium, sizeof(c.medium), "%s", media[i].name);
+                    snprintf(c.pre, sizeof(c.pre), "%s", pre);
+                    snprintf(c.file, sizeof(c.file), "%s", le0[k].name);
+                    snprintf(base, sizeof(base), "%s", le0[k].name);
+                    base[strlen(base) - 4] = 0;
+                    if (!list.core_name(path, c.name, sizeof(c.name))) {
+                        c.name[0] = 0;
+                    }
+                    for (int j = 0; j < n; j++) {
+                        c.folder = c.folder || (le0[j].dir && !strcasecmp(le0[j].name, base));
+                    }
+                    char dir[CM_PATH];
+                    snprintf(dir, sizeof(dir), "%s/%s/roms", cores, base);
+                    int m = c.folder ? list.list(dir, lroms, CM_SUB) : 0;
+                    if (m < 0) {
+                        m = 0;
+                    }
+                    CmRows &rows = g_rows;
+                    int need, have;
+                    if (list.core_roms(path, &rows)) {
+                        c.known = true;
+                        rom_status(rows.req, rows.n, 0, lroms, m, &need, &have, c.missing, sizeof(c.missing), true);
+                    } else {
+                        c.known = table_knows(c.name);
+                        rom_status(cm_reqs, CM_NREQ, c.name, lroms, m, &need, &have, c.missing, sizeof(c.missing), true);
+                    }
+                    c.need = (uint8_t)need;
+                    c.have = (uint8_t)have;
                 }
-                char path[CM_PATH], base[56];
-                snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
-                const bool known_here = list.core_known(path);        // T319: a core the table holds is no step
-                if (pass == 0) {
-                    total++;
-                    steps += !known_here;
-                    continue;
-                }
-                if (out->n >= CM_CORES) {
-                    continue;
-                }
-                if (!known_here && list.progress("Reading cores", ++step, steps, le0[k].name)) {
-                    return false;
-                }
-                CmRomCore &c = out->core[out->n++];
-                memset(&c, 0, sizeof(c));
-                snprintf(c.medium, sizeof(c.medium), "%s", media[i].name);
-                snprintf(c.file, sizeof(c.file), "%s", le0[k].name);
-                snprintf(base, sizeof(base), "%s", le0[k].name);
-                base[strlen(base) - 4] = 0;
-                if (!list.core_name(path, c.name, sizeof(c.name))) {
-                    c.name[0] = 0;
-                }
-                for (int j = 0; j < n; j++) {
-                    c.folder = c.folder || (le0[j].dir && !strcasecmp(le0[j].name, base));
-                }
-                char dir[CM_PATH];
-                snprintf(dir, sizeof(dir), "%s/%s/roms", cores, base);
-                int m = c.folder ? list.list(dir, lroms, CM_SUB) : 0;
-                if (m < 0) {
-                    m = 0;
-                }
-                CmRows &rows = g_rows;
-                int need, have;
-                if (list.core_roms(path, &rows)) {
-                    c.known = true;
-                    rom_status(rows.req, rows.n, 0, lroms, m, &need, &have, c.missing, sizeof(c.missing), true);
-                } else {
-                    c.known = table_knows(c.name);
-                    rom_status(cm_reqs, CM_NREQ, c.name, lroms, m, &need, &have, c.missing, sizeof(c.missing), true);
-                }
-                c.need = (uint8_t)need;
-                c.have = (uint8_t)have;
             }
         }
     }
@@ -1025,7 +1093,7 @@ bool cm_may_delete(FoFs &fs, const char *path)
         return true;
     }
     // the old medium roms folder: /<medium>/roms/...
-    const char *s = path[0] == '/' ? strchr(path + 1, '/') : 0;
+    const char *s = path[0] == '/' ? path + 1 + setloc_volume_len(path + 1) : 0;
     return s && !strncasecmp(s, "/roms/", 6);
 }
 

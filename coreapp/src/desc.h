@@ -424,6 +424,9 @@ struct CoreDesc {
     // frame differs there (the A1200 in NTSC blanks 5 lines fewer: another origin, stream height and largest window). Null: `fbwin` serves both families.
     // Last in the record, so the positional initialisers stay as they are.
     const FbWinSpec *fbwin60;
+    // T354 D16: the core leaves the Ultimate's REST routes out (/v1/machine:, /v1/runners:, /v1/drives, /v1/streams, /v1/configs, /v1/apps, /v1/version): the build does not link the block ultimate_rest
+    // (coreapp/libs/blocks.toml), so the routes answer 404. The flag is the record's; what the image holds is the block's. Last in the record, so the positional initialisers stay as they are.
+    bool no_ultimate_rest;
 };
 
 static inline bool desc_has_capability(const CoreDesc *d, const char *cap)

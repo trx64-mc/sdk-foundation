@@ -10,11 +10,14 @@
 #include "fileops.h"
 #include "configlist.h"
 
-#define HC_TXP_DIR        "/SD/patches"
+#define HC_TXP_DIR        (setloc_sd_sub("patches"))     // on the SD card's volume (T358 D15): "/SD/patches", "/SD/Part2/patches"
+// Is `path` below the patches folder?
+static inline bool hc_txp_under(const char *path) { const char *d = HC_TXP_DIR; return !strncasecmp(path, d, strlen(d)) && path[strlen(d)] == '/'; }
 #define HC_TXP_MAX        16                       // registered patches the host lists
 #define HC_TXP_FILE_MAX   (CONFIG_NAME_MAX - 1)    // a patch's file name: it is the default config "@<file>", so at most 31 characters
-#define HC_TXP_ACK_DIR    "/Flash/trx"             // the host's own folder (D11, D15): the pairs "patch + module version" the person answered yes to (D16)
-#define HC_TXP_ACK_FILE   "txp.cfg"
+#include "setloc.h"
+#define HC_TXP_ACK_DIR    SetPath(SETF_TXP_CFG).dir // the host's own folder (D11, D15): the pairs "patch + module version" the person answered yes to (D16)
+#define HC_TXP_ACK_FILE   setloc_name(SETF_TXP_CFG)
 #define HC_TXP_ROWS       8                        // patch rows one entry's Config overlay lists
 
 struct HcTxp {
@@ -81,7 +84,7 @@ struct HcTxpIo {
     bool (*save)(const char *text, int n);
 };
 void hc_txp_install(const HcTxpIo *io);
-const HcTxpIo *hc_txp_board_io(void);             // the board's (host_core_txp_io.cc): the module through CMD_IDENTIFY, the pair file in /Flash/trx
+const HcTxpIo *hc_txp_board_io(void);             // the board's (host_core_txp_io.cc): the module through CMD_IDENTIFY, the pair file (setloc.h SETF_TXP_CFG)
 
 struct HcEspAsk {
     bool ask;                                       // the question "Boot anyway?" is due

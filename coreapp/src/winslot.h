@@ -10,23 +10,8 @@
 #define COREAPP_WINSLOT_H
 
 #include "ctx.h"
-
-#define WIN_SLOTS_MAX 4
-#define WIN_TRACKS_MAX 160
-
-struct WindowMediaSpec {
-    const char *prefix;                   // "DF": the slot is named DF0, DF1 ... in the messages
-    uint8_t nslots;                       // 1..WIN_SLOTS_MAX
-    uint32_t base, stride;                // slot n starts at DDR2 window offset base + n * stride
-    uint32_t max_image;                   // the largest file that is a disk (901,120 for an ADF)
-    uint16_t mount_reg, mount_step;       // slot n's MOUNT register: mount_reg + n * mount_step (b0 present)
-    uint32_t track_bytes;                 // a log entry names one of these
-    uint16_t ntracks;                     // 1..WIN_TRACKS_MAX
-    uint16_t dlog_status;                 // b0 not empty, b1 overflow (write b1 to clear)
-    uint16_t dlog_track, dlog_drive;      // the head of the log
-    uint16_t dlog_pop;                    // any write moves the head on
-    uint16_t idle_flush_ms, max_dirty_ms; // 1000, 5000
-};
+#include "winrec.h"
+#include "sectors.h"                  // one block: a library that includes one of the two headers has the other, as it had them through engines.h
 
 struct WinSlot {
     CoreFile *file;
@@ -43,6 +28,9 @@ struct WinSlot {
 struct WinState {
     WinSlot slot[WIN_SLOTS_MAX];
 };
+
+// The state of the slots of this run: the block owns it (T354 step 2; it was Engines::win). One object for the application's one core, zero before the first mount, no constructor.
+WinState &win_all(void);
 
 // ---- operations (the base registers them as window.mount / window.eject / media.poll's share) ----
 // Mounts the file at `path` in slot n. 0 or a reason in msg. A mounted slot is ejected first (flushed, then replaced).

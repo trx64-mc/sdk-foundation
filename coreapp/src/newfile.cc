@@ -1,5 +1,6 @@
 #include "newfile.h"
 #include "textcopy.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -43,10 +44,12 @@ int nf_folders(const char *pref, const char *hint, const char **out)
     } else if (pref && pref[0]) {
         out[n++] = pref;
     }
-    static const char *const media[5] = { "/usb0", "/usb1", "/usb2", "/usb3", "/sd" };
-    for (int i = 0; i < 5; i++) {
-        if (n == 0 || strcmp(out[0], media[i]) != 0) {
-            out[n++] = media[i];
+    // the sticks, then the card, each as the volumes the file manager mounts (T358 D15: "/SD/Part2" when the card has several partitions; "/usb0" is a folder of partitions then)
+    static char store[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];
+    const int nm = setloc_roots(store, SETLOC_VOLS_MAX, false);
+    for (int i = 0; i < nm; i++) {
+        if (n == 0 || strcmp(out[0], store[i]) != 0) {
+            out[n++] = store[i];
         }
     }
     return n;
@@ -58,7 +61,7 @@ bool nf_suggest(CoreFs *fs, const char *pref, const char *stem, const char *ext,
         return false;
     }
     out[0] = 0;
-    const char *f[6];
+    const char *f[NF_FOLDERS_MAX];
     int n = nf_folders(pref, 0, f);
     FsEntry probe[1];
     for (int i = 0; i < n; i++) {
@@ -110,7 +113,7 @@ static int place_new(CoreFs *fs, const char *pref, const char *path, const char 
         return 0;
     }
     bool bare = path && path[0] && !slash;
-    const char *f[6];
+    const char *f[NF_FOLDERS_MAX];
     int nf = nf_folders(pref, dir_hint ? path : 0, f);
     if (dir_hint && path && path[0]) {
         nf = 1;                                      // a folder that was named is the folder: no other medium takes the file if it fails

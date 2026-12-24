@@ -25,14 +25,14 @@
 
 // ---- the modal pick list ----
 struct PickGeo { int w, rp, hdr, ftr, rows, h, xb, xc, yb; };
-static PickGeo pick_geo(void)
+static PickGeo pick_geo(int cw, int ah)                     // the column the panel stands in, and its height
 {
     PickGeo g;
-    g.w = SW - 40 < 700 ? SW - 40 : 700;
+    g.w = cw - 40 < 700 ? cw - 40 : 700;
     g.rp = COMPACT ? 22 : 26;
     g.hdr = 76;
     g.ftr = 54;
-    g.rows = (SH - 24 - g.hdr - g.ftr) / g.rp;
+    g.rows = (ah - 24 - g.hdr - g.ftr) / g.rp;
     g.rows = g.rows > TRX_PICK_MAX ? TRX_PICK_MAX : (g.rows < 3 ? 3 : g.rows);
     g.h = g.hdr + g.rows * g.rp + g.ftr;
     g.xb = g.w - 20 - 250;
@@ -41,32 +41,35 @@ static PickGeo pick_geo(void)
     return g;
 }
 
-void trx_pick_build_panel(TrxPickList *p)
+void trx_pick_build_panel(TrxPickList *p, int col_x, int col_w, int top, int foot_h)
 {
-    const PickGeo g = pick_geo();
+    p->cw = col_w;
+    p->ah = SH - top - foot_h;
+    const PickGeo g = pick_geo(p->cw, p->ah);
     p->rows = g.rows;
-    p->root = trx_box(trx_overlay(), (SW - g.w) / 2, (SH - g.h) / 2, g.w, g.h, C_PANEL, 3, C_HOST);
+    p->root = trx_box(trx_overlay(), col_x, top, col_w, p->ah, C_BG, 0);                   // T352: alone in the column, the page behind and the rail stay out of the picture
     trx_page_hide(p->root);
-    p->title = trx_lbl_fit(trx_txt(p->root, 20, 12, "", F_TITLE, C_INK, g.w - 40), g.w - 40);
-    p->sub = trx_lbl_fit(trx_txt(p->root, 20, 46, "", F_SMALL, C_MUTED, g.w - 40), g.w - 40);
+    p->panel = trx_box(p->root, (col_w - g.w) / 2, (p->ah - g.h) / 2, g.w, g.h, C_PANEL, 3, C_HOST);
+    p->title = trx_lbl_fit(trx_txt(p->panel, 20, 12, "", F_TITLE, C_INK, g.w - 40), g.w - 40);
+    p->sub = trx_lbl_fit(trx_txt(p->panel, 20, 46, "", F_SMALL, C_MUTED, g.w - 40), g.w - 40);
 }
 
 void trx_pick_build_row(TrxPickList *p, int i)
 {
-    const PickGeo g = pick_geo();
+    const PickGeo g = pick_geo(p->cw, p->ah);
     const int y = g.hdr + i * g.rp;
-    trx_marks_build(p->mk[i], p->root, 12, y, g.w - 24, g.rp - 2, C_HOST, MARK_T, MARK_BAR);
-    p->a[i] = trx_lbl_fit(trx_txt(p->root, 24, y + (COMPACT ? 2 : 3), "", F_TEXT, C_INK, g.xb - 36), g.xb - 36);
-    p->b[i] = trx_lbl_fit(trx_txt(p->root, g.xb, y + (COMPACT ? 3 : 4), "", F_SMALL, C_MUTED, 150), 150);
-    p->c[i] = trx_lbl_fit(trx_txt(p->root, g.xc, y + (COMPACT ? 3 : 4), "", F_SMALL, C_INK, 80), 80);
+    trx_marks_build(p->mk[i], p->panel, 12, y, g.w - 24, g.rp - 2, C_HOST, MARK_T, MARK_BAR);
+    p->a[i] = trx_lbl_fit(trx_txt(p->panel, 24, y + (COMPACT ? 2 : 3), "", F_TEXT, C_INK, g.xb - 36), g.xb - 36);
+    p->b[i] = trx_lbl_fit(trx_txt(p->panel, g.xb, y + (COMPACT ? 3 : 4), "", F_SMALL, C_MUTED, 150), 150);
+    p->c[i] = trx_lbl_fit(trx_txt(p->panel, g.xc, y + (COMPACT ? 3 : 4), "", F_SMALL, C_INK, 80), 80);
     lv_obj_set_style_text_align(p->c[i], LV_TEXT_ALIGN_RIGHT, 0);
 }
 
 void trx_pick_build_foot(TrxPickList *p)
 {
-    const PickGeo g = pick_geo();
-    p->msg = trx_lbl_fit(trx_txt(p->root, 20, g.yb, "", F_SMALL, C_WARN, g.w - 40), g.w - 40);
-    p->keys = trx_line1(trx_txt(p->root, 20, g.yb + 22, "", F_SMALL, C_MUTED, g.w - 40));
+    const PickGeo g = pick_geo(p->cw, p->ah);
+    p->msg = trx_lbl_fit(trx_txt(p->panel, 20, g.yb, "", F_SMALL, C_WARN, g.w - 40), g.w - 40);
+    p->keys = trx_line1(trx_txt(p->panel, 20, g.yb + 22, "", F_SMALL, C_MUTED, g.w - 40));
 }
 
 void trx_pick_fill(TrxPickList *p, const TrxPickFill &f)
@@ -207,22 +210,33 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
 }
 
 // ---- the text entry ----
-void trx_entry_build(TrxEntry *e, bool cursor, const char *keys, int col_x, int col_w)
+void trx_entry_build(TrxEntry *e, bool cursor, const char *keys, int col_x, int col_w, int top, int foot_h)
 {
     if (col_w <= 0) {                                                       // no column given: the whole canvas
         col_x = 0;
         col_w = SW;
     }
     const int w = col_w - 40 < 700 ? col_w - 40 : 700;
-    e->root = trx_box(trx_overlay(), col_x + (col_w - w) / 2, 150 + (SH - 540) / 2, w, 220, C_PANEL, 3, C_HOST);
-    trx_page_hide(e->root);
-    e->title = trx_lbl_fit(trx_txt(e->root, 20, 12, "", F_TITLE, C_INK, w - 40), w - 40);
-    e->sub = trx_lbl_fit(trx_txt(e->root, 20, 46, "", F_SMALL, C_MUTED, w - 40), w - 40);
-    lv_obj_t *inbox = trx_box(e->root, 20, 76, w - 40, 40, C_BG, 1, C_LINE);
+    if (top >= 0) {
+        e->root = trx_box(trx_overlay(), col_x, top, col_w, SH - top - foot_h, C_BG, 0);
+        trx_page_hide(e->root);
+        e->panel = trx_box(e->root, (col_w - w) / 2, 70, w, 150, C_PANEL, 3, C_HOST);
+    } else {
+        e->root = e->panel = trx_box(trx_overlay(), col_x + (col_w - w) / 2, 150 + (SH - 540) / 2, w, 220, C_PANEL, 3, C_HOST);
+        trx_page_hide(e->root);
+    }
+    lv_obj_t *const pn = e->panel;
+    e->title = trx_lbl_fit(trx_txt(pn, 20, 12, "", F_TITLE, C_INK, w - 40), w - 40);
+    e->sub = trx_txt(pn, 20, 42, "", F_SMALL, C_MUTED, w - 40);                    // T352: two lines at most (the registry's address hint is longer than the 480p panel), then dots
+    lv_obj_set_height(e->sub, 2 * lv_font_get_line_height(F_SMALL));
+    lv_obj_t *inbox = trx_box(pn, 20, 80, w - 40, 40, C_BG, 1, C_LINE);
     e->in = trx_lbl_fit(trx_txt(inbox, 10, 10, "", F_TEXT, C_INK, w - 80), w - 80);
     e->cur = cursor ? trx_box(inbox, 10, 7, 2, 24, C_HOST, 0) : 0;
-    e->msg = trx_lbl_fit(trx_txt(e->root, 20, 128, "", F_SMALL, C_WARN, w - 40), w - 40);
-    e->keys = trx_line1(trx_txt(e->root, 20, 168, keys ? keys : "", F_SMALL, C_MUTED, w - 40));
+    e->msg = trx_lbl_fit(trx_txt(pn, 20, 130, "", F_SMALL, C_WARN, w - 40), w - 40);
+    e->keys = trx_line1(trx_txt(pn, 20, 168, keys ? keys : "", F_SMALL, C_MUTED, w - 40));
+    if (top >= 0) {
+        lv_obj_add_flag(e->keys, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 void trx_entry_head(TrxEntry *e, const char *title, const char *sub, const char *keys)

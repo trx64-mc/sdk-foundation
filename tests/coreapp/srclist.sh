@@ -8,11 +8,11 @@
 SRC="$ROOT/coreapp/src"; CORES="$ROOT/coreapp/cores"
 MK="$ROOT/host-app/target/u64ii/riscv/coreapp/Makefile"
 APPDIRS="$SRC $CORES $ROOT/app/loaders $ROOT/app/lib/cbm1541 $ROOT/app/edit $ROOT/app/view $ROOT/app/video $ROOT/uicore"
-NOT_HERE="libexports.cc libtab.cc c64cart_exports.cc cbm1541_exports.cc sid_exports.cc tempdisk_exports.cc cbmprg_exports.cc table.cc hw.cc run.cc fm_fs.cc fm_medium.cc tempdisk.cc fastseek.cc fastseek_exports.cc ftp_exports.cc libboard.cc nettransport.cc restsrv.cc uiapp_board.cc"
+NOT_HERE="coreapp.cc freeze_block.cc libexports.cc libtab.cc c64cart_exports.cc cbm1541_exports.cc sid_exports.cc tempdisk_exports.cc cbmprg_exports.cc table.cc hw.cc run.cc fm_fs.cc fm_medium.cc fm_setio.cc tempdisk.cc fastseek.cc fastseek_exports.cc ftp_exports.cc libboard.cc nettransport.cc restsrv.cc uiapp_board.cc"
 # the TRX64U's board-side contributors and what they stand on (the U64 registers, USB HID, the network stack, FreeRTOS tasks, lwIP sockets): tests/coreapp/board_stubs.cc stands in
 NOT_HERE="$NOT_HERE libfiles.cc diag.cc netops.cc netsvc.cc dmasvc.cc hostwifi.cc netfs.cc ftp_client.cc resid8.cc dma_uart.cc appsvc.cc network_esp32.cc wifi.cc wifi_cmd.cc esp32.cc wifinet.cc usb_xinput.cc mouse_board.cc pad_board.cc u64_resample.cc restinput.cc"   # restinput.cc: the USB keyboard's REST matrix and the USB mouse (its own unit, restinput); usb_xinput.cc: the XInput USB driver (T196), on the USB stack
 # T239.6: sources of the core app's Makefile that only the host app calls (the settings file, the saved picture settings, the file operations): they stand on Gideon's config store and the board's FileManager, which the native build has not
-NOT_HERE="$NOT_HERE hostcfg.cc hostcfg_io.cc hostvideo.cc fileops.cc"
+NOT_HERE="$NOT_HERE hostcfg.cc hostcfg_io.cc hostvideo.cc fileops.cc netlib_board.cc netlib_host.cc"   # netlib_*: T352, the loader of the network drives' library (FreeRTOS, the board's heap), with netfs.cc
 # test-only sources: the descriptor check, sha256.c (a SRCS_C file of the Makefile) built as C++, the board's video stubbed
 TEST_SRCS="$ROOT/tests/coreapp/libtab_native.cc $SRC/desc_check.cc $ROOT/tests/coreapp/video_stub.cc $ROOT/tests/coreapp/sha256_cc.cc $ROOT/tests/coreapp/board_stubs.cc"
 # the defines and the include path (LV_CONF_INCLUDE_SIMPLE: lv_conf.h comes from the directory the caller puts first)
@@ -31,7 +31,7 @@ coreapp_srcs() {
   # T239.3 P3-1: the libraries are the sources the app's TOML B names (the Makefile takes them from the same file). Only the loader-bound exports (the bind entries: libtab.cc,
   # c64cart_exports.cc ...) stay out of the native build with the loader's start (libboard.cc); a library's `table` file (mouse_exports.cc, pad_exports.cc, padkeys_exports.cc) is
   # linked natively, as libtab_native.cc expects.
-  for f in $(python3 "$ROOT/tools/libtab.py" sources "$ROOT/coreapp/libs/shared.toml"); do
+  for f in $(python3 "$ROOT/tools/libtab.py" sources "$ROOT/coreapp/libs/shared.toml" --blocks "$ROOT/coreapp/libs/blocks.toml"); do
     case " $NOT_HERE " in *" $f "*) continue ;; esac
     for d in $APPDIRS; do [ -f "$d/$f" ] && { SRCS="$SRCS $d/$f"; break; }; done
   done

@@ -1,0 +1,17 @@
+# P2: the same board started again; the drive connects at start; every output is read and searched for the password
+wait 26000
+key space
+wait 3000
+@browse
+png P20-root-after-start
+!sh python3 /tmp/leak.py Zq7leakPW9
+!sh python3 /tmp/ftpleak.py Zq7leakPW9
+key down
+key return
+wait 3000
+png P21-flash
+key return
+wait 3000
+png P22-flash-trx
+@rep down 1
+png P23-flash-trx-down

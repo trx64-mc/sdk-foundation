@@ -61,6 +61,7 @@ suite_specs() {
     coreapp) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "" ;;
     coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp ;;
     coreapp:*) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "${1#coreapp:}" ;;
+    netshare) printf '%s\n' tests/netshare tests/hostgen.sh host-app/software/netshare host-app/software/filemanager host-app/software/filesystem host-app/software/components host-app/software/system tools/descrec.py coreapp/gateware/host.toml ;;   # T352
     uicore)  printf '%s\n' uicore tests/uicore tests/ccwrap.sh tests/ccwrap_selftest.sh ;;   # T300: it compiles through the wrapper too
     loader)  printf '%s\n' "${common[@]}" tests/loader tests/coreapp; core_excl "" ;;   # the loader bench includes tests/coreapp's headers
     # the render benches draw with LVGL, the view layer and the board build's source list (the Makefile); their units carry the exact reads, this is the plan's scope
@@ -133,7 +134,7 @@ if [ "$tier" = auto ]; then
   esac
 fi
 case "$tier" in fast|integration|nightly) ;; *) echo "apptests: unknown tier $tier (fast|integration|nightly)" >&2; exit 2 ;; esac
-test_suites=(hostapp coreapp coreapp:cross $(core_groups | sed 's/^/coreapp:/') loader uicore) render_suites=(view coreapp_render hostapp_render) emu_suites=(hostapp_emu)
+test_suites=(hostapp coreapp coreapp:cross $(core_groups | sed 's/^/coreapp:/') loader uicore netshare) render_suites=(view coreapp_render hostapp_render) emu_suites=(hostapp_emu)
 if [ ${#suites[@]} -eq 0 ]; then
   suites=("${test_suites[@]}")
   if [ "$tier" != fast ]; then suites+=("${render_suites[@]}" "${emu_suites[@]}"); elif [ -n "$scoped" ]; then suites+=("${emu_suites[@]}"); fi

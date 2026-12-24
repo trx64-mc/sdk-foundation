@@ -14,6 +14,7 @@ class FileDevice : public CachedTreeNode
     const char *display_name;
     bool initialized;
     bool isFloppy;
+    uint32_t gen;                  // T358 review F3: counts every attach and detach of the disk: a medium that came, went, was swapped or formatted is a new number
     FileDevice *next_device;       // T111: every FileDevice is in one list, so the format can find a medium by the name the root directory lists
 public:
     FileDevice(BlockDevice *b, const char *n, const char *dispn);
@@ -28,6 +29,10 @@ public:
     BlockDevice *get_block_device(void) { return blk; }
     void release_volume(void);
     static FileDevice *find(const char *name);
+    // T358 review F3: what the volume list keeps its answer by (coreapp/src/volist.h). The number changes whenever the disk is attached or detached (insertion, removal, a format's detach/attach).
+    // volume_mounted: the file manager has mounted this drive's root itself as one volume (a medium with no partition table or one partition), whatever the boot sector looks like to a sniffer.
+    uint32_t generation(void) { return gen; }
+    bool volume_mounted(void) { return initialized && info.fs != NULL; }
     int  probe(void);
     // int fetch_children(void);
     void get_display_string(char *buffer, int width);

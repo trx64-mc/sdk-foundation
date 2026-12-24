@@ -22,21 +22,15 @@
 
 #include <string.h>
 #include "ctx.h"
-#include "configlist.h"
+#include "mediarec.h"
+#include "winslot.h"
+#include "sectors.h"
 
 class BootUi;
-
-#define PERSIST_KEY "Persist medium mounts"
-#define PERSIST_OP "media.persist_apply"
-#define MOUNT_SLOTS_MAX 8                 // the most slots a descriptor's MountSlots has
 
 // out = *d with the Persist item after d's own settings, for a core that has media slots (mounts_have_slots); `store` holds the merged array (as volume_extend's) and has to
 // outlive `out`. Null, or the reason when there is no room.
 const char *persist_extend(const CoreDesc *d, CoreDesc *out, Setting *store);
-// True for the item persist_extend adds.
-static inline bool persist_is_generic(const Setting &s) { return s.apply && !strcmp(s.apply, PERSIST_OP); }
-// The core has slots that a mount can be stored for (the configs hold their mounts).
-static inline bool mounts_have_slots(const CoreDesc *d) { return d->window_media || d->sector_media || d->mount_slots; }
 // The item says Yes.
 bool persist_on(CoreCtx *c);
 
@@ -60,8 +54,6 @@ void mounts_engine_changed(CoreCtx *c, int n);
 // closed (action_job_begin; the operation is called with the cancel when its load is half in); then it does the store_all of "Persist medium mounts" that an apply
 // left for the end of a load (op_persist_apply, final review A3).
 void mounts_pass(CoreCtx *c);
-// T312 (review 13; final review A2): the bound of a stepped load that makes no progress or ignores the cancel: STEP_STALL_MAX calls (mediamounts.cc StepWatch, MenuCtl::tick).
-enum { STEP_STALL_MAX = 256 };
 // T312 (final review A5; coordinator 2026-12-16: a write that would store a half-loaded slot is refused): CoreCtx::op_gate, set by boot_start. While the menu's config job
 // waits (config_load_job answered `more`), an operation that changes a slot is refused with OPE_FAILED and the reason in msg: window.mount, window.eject, sectors.mount,
 // sectors.eject, sectors.mount_folder, the operation of every file action of the descriptor (a library's declared ones included) and of every media slot's eject. 0: go on.
@@ -73,14 +65,7 @@ int mounts_op_gate(CoreCtx *c, const char *op, char *msg, int msglen);
 // is cancelled the same way ("not mounted (stopped: no progress)", "<spec> (stopped: no progress)").
 void mounts_restore(CoreCtx *c, BootUi *ui);
 
-// ---- configs (T198, replaces the media sets of D5)
-// "<core folder>/configs" (the core folder is the .cfg's folder); false when the core has no folder (it did not start from a .cor).
-bool configs_dir(CoreCtx *c, char *out, int n);
-// The configs of the core: configs/*.cfg and the media sets of before T198 (media/*.mnt), sorted, at most CONFIGS_MAX. -1 when there is no folder, else the count.
-int configs_list(CoreCtx *c, ConfigList *l);
-// The same list, read once and kept until a save, a load or a start changes the folder (the menu and the state read this one: S15). *out stays valid until the next call.
-int configs_cached(CoreCtx *c, const ConfigList **out);
-int configs_list_reads(void);                          // directory reads configs_list made so far (the bench counts them)
+// ---- configs (T198, replaces the media sets of D5); where they are, their list and the start with one are the kernel's (mediarec.h)
 // 0, or a reason in msg. Writes configs/<name>.cfg: every setting at the value in force and one Mount key per mounted slot. Never a half file.
 // T312: refused while the menu's job loads (a config whose load waits, a file action's job from its start to its end, final review A3): its slot is half in.
 int config_save(CoreCtx *c, const char *name, char *msg, int msglen);
@@ -96,8 +81,6 @@ int config_load(CoreCtx *c, const char *name, char *msg, int msglen);
 // stored (D7); msg is the reason only ("" after <-, "no progress", "the menu closed", "the job ended", "stopped"), the details go to the console. A first call while an
 // old load waits cancels that one first; a next call whose load waits no more (dropped: the menu closed, config_load_abandon) answers *cancelled. Done, the
 // operation's result carries one byte: CONFIG_JOB_LOADED or CONFIG_JOB_CANCELLED.
-#define CONFIG_JOB_OP "config.load_job"
-enum { CONFIG_JOB_LOADED = 0, CONFIG_JOB_CANCELLED = 1 };
 int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled);
 // T312 (third review 3): the token of a new config job, for MenuCtl::start_load (the menu's task; no lock needed). CONFIG_JOB_OP accepts only the newest token, never 0,
 // so a call queued on the executor right behind the menu's own (which runs while CoreCtx::menu_op is still up) is refused unless it carries the job's token.
@@ -115,10 +98,6 @@ void action_job_begin(const char *op, const OpBind *bind, int nbind, const char 
 void action_job_loading(void);
 bool action_job_dropped(void);
 void action_job_end(void);
-// The start (D7): the host's hand-over page names a config (handover_config(), "" = none). Sets c->config and c->settings_path before the settings are read, or leaves the start plain with a notice.
-// Call after start_paths and with c->fs set.
-void config_start(CoreCtx *c, const char *name);
-
 // The operations: media.persist_apply (the item's apply), config.save(name), config.load(name), config.load_job(name, next, token) (T312, the menu's job); the states config.count and config.active.
 void mounts_register(OpRegistry &r);
 

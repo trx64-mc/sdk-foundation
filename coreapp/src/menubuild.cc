@@ -2,13 +2,11 @@
 #include <stdio.h>
 #include "menubuild.h"
 #include "menutree.h"
-#include "volume.h"
-#include "tone.h"
-#include "mediamounts.h"
+#include "libtab.h"
+#include "mediarec.h"
 #include "home.h"
-#include "hotkeys.h"
 #include "baseset.h"
-#include "romfind.h"
+#include "romrec.h"
 #include <string.h>
 #include <strings.h>
 
@@ -69,9 +67,9 @@ static void menu_pick_fill(Setting *store, int n)
 const char *menu_build(const CoreDesc *desc, CoreDesc *out, Setting *store, const PictureEnv *env)
 {
     const char *first = 0;
-    const char *why = rom_choice_extend(desc, out, store);   // T311 D1: one row per ROM role, the file the person chooses; after the core's own rows
+    *out = *desc;
+    const char *why = libtab_extend(BS_ROMS, out, store);   // T311 D1: one row per ROM role, the file the person chooses; after the core's own rows (the ROM block; the table prints the reason)
     if (why) {
-        printf("[core] %s: %s\n", desc->cor_name, why);
         *out = *desc;
         first = why;
     }
@@ -82,31 +80,17 @@ const char *menu_build(const CoreDesc *desc, CoreDesc *out, Setting *store, cons
         *out = *desc;
         first = why;
     }
-    why = volume_extend(out, out, store);      // T160 D1: the master volume, after Picture
-    if (why) {
-        printf("[core] %s: %s\n", desc->cor_name, why);
-        if (!first) { first = why; }
-    }
-    why = tone_extend(out, out, store);        // T189: the tone preset, after Volume
-    if (why) {
-        printf("[core] %s: %s\n", desc->cor_name, why);
-        if (!first) { first = why; }
-    }
-    why = persist_extend(out, out, store);    // T180 D2: "Persist medium mounts", for a core with media slots
-    if (why) {
-        printf("[core] %s: %s\n", desc->cor_name, why);
-        if (!first) { first = why; }
-    }
+    why = libtab_extend(BS_AUDIO, out, store); // T160 D1, T189: Volume after Picture, Tone after Volume (the sound block; the table prints the reason)
+    if (why && !first) { first = why; }
+    why = libtab_extend(BS_MOUNTS, out, store); // T180 D2: "Persist medium mounts", for a core with media slots (the media block; the table prints the reason)
+    if (why && !first) { first = why; }
     why = home_extend(out, out, store);       // T180 D10: "Home Directory" and "Enter Home on Startup", for every core
     if (why) {
         printf("[core] %s: %s\n", desc->cor_name, why);
         if (!first) { first = why; }
     }
-    why = hk_extend(out, out, store);         // T181 D3: the hotkey map (modifier and one key per action), for a core with a default map
-    if (why) {
-        printf("[core] %s: %s\n", desc->cor_name, why);
-        if (!first) { first = why; }
-    }
+    why = libtab_extend(BS_KEYS, out, store); // T181 D3: the hotkey map (modifier and one key per action), for a core with a default map (the hotkeys block; the table prints the reason)
+    if (why && !first) { first = why; }
     why = baseset_extend(out, out, store);    // T239.3 base 3.3: the look, the joystick and the mouse of the generic application, after the hotkeys (their swap item names the joystick setting)
     if (why) {
         printf("[core] %s: %s\n", desc->cor_name, why);

@@ -86,3 +86,34 @@ void libtab_link(LibLoader &ld, bool (*menu)(void *user, const char *name, DescR
         }
     }
 }
+
+void libtab_hold(CoreCtx *c)
+{
+    for (unsigned i = 0; i < g_libblk_n; i++) {
+        const LibBlock *b = g_libblk[i];
+        if (b->hold) {
+            b->hold(c);
+        }
+    }
+}
+
+bool libtab_frozen(void)
+{
+    for (unsigned i = 0; i < g_libblk_n; i++) {
+        const LibBlock *b = g_libblk[i];
+        if (b->frozen && b->frozen()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void libtab_release(CoreCtx *c, bool keep_stopped)
+{
+    for (unsigned i = g_libblk_n; i-- > 0;) {
+        const LibBlock *b = g_libblk[i];
+        if (b->release) {
+            b->release(c, keep_stopped);
+        }
+    }
+}

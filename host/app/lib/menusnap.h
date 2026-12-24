@@ -14,9 +14,10 @@
 #define MS_LIMIT (1024 * 1024)            // D5: a picture above this is not saved
 #define MS_SLICE_PX 40000                 // T229 B: pixels per slice of the encoder (about 16 ms on the board)
 #define MS_QUIET_MS 2000                  // D2: unchanged for this long before it is saved
-#define MS_PATH "/Flash/menu.snap"
-#define MS_DIR "/Flash"
-#define MS_FILE "menu.snap"
+#include "setloc.h"
+#define MS_PATH setloc_cpath(SETF_MENU_SNAP)          // T358: where it lies is the settings block's (setloc.h)
+#define MS_DIR  SetPath(SETF_MENU_SNAP).dir
+#define MS_FILE setloc_name(SETF_MENU_SNAP)
 
 enum MsResult {
     MS_OK = 0, MS_TOO_SHORT, MS_MAGIC, MS_FORMAT, MS_SIZE, MS_KEY, MS_LEN, MS_CRC, MS_DATA

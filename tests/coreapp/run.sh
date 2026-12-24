@@ -56,7 +56,7 @@ CXX="${CXX:-c++}"
 FLAGS="-std=gnu++11 -Wall -Wno-unused-function -fno-exceptions -pthread"
 PASS=0
 # the shared base every core application links, and the one descriptor each blueprint core adds to it
-BASEL="configlist.cc board_stubs.cc appindex_stub.cc t64.cc boot.cc cor.cc sha256_cc.cc contrib.cc bindcheck.cc settings_ops.cc memops.cc romfind.cc corefolder.cc settings.cc cfgfile.cc video.cc videomode.cc edid.cc picture.cc picmodes.cc volume.cc tone.cc baseset.cc hookhost.cc hotkeys.cc home.cc ops.cc ops_glue.cc exec.cc video_stub.cc regset.cc engines.cc ledload.cc winslot.cc sectors.cc mediamounts.cc amiga_ffs.cc folderhd.cc folderhd_fold.cc folderhd_exports.cc romset.cc mousesink.cc mouse_exports.cc rawkeys.cc pad.cc hidpad.cc pad_ops.cc padwiz.cc pad_exports.cc padkeys.cc padkeys_exports.cc libtab_native.cc fbwin.cc kickstart.cc newfile.cc textcopy.cc newdisk.cc writeback.cc writeback_crt.cc menubuild.cc menutree.cc coretour.cc tour.cc instfiles.cc instcore.cc power.cc"
+BASEL="configlist.cc board_stubs.cc appindex_stub.cc t64.cc boot.cc cor.cc sha256_cc.cc contrib.cc bindcheck.cc settings_ops.cc memops.cc romfind.cc roms_block.cc romsx.cc corefolder.cc settings.cc cfgfile.cc video.cc videomode.cc edid.cc picture.cc picmodes.cc volume.cc tone.cc sound_block.cc baseset.cc hookhost.cc hotkeys.cc hotkeys_block.cc keysin.cc home.cc ops.cc ops_glue.cc exec.cc video_stub.cc regset.cc engines.cc ledload.cc winslot.cc sectors.cc mediamounts.cc media_block.cc mediax.cc configstart.cc amiga_ffs.cc folderhd.cc folderhd_fold.cc folderhd_exports.cc romset.cc mousesink.cc mouse_exports.cc rawkeys.cc pad.cc hidpad.cc pad_ops.cc padwiz.cc pad_exports.cc padkeys.cc padkeys_exports.cc libtab_native.cc libtab_blocks.cc fbwin.cc kickstart.cc newfile.cc textcopy.cc newdisk.cc writeback.cc writeback_crt.cc save_block.cc menubuild.cc menutree.cc coretour.cc tour.cc instfiles.cc instcore.cc power.cc"
 # the cbm1541 library (T104.1 D15): the drive logic (app/lib/cbm1541) and its contributor; every descriptor with a drive links them
 DRV="cbm1541.cc d1541_drive.cc d1541_gcr.cc d1541_wd.cc d1541_fs.cc"
 C64="c64_go.cc c64_cart.cc cbm_prg.cc board.cc $DRV"
@@ -196,6 +196,7 @@ run cbm_prg test_cbm_prg.cc cbm_prg.cc
 
 
 run freeze test_freeze.cc freeze.cc
+run menuclose test_menuclose.cc
 
 python3 "$TST/gen_bundle.py" "$T/bundles"       # the bundles and menu records the units libscan and desc open (a clean tree has none yet); the later gen_bundle call renews them
 # T239.3 P2-6 (D58): the linked libraries registered at the start with the menu records of record 7 (version 2), against a fake link step; lib_cor_menus on good and damaged records
@@ -204,11 +205,11 @@ RARGS="$T/bundles" run libscan test_libscan.cc $LIBSRC
 GUARDSRC="libguard.cc bootcfg.cc"
 run libguard test_libguard.cc $GUARDSRC
 control guard_noset libguard.cc 's/    if (!write(1)) {/    if (false) {/' test_libguard.cc $GUARDSRC
-control guard_noclear libguard.cc 's/    return v == 0 || write(0);/    return true;/' test_libguard.cc $GUARDSRC
+control guard_noclear libguard.cc 's/    return write(0);/    return true;/' test_libguard.cc $GUARDSRC
 control guard_nokey libguard.cc 's/    if (held) {/    if (false) {/' test_libguard.cc $GUARDSRC
 control guard_nocounter libguard.cc 's/    if (known_ \&\& v > 0) {/    if (false) {/' test_libguard.cc $GUARDSRC
-control guard_always_write libguard.cc 's/    if (!known_ || stored_ == 0) {/    if (!known_) {/;s/    return v == 0 || write(0);/    return write(0);/' test_libguard.cc $GUARDSRC
-control guard_overwrite libguard.cc 's/    if (!known_) {                       \/\/ unreadable, or not there/    if (false) {                       \/\/ unreadable, or not there/' test_libguard.cc $GUARDSRC
+control guard_always_write libguard.cc 's/    if (!known_ || stored_ == 0) {/    if (!known_) {/' test_libguard.cc $GUARDSRC
+control guard_overwrite libguard.cc 's/    if (!known_) {                       \/\/ unreadable, or not there without certainty/    if (false) {                       \/\/ unreadable, or not there without certainty/' test_libguard.cc $GUARDSRC
 control guard_unmounted libguard.cc 's/        return false;                    \/\/ "\/x": a volume root, never certain/        return true;/' test_libguard.cc $GUARDSRC
 control guard_listed_statfail libguard.cc 's/            return false;                \/\/ listed but not statable: not absent/            return true;/' test_libguard.cc $GUARDSRC
 control guard_write_in_begin libguard.cc 's/    out->armed = false;                  \/\/ armed by arm(), just before the first library loads/    out->armed = write(1);/' test_libguard.cc $GUARDSRC
@@ -220,6 +221,7 @@ RARGS="$T/bundles/desc_own.bin" run desc test_desc.cc desc_check.cc menutree.cc 
 # T157: the "Joystick ports" setting of every core that has the swap: there once, applied to the core's register, kept in the .cfg
 # T181: the hotkeys while a core runs (hotkeys.h): the mask registers, S1 within 100 ms, S2 a non-hotkey changes nothing, S3 held = once (volume repeats), the USB keyboard's filter,
 # S5 the default of every core is no key use of that core
+run hkabsent test_hkabsent.cc keysin.cc libtab_native.cc   # T354: no hotkeys block, the zero set into the mask registers
 run hotkeys test_hotkeys.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL xinput.cc cbm_run.cc $C64 overlay.cc descrec.cc
 # T181 D4: a hotkey action while the menu is closed draws nothing (no ui_show, no toast, no layer)
 ca_in shared && python3 "$ROOT/tools/check_hotkey_nooverlay.py"
@@ -243,14 +245,14 @@ run baserows test_baserows.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc me
 # (init, release, warm_reset, cold_start, media_flush, media_pending) and serves the [mount] slots through it; the records are made by the real tool
 CL="$T/corelib_fx"
 python3 -I "$TST/gen_corelib.py" "$CL" "$ROOT"
-RARGS="$CL" CC_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec" \
+RARGS="$CL" CC_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec $CL/desc_norest.rec" \
   run corelib test_corelib.cc overlay.cc screensvc.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL
 # T312 (section 5 of test_corelib): the controls of the persistence of a stepped load (T174 D5.4: the stepping itself is control flow and has none; final review B4:
 # a control stays only where the check it breaks is a stored .cfg or key state): a restore cancelled at the start drops the library's mark of the slot, so the stored key
 # stays (self-review S3); a config load cancelled in the menu stores nothing in the file the run is bound to (D7: its slot's key and the library's marks), nothing while it
 # waits either (mounts_ready down from its first call), the run stores again after it (mounts_ready back); and no config is saved while a load waits (second review 4)
 CL_SRC="test_corelib.cc overlay.cc screensvc.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL"
-CL_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec"
+CL_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec $CL/desc_norest.rec"
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config_cancel mediamounts.cc 's/^    if (s_cl.cancel) {$/    if (false) {/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_stores mediamounts.cc 's/^    for (int e = 0; e < 32; e++) {$/    store_all(c); for (int e = 0; e < 32; e++) {/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_marks mediamounts.cc 's/^            c->mounts_dirty\[e\] = 0;  /            (void)e;  /' $CL_SRC
@@ -356,9 +358,10 @@ control noflash_exception fsif.h 's/        if (e.path\[i\]\[0\] \&\& !strcasecm
 control noflash_exact fsif.h 's/e.path\[i\]\[0\] \&\& !strcasecmp(path, e.path\[i\])/e.path[i][0] \&\& !strncasecmp(path, e.path[i], 20)/' test_noflash.cc
 control noflash_refuse fsif.h 's/return fs_path_is_flash(path) \&\& !fs_flash_rw() \&\& !fs_flash_exception(path);/return false;/' test_noflash.cc
 control noflash_stale_kept fsif.h 's/        e.path\[i\]\[0\] = 0;//' test_noflash.cc
-control noflash_boot_mc_exact fsif.h 's/!strcasecmp(path, FS_FLASH_BOOT_MULTICORE)/!strncasecmp(path, FS_FLASH_BOOT_MULTICORE, 12)/' test_noflash.cc
+control noflash_mark_name fsif.h 's/strcasecmp(slash + 1, FS_FLASH_MARK_NAME) != 0/strncasecmp(slash + 1, FS_FLASH_MARK_NAME, 5) != 0/' test_noflash.cc
 control noflash_deep_path fsif.h 's/ || strchr(slash + 1, .\/.))/)/' test_noflash.cc
-control noflash_boot_mc_missing fsif.h 's/if (!strcasecmp(path, FS_FLASH_BOOT_MULTICORE)) {/if (false) {/' test_noflash.cc
+control noflash_mark_missing fsif.h 's/if (fs_flash_mark(path)) {/if (false) {/' test_noflash.cc
+control noflash_mark_dotdot fsif.h 's/ || (n == 2 \&\& p\[1\] == .\.. \&\& p\[2\] == .\..)//' test_noflash.cc
 
 
 
@@ -371,7 +374,7 @@ DESCL="test_desc.cc desc_check.cc menutree.cc $BASEL xinput.cc cbm_run.cc $C64 o
 # T180 D2/D5 for every core (S2, S3, S8): the engines with a mount state of their own (Apple II, Atari, CPC, ZX tape, the drive library of the VC-20 / C128 / C264 / C64, the cartridge ports,
 # the SNES / Neo Geo game) keep their mounts in the .cfg, restore them BEFORE the release, leave a missing medium empty with a note, and take a media set in and out with one reset.
 # The descriptors are the real ones on models of their register blocks. Every engine tells the application (mount_notify) from its own mount and eject.
-# The drive library's cases and the controls of its mount state run in the units of the apps with a drive (vc20_mounts, c128_mounts, c264_mounts): the shared app has no drive core left.
+# The drive library's cases and the controls of its mount state run in the units of the apps with a drive (vc20_mounts, c128_mounts, c264_mounts), which are in the repositories trx64-mc/vc20 (and vc20-mega), trx64-mc/c128 and trx64-mc/c264 (cores/<id>/app/tests/units.sh): the shared app has no drive core left.
 MMEL="${DESCL#test_desc.cc }"
 MME="test_media_mounts_engines.cc $MMEL start.cc handover.cc"
 run media_mounts_engines $MME
@@ -427,6 +430,14 @@ t_hostwifi() { bash "$TST/run_hostwifi.sh" "$T"; }
 ca_in shared && cc_block hostwifi t_hostwifi
 # T184 R6: the core's WiFi state words (netops.cc st_wifi / st_wifi_line use wifi_state_word) are Off / No module, never the driver's Disabled / No module detected
 run wifistate test_wifistate.cc
+# T358 D2, D4: the settings block (setloc.h): paths with no pointer = the old ones, the pointer, the states of the medium, the safe save
+run setloc test_setloc.cc setloc_tu.cc
+# T358 review F3: the list of volumes is made once per medium, shares no buffer between tasks, and keeps a medium the file manager mounts whatever its boot sector looks like (volist.h)
+run volist test_volist.cc mediasniff.cc
+# T358 D13: the updater marks the update occasion where the pointer says host.cfg lies (setloc_mark.h): no pointer, SD, stick, the old and the new layout, the medium missing
+run setloc_mark test_setloc_mark.cc cfgfile.cc
+control mark_nomedium setloc_mark.h 's/    if (setloc_medium() != SETM_FLASH \&\& setloc_state() != SETS_THERE) {/    if (false) {/' test_setloc_mark.cc cfgfile.cc
+control mark_nofile setloc_mark.h 's/    if (n == -1) {/    if (false) {/' test_setloc_mark.cc cfgfile.cc
 PASS=$((PASS + 1))
 
 # T104.1 D15 (cbm1541): the disk in memory, then the drive library behind the service layer on the VIC-20 descriptor
@@ -495,6 +506,8 @@ CARGS="$BUN/desc_test.bin $BUN/desc_default.bin" RARGS="$CARGS"
 run contrib test_contrib.cc $CONSRC
 # T192.4: the overlay on a real MenuCtl: the index follows a tree made again under it, open() / goto_spec close it, recents by label and path
 run findctl test_findctl.cc overlay.cc descrec.cc $PICSRC
+run sessionword test_sessionword.cc overlay.cc descrec.cc $PICSRC   # T354: the status chip says FROZEN where a block holds the machine
+run nofreeze test_nofreeze.cc overlay.cc descrec.cc $PICSRC   # ... and RUNNING where none does
 
 BUNSRC="overlay.cc screensvc.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc handover.cc $PICSRC"   # handover.cc: bundle.cc reads the hand-over (T239.3 D17)
 CARGS="$BUN" RARGS="$BUN"
@@ -529,10 +542,13 @@ run identity test_identity.cc $BUNSRC
 CARGS="$BUN" RARGS="$BUN"
 # T104.2 D10: a library merged at pack time is not added again, the application's own record serves a start without a .cor and never beats the .cor's, the record's own menu replaces the descriptor's tables
 
-SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc httpreq.cc rest.cc rpc.cc rpccontract.cc wsproto.cc"
+SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc httpreq.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
 RESTSRC="$SVC $PICSRC"
 unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
+# T354 D16 (#505): the same service linked without the block ultimate_rest, as a core whose record has no_ultimate_rest is: every route of the Ultimate is 404, the rest as it was, /v1/info says so
+RESTOFF="${RESTSRC/ restx.cc restx_unit.cc/}"
+run restoff test_restoff.cc $RESTOFF
 # T305: Power cycle and Power off of F8 System (S1), their hotkeys (S3), the question that runs nothing but on RETURN (S5), POST /v1/ops asks (the UI service's list)
 run power test_power.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # TRX64U-MultiCore #426: the UI task's look at the token file waits for no medium: a task of its own reads it; a file put there, a deleted one, one miss, a grant and a read under way
@@ -563,7 +579,11 @@ vrun input_api_validation "$VSW/api/tests/input_api_validation_test.cpp" "$VSW/a
 vrun input_api_state "$VSW/api/tests/input_api_state_test.cpp" "$VSW/io/usb/keyboard_usb.cc" "$VSW/io/c64/joystick_output.cc" "$VSW/io/c64/keyboard_c64.cc" \
   "$VSW/io/usb/tests/host_test_main.cpp" -- -fexceptions -DNO_FILE_ACCESS "${VINC[@]}" -I"$VSW/io/c64" -I"$VSW/io/usb" -I"$VSW/infra"
 HSW="$ROOT/host-app/software"
-vrun restinput "$TST/test_restinput.cc" "$SRC/restinput.cc" "$HSW/io/usb/keyboard_usb.cc" "$HSW/io/c64/joystick_output.cc" "$HSW/io/c64/keyboard_c64.cc" "$HSW/api/json.cc" \
+vrun restinput "$TST/test_restinput.cc" "$SRC/restinput.cc" "$SRC/restinput_http.cc" "$HSW/io/usb/keyboard_usb.cc" "$HSW/io/c64/joystick_output.cc" "$HSW/io/c64/keyboard_c64.cc" "$HSW/api/json.cc" \
+  "$VSW/components/mystring.cc" "$VSW/components/pattern.cc" "$VSW/system/small_printf.cc" -- -Wall -Wno-unused-function -DNO_FILE_ACCESS -I"$TST" -I"$SRC" \
+  -I"$HSW/io/usb" -I"$HSW/io/c64" -I"$HSW/api" -I"$VSW/components" -I"$VSW/system" -I"$VSW/io/stream" -I"$VSW/infra" -I"$VSW/io/usb/tests" -idirafter "$VSW/api"
+# T354 D16: restinput.cc alone (no restinput_http.cc, no parser of input_api.h): what a core that leaves the routes out still links - a library's keys and joystick lines and the reset's release
+vrun restinput_lib "$TST/test_restinput_lib.cc" "$SRC/restinput.cc" "$HSW/io/usb/keyboard_usb.cc" "$HSW/io/c64/joystick_output.cc" "$HSW/io/c64/keyboard_c64.cc" "$HSW/api/json.cc" \
   "$VSW/components/mystring.cc" "$VSW/components/pattern.cc" "$VSW/system/small_printf.cc" -- -Wall -Wno-unused-function -DNO_FILE_ACCESS -I"$TST" -I"$SRC" \
   -I"$HSW/io/usb" -I"$HSW/io/c64" -I"$HSW/api" -I"$VSW/components" -I"$VSW/system" -I"$VSW/io/stream" -I"$VSW/infra" -I"$VSW/io/usb/tests" -idirafter "$VSW/api"
 # T192.1 MVP: the UI service on the real menu - ids, intents through the key path, questions, the token on the routes
@@ -618,7 +638,7 @@ control cf_copy_keepbad corefolder.cc 's/        fs->remove(dst);//' test_corefo
 control cf_overwrite romfind.cc 's/        lack\[i\] = !have;/        lack[i] = true;/' test_corefolder.cc $CF
 control cf_start_cfg start.cc 's/if (!corefolder_cfg(c->cor_path, c->cfg_path, sizeof(c->cfg_path))) {/if (!handover_cfg_path(c->cor_path, c->cfg_path, sizeof(c->cfg_path))) {/' test_corefolder.cc $CF
 
-# T148 D7: the ROM table the host application's maintenance page reads is the descriptors' RomSpecs; a stale copy is a red run
+# T148 D7: the ROM table the host application's maintenance page reads (T336 S9: plain data for the cores that left the tree) holds the rows this tree's descriptors generate; a stale copy is a red run
 t_romreq() {
   build "$T/gen_romreq" "$TST/gen_romreq.cc" $DESCS
   "$T/gen_romreq" > "$T/romreq_shared.inc"

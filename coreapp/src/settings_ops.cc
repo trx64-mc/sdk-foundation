@@ -1,5 +1,6 @@
 #include "settings_ops.h"
 #include "boot.h"
+#include "romapi.h"
 #include "regset.h"
 #include "ops_glue.h"
 #include "cfgfile.h"
@@ -51,11 +52,12 @@ static int op_set(CoreCtx *c, const OpArgs &a, OpOut &o)
         if (ok && rom_choice_is(s)) {                             // T311 D4: a new choice of a ROM file acts at once (put operation, reset), unless the core has not started
             char why[OP_MSG_MAX];
             why[0] = 0;
-            if (boot_rom_choice_changed(c, why, sizeof(why))) {
+            const RomsApi *rx = roms_api();       // a row of a ROM role is the block's: it is there
+            if (rx && rx->changed(c, why, sizeof(why))) {
                 snprintf(o.msg, o.msglen, "%s", why[0] ? why : "the machine could not take the ROM");
                 return OPE_FAILED;
             }
-            const char *note = rom_choice_note(c->desc, s);
+            const char *note = rx_note(c->desc, s);
             if (note[0]) {
                 snprintf(o.msg, o.msglen, "%s: %s", s.label ? s.label : s.key, note);
             }

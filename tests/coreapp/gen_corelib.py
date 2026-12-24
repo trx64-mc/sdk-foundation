@@ -45,4 +45,5 @@ for bad in ('hooks = "CModel"', 'hooks = ""', 'hooks = "0123456789abcdef"', 'hoo
     except descrec.DescError:
         continue
     raise SystemExit("descrec.py accepted %s" % bad)
+write("desc_norest.rec", descrec.compile_text(CORE % 'hooks = "cmodel"\nno_ultimate_rest = true'))      # T354 D16: record flag b6
 write("desc_long.rec", descrec.compile_text(CORE % 'hooks = "0123456789abcde"'))      # 15 characters: the longest

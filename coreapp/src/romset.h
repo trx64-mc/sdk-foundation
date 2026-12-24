@@ -27,6 +27,9 @@ struct RomSetState {
     int chosen;                           // the member romset_hit() handed to the loader: the one now going into the window
 };
 
+// The state of the set (the list, the directory, the file in the window): one per run, as the engines are.
+RomSetState &romset_state();
+
 // Looks for the set. ROM_FOUND with the list filled and the setting's labels written; ROM_MISSING when no directory holds a file with the
 // extension, ROM_WRONG_SIZE when one does but none of an allowed size. summary gets the sentence. The settings are read again afterwards
 // (the .cfg names a file that was not in the list before).

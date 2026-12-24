@@ -17,6 +17,7 @@
 static struct SetFolderHd { SetFolderHd() { sec_set_folderhd(folderhd_table()); } } g_set_folderhd;
 
 __attribute__((weak)) void libfiles_register(OpRegistry &) { }     // tests/coreapp/test_menuctl.cc links the real one
+__attribute__((weak)) void restinput_release_all(void) { }     // boot.cc's reset operations let go of REST's input; the unit that counts the calls (test_resetrelease.cc) defines its own
 void diag_register(OpRegistry &) { }
 void netops_register(OpRegistry &) { }
 

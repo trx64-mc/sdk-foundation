@@ -1,7 +1,8 @@
 // The board's side of the host's UI service (hostdomain.h): FreeRTOS critical sections, the UI task's identity, the network tasks' sleep, material for the token,
-// and the token file /Flash/trx/ui.token (T192.1 Q2).
+// and the token file (setloc.h SETF_API_TOKEN, T192.1 Q2).
 #include "hostdomain.h"
 #include "hostfs.h"
+#include "setloc.h"
 #include <string.h>
 #include "FreeRTOS.h"
 #include "task.h"
@@ -9,8 +10,6 @@
 
 namespace {
 
-#define TOKEN_DIR "/Flash/trx"
-#define TOKEN_FILE "ui.token"
 
 TaskHandle_t g_ui_task;
 
@@ -33,9 +32,9 @@ int b_entropy(uint8_t *out, int n)
     return o;
 }
 
-int b_load(char *buf, int cap) { return hostfs_load(TOKEN_DIR "/" TOKEN_FILE, buf, cap); }
-bool b_save(const char *buf, int n) { return hostfs_save(TOKEN_DIR, TOKEN_FILE, buf, n); }
-bool b_remove(void) { return hostfs_fo()->remove(TOKEN_DIR "/" TOKEN_FILE); }
+int b_load(char *buf, int cap) { return hostfs_load(setloc_cpath(SETF_API_TOKEN), buf, cap); }
+bool b_save(const char *buf, int n) { const SetPath p(SETF_API_TOKEN); return hostfs_save(p.dir, p.name, buf, n); }
+bool b_remove(void) { return hostfs_fo()->remove(setloc_cpath(SETF_API_TOKEN)); }
 
 }
 

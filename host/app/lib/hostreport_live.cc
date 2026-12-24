@@ -2,18 +2,26 @@
 #include "hostreport.h"
 #include "bugreport.h"
 #include "hostfs.h"
+#include "setloc.h"
 #include "startfile.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern "C" uint32_t get_fattime(void);
 extern "C" bool rtc_time_valid(void);
 
 // ---- the one work area (the text and the log's tail); the menu and REST run in two tasks, so a second user is told "busy" ------------------
-static char g_text[HOST_REPORT_MAX];
+static char *g_text;                    // T347 D6: HOST_REPORT_MAX holds 256 entries of the menu (~110 KB): from the heap at the first report
 static char g_tail[BR_LOG_BYTES];
 static char g_slog[HOST_STARTLOG_MAX + 1];
 static volatile bool g_busy;
+static int (*g_sdstat)(char *, int);
+
+void hostreport_set_sd_stats(int (*fn)(char *, int))
+{
+    g_sdstat = fn;
+}
 
 uint32_t hostreport_fattime(bool *valid)
 {
@@ -26,13 +34,24 @@ const char *hostreport_make(const WebSnapshot *s, int *len)
     if (g_busy) {
         return 0;
     }
+    if (!g_text) {
+        g_text = (char *)malloc(HOST_REPORT_MAX);
+    }
+    if (!g_text) {
+        return 0;
+    }
     g_busy = true;
     bool valid;
     uint32_t ft = hostreport_fattime(&valid);
     int tn = hostlog_tail(g_tail, sizeof(g_tail));
-    int sn = hostfs_load(HOST_REPORT_DIR "/startlog.txt", g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
+    int sn = hostfs_load(setloc_sd_sub("report/startlog.txt"), g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
     g_slog[sn > 0 ? sn : 0] = 0;
-    *len = host_report_build(s, ft, valid, g_tail, tn, g_text, sizeof(g_text), g_slog);
+    char sdl[832]; /* SD_STATS_TEXT_MAX of sd_card.h: the counters and the streaming block's line */
+    sdl[0] = 0;
+    if (g_sdstat) {
+        g_sdstat(sdl, sizeof(sdl));
+    }
+    *len = host_report_build(s, ft, valid, g_tail, tn, g_text, HOST_REPORT_MAX, g_slog, sdl);
     return g_text;
 }
 
@@ -41,7 +60,7 @@ void hostreport_release(void)
     g_busy = false;
 }
 
-static char g_dir[24] = HOST_REPORT_DIR;
+static char g_dir[32] = HOST_REPORT_DIR;
 
 const char *hostreport_dir(void)
 {
@@ -53,14 +72,19 @@ const char *hostreport_dir(void)
 static bool pick_dir(const WebSnapshot *s, char *why, int whylen)
 {
     if (s->sd) {
-        snprintf(g_dir, sizeof(g_dir), "%s", HOST_REPORT_DIR);
+        snprintf(g_dir, sizeof(g_dir), "%s", setloc_sd_sub("report"));   // the card's volume (T358 D15)
         if (hostfs_fo()->make_dir(g_dir)) {
             return true;
         }
     }
     if (s->usb) {
         for (int u = 0; u < 4; u++) {
-            snprintf(g_dir, sizeof(g_dir), "/Usb%d/report", u);
+            char dr[8], root[SETLOC_VOL_MAX + 2];
+            snprintf(dr, sizeof(dr), "Usb%d", u);
+            if (!setloc_drive_root(dr, root, sizeof(root))) {
+                snprintf(root, sizeof(root), "/%s", dr);
+            }
+            snprintf(g_dir, sizeof(g_dir), "%s/report", root);
             if (hostfs_fo()->make_dir(g_dir)) {
                 return true;
             }

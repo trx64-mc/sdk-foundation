@@ -161,23 +161,93 @@ static FoResult copy_verified(FoFs &fs, const char *src, const char *tmp, uint64
     return (seen == size && !memcmp(want, got, 32)) ? FO_OK : FO_ERR_VERIFY;
 }
 
+// F18: a .part file this code made and could not remove (the server was gone when the copy failed). Only these are ever removed again, by name and only here; a .part file
+// of anyone else is never touched: the copy takes another name for its own.
+static char g_left[4][FO_PATH_MAX + 8];
+
+static bool is_left(const char *p)
+{
+    for (int i = 0; i < 4; i++) {
+        if (g_left[i][0] && !strcmp(g_left[i], p)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void note_left(const char *p)
+{
+    for (int i = 0; i < 4; i++) {
+        if (!g_left[i][0]) {
+            snprintf(g_left[i], sizeof(g_left[i]), "%s", p);
+            return;
+        }
+    }
+}
+
+static void clean_left(FoFs &fs)
+{
+    for (int i = 0; i < 4; i++) {
+        if (g_left[i][0]) {
+            FoStat st;
+            if (!fs.stat(g_left[i], &st) || fs.remove(g_left[i])) {      // gone already, or gone now
+                g_left[i][0] = 0;
+            }
+        }
+    }
+}
+
+const char *fo_left_part()
+{
+    for (int i = 0; i < 4; i++) {
+        if (g_left[i][0]) {
+            return g_left[i];
+        }
+    }
+    return 0;
+}
+
 FoResult fo_copy(FoFs &fs, const FoPlan &plan, bool replace, uint8_t *buf, uint32_t buflen, FoProgress cb, void *ctx)
 {
     if (plan.exists && !replace) {
         return FO_EXISTS;
     }
+    FoStat es;
+    if (!plan.exists && fs.stat(plan.dst, &es)) {
+        return es.dir ? FO_ERR_NOTFILE : FO_EXISTS;   // F12: the plan said "not there", a listing of a network drive may be seconds old: ask again, now, before the first byte
+    }
+    clean_left(fs);
     char tmp[FO_PATH_MAX + 8];
     snprintf(tmp, sizeof(tmp), "%s.part", plan.dst);
+    if (fs.stat(tmp, &es) && !is_left(tmp)) {          // a file of that name that this copy did not make: not touched, not emptied; the copy goes to a name of its own
+        int k = 2;
+        for (; k < 10; k++) {
+            snprintf(tmp, sizeof(tmp), "%s.part%d", plan.dst, k);
+            if (!fs.stat(tmp, &es)) {
+                break;
+            }
+        }
+        if (k == 10) {
+            return FO_ERR_FS;
+        }
+    }
     FoResult r = copy_verified(fs, plan.src, tmp, plan.size, buf, buflen, cb, ctx);
     if (r != FO_OK) {
-        fs.remove(tmp);                             // the half-written copy never gets the file's name
+        if (!fs.remove(tmp) && fs.stat(tmp, &es)) {   // the half-written copy never gets the file's name; when it cannot go (a dead server), it is remembered and goes with the next copy
+            note_left(tmp);
+        }
         return r;
     }
     if (plan.exists && !fs.remove(plan.dst)) {
-        fs.remove(tmp);
-        return FO_ERR_FS;
+        // F13: a remove that timed out may still have run on the server. The old file is only safe if it can be seen: then the copy goes (it is not needed). Otherwise the verified copy
+        // stays, for the rename below, which fails when the old file is still there: the copy is the only one left or the old one is, never neither.
+        if (fs.stat(plan.dst, &es)) {
+            fs.remove(tmp);
+            return FO_ERR_FS;
+        }
     }
     if (!fs.rename(tmp, plan.dst)) {
+        note_left(tmp);
         return FO_ERR_WRITE;                        // the verified copy stays as <name>.part
     }
     return FO_OK;

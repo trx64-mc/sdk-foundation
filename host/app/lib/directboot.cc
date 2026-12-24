@@ -1,6 +1,8 @@
 #include "directboot.h"
 #include "bootcfg.h"
 
+bool directboot_cfg_absent(bool loaded, bool boot_cfg_exists, bool menu_cfg_exists) { return !loaded && !boot_cfg_exists && !menu_cfg_exists; }
+
 DbReason directboot_decide(const DirectIn &in)
 {
     // T297 D15: a core that asks for the menu ran, so the fast start that brought it up did not fail. An own large core comes back by an IPROG with DDR2 kept, so the boot

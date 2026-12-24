@@ -837,6 +837,13 @@ static void base_version()
     Img same("alpha", "A");
     same.needs.push_back(std::make_pair(std::string("base"), U2A3_VERSION(U2A_ABI_MAJOR, U2A_BASE_MINOR)));
     CHECK_EQ(w.load(build(same), &h, err), LIB_OK);                         // exactly what the base provides is enough
+    {
+        World w45(U2A_BASE_MINOR);                                          // T358 D10: a file built against the released base 4.5 still loads on this base (4.6)
+        Img rel45("beta", "B");
+        rel45.needs.push_back(std::make_pair(std::string("base"), U2A3_VERSION(4, 5)));
+        CHECK(U2A_ABI_MAJOR == 4 && U2A_BASE_MINOR >= 6);
+        CHECK_EQ(w45.load(build(rel45), &h, err), LIB_OK);
+    }
     Img older("beta", "B");
     older.needs.push_back(std::make_pair(std::string("base"), U2A3_VERSION(U2A_ABI_MAJOR, 0)));
     CHECK_EQ(w.load(build(older), &h, err), LIB_OK);

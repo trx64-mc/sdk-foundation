@@ -4,6 +4,7 @@
 #include "directboot.h"
 #include "guardnote.h"
 #include "hostfs.h"
+#include "setloc.h"
 #include "startfile.h"
 #include "flash.h"
 #include "FreeRTOS.h"
@@ -39,12 +40,9 @@ static bool env_root(void *ctx)
     if (*p == '/') {
         p++;
     }
-    size_t l = 0;
-    while (p[l] && p[l] != '/') {
-        l++;
-    }
+    const size_t l = (size_t)setloc_volume_len(p);                 // "SD/Part2" is one medium (T358 D15)
     HostDirEntry r[16];
-    const int n = hostfs_list("/", r, 16, false);
+    const int n = hostfs_media(r, 16);
     for (int i = 0; i < n; i++) {
         if (strlen(r[i].name) == l && !strncasecmp(r[i].name, p, l)) {
             return true;
@@ -55,14 +53,14 @@ static bool env_root(void *ctx)
 static bool env_key(void *ctx)
 {
     CsWait *w = (CsWait *)ctx;
-    w->stopped = w->stopped || (w->say && w->say(STEP_JUMP, 0, w->line, w->ctx) != 0);   // the line as it stands: the poll does not take the wait's line down
+    w->stopped = w->stopped || (w->say && w->say(STEP_JUMP, PROGRESS_NONE, w->line, w->ctx) != 0);   // the line as it stands: the poll does not take the wait's line down
     return w->stopped;
 }
 static void env_waiting(void *ctx, bool on)
 {
     CsWait *w = (CsWait *)ctx;
     w->line = on ? w->wait : CS_SAY;
-    const bool key = w->say && w->say(STEP_JUMP, 0, w->line, w->ctx) != 0;
+    const bool key = w->say && w->say(STEP_JUMP, PROGRESS_NONE, w->line, w->ctx) != 0;
     w->stopped = w->stopped || (on && key);                      // a key read while the line goes up ends the wait (the progress took it from the queue)
 }
 
@@ -78,7 +76,7 @@ bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say
         return true;                                             // S5: no stock firmware before or now: one read of the small record, nothing else
     }
     if (say) {
-        say(STEP_JUMP, 0, CS_SAY, ctx);                          // UX review: the panel says what the start waits for (its answer is not read: the start is past its last
+        say(STEP_JUMP, PROGRESS_NONE, CS_SAY, ctx);                          // UX review: the panel says what the start waits for (its answer is not read: the start is past its last
                                                                  // point to stop; a key ends only the medium wait below)
     }
     Flash *fl = get_flash();

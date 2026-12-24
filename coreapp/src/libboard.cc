@@ -1,12 +1,14 @@
 #include "libboard.h"
 #include "libexports.h"
-#include "mediamounts.h"
+#include "mediaapi.h"
 #include "libtab.h"
 #include "menuflows.h"
 #include "ops_glue.h"
-#include "romfind.h"
+#include "romapi.h"
 #include "boot.h"
 #include "libguard.h"
+#include "corefolder.h"
+#include "setloc.h"
 #include "keyboard_c64.h"
 #include "u64.h"
 #include "usb_base.h"
@@ -221,10 +223,10 @@ bool roms_from_flash(CoreCtx *c)
     }
     RomResult res[ROMS_MAX];
     char sum[240];
-    if (rom_scan_chosen(c, res, sum, sizeof(sum)) != ROM_FOUND) {         // T311: with the person's choice per role, as the start reads it
+    if (rx_scan_chosen(c, res, sum, sizeof(sum)) != ROM_FOUND) {         // T311: with the person's choice per role, as the start reads it
         return false;
     }
-    return rom_files_all_flash(d->roms, d->nroms, res);
+    return roms_api()->all_flash(d->roms, d->nroms, res);                // a scan that found them is the block's
 }
 
 // Is the Commodore key down on the C64's own keyboard? The matrix, scanned as Keyboard_C64::scan_keyboard does (row/column registers of the
@@ -350,7 +352,7 @@ void lib_board_load(CoreCtx *c, LibBootReport *rep, const BundleExtras *bundle)
     static LibLoader loader(&host, ops_of(c));                  // lives as long as the libraries do: for ever
     g_loader = &loader;
     loader.add_services();                                      // base 3.3 (libsvc.cc): the groups sync, settings, ctx, io and board
-    loader.set_media_source(mounts_unit_source);                // ctx.media_source for the window drives and the sector units
+    loader.set_media_source(media_api() ? media_api()->unit_source : 0);                // ctx.media_source for the window drives and the sector units
     loader.set_windows(bundle ? bundle->desc : 0);              // io.window: the register windows of the core's description record (section 19)
     loader.set_board_io(c->io);                                 // sys.delay_us and sys.wall_time work in lib_register, before AppHost::install gives the loader its context
     libexports_register(loader, c);                             // base 3.3 (libexports.cc): the bind entry of every library TOML B names (libtab.h)
@@ -359,15 +361,32 @@ void lib_board_load(CoreCtx *c, LibBootReport *rep, const BundleExtras *bundle)
     loader.set_log(lib_log);
     menu_set_export_finder(LibLoader::find_export);              // the terminal layout finds its text grid by the name of its `grid` parameter, among the linked exports (libslot.h)
     // The rescue from a crashing library (libguard.h): decided before anything of the stick is touched, and before the wait for it.
-    // The monolith with no valid core id has no boot.cfg and no flash exception (api.md 4.4.3): its guard counts in memory, it never falls back to the host's file.
-    static LibGuard g(c->fs, !c->board || c->board->kind == BOARD_MULTICORE ? FS_FLASH_BOOT_MULTICORE : c->board->boot_cfg);
+    // T358 D10: the mark is the file `lib_attempt` in the core's own folder (the medium the .cor came from); the standalone profile keeps it beside its boot.cfg in the flash
+    // (api.md 4.4.3); a core with no valid id and a .cor with no folder have none: the guard counts in memory, it never falls back to a file of the host.
+    static char guard_path[LIBGUARD_PATH_MAX];
+    guard_path[0] = 0;
+    if (!c->board || c->board->kind == BOARD_MULTICORE) {
+        char dir[LIBGUARD_PATH_MAX];
+        if (corefolder_dir(c->cor_path, dir, sizeof(dir)) && strlen(dir) + 12 < sizeof(guard_path)) {
+            snprintf(guard_path, sizeof(guard_path), "%s/lib_attempt", dir);
+        }
+    } else if (c->board->boot_cfg && c->board->boot_cfg[0]) {
+        const char *slash = strrchr(c->board->boot_cfg, '/');
+        if (slash && (size_t)(slash - c->board->boot_cfg) + 13 < sizeof(guard_path)) {
+            memcpy(guard_path, c->board->boot_cfg, (size_t)(slash - c->board->boot_cfg));
+            strcpy(guard_path + (slash - c->board->boot_cfg), "/lib_attempt");
+        }
+    }
+    static LibGuard g(c->fs, guard_path);                       // LibGuard keeps the pointer
     guard = &g;
     LibGuardPlan plan;
     g.begin(commodore_key_held(c->io), &plan);
     if (plan.why[0]) {
         printf("[lib] %s\n", plan.why);
-        snprintf(rep->screen, sizeof(rep->screen), "%s", plan.why);
-        rep->title = plan.skip ? "Libraries skipped" : "Crash guard";
+        if (!plan.log_only) {
+            snprintf(rep->screen, sizeof(rep->screen), "%s", plan.why);
+            rep->title = plan.skip ? "Libraries skipped" : "Crash guard";
+        }
     }
     if (plan.skip) {
         rep->skipped = true;
@@ -396,10 +415,8 @@ void lib_board_load(CoreCtx *c, LibBootReport *rep, const BundleExtras *bundle)
         }
         a->done = true;
         a->g->arm(a->p);
-        if (!a->p->armed && a->p->why[0]) {                       // could not write: told like a refusal of the guard
+        if (!a->p->armed && a->p->why[0]) {                       // could not write: the log says it (T358 D10: the mark stays in memory), the screen stays quiet
             printf("[lib] %s\n", a->p->why);
-            snprintf(a->rep->screen, sizeof(a->rep->screen), "%s", a->p->why);
-            a->rep->title = "Crash guard";
         }
     };
     // Base 4.0 (T239.3 D58): no library file is loaded. The libraries linked with `register` register here, in the order of their needs, each with the menu record the

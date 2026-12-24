@@ -1,14 +1,7 @@
 #include "libguard.h"
-#include "bootcfg.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-
-namespace {
-// The host's boot.cfg is at most BOOT_TEXT_MAX bytes (bootcfg.h; FsIf::load fails for a file that does not fit); too large for a task stack, so static.
-BootCfg g_cfg;
-char g_text[BOOT_TEXT_MAX];
-}
 
 // True when `path` is certainly not there: its folder lists and holds no entry of that name (case-insensitive, as FAT), or the folder
 // itself is certainly not there. Never at a volume root: "/Flash" missing from "/" means the flash disk is not mounted yet, not that
@@ -42,12 +35,13 @@ static bool absent_for_sure(CoreFs *fs, const char *path)
     return true;
 }
 
-// The file as the host writes it. A file that is not there may be created, but only when its absence is certain: a stat() that
-// fails while the flash disk is still mounting (hostui.cc:1823) must not lead to a default BootCfg over the host's boot menu. So a
-// failing stat() is "absent" only when the folder lists and the name is not in it; otherwise the file is unknown (false).
+// The mark is the file itself (T358 D10): there = a start that loads libraries is under way and has not finished, not there = none. A file that is
+// there counts as an attempt whatever it holds (a power cut mid-write may leave it empty). A file that is not there may be taken for absent only when its
+// absence is certain: a stat() that fails while the medium is still mounting must not let a crashed start load the libraries again unguarded, so a
+// failing stat() is "absent" only when the folder lists and the name is not in it; otherwise the mark is unknown (false).
 bool LibGuard::read(int *v, bool *exists)
 {
-    if (!path_[0]) {                     // a standalone core with no valid id has no file: the counter lives in memory
+    if (!path_[0]) {                     // no folder to keep a mark in: the counter lives in memory
         *exists = false;
         *v = stored_;
         return true;
@@ -58,27 +52,37 @@ bool LibGuard::read(int *v, bool *exists)
     if (!*exists && !absent_for_sure(fs_, path_)) {
         return false;
     }
-    int n = *exists ? fs_->load(path_, g_text, sizeof(g_text) - 1) : 0;
-    if (*exists && n < 0) {
-        return false;
-    }
-    g_text[n < 0 ? 0 : n] = 0;
-    bootcfg_parse(&g_cfg, g_text);
-    *v = g_cfg.lib_attempt;
+    *v = *exists ? 1 : 0;
     return true;
 }
 
-// Replaces only lib_attempt: the rest of the file goes through BootCfg as the host itself would write it (read() parsed it into g_cfg).
+// Sets (1) or clears (0) the mark. A folder that is not there yet is made once (the core folder, as the core makes it a moment later); a medium that takes
+// neither leaves the counter in memory: the caller says so.
 bool LibGuard::write(int v)
 {
     if (!path_[0]) {
         stored_ = v;
         return true;
     }
-    g_cfg.lib_attempt = v;
-    int n = bootcfg_format(&g_cfg, g_text, sizeof(g_text));
-    if (n < 0 || !fs_->save(path_, g_text, (uint32_t)n)) {
-        return false;
+    if (v == 0) {
+        if (!fs_->remove(path_)) {
+            return false;
+        }
+        stored_ = 0;
+        return true;
+    }
+    if (!fs_->save(path_, "1\n", 2)) {
+        char dir[LIBGUARD_PATH_MAX];
+        const char *slash = strrchr(path_, '/');
+        size_t dl = slash ? (size_t)(slash - path_) : 0;
+        if (dl == 0 || dl >= sizeof(dir)) {
+            return false;
+        }
+        memcpy(dir, path_, dl);
+        dir[dl] = 0;
+        if (!fs_->mkdir(dir) || !fs_->save(path_, "1\n", 2)) {
+            return false;
+        }
     }
     stored_ = v;
     return true;
@@ -105,8 +109,9 @@ void LibGuard::begin(bool held, LibGuardPlan *out)
                  "The libraries were not loaded: the previous start did not finish, a library may have crashed it. They load again at the next start.");
         return;
     }
-    if (!known_) {                       // unreadable, or not there without certainty (still mounting): never overwritten, the host's boot menu lives in it
+    if (!known_) {                       // unreadable, or not there without certainty (the medium is still mounting): the libraries load unguarded
         out->armed = false;
+        out->log_only = true;
         snprintf(out->why, sizeof(out->why), "The crash guard could not read %s: libraries load without it.", path_);
         return;
     }
@@ -120,7 +125,8 @@ void LibGuard::arm(LibGuardPlan *out)
         return;
     }
     if (!write(1)) {
-        snprintf(out->why, sizeof(out->why), "The crash guard could not write %s: libraries load without it.", path_);
+        out->log_only = true;
+        snprintf(out->why, sizeof(out->why), "The crash guard could not write %s: its mark stays in memory, so a start that hangs the machine is not caught by the next one (the Commodore key still is).", path_);
         return;
     }
     out->armed = true;
@@ -131,11 +137,5 @@ bool LibGuard::finished()
     if (!known_ || stored_ == 0) {
         return true;
     }
-    int v = 0;
-    bool exists = false;
-    if (!read(&v, &exists)) {            // read again: the file is parsed into g_cfg for write(), and may have changed during a long start
-        return false;
-    }
-    stored_ = v;
-    return v == 0 || write(0);
+    return write(0);
 }

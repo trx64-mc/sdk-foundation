@@ -5,6 +5,7 @@
 #include "netfs.h"
 #include "ftp_api.h"
 #include "ctx.h"
+#include "netdrive.h"
 #include "online_api.h"
 #include "libload.h"
 #include <stdio.h>
@@ -281,7 +282,19 @@ int NetFs::list(const char *dir, FsEntry *out, int max)
         return k;
     }
     if (!split(c_, dir, &host, remote, sizeof(remote), &h)) {
-        return in_->list(dir, out, max);
+        int n = in_->list(dir, out, max);
+        if (n < 0) {                                            // T352: a network drive that cannot list says why (the Library's status row), it is no empty folder
+            char drive[24];
+            const char *p = dir[0] == '/' ? dir + 1 : dir;
+            size_t k = 0;
+            while (p[k] && p[k] != '/' && k < sizeof(drive) - 1) {
+                drive[k] = p[k];
+                k++;
+            }
+            drive[k] = 0;
+            snprintf(why_, sizeof(why_), "%s", netdrive_list_error(drive));
+        }
+        return n;
     }
     if (host == -2) {
         return -1;

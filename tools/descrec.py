@@ -19,7 +19,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     id = "VC20"                    # the four characters of the ID block
     name = "VIC-20"                # the .cor manifest's name (CoreDesc::cor_name); title, short_title, folder, store are the other texts of the descriptor
     min_contract = 1               # reset_ms, service_op + service_period_ms, live_ms, type_op, run_op, needs_program, program_ext, core_id, caps = ["iec"], and the flags
-                                   # poll_when_frozen, board_caps, id_shared, own_volume, no_tone, menu_first; hooks = "<library>" names the library of the bundle whose export
+                                   # poll_when_frozen, board_caps, id_shared, own_volume, no_tone, menu_first, no_ultimate_rest; hooks = "<library>" names the library of the bundle whose export
                                    # corehooks (coreapp/src/core_hooks.h) is the code of the core: init, release, warm_reset, cold_start, media_flush, media_pending and the mount slots
     [video]                        # section 2 with [freeze]: CoreDesc::video (w, h, scale, x0, y0, fb_base, fb_stride, nbuf, reg_latest, reg_seq, reg_fb_base, reg_fb_stride, and bpp,
     [freeze]                       # pxfmt, h60 where 0 is not meant) and CoreDesc::freeze (reg_status, mask, timeout_ms, word); scale 0 with every other number 0 = the core has no
@@ -1449,7 +1449,7 @@ SEC_NAMES = {SEC_CORE: "core", SEC_VIDEO: "video", SEC_ROMS: "roms", SEC_SETBIND
              SEC_KEYROWS: "key rows", SEC_WINDOWS: "windows", SEC_IO: "io", SEC_IDENT: "identity", SEC_BLOCKS: "blocks", SEC_ROUTES: "routes", SEC_PLACES: "places", SEC_ELEMENTS: "elements"}
 SEC_KEYS = ("core", "video", "freeze", "rom", "hotkeys", "mount", "reset_write", "id_feature", "report_reg", "rawkeys", "alt_video", "fbwin", "fbwin60", "mouse", "romset",
             "window_media", "sector_media")           # the top-level TOML keys that make a record version 6 (and `replace` in a [[media]])
-CORE_FLAGS = ("poll_when_frozen", "board_caps", "id_shared", "own_volume", "no_tone", "menu_first")
+CORE_FLAGS = ("poll_when_frozen", "board_caps", "id_shared", "own_volume", "no_tone", "menu_first", "no_ultimate_rest")
 CORE_REQ = ("name", "title", "short_title", "folder", "store")
 CORE_OPT = ("service_op", "needs_program", "program_ext", "type_op", "run_op", "core_id")
 CORE_INTS = ("min_contract", "reset_ms", "service_period_ms", "live_ms")
@@ -3435,7 +3435,7 @@ def merge_lib_menus(desc_blob, libs):
 
 
 # ---- the check against what the application exports (T104.2 D10) -------------------------------------------------------------------
-# The application exports its registry: one line per operation, one per state value, tab separated (tests/ui/export.py writes it from a ue2emu run, GET /v1/ops and GET /v1/state):
+# The application exports its registry: one line per operation, one per state value, tab separated (the list tests/coreapp/golden/ops_amiga1200.txt was written from a ue2emu run of the A1200's application, GET /v1/ops and GET /v1/state, and is frozen since the core left, T336 S9):
 #   op <TAB> name <TAB> arg:type:lo:hi:maxlen:label|label ...        type: int bool enum string path slot blob
 #   state <TAB> name
 # The checks are those of desc_check.cc / bindcheck.cc on the merged descriptor, made on the record, so a menu that names an operation the application

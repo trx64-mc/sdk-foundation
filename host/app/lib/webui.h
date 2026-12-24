@@ -18,6 +18,8 @@
 #define WEB_NAME_MAX  48
 #define WEB_PATH_MAX  96
 
+#define WEB_PAGE_MAX (6144 + BOOT_MAX * 560)   // T347: the page with every entry of the menu (two forms and the line of a row: under 560 bytes); the web server's output buffer is at least this
+
 // What the UI task knows, written by it and read by the web task. One struct, copied whole.
 struct WebSnapshot {
     char app[24], host_ver[24];   // T221: app = the host menu SemVer, host_ver = the host gateware SemVer
@@ -37,7 +39,7 @@ struct WebSnapshot {
     // T162: what the bug report reads besides the above (written by the UI task with the rest, so the report from the menu and the one from
     // REST are made of the same facts)
     char app_date[32], board[32];
-    int boot, lib_attempt;                  // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU
+    int boot;                 // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU
     unsigned size[BOOT_MAX];                // the bundle's size when it was added (0 = unknown)
     char hash[BOOT_MAX][65];                // ... and its SHA-256 as boot.cfg keeps it
     char cfgtext[512];                      // the host settings as the store writes them, without the core= lines

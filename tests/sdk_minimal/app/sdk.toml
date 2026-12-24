@@ -1,0 +1,32 @@
+# EXAMPLE - owned by this core. Copy, rename and change it to what your core needs; it is not part of the host contract.
+#
+# TOML B of the smallest application (T354 S9; the example core's, without audio_master) (MultiCore T239.3 D31, D58): what the app is linked from. tools/pack_core.sh links it from the pinned SDK alone
+# (the SDK's tools/app_build.py): the base's archives, the sources the base compiles for the core with the [sizes] below, the blocks the TOML A names,
+# and the core's own library `example` (lib/). The core is described by its record (desc.toml, record 6 of the .cor): no descriptor symbol is
+# named here, and the core's code is the library that desc.toml's [core] hooks names (the SDK's example/ is the pattern).
+[app]
+name = "example"
+# TOML A: the core's own (gateware.toml) and the blocks of the SDK's gateware/host.toml that the base's drivers name on a large core of the host
+# top: the host's mode register (cart_regs), the ICAP loader (the way back to the host menu, MultiCore's hand-over contract section 7) and the
+# host's master volume and tone (audio_master); SDK 0.6.8's host.toml has no partition block any more (MultiCore T284). No drive,
+# cartridge or IEC block: the base runs no drive, cartridge, REU or command interface probe in this app.
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count"]
+
+# A small core is sized small (python3 tools/app_build.py table in the SDK lists every key and its default)
+[sizes]
+ops = 200
+states = 160
+report_bytes = 16384
+
+# The core's own code: the core hooks (export corehooks), the operation example.save (the shown picture as a BMP file in the core's folder on
+# the USB stick or the SD card) and the state example.frames (the frame counter). The base calls example_register at start.
+[[library]]
+name = "example"
+sources = ["example.cc", "bmp.cc"]
+headers = ["bmp.h"]
+register = "example_register"
+exports = [{ name = "corehooks", major = 1 }]
+heap_keep = 0
+heap_peak = 0

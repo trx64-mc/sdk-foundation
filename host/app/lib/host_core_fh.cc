@@ -7,6 +7,7 @@
 #include "flashhealth_board.h"
 #include "flashhealth_whys.h"
 #include "guardnote.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -152,7 +153,10 @@ static void cut_name(char *d, int n, const char *name, int keep)       // "Amiga
         while (cut > 0 && ((uint8_t)name[cut] & 0xC0) == 0x80) {       // never inside a UTF-8 sequence: back to the start of the character the cut would split
             cut--;
         }
-        snprintf(d, (size_t)n, "%.*s..", cut, name);
+        char head[96];                                                  // by hand: the board's printf has no "%.*s" (small_printf)
+        if (cut > (int)sizeof head - 1) cut = (int)sizeof head - 1;
+        memcpy(head, name, (size_t)cut); head[cut] = 0;
+        snprintf(d, (size_t)n, "%s..", head);
     }
 }
 
@@ -414,6 +418,11 @@ void hc_save_busy_text(const char *who, char *out, int n) { snprintf(out, (size_
 
 const char *hc_save_failed_text(char *out, int n, const char *fallback)
 {
+    const char *gone = setloc_menu_text(' ');                    // T358 S8: the medium of the settings is not there: every save that cannot land says the same words
+    if (gone[0]) {
+        snprintf(out, (size_t)n, "%s", gone);
+        return out;
+    }
     const char *who = fdrive_holder();
     if (!who) {
         return fallback;

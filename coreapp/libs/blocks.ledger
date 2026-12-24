@@ -1,0 +1,16 @@
+# T354 step 1: what the kernel still does that the check of the blocks (tools/libtab.py lint, symcheck) would refuse; every line goes when step 2 cuts its seam, and a line that is no longer true is an error.
+# include FILE HEADER: a kernel file includes the header of a block.  symbol OBJECT SYMBOL: a kernel object uses a symbol a block defines.  ctor SOURCE: a block source holds a global constructor.
+include apphost.cc ui.h
+include screens.cc ui.h
+ctor restsrv.cc
+ctor run.cc
+ctor ui.cc
+ctor uiapp.cc
+symbol apphost _Z12ui_availablev
+symbol apphost _Z19ui_menu_forget_rowsv
+symbol screens _Z11ui_live_keyb
+symbol screens _Z12ui_shell_tabR7MenuCtl
+symbol screens _Z14ui_still_underv
+symbol screens _Z15ui_name_squeezev
+symbol screens _Z15ui_note_extra_hPKci
+symbol screens _Z19ui_menu_forget_rowsv

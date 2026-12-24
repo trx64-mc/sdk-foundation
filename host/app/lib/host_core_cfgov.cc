@@ -5,6 +5,7 @@
 #include "listwin.h"
 #include "cfw.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -20,7 +21,23 @@ struct Cached {
     uint32_t gen;
     bool seeded;                   // T229 Q3: the count came out of the row cache and was not listed in this generation: the background pass counts it again
 };
-Cached g_cache[BOOT_MAX + 4];
+// T347 D6: BOOT_MAX + 4 records of 200 bytes and more: from the heap at the first use; a failed allocation leaves a small table that recounts more often
+Cached g_cache_fb[8];
+Cached *g_cache_p;
+int g_cache_n;
+Cached *cache_tab()
+{
+    if (!g_cache_p) {
+        g_cache_p = (Cached *)calloc(BOOT_MAX + 4, sizeof(Cached));
+        g_cache_n = g_cache_p ? BOOT_MAX + 4 : 0;
+        if (!g_cache_p) {
+            g_cache_p = g_cache_fb;
+            g_cache_n = (int)(sizeof(g_cache_fb) / sizeof(g_cache_fb[0]));
+        }
+    }
+    return g_cache_p;
+}
+#define g_cache (cache_tab())
 int g_ncache;
 uint32_t g_gen = 1;
 
@@ -169,7 +186,7 @@ int hc_cfgov_count(const char *cor_path)
         }
     }
     if (at < 0) {
-        if (g_ncache >= (int)(sizeof(g_cache) / sizeof(g_cache[0]))) {
+        if (g_ncache >= (cache_tab(), g_cache_n)) {
             g_ncache = 0;
         }
         at = g_ncache++;
@@ -210,7 +227,7 @@ void hc_cfgov_seed(const char *cor_path, int n)
         }
     }
     if (at < 0) {
-        if (g_ncache >= (int)(sizeof(g_cache) / sizeof(g_cache[0]))) {
+        if (g_ncache >= (cache_tab(), g_cache_n)) {
             return;
         }
         at = g_ncache++;
@@ -312,11 +329,14 @@ void hc_cfgov_move(int dir)
 bool hc_cfgov_paged(void) { return rows_total() > HC_CFGOV_ROWS; }
 
 // T296: a page of the overlay's rows
-void hc_cfgov_page(int dir)
+// T348 D1: `pages` pages (negative: up) one after the other
+void hc_cfgov_page(int pages)
 {
     hc_cfgov_disarm();
     g_ov.msg[0] = 0;
-    listwin_page(&g_ov.cur, &g_ov.top, rows_total(), HC_CFGOV_ROWS, dir);
+    for (int i = 0; i < (pages < 0 ? -pages : pages); i++) {
+        listwin_page(&g_ov.cur, &g_ov.top, rows_total(), HC_CFGOV_ROWS, pages < 0 ? -1 : 1);
+    }
     row_note();
     window();
 }
@@ -361,7 +381,7 @@ bool hc_cfgov_default(void)
     }
     snprintf(g_ov.def, sizeof(g_ov.def), "%s", to);
     if (r == HCR_SAVE_FAILED) {
-        setmsg("Could not write boot.cfg.", HCT_BAD);
+        setmsg("Could not write the boot menu.", HCT_BAD);
     } else if (!to[0]) {
         setmsg(nm[0] ? "No auto config any more." : "No auto config: the core starts without one.", HCT_OK);
     } else {

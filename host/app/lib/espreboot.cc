@@ -2,6 +2,7 @@
 // task); the request goes through wifi_cmd.cc like every other one: CMD_IDENTIFY first, then CMD_MACHINE_REBOOT. This file opens no UART of its own any more.
 #include "espreboot.h"
 #include "wifi_cmd.h"
+#include "sd_card.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -27,6 +28,7 @@ bool esp_power_cycle(const char **why)
         *why = "the ESP32 control module did not answer";
         return false;
     }
+    sd_engine_quiesce();                                // T322 D3: no SD transfer is under way when the power goes
     if (xTaskCreate(reboot_task, "esp reboot", 2 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 2, NULL) != pdPASS) {
         *why = "the power cycle could not be sent to the control module";
         return false;
@@ -42,6 +44,7 @@ bool esp_power_off(const char **why)
         *why = "the ESP32 control module did not answer";
         return false;
     }
+    sd_engine_quiesce();
     if (xTaskCreate(off_task, "esp off", 2 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 2, NULL) != pdPASS) {
         *why = "the power off could not be sent to the control module";
         return false;

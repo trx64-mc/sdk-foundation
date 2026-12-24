@@ -1,0 +1,11 @@
+--- a/vfs.h
++++ b/vfs.h
+@@ -80,7 +80,7 @@
+ EXTERNC void   vfs_closefs(vfs_t *);
+ 
+ EXTERNC vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags);
+-EXTERNC void vfs_close(vfs_file_t *file);
++EXTERNC int vfs_close(vfs_file_t *file);       // T352 F4: 0, or -1 when the close lost data (a network drive)
+ EXTERNC int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file);
+ EXTERNC int  vfs_write(const void *buffer, int chunks, int chunk_len, vfs_file_t *file);
+ EXTERNC int  vfs_eof(vfs_file_t *file);

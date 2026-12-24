@@ -1,0 +1,150 @@
+op	menu.browse	path:path:0:0:519:
+op	menu.screen	screen:string:0:0:31:	unless:string:0:0:31:
+op	app.open	app:string:0:0:15:	action:string:0:0:31:	file:string:0:0:519:
+op	machine.warm_reset
+op	machine.cold_reset
+op	machine.reload_roms
+op	machine.restart
+op	machine.put_builtin_rom	put_op:string:0:0:63:
+op	window.mount	path:path:0:0:519:	slot:int:0:3:0:
+op	window.eject	slot:int:0:3:0:
+op	sectors.mount	path:path:0:0:519:	unit:int:0:1:0:
+op	sectors.eject	unit:int:0:1:0:
+op	sectors.mount_folder	path:string:0:0:255:	unit:int:0:1:0:
+op	romset.put	data:blob:0:0:0:
+op	led.load	value:enum:0:1:0:On|Off
+op	mouse.sens	value:int:1:16:0:
+op	mouse.accel	value:enum:0:1:0:Off|Adaptive
+op	mouse.mode	value:enum:0:2:0:Port 1|Port 2|Off
+op	media.poll
+op	media.flush_for_core
+op	media.persist_apply	value:int:0:1:0:
+op	config.save	name:string:0:0:32:
+op	config.load	name:string:0:0:32:
+op	config.load_job	name:string:0:0:32:	next:bool:0:1:0:	token:int:0:2147483647:0:
+op	picture.apply	value:int:0:10:0:
+op	analog.apply	value:int:0:3:0:
+op	avcolour.apply	value:int:0:2:0:
+op	scale.apply	value:int:0:2:0:
+op	smooth.apply	value:int:0:1:0:
+op	follow.apply	value:int:0:1:0:
+op	volume.apply	value:int:0:40:0:
+op	volume.change	value:int:-2:2:0:
+op	tone.apply	value:int:0:2:0:
+op	hotkeys.apply	value:int:0:65:0:
+op	board.power_cycle
+op	board.power_off
+op	home.apply	value:int:-2000:2000:0:
+op	base.joystick	value:int:0:16:0:
+op	base.mouse_mode	value:int:0:16:0:
+op	base.mouse_sens	value:int:0:16:0:
+op	base.mouse_accel	value:int:0:16:0:
+op	base.wheel_sens	value:int:0:16:0:
+op	base.wheel_dir	value:int:0:16:0:
+op	settings.set	key:string:0:0:63:	value:string:0:0:63:
+op	settings.get	key:string:0:0:63:
+op	settings.reset_to_host
+op	settings.reset_defaults
+op	settings.clear
+op	settings.noop	value:int:-2000:2000:0:
+op	settings.load_file	path:path:0:0:519:
+op	settings.load_staged
+op	settings.autosave	value:int:-2000:2000:0:
+op	settings.save
+op	settings.discard
+op	writeback.mode	value:int:0:2:0:
+op	writeback.poll
+op	writeback.flush
+op	writeback.open
+op	writeback.answer	value:int:0:1:0:
+op	writeback.leave
+op	pad.set_map	value:int:0:1:0:
+op	pad.port	value:int:0:1:0:
+op	pad.poll
+op	pad.map.begin	player:int:0:1:0:
+op	pad.map.next
+op	pad.map.back
+op	pad.map.cancel
+op	pad.map.tick
+op	menu.pad_map_1
+op	menu.pad_map_2
+op	menu.pad_map_port
+op	net.fx	value:int:-2000:2000:0:
+op	wifi.toggle
+op	stream.start	id:int:0:2:0:
+op	stream.stop	id:int:0:2:0:
+op	stream.start_to	id:int:0:2:0:	dest:string:0:0:36:	stop_after:int:0:65535:0:
+op	files.copy_job
+op	files.move_job
+op	files.delete_job
+op	files.paste_job
+op	files.clip	value:int:0:1:0:
+op	files.nop
+op	menu.t64	path:path:0:0:519:
+op	files.mark_all
+op	files.mark_none
+op	files.rename	path:path:0:0:519:	name:string:0:0:255:
+op	files.mkdir	name:string:0:0:255:
+op	files.set_home
+op	lib.show	state:string:0:0:60:
+op	machine.read_mem	address:int:0:16777215:0:	length:int:1:256:0:
+op	machine.write_mem	address:int:0:16777215:0:	data:string:0:0:254:
+op	amiga.poll
+op	amiga.mount_reset	path:path:0:0:519:
+op	amiga.pad2_on	value:int:0:1:0:
+op	amiga.pad2_type	value:int:0:2:0:
+op	disk.create	path:string:0:0:255:	format:enum:0:3:0:apple2_dsk|adf|atr|cpc_dsk	name:string:0:0:24:
+state	sectors.folder.offer
+state	config.count
+state	config.active
+state	video.line
+state	settings.saved
+state	settings.unsaved
+state	writeback.ask
+state	pad.map.active
+state	pad.map.title
+state	pad.map.left
+state	pad.map.right
+state	pad.map.sub
+state	pad.1
+state	pad.2
+state	pad.1.descriptor
+state	pad.2.descriptor
+state	net.eth_status
+state	net.eth_ip
+state	net.eth_mac
+state	wifi.state
+state	wifi.ssid
+state	wifi.ip
+state	wifi.onoff
+state	wifi.line
+state	net.static
+state	net.pw_scope
+state	net.unique_ids
+state	stream.vic
+state	stream.audio
+state	stream.debug
+state	stream.vic_on
+state	stream.audio_on
+state	stream.debug_on
+state	stream.vic_off
+state	stream.audio_off
+state	stream.debug_off
+state	files.folder
+state	files.marked
+state	files.clipboard
+state	files.cursor
+state	files.home
+state	files.has_clip
+state	files.has_selection
+state	files.in_media
+state	amiga.df0.image
+state	amiga.df1.image
+state	amiga.df2.image
+state	amiga.df3.image
+state	amiga.hd0.image
+state	amiga.hd1.image
+state	disk.suggest.apple2_dsk
+state	disk.suggest.adf
+state	disk.suggest.atr
+state	disk.suggest.cpc_dsk

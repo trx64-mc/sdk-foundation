@@ -8,6 +8,15 @@
 
 static const FolderHdApi *g_folderhd;
 
+// The state of the units (T354 step 2: it was Engines::sec): the block's own, zero until a disk is mounted, no constructor. engines_of(c) is still asked where the units were reached through it.
+static SecState s_sec;
+SecState &sec_all(void) { return s_sec; }
+static SecUnit &unit_of(CoreCtx *c, int u)
+{
+    engines_of(c);
+    return s_sec.unit[u];
+}
+
 void sec_set_folderhd(const FolderHdApi *api)
 {
     g_folderhd = api;
@@ -26,10 +35,10 @@ static const char *base_of(const char *path)
 
 const char *sec_name(CoreCtx *c, int u)
 {
-    if (!spec_of(c) || !c->eng || u < 0 || u >= SEC_UNITS_MAX || !c->eng->sec.unit[u].mounted) {
+    if (!spec_of(c) || !c->eng || u < 0 || u >= SEC_UNITS_MAX || !s_sec.unit[u].mounted) {
         return 0;
     }
-    return c->eng->sec.unit[u].name;
+    return s_sec.unit[u].name;
 }
 
 static bool unit_pending(const SecUnit &h)
@@ -40,7 +49,7 @@ static bool unit_pending(const SecUnit &h)
 // T180 D4: everything pending for the unit is on its medium (a folder disk: the full fold-back). False with the reason in msg: the unit is left as it is.
 static bool sync_unit(CoreCtx *c, int u, char *msg, int msglen)
 {
-    SecUnit &h = engines_of(c)->sec.unit[u];
+    SecUnit &h = unit_of(c, u);
     if (!unit_pending(h)) {
         return true;
     }
@@ -60,7 +69,7 @@ static bool sync_unit(CoreCtx *c, int u, char *msg, int msglen)
 static int eject_unit(CoreCtx *c, int u, char *msg, int msglen)
 {
     const SectorMediaSpec *s = spec_of(c);
-    SecUnit &h = engines_of(c)->sec.unit[u];
+    SecUnit &h = unit_of(c, u);
     if (!sync_unit(c, u, msg, msglen)) {
         return 5;
     }
@@ -138,7 +147,7 @@ int sec_mount(CoreCtx *c, int u, const char *path, char *msg, int msglen)
         c->fs->close(file);
         return 4;
     }
-    SecUnit &h = engines_of(c)->sec.unit[u];
+    SecUnit &h = unit_of(c, u);
     h.file = file;
     h.folder = false;
     h.writable = writable;
@@ -241,7 +250,7 @@ int sec_mount_folder(CoreCtx *c, int u, const char *spec, char *msg, int msglen)
         g_folderhd->unmount(disk);
         return 6;
     }
-    SecUnit &h = engines_of(c)->sec.unit[u];
+    SecUnit &h = unit_of(c, u);
     h.file = disk;
     h.folder = true;
     h.writable = true;
@@ -275,7 +284,7 @@ bool sec_pending(CoreCtx *c)
         return false;
     }
     for (int u = 0; u < s->nunits; u++) {
-        if (unit_pending(c->eng->sec.unit[u])) {
+        if (unit_pending(s_sec.unit[u])) {
             return true;
         }
     }
@@ -305,8 +314,8 @@ void sec_reannounce(CoreCtx *c)
         return;
     }
     for (int u = 0; u < s->nunits; u++) {
-        if (c->eng->sec.unit[u].mounted) {
-            announce(c, u, (uint32_t)size_value(c, c->eng->sec.unit[u].size));   // the size too: the register can be empty
+        if (s_sec.unit[u].mounted) {
+            announce(c, u, (uint32_t)size_value(c, s_sec.unit[u].size));   // the size too: the register can be empty
         }
     }
 }
@@ -325,7 +334,7 @@ static bool serve_one(CoreCtx *c)
     for (int i = 3; i >= 0; i--) {
         lba = (lba << 8) | c->io->rd(s->mbox_lba + i);
     }
-    SecUnit &h = c->eng->sec.unit[u < s->nunits ? u : 0];
+    SecUnit &h = s_sec.unit[u < s->nunits ? u : 0];
     uint8_t sec[SEC_BYTES];
     uint32_t t0 = c->io->now_ms();
     uint64_t off = (uint64_t)lba * SEC_BYTES;                   // 64 bit: a sector past 4 GiB
@@ -381,15 +390,15 @@ void sec_idle(CoreCtx *c)
     }
     uint32_t now = c->io->now_ms();
     for (int u = 0; u < s->nunits; u++) {
-        SecUnit &h = c->eng->sec.unit[u];
+        SecUnit &h = s_sec.unit[u];
         if (h.mounted && h.unsynced && now - h.last_write_ms >= s->idle_sync_ms) {
             if (h.folder) {
                 if (!g_folderhd->idle_slice(h.file)) {           // the fold-back runs in slices of FH_SLICE_MS between two polls
                     h.unsynced = g_folderhd->dirty(h.file);
                 }
             } else {
-                h.file->sync();
-                h.unsynced = false;
+                h.unsynced = !h.file->sync();      // a write-back that failed is tried again at the next idle
+                h.last_write_ms = now;
             }
         }
     }

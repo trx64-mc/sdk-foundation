@@ -82,6 +82,8 @@ read_xdc ddr2_pins.xdc
 read_xdc pins.xdc
 read_xdc gtp_pins.xdc
 read_xdc usb_pins.xdc
+# sd-fast brings the timing of the SD card pins (sd_pins.xdc); a core on sd-slow has no such file and needs none
+if {[file exists sd_pins.xdc]} { read_xdc sd_pins.xdc }
 foreach x [lsort [glob -nocomplain $cdir/*.xdc]] { read_xdc $x }
 
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $inc {*}$synth_defs

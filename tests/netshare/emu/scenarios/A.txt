@@ -1,0 +1,28 @@
+# A: set up by the menu, T test with good and bad answers
+wait 21000
+key space
+wait 1500
+@tab5
+png A00-empty
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@test A01-test-nfs-good
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@test A02-test-smb-good
+@add_smb smbro 10.0.2.2 ro smbuser pass123 ro 0
+@test A03-test-smb-ro-good
+@add_smb smbpw 10.0.2.2 data smbuser WRONG rw 0
+@test A04-test-smb-wrong-password
+@add_smb smbnos 10.0.2.2 nosuch smbuser pass123 rw 0
+@test A05-test-smb-no-share
+@add_nfs nfsnos 10.0.2.2 /nosuch rw 0
+@test A06-test-nfs-no-export
+@add_smb smbgone 10.0.2.99 data smbuser pass123 rw 0
+@test A07-test-smb-no-server 14000
+png A08-list
+!log smb server off, then on
+!sh pkill smbd; sleep 1; ss -ltn | grep -c :445
+@add_smb smboff 10.0.2.2 data smbuser pass123 rw 0
+@test A09-smb-server-off
+!sh smbd -D --configfile=/etc/samba/smb.conf; sleep 2; ss -ltn | grep -c :445
+@test A10-smb-server-back 10000
+# the server off and on for NFS is in D5 (the list holds 8 drives at most: a ninth is refused with a note)

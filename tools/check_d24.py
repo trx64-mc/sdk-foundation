@@ -135,6 +135,13 @@ def core_words(root):
             m = re.search(r'^id\s*=\s*"([^"]+)"', read(os.path.join(d, "core.toml")), re.M)
             if m:
                 ids.add(m.group(1))
+    # T336 S9: a core that left the tree for a repository of its own (release/external_cores.txt) stays a core name that generic code must not name
+    ext = os.path.join(root, "release", "external_cores.txt")
+    if os.path.exists(ext):
+        for ln in open(ext, encoding="utf-8"):
+            ln = ln.strip()
+            if ln and not ln.startswith("#"):
+                ids.add(ln.split("|", 1)[0].strip())
     return sorted(ids)
 
 
@@ -310,6 +317,9 @@ def selftest():
         shutil.copytree(os.path.join(ROOT0, "uicore"), os.path.join(tree, "uicore"), dirs_exist_ok=True)
         shutil.copytree(os.path.join(ROOT0, "cores"), os.path.join(tree, "cores"), dirs_exist_ok=True,
                         ignore=lambda d, fs: [f for f in fs if f not in ("core.toml",) and not os.path.isdir(os.path.join(d, f))])
+        os.makedirs(os.path.join(tree, "release"))
+        if os.path.exists(os.path.join(ROOT0, "release", "external_cores.txt")):
+            shutil.copy(os.path.join(ROOT0, "release", "external_cores.txt"), os.path.join(tree, "release", "external_cores.txt"))
         led = LEDGER0
         out = check(tree, led)
         if out:

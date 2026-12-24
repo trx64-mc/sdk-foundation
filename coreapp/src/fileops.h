@@ -33,6 +33,7 @@ struct FoFs {
     // next write goes. 0: the layer cannot (a copy is written the old way) or the file is not there.
     virtual void *open_slot(const char *path, uint32_t len, uint32_t at) { (void)path; (void)len; (void)at; return 0; }
     virtual const char *busy_why() { return 0; }                         // T327 review 2: why the last open, remove, rename or make_dir was refused because the flash drive is busy (who holds it); null: not that
+    virtual const char *refuse_why() { return 0; }                       // T352: why the last open, read, write, remove or rename failed on a network drive (read only, server gone); null: no word of its own
     virtual bool make_dir(const char *path) { (void)path; return false; }   // one folder; true when it is there afterwards (T137 D9: <medium>/cores)
 };
 
@@ -75,6 +76,8 @@ typedef int (*FoProgress)(void *ctx, int phase, uint64_t done, uint64_t total); 
 enum { FO_PHASE_COPY = 0, FO_PHASE_VERIFY, FO_PHASE_DELETE };
 
 // Runs a plan. replace: the existing target may be replaced (after the new data is complete and verified). buf: the block buffer.
+// F18: the .part file of a copy that could not be removed from the drive (0: none); the next copy tries again and the screen says it is there.
+const char *fo_left_part();
 FoResult fo_copy(FoFs &fs, const FoPlan &plan, bool replace, uint8_t *buf, uint32_t buflen, FoProgress cb, void *ctx);
 FoResult fo_move(FoFs &fs, const FoPlan &plan, bool replace, uint8_t *buf, uint32_t buflen, FoProgress cb, void *ctx);
 

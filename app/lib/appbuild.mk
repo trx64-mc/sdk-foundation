@@ -1,7 +1,7 @@
 # The app of one core, linked from the SDK package (T239.3 D31, P3-2). Run by `python3 tools/app_build.py build` (never by hand): the working directory is the build's
 # output directory, which holds what the tool generated from the core's TOML A and TOML B:
 #   build.mk       SDK, SIZED_SRCS (the sources of the package's base/ that depend on the core), SRC_DIRS (the core's own source directories), LIB_SRCS (the sources of the
-#                  libraries its TOML B names), OWN_SRCS ([app] sources), BASE_SOURCES ([app] base_sources), CORE_DESC ([app] desc, empty for a core described by its record), OWN_START (1: [app] start = "own", the app brings its ultimate_main and the base's start coreapp.cc is not linked, T239.6 D11.1), BLOBS ([app] blobs), APP_RECORD (1: [app] record, T239.6 S1)
+#                  libraries its TOML B names), OWN_SRCS ([app] sources), BASE_SOURCES ([app] base_sources), CORE_DESC ([app] desc, empty for a core described by its record) (the base's start, coreapp.cc, is the block `start`: an application with [app] start = "own" does not take it, T354), BLOBS ([app] blobs), APP_RECORD (1: [app] record, T239.6 S1)
 #   appsizes.h     the maxima of its [sizes] table                       drv/drvtab.h, drv/drvtab.c   the driver table of its TOML A
 #   drv/basetab.h  the base blocks of its TOML A (descrec.cc refuses a [[window]] that covers one)
 #   lib/libtab_table.cc  the library table of its TOML B                 io.ld        the I/O addresses of its TOML A as linker symbols
@@ -22,8 +22,9 @@ OPTIONS     += $(APP_EXTRA)       # more options from the environment (the host'
 # the sources of the cores that ship with the shared app (coreapp/cores/) are not part of an app unless its TOML B says so ([app] base_sources); the libraries' sources are named by LIB_SRCS
 IS_CORE      = $(filter src/coreapp/cores/%,$1)
 SIZED_CORE   = $(foreach s,$(SIZED_SRCS),$(if $(call IS_CORE,$(s)),$(if $(filter $(notdir $(s)),$(BASE_SOURCES)),$(s)),$(s)))
-# T239.6 D11.1: an app that brings its own ultimate_main (the host) does not link the base's start
-SIZED_USED   = $(if $(OWN_START),$(filter-out src/coreapp/src/coreapp.cc,$(SIZED_CORE)),$(SIZED_CORE))
+# T354: the base's start, the core's loop, the menu service, the REST server, the media, the saves and the hotkeys are blocks (coreapp/libs/blocks.toml), compiled from LIB_SRCS when the
+# application takes them: a host (its own start, its own loop) has none of them, and no list of files is kept here
+SIZED_USED   = $(SIZED_CORE)
 BASE_SRCS    = $(addprefix $(BASE)/,$(SIZED_USED))
 BASE_DIRS    = $(sort $(dir $(shell find $(BASE)/src -type f)))
 vpath %.cc $(SRC_DIRS) $(BASE_DIRS)

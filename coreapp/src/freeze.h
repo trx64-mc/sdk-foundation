@@ -44,4 +44,10 @@ private:
     bool frozen_;
 };
 
+// The entries the table calls (freeze_block.cc, coreapp/libs/blocks.toml): the menu opens over a running machine, and gives it back.
+struct CoreCtx;
+void freeze_hold(CoreCtx *c);
+bool freeze_frozen(void);
+void freeze_release(CoreCtx *c, bool keep_stopped);
+
 #endif

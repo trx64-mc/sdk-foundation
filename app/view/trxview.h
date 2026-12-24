@@ -292,10 +292,10 @@ int trx_kvp_h(int n);
 struct TrxTabStrip {
     lv_obj_t *par, *tab[TRX_TABS_MAX];
     const char *title[TRX_TABS_MAX];
-    int x[TRX_TABS_MAX], y, n, active;
+    int x[TRX_TABS_MAX], y, n, active, pad;     // pad: the room round each tab (-1: the theme's)
 };
 int trx_tabstrip_h(void);
-void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s);
+void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s, int max_w = 0);   // max_w > 0: the page is a host page (T352: five tabs on the compact canvas are drawn closer)
 void trx_tabstrip_set(TrxTabStrip *s, int active);
 // A line across a page that sets the rows below it apart from those above (T328 D5, D11): the divider of the lists.
 lv_obj_t *trx_divider(lv_obj_t *par, int x, int y, int w);
@@ -457,7 +457,7 @@ void trx_start_forget(TrxStartPanel *p);                                // the o
 void trx_start_open(TrxStartPanel *p, const char *title, const char *text, const char *hint);   // shown at 0 percent
 void trx_start_step(TrxStartPanel *p, const char *text, const char *hint);                      // a new step: line and hint together, one page change
 void trx_start_text(TrxStartPanel *p, const char *text);                                        // the line changes within a step: one label
-void trx_start_bar(TrxStartPanel *p, int pct);                                                  // the number beside the line and the bar's fill
+void trx_start_bar(TrxStartPanel *p, int pct);                                                  // the number beside the line and the bar's fill; pct < 0: no number, no bar (T356: the panel opens so)
 void trx_start_error(TrxStartPanel *p, const char *text);                                      // the failure line under the hint
 void trx_start_close(TrxStartPanel *p);
 int trx_start_bar_px(const TrxStartPanel *p, int *track_w);              // bench: the fill in pixels (0: hidden) and the track's width

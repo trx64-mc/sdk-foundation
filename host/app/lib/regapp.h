@@ -23,9 +23,10 @@
 #define REGHOST_EXPORT  "reghost"
 #define REGHOST_MAJOR   1           // host/app/sdk.toml (library install, exports) and apps/registry/Makefile (APP_NEEDS reghost>=1.0) say the same
 #define REGHOST_NEED    1           // the entry of APP_NEEDS that names reghost: base is 0
+#include "setloc_paths.h"
 #define REGAPP_MAJOR    1           // also the major of the app's own version (apps/registry/Makefile APP_VERSION): regfix.cc reads it from a .txu's member
 #define REGAPP_NAME     "registry"  // apps/registry/Makefile APP_NAME (tools/txu_pack.py selftest compares both)
-#define REGAPP_FILE     "/Flash/trx/registry.u2a"   // txu.h TXU_MEMBER_DIR "/" TXU_MEMBER_REGISTRY: the .txu and the first installer write it
+#define REGAPP_FILE     SETLOC_REGISTRY_APP // txu.h TXU_MEMBER_DIR "/" TXU_MEMBER_REGISTRY: the .txu and the first installer write it
 
 struct RegApp;
 
@@ -68,6 +69,7 @@ struct RegApp {
     bool (*index_kept)(RegClient *c);                                     // T239.4.2 D10
     RcResult (*index_read)(RegClient *c, HttpsGate *g);                   // on a task of its own: the screen calls nothing else of the table until it returned
     RcResult (*index_take)(RegClient *c);
+    int (*link_step)(RegClient *c);                                       // T347 D9
 };
 
 #endif

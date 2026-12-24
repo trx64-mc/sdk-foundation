@@ -8,6 +8,8 @@
 #ifndef HOST_GUARD_H
 #define HOST_GUARD_H
 
+#include "setloc_paths.h"
+
 #include <stdint.h>
 #include "cor.h"
 #include "fileops.h"
@@ -56,13 +58,11 @@ void guard_capture(void);
 const GuardInfo &guard_info(void);
 
 // ---- the recovery copy on the flash drive
-#define GUARD_DIR    "/Flash/trx"
-#define GUARD_COPY   "hostrecovery.app"
-#define GUARD_NEW    "hostrecovery.new"
-#define GUARD_STAMP  "hostrecovery.stm"            // "len crc" of what the copy holds, written last
-#define GUARD_COPY_PATH   GUARD_DIR "/" GUARD_COPY
-#define GUARD_NEW_PATH    GUARD_DIR "/" GUARD_NEW
-#define GUARD_STAMP_PATH  GUARD_DIR "/" GUARD_STAMP
+// T358: these stay in the flash whatever the settings pointer says (setloc.h class STAY: the rescue reads them before any medium is up)
+#define GUARD_DIR    SETLOC_FLASH_TRX
+#define GUARD_COPY_PATH   SETLOC_RECOVERY_APP
+#define GUARD_NEW_PATH    SETLOC_RECOVERY_NEW
+#define GUARD_STAMP_PATH  SETLOC_RECOVERY_STAMP       // "len crc" of what the copy holds, written last
 
 // The file layer the copy lives on (hostfs_fo() on the board, a RAM disk in the test). Set once; the flows below use it.
 void guard_install_fs(FoFs *fs);

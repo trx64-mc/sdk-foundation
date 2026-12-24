@@ -1,0 +1,25 @@
+# C3: in a core's Library a drive that cannot be opened says why (the status row)
+!sh rm -rf /srv/share/cores/diag /srv/share/trx64-start.txt; ls /srv/share/cores
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbbad 10.0.2.2 data smbuser WRONG ro 0
+@browse
+@drive 3
+@rep down 2
+key return
+wait 3000
+key down
+key s
+expect-console "core identified" 120000
+wait 15000
+key f3
+wait 3000
+png C30-library-root
+@rep down 3 1000
+png C31-library-smbbad-selected
+key return
+wait 6000
+png C32-library-smbbad-opened

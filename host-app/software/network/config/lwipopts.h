@@ -612,7 +612,10 @@
  * TCP_WND: The size of a TCP window.  This must be at least 
  * (2 * TCP_MSS) for things to work well
  */
-#define TCP_WND                         (5 * TCP_MSS)
+/* T352 step 2: 10 x MSS = 14,600 bytes (was 5 x MSS = 7,300). A receiver can have one window in flight per round trip: 14,600 B / 4 ms = 3.65 MB/s
+ * (7,300 B / 4 ms = 1.8 MB/s). Costs no memory of its own: received segments wait in the pbuf pool (PBUF_POOL_SIZE 64 x 1,516 B = 97 KB, fixed), at most
+ * 10 of them per connection instead of 5. */
+#define TCP_WND                         (10 * TCP_MSS)
 
 /**
  * TCP_MAXRTX: Maximum number of retransmissions of data segments.

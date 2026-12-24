@@ -1,0 +1,15 @@
+# E2: the board starts with "connect at start" on and the server off: the start is not delayed, the drive says why; then the server is on and T tests it
+!sh pkill smbd; sleep 1; echo smb off
+wait 26000
+key space
+wait 2500
+png E20-home
+@browse
+png E21-root
+key f8
+wait 1500
+key 5
+wait 4000
+png E22-tab5-offline
+!sh smbd -D --configfile=/etc/samba/smb.conf; sleep 3; echo smb on
+@test E23-test-server-back 9000

@@ -1,0 +1,18 @@
+# F4: an FTP upload to a network drive whose server dies in the middle: the board says 452 (not 226); the same upload with the server up says 226
+!sh pgrep smbd >/dev/null || smbd -D --configfile=/etc/samba/smb.conf; pgrep ganesha.nfsd >/dev/null || ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 2; rm -f /srv/share/f4*.bin; ls /srv/share
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@test F4-01-both-up 9000
+!sh echo "--- control: server up"; python3 /tmp/ftp_die.py /smbd/f4ok.bin 900000 true; ls -l /srv/share/f4ok.bin
+!sh echo "--- SMB server dies in the upload"; python3 /tmp/ftp_die.py /smbd/f4s.bin 900000 'pkill smbd'; ls -l /srv/share/f4s.bin
+!sh smbd -D --configfile=/etc/samba/smb.conf; sleep 3; echo smb back
+!sh echo "--- NFS server dies in the upload"; python3 /tmp/ftp_die.py /nfsd/f4n.bin 900000 'pkill ganesha.nfsd'; ls -l /srv/share/f4n.bin
+!sh ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 4; echo nfs back
+wait 8000
+@test F4-02-both-back 9000
+!sh echo "--- after"; ls -l /srv/share/f4*; python3 /tmp/ftpc.py ls /smbd
+png F4-03-after

@@ -11,14 +11,15 @@
 #include "ctx.h"
 #include "lineedit.h"
 #include "menutree.h"
-#include "mediamounts.h"
+#include "mediaapi.h"
+#include "mediarec.h"
 #include "menuintent.h"
 #include "menuflows.h"
 #include "menuvlist.h"
 #include "picklist.h"
-#include "romfind.h"
+#include "romrec.h"
 #include "filemgr.h"
-#include "hotkeys.h"
+#include "hkapi.h"
 #include "find.h"
 #include "tour.h"                    // T299: the shared player (TourFlow, TOUR_LINE)
 

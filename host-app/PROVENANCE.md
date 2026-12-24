@@ -37,8 +37,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filemanager/file_device.h` | `software/filemanager/file_device.h` | d245637349f7 (MODIFIED: T111: declares them and get_block_device()) |
 | `software/filemanager/file_partition.cc` | `software/filemanager/file_partition.cc` | bb164bae3270 |
 | `software/filemanager/file_partition.h` | `software/filemanager/file_partition.h` | d094c88267e3 |
-| `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd (MODIFIED: T327: count_open_writes(), the files under a path that are open for writing (the flash drive's repairs refuse while an FTP upload is open)) |
-| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 (MODIFIED: T327: declares count_open_writes()) |
+| `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd (MODIFIED: T327: count_open_writes(), the files under a path that are open for writing (the flash drive's repairs refuse while an FTP upload is open); T352 D2: RemoteWindow, the global lock is off while a remote drive's call is under way (a mount is made once, fclose_impl); T352 D3: set_private_file, fopen_private; T352 F4: fclose returns the result of the close (save_file passes it on), F9: FsHold keeps a remote drive for the whole listing) |
+| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 (MODIFIED: T327: declares count_open_writes(); T352: the lock's owner and depth, release_all, RemoteWindow, fclose_impl, set_private_file, fopen_private (FM_HOSTED_LOCK: the tests' pthread lock)) |
 | `software/filemanager/path.cc` | `software/filemanager/path.cc` | a411ec1b48f6 |
 | `software/filemanager/path.h` | `software/filemanager/path.h` | 2bd6de48dbf9 |
 | `software/filemanager/ult_syscalls.cc` | `software/filemanager/ult_syscalls.cc` | 0f72df7a77f8 |
@@ -60,13 +60,13 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filesystem/file.h` | `software/filesystem/file.h` | 033dfa72c697 |
 | `software/filesystem/file_info.h` | `software/filesystem/file_info.h` | 1f6b839a7c26 |
 | `software/filesystem/file_system.cc` | `software/filesystem/file_system.cc` | c5bfb552ce1e |
-| `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 80d59a78b88d |
+| `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 80d59a78b88d (MODIFIED: T352 D2: is_remote(), acquire(), release(): a file system whose calls wait for a server (a network drive)) |
 | `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | a284e2b7131f |
 | `software/filesystem/filesystem_fat.h` | `software/filesystem/filesystem_fat.h` | de6afba0163b |
 | `software/filesystem/filesystem_root.cc` | `software/filesystem/filesystem_root.cc` | 498f2fd1efa2 |
 | `software/filesystem/filesystem_root.h` | `software/filesystem/filesystem_root.h` | 1f230d76fe8b |
 | `software/filesystem/fs_errors_flags.h` | `software/filesystem/fs_errors_flags.h` | 9a6fc114b166 |
-| `software/filesystem/partition.cc` | `software/filesystem/partition.cc` | 70bebda38337 |
+| `software/filesystem/partition.cc` | `software/filesystem/partition.cc` | 70bebda38337 (MODIFIED: T322 review 2: read() and write() bound sector + count to the partition and refuse a sum that wraps the 32 bits of a sector address (the SD driver takes the sectors it is given)) |
 | `software/filesystem/partition.h` | `software/filesystem/partition.h` | 0fa7a15ad7a2 |
 | `software/infra/action.h` | `software/infra/action.h` | e447958b1a59 |
 | `software/infra/host.h` | `software/infra/host.h` | f353187c9b12 |
@@ -118,12 +118,12 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/rtc/rtc_epoch.h` | `software/io/rtc/rtc_epoch.h` | 22aa001153ce |
 | `software/io/rtc/timezones.cc` | `software/io/rtc/timezones.cc` | 3cdf705dcd5c (MODIFIED: T164 D1: every zone carries its own DST rule (IANA tzdata, POSIX form); Gideon's table gave all zones the US rule) |
 | `software/io/rtc/trx_time_handover.h` | `software/io/rtc/trx_time_handover.h` | 36e7e9960871 |
-| `software/io/sd_card/sd_card.cc` | `software/io/sd_card/sd_card.cc` | 552078ed90d4 (MODIFIED: T139: the data CRC16 of every block / CID / CSD is checked and a damaged read is repeated (SD_READ_RETRIES); T149 D5: RW_SPEED 3 (12.5 MHz), RW_SPEED_IOB 1 (25 MHz) only where sdio_set_rw_speed sees SDIO_CAP_IOB) |
-| `software/io/sd_card/sd_card.h` | `software/io/sd_card/sd_card.h` | 9db5363fb4f1 (MODIFIED: T139: declares read_once(), read_register(), SD_READ_RETRIES) |
-| `software/io/sd_card/sdcard_manager.cc` | `software/io/sd_card/sdcard_manager.cc` | 6ff6873ce21e |
-| `software/io/sd_card/sdcard_manager.h` | `software/io/sd_card/sdcard_manager.h` | 94b2f3ee9825 |
-| `software/io/sd_card/sdio.cc` | `software/io/sd_card/sdio.cc` | 6bc1bf45f095 (MODIFIED: T139: sdio_read_block checks the CRC16 (sdio_crc16, SDIO_ERR_CRC), counters; uintptr_t for the alignment test; T149 D5: sdio_set_rw_speed (25 MHz only if the control register's bit 7 reads 1)) |
-| `software/io/sd_card/sdio.h` | `software/io/sd_card/sdio.h` | d9ec39b943b4 (MODIFIED: T139: SDIO_ERR_CRC, sdio_crc16(), counters; SDIO_EXTERNAL_REGS lets a native test supply the registers; T149 D5: SDIO_CAP_IOB, sdio_set_rw_speed()) |
+| `software/io/sd_card/sd_card.cc` | `software/io/sd_card/sd_card.cc` | 552078ed90d4 (MODIFIED: T139: the data CRC16 of every block / CID / CSD is checked and a damaged read is repeated (SD_READ_RETRIES); T149 D5: RW_SPEED 3 (12.5 MHz), RW_SPEED_IOB 1 (25 MHz) only where sdio_set_rw_speed sees SDIO_CAP_IOB; T322: multi-block reads (CMD18, CMD12) and writes (CMD25, CMD13, ACMD22) with SSn held, a lock of the card (read, write, init, CID/CSD, sync), the data response of every written block is looked at, CTRL_SYNC waits until the card is not busy, counters (sd_stats, sd_stats_text); T322 review: every command that moves data passes one gate (the sectors and the buffer of the running call), a failure after a full multi-block write is reported or the range is written again one sector at a time, no ACMD23, every wait is real time from the ITU millisecond timer, a card that is slow is left alone and never reset (busy_unknown, settle, open_write), CMD59 on by default where the gateware's CRC7 is right; T322 review 2: CMD12 that the card did not carry out (R1 bit 2 or 3) is sent again, a command refused with a CRC error is sent again (command()), a card left in a multi-block read or write is closed before CMD0 (abort_leftover), a CRC probe (CMD13) after CMD59, the size of a card above 32 GB (22 bit c_size, 64 bit product), CTRL_SYNC fails for a card that is gone or given up, get_drive_size waits for the end of busy, a card that still streams is stopped before the next command (open_read), the aborts of one call are limited by time (SD_ABORT_BUDGET_MS), init() says SD_STA_LOCKED when the lock was busy; T322 D3: the streaming block - one read of 0x1C at the start (init_card), the sample point search with CRC16-checked test reads (eng_search, eng_probe, eng_pick), reads and writes of whole runs through the engine with a bounce buffer for a buffer it cannot reach (eng_read, eng_write), every end of a run (SDIO_F_*), the step-down to 12.5 MHz after CRC errors (eng_stepdown), the engine counters and map in sd_stats_text) |
+| `software/io/sd_card/sd_card.h` | `software/io/sd_card/sd_card.h` | 9db5363fb4f1 (MODIFIED: T139: declares read_once(), read_register(), SD_READ_RETRIES; T322: the commands, SD_MULTI_MIN and the multi-block members, set_multi_block(), set_write_crc(), sd_stats_text(); T322 review: the gate and the range of the running call, busy_unknown / open_write / write_crc_want, SD_ERR_*, ENTER_*, M_RANGE, ACMD23 removed; T322 review 2: command(), stop_card(), abort_leftover(), probe_crc(), is_dead(), open_read, SD_CMD_RETRIES, SD_ABORT_BUDGET_MS, SD_RETRY_MS, SD_STA_LOCKED; T322 D3: the engine members, SD_BOUNCE_SECTORS, SD_ENG_MAX_BLOCKS, SD_ENG_STEPDOWN_CRC, SD_STATS_TEXT_MAX, M_ENGINE) |
+| `software/io/sd_card/sdcard_manager.cc` | `software/io/sd_card/sdcard_manager.cc` | 6ff6873ce21e (MODIFIED: T322 review 2: a card the driver gave up (is_dead) is taken out of the file system and started again every SD_RETRY_MS while it is in (e_device_error), the observers are told once, a start that did not get the lock of the card (SD_STA_LOCKED) is not an error of the card) |
+| `software/io/sd_card/sdcard_manager.h` | `software/io/sd_card/sdcard_manager.h` | 94b2f3ee9825 (MODIFIED: T322 review 2: err_ms, err_told, now_ms()) |
+| `software/io/sd_card/sdio.cc` | `software/io/sd_card/sdio.cc` | 6bc1bf45f095 (MODIFIED: T139: sdio_read_block checks the CRC16 (sdio_crc16, SDIO_ERR_CRC), counters; uintptr_t for the alignment test; T149 D5: sdio_set_rw_speed (25 MHz only if the control register's bit 7 reads 1); T322: sdio_crc16 four bytes a step (the word loop of a block checks as it stores), sdio_hold_ss / wait_token / wait_ready / read_data / write_data / stop_transmission, sd_stats; sdio_write_block is replaced by write_data and wait_ready; T322 review: waits in milliseconds (getMsTimer), sdio_crc7_selftest, sdio_stop_transmission discards the stuff byte and checks the line is idle afterwards; T322 review 2: sdio_stop_transmission answers SDIO_ERR_REFUSED for an R1 that did not carry CMD12 out (CRC bit; illegal command with a line that is not idle); T322 D3: sdio_engine_present (the read of 0x1C), sdio_set_smp, sdio_dma_addr, sdio_engine_run (the registers of the streaming block, sleeps through a long run, aborts one that is stuck)) |
+| `software/io/sd_card/sdio.h` | `software/io/sd_card/sdio.h` | d9ec39b943b4 (MODIFIED: T139: SDIO_ERR_CRC, sdio_crc16(), counters; SDIO_EXTERNAL_REGS lets a native test supply the registers; T149 D5: SDIO_CAP_IOB, sdio_set_rw_speed(); T322: declares them, SdStats and sd_stats, the error codes; T322 review: SD_BUSY_MS / SD_TOKEN_MS instead of poll counts, SDIO_ERR_STRAY, sdio_crc7_selftest(), the counters range_errors / stop_errors / busy_giveups; T322 review 2: SDIO_ERR_REFUSED, the counter cmd_retries; T322 D3: the registers and fault codes of the streaming block, SdEngine, the engine counters in SdStats) |
 | `software/io/stream/stream.cc` | `software/io/stream/stream.cc` | c7299e694542 |
 | `software/io/stream/stream.h` | `software/io/stream/stream.h` | de7184fe8e43 |
 | `software/io/stream/stream_ramfile.h` | `software/io/stream/stream_ramfile.h` | 89b2a720589c |
@@ -170,9 +170,9 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/config/arch/cc.h` | `software/network/config/arch/cc.h` | d8d5b4ab9436 |
 | `software/network/config/arch/epstruct.h` | `software/network/config/arch/epstruct.h` | 29d9172f9792 |
 | `software/network/config/arch/sys_arch.h` | `software/network/config/arch/sys_arch.h` | 327f6b96b573 |
-| `software/network/config/lwipopts.h` | `software/network/config/lwipopts.h` | ecab05ea065a |
+| `software/network/config/lwipopts.h` | `software/network/config/lwipopts.h` | ecab05ea065a (MODIFIED: T352 step 2: TCP_WND 10 x TCP_MSS (14,600 bytes, was 7,300) for the network drives) |
 | `software/network/ftp_format.h` | `software/network/ftp_format.h` | c69933484e35 |
-| `software/network/ftpd.cc` | `software/network/ftpd.cc` | e541dc8b3603 |
+| `software/network/ftpd.cc` | `software/network/ftpd.cc` | e541dc8b3603 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226) |
 | `software/network/ftpd.h` | `software/network/ftpd.h` | 5ed3de96dc61 |
 | `software/network/network_config.cc` | `software/network/network_config.cc` | e1ac25766119 |
 | `software/network/network_config.h` | `software/network/network_config.h` | 8c2d99f46d15 |
@@ -181,8 +181,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/socket_keepalive.h` | `software/network/socket_keepalive.h` | 6a1351c65063 |
 | `software/network/sys_arch.c` | `software/network/sys_arch.c` | 76ca23d6cc0d |
 | `software/network/time.c` | `software/network/time.c` | 00e776023a27 |
-| `software/network/vfs.cc` | `software/network/vfs.cc` | 78710bc4eff6 |
-| `software/network/vfs.h` | `software/network/vfs.h` | 924be1911af9 |
+| `software/network/vfs.cc` | `software/network/vfs.cc` | 78710bc4eff6 (MODIFIED: T352 F4: vfs_close returns the result of the close) |
+| `software/network/vfs.h` | `software/network/vfs.h` | 924be1911af9 (MODIFIED: T352 F4: declares vfs_close with a result) |
 | `software/portable/riscv/crt0.S` | `software/portable/riscv/crt0.S` | 8d3d6b4d3c81 |
 | `software/portable/riscv/do_ctors.c` | `software/portable/riscv/do_ctors.c` | f65a08860875 |
 | `software/portable/riscv/endianness.h` | `software/portable/riscv/endianness.h` | 98a029effd53 |

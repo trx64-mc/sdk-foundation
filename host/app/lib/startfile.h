@@ -3,11 +3,12 @@
 // tests/hostapp/test_startfile.cc runs the same functions hostui.cc and menukeys.cc call. Nothing here touches the flash.
 #ifndef HOST_STARTFILE_H
 #define HOST_STARTFILE_H
+#include "setloc.h"
 
 #include <stdint.h>
 #include "directboot.h"
 
-#define STARTFILE_DIR   "/SD/report"           // the folder the bug reports already use on the SD card
+#define STARTFILE_DIR   (setloc_sd_sub("report"))           // the folder the bug reports already use on the SD card
 #define STARTFILE_NAME  "startlog.txt"
 #define STARTFILE_KEEP  10                     // starts kept in the file
 #define STARTFILE_MAX   8192                   // the file never grows past this; the oldest blocks go first

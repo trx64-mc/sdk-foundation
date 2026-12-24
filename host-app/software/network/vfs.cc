@@ -59,12 +59,13 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
     return vfs_file;    
 }
 
-void vfs_close(vfs_file_t *file)
+int vfs_close(vfs_file_t *file)
 {
-    FileManager :: getFileManager() -> fclose((File *)file->file);
+    FRESULT cr = FileManager :: getFileManager() -> fclose((File *)file->file);       // T352 F4: the answer of the last block
     dbg_printf("File closed. clearing open file link.\n");
     file->parent_fs->open_file = NULL;
     delete file;
+    return cr == FR_OK ? 0 : -1;
 }
 
 int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file)

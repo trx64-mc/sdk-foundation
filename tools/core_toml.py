@@ -158,6 +158,34 @@ def large_descriptors():
     return out
 
 
+def external():
+    """[(id, name, repository)] of the cores whose code left this tree for a repository of their own (T336 S9, T337): release/external_cores.txt, one line `id | name | repository`.
+    They have no descriptor here; what the generators of ROMS.txt, the issue form and INSTALL.md need to know of them is this file (and host/app/lib/romreq_table.inc, tools/release_notes_mc.py)."""
+    out = []
+    p = os.path.join(ROOT, "release", "external_cores.txt")
+    if not os.path.exists(p):
+        return out
+    for line in open(p, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        f = [x.strip() for x in line.split("|")]
+        if len(f) != 3 or not all(f):
+            raise SystemExit("%s: a line is not `id | name | repository`: %r" % (p, line))
+        out.append(tuple(f))
+    return out
+
+
+def user_cores():
+    """[(id, name)] of every core a user starts from a .cor, sorted by id: the cores of this tree (also one `pipeline = false`) and the external ones."""
+    out = dict((n, t.get("name", n)) for n, _, t in descriptors() + large_descriptors())
+    for cid, name, _ in external():
+        if cid in out and out[cid] != name:
+            raise SystemExit("release/external_cores.txt: %s is named %r here and %r by its descriptor" % (cid, name, out[cid]))
+        out[cid] = name
+    return sorted(out.items())
+
+
 def table_of(name):
     """The table `get` and `env` read: the file TRX_CORE_DESC names (cores/amiga1200/mono/build.sh names its descriptor so), else
     cores/<name>/core.toml."""

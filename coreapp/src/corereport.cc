@@ -1,4 +1,5 @@
 #include "corereport.h"
+#include "setloc.h"
 #include "bugreport.h"
 #include "ops_glue.h"
 #include "ops.h"
@@ -207,7 +208,7 @@ int core_report_build(CoreCtx *c, uint32_t fattime, bool time_valid, const char 
     return o.n;
 }
 
-static char g_rdir[24] = CORE_REPORT_DIR;
+static char g_rdir[32] = CORE_REPORT_DIR;
 
 const char *core_report_dir(void)
 {
@@ -217,10 +218,15 @@ const char *core_report_dir(void)
 // D5: /sd/report when there is an SD card, else report/ on the first USB medium that takes a folder.
 static bool pick_dir(CoreCtx *c)
 {
-    static const char *const dirs[] = { CORE_REPORT_DIR, "/usb0/report", "/usb1/report", "/usb2/report", "/usb3/report" };
-    for (unsigned i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
-        if (c->fs->mkdir(dirs[i])) {
-            snprintf(g_rdir, sizeof(g_rdir), "%s", dirs[i]);
+    for (int i = 0; i < 5; i++) {                                    // the card, then the sticks; each by its first usable volume (T358 D15)
+        char dr[8], root[SETLOC_VOL_MAX + 2], dir[32];
+        snprintf(dr, sizeof(dr), i == 0 ? "sd" : "usb%d", i - 1);
+        if (!setloc_drive_root(dr, root, sizeof(root))) {
+            snprintf(root, sizeof(root), "/%s", dr);
+        }
+        snprintf(dir, sizeof(dir), "%s/report", root);
+        if (c->fs->mkdir(dir)) {
+            snprintf(g_rdir, sizeof(g_rdir), "%s", dir);
             return true;
         }
     }

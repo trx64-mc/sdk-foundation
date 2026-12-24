@@ -91,8 +91,13 @@ void ovtext_line(const char *s)
 {
     char rows[2][41];
     memset(rows, 0, sizeof(rows));
-    strncpy(rows[0], s, OV_COLS);
-    put_rows(rows, 1);
+    const char *nl = strchr(s, '\n');                      // a second row after a newline (T358 D13: the countdown names its keys on it)
+    const size_t l0 = nl ? (size_t)(nl - s) : strlen(s);
+    memcpy(rows[0], s, l0 < OV_COLS ? l0 : OV_COLS);
+    if (nl) {
+        strncpy(rows[1], nl + 1, OV_COLS);
+    }
+    put_rows(rows, nl ? 2 : 1);
 }
 
 void ovtext_off(void)

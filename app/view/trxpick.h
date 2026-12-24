@@ -12,9 +12,10 @@
 // ---- the modal pick list: title, sub line, rows of up to three columns (name, a muted detail, a right-aligned toned one), a message, a key line ----
 #define TRX_PICK_MAX 10                  // rows built (the canvas shows as many as fit, at least three)
 struct TrxPickList {
-    lv_obj_t *root, *title, *sub, *msg, *keys;
+    lv_obj_t *root, *panel, *title, *sub, *msg, *keys;       // root is the backdrop that covers the column, panel stands in it
     lv_obj_t *a[TRX_PICK_MAX], *b[TRX_PICK_MAX], *c[TRX_PICK_MAX], *mk[TRX_PICK_MAX][4];
     int rows;                            // the rows this canvas holds (set by trx_pick_build_panel)
+    int cw, ah;                          // the column's width and the height below its top down to the foot, the panel is centred in them
 };
 struct TrxPickItem {
     const char *a, *b, *c;
@@ -31,7 +32,7 @@ struct TrxPickFill {
 };
 // Steps: the panel (root, title, sub; also sets p->rows), one per row i (0 .. TRX_PICK_MAX - 1), the foot (message and keys). All of them may be called again on the
 // same struct (the staged build runs through again): they read the canvas, they keep nothing but the objects.
-void trx_pick_build_panel(TrxPickList *p);
+void trx_pick_build_panel(TrxPickList *p, int col_x, int col_w, int top, int foot_h);   // the panel is centred in the column (x, w) between the top and the foot, an opaque backdrop covers the page
 void trx_pick_build_row(TrxPickList *p, int i);
 void trx_pick_build_foot(TrxPickList *p);
 void trx_pick_fill(TrxPickList *p, const TrxPickFill &f);                     // the caller opens the page (TrxPage) around it
@@ -64,11 +65,13 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f);
 
 // ---- the text entry: a panel over the screen with a title, a sub line, one input line, a message, a key line ----
 struct TrxEntry {
-    lv_obj_t *root, *title, *sub, *in, *cur, *msg, *keys;
+    lv_obj_t *root, *panel, *title, *sub, *in, *cur, *msg, *keys;   // root is the panel, or the backdrop that holds it (top >= 0)
 };
 // cursor: a bar after the typed text (trx_entry_input gets the caret index); keys: the key line the panel starts with (null: empty).
 // col_x, col_w: the content column the panel is centred in (the screen right of the rail, so the rail stays visible); col_w 0: the whole canvas.
-void trx_entry_build(TrxEntry *e, bool cursor, const char *keys, int col_x = 0, int col_w = 0);
+// top >= 0: the panel stands alone in the column below y = top down to the foot (foot_h): an opaque backdrop hides the page and its key line, and
+// the panel has no key line of its own (the caller puts the keys into the screen's foot, as the config overlay does).
+void trx_entry_build(TrxEntry *e, bool cursor, const char *keys, int col_x = 0, int col_w = 0, int top = -1, int foot_h = 0);
 void trx_entry_head(TrxEntry *e, const char *title, const char *sub, const char *keys);   // null: that line stays
 void trx_entry_input(TrxEntry *e, const char *text, int cur);                              // cur < 0: no cursor move
 void trx_entry_msg(TrxEntry *e, const char *text);

@@ -156,6 +156,7 @@ RcResult RegClient::load() { Call c; return c.t ? c.t->load(this) : RCR_NO_INDEX
 bool RegClient::index_kept() { Call c; return c.t && c.t->index_kept(this); }
 RcResult RegClient::index_read(HttpsGate *g) { Call c; return c.t ? c.t->index_read(this, g) : RCR_NO_INDEX; }   // D10: on F5's reading task
 RcResult RegClient::index_take() { Call c; return c.t ? c.t->index_take(this) : RCR_NO_INDEX; }
+int RegClient::link_step() { Call c; return c.t ? c.t->link_step(this) : RCLK_IDLE; }          // T347 D9
 void RegClient::refresh() { Call c; if (c.t) c.t->refresh(this); }
 RcResult RegClient::home(char *medium, int cap) { Call c; return c.t ? c.t->home(this, medium, cap) : RCR_HOME_ASK; }
 void RegClient::set_home(const char *medium) { Call c; if (c.t) c.t->set_home(this, medium); }

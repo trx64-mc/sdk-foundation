@@ -1,0 +1,51 @@
+# D5: DEL twice deletes a file on a drive, M moves (a rename on the server) within a drive
+!sh rm -rf /srv/share/m1.bin /srv/share/m2.bin /srv/share/m3.bin /srv/share/m3.bin.part /srv/share/disks/m1.bin /srv/share/disks/m2.bin /srv/share/disks/m3.bin /srv/share/disks/move.txt /srv/share/kill.txt /srv/share/move.txt; echo kill > /srv/share/kill.txt; echo move > /srv/share/move.txt; ls /srv/share
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+!sh pkill ganesha.nfsd; sleep 1; ss -ltn | grep -c :2049
+@test D5-00a-nfs-server-off 12000
+!sh ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 4; ss -ltn | grep -c :2049
+@test D5-00b-nfs-server-back 10000
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@browse
+@drive 3
+@rep down 4
+png D5-01-kill-selected
+key del
+wait 1200
+png D5-02-del-armed
+key del
+wait 3500
+png D5-03-del-done
+!sh ls /srv/share
+@root
+@drive 3
+@rep down 4
+png D5-04-move-selected
+key m
+wait 1500
+@rep up 8 250
+@rep down 3
+key return
+wait 3000
+png D5-05-move-pick-in-disks
+key return
+wait 4000
+png D5-06-move-done
+!sh ls /srv/share /srv/share/disks
+@root
+@drive 4
+@rep down 3
+key return
+wait 3000
+@rep down 1
+key del
+wait 1200
+png D5-07-smb-del-armed
+key del
+wait 3500
+png D5-08-smb-del-done
+!sh ls /srv/share/disks

@@ -1,0 +1,208 @@
+# EXAMPLE - owned by this core. Copy, rename and change it to what your core needs; it is not part of the host contract.
+#
+# TOML A of the example core (T239.3 D55 of MultiCore): the gateware's registers as capabilities. The register block is cores/example/rtl/example_regs.v with the
+# parameters of cores/example/layer2_example.v (ID "EXMP", 200 lines of 352 pixels); the host decodes 0x101A0000-0x101AFFFF to the core's window cw_*, so a
+# register's offset is its address minus 0x101A0000. Taken from MultiCore's cores/ddt_novic/app/gateware.toml (the same register block) with the registers
+# machine.vmode (the 60 Hz raster) and machine.picture (the test picture, cores/example/rtl/example_video.v) added.
+# Not described: page 6 (0x101A6000-0x101A6FFF), which example_regs forwards to the host's pixel layer; the host's TOML A owns that layer.
+# desc.toml names a register of this file as "block.property" (the SDK's tools/descrec.py), so each number stands once.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[identity]
+id = "EXMP"
+block = "ident"
+
+# 000-00B: the ID "EXMP" (byte 0 first, the parameter ID of example_regs), the caps bytes, the layer-2 contract the core was written for, and the build word (the host's USR_ACCESS)
+[[block]]
+name = "ident"
+module = "example_regs"
+owner = "base"
+address = 0x101A0000
+size = 0xC
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "caps2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "contract"
+  offset = 0x6
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x8
+  width = 32
+  dir = "r"
+
+# 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears): b7 page flip done (px_ev_flip), b6 video frame start (px_ev_vsync)
+[[block]]
+name = "irq"
+module = "example_regs"
+owner = "base"
+address = 0x101A0010
+size = 0x5
+  [[block.property]]
+  name = "irq_en"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "irq_cause"
+  offset = 0x4
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "vsync"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "flip"
+    shift = 7
+    bits = 1
+
+# 020-027: the host's DDR2 calibration
+[[block]]
+name = "ddr_cal"
+module = "example_regs"
+owner = "base"
+address = 0x101A0020
+size = 0x8
+  [[block.property]]
+  name = "ddr_cal0"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ddr_cal1"
+  offset = 0x4
+  width = 32
+  dir = "r"
+
+# 035-038: the picture's geometry, the parameters GEOM_LINES and PIX_W of example_regs (the example: 200 lines of 352 pixels). GEOM_LINES is a 16 bit value at 035-036
+[[block]]
+name = "geom"
+module = "example_regs"
+owner = "base"
+address = 0x101A0035
+size = 0x4
+  [[block.property]]
+  name = "lines"
+  offset = 0x0
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "pix_w"
+  offset = 0x2
+  width = 16
+  dir = "r"
+
+# 0A0-0AB: the machine. ctrl b0 holds the core in reset (the init hook sets it, the release hook clears it), b1 halts it; vmode b0 the 60 Hz raster
+# (the operation example.set_system writes it); picture b1:0 the test picture (the setting "Test picture", a reg_bind: the base writes the whole register,
+# so it holds nothing else); status b0 in reset, b1 held; frames is the core's own 32 bit word (the example: the frame counter)
+[[block]]
+name = "machine"
+module = "example_regs"
+owner = "core"
+address = 0x101A00A0
+size = 0xC
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "reset_hold"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "halt"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "vmode"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "r60"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "picture"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "pattern"
+    shift = 0
+    bits = 2
+  [[block.property]]
+  name = "status"
+  offset = 0x4
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "in_reset"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "held"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "frames"
+  offset = 0x8
+  width = 32
+  dir = "r"
+
+# 0C0-0CB: the picture's frame buffers. fb_base and fb_stride have the reset values of fbb_r and fbs_r in example_regs.v: the host's REU block, four buffers one megabyte apart
+[[block]]
+name = "video"
+module = "example_regs"
+owner = "core"
+address = 0x101A00C0
+size = 0xC
+  [[block.property]]
+  name = "fb_latest"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame_seq"
+  offset = 0x1
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_overruns"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb_base"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01C00000
+  [[block.property]]
+  name = "fb_stride"
+  offset = 0x8
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00100000

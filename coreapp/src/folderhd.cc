@@ -972,8 +972,8 @@ void Impl::hclose(Handle *h)
     if (!h->f) {
         return;
     }
-    if (h->wrote) {
-        h->f->sync();
+    if (h->wrote && !h->f->sync()) {
+        fail("a written file was not synced", 0);          // CoreFs::close has no result: the commit is marked failed and tried again
     }
     fs->close(h->f);
     h->f = 0;

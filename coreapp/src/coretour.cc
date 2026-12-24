@@ -2,7 +2,6 @@
 #include "coretour.h"
 #include "ctx.h"
 #include "corefolder.h"
-#include "instfiles.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,7 +88,7 @@ int load(void *ctx, const char *name, char *buf, int cap)
             return n < 0 ? -2 : n;
         }
     }
-    const int n = core_file_from_cor(l->c, name, (uint8_t *)buf, (uint32_t)cap);
+    const int n = l->c->cor_file ? l->c->cor_file(l->c, name, (uint8_t *)buf, (uint32_t)cap) : -1;
     if (n >= 0 || n == -2) {
         l->from = "cor";
     }
@@ -119,7 +118,7 @@ bool coretour_exists(CoreCtx *c)
         return true;
     }
     char *b = (char *)malloc(TOUR_FILE_MAX + 1);
-    const int n = b ? core_file_from_cor(c, CORETOUR_FILE, (uint8_t *)b, TOUR_FILE_MAX + 1) : -1;
+    const int n = b && c->cor_file ? c->cor_file(c, CORETOUR_FILE, (uint8_t *)b, TOUR_FILE_MAX + 1) : -1;
     free(b);
     return n >= 0;
 }

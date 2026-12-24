@@ -4,34 +4,15 @@
 #define COREAPP_ROMFIND_H
 
 #include "desc.h"
+#include "romrec.h"
 #include <string.h>
 
 // The roots, in order: the flash first (the files a user keeps with the machine), then the sticks, then the card. Each
 // root is searched under "<root>/roms/<folder>".
-extern const char *const rom_roots[];      // "/flash", "/usb0" ... "/usb3", "/sd", null-terminated
-
-enum RomStatus {
-    ROM_FOUND = 0,
-    ROM_ABSENT,          // not required and no file of any of its names: fine
-    ROM_MISSING,         // required, no file of any name in any root
-    ROM_WRONG_SIZE,      // a file of the right name exists but not of an allowed size (required: judged; optional: only out[i] says so, T185 S3)
-    ROM_BAD_CONTENT      // a file of the right name and size exists but the core's check refuses its content (same)
-};
-
-struct RomHit {
-    char dir[96];
-    char name[56];
-    uint32_t size;
-};
-
-struct RomResult {
-    RomStatus status;
-    RomHit hit;          // valid for ROM_FOUND
-    bool composed;       // T258: a ROM found as the parts that name it (RomSpec::into), not as a file of its own; hit.dir is the first part's folder, hit.name is empty
-    bool chosen;         // T311: the hit is the file the person chose for this role (the settings' "ROM <role>"), not Auto's pick
-    char fell[100];      // T311: a file was chosen and not used: why ("chosen file missing, Auto used"); "" when none was chosen or it is in use
-    char why[160];       // an optional ROM (not required, no set) whose file was refused (status ROM_WRONG_SIZE / ROM_BAD_CONTENT): the reason, as the summary would tell it; else ""
-};
+const char *const *rom_roots_list(void);   // "/flash", the sticks, the card (each volume: "/USB0/Part2"), null-terminated; valid until the next call
+// The name up to SDK 0.7: rom_roots[r] still reads the list, so that a core written for the old array builds as it is.
+struct RomRootsArray { const char *operator[](int i) const { return rom_roots_list()[i]; } };
+static const RomRootsArray rom_roots = RomRootsArray();
 
 // One pass over all specs. out[i] for spec i. Returns the worst status among the required ROMs (ROM_FOUND when all are
 // there). ROMs with a `set` (desc.h) are judged together: the result is ROM_FOUND when at least one set is complete, else the status of
@@ -62,10 +43,6 @@ struct RomCand {
 };
 int rom_candidates(CoreFs *fs, const char *folder, const RomSpec &spec, const char *first_dir, const char *own_dir, RomCand *out, int max);
 
-// T311 D1: the key of the setting that holds a role's choice ("ROM " and the role), the marker of its row, and the row of the role in the descriptor's list (-1: none).
-#define ROM_CHOICE_PICK "rom.choice"
-#define ROM_CHOICE_MAX 56                      // the longest chosen name (RomHit::name)
-static inline bool rom_choice_is(const Setting &s) { return s.kind == 1 && s.pick && !strcmp(s.pick, ROM_CHOICE_PICK); }
 int rom_choice_spec(const CoreDesc *d, const Setting &s);
 // The rows the application adds to the settings: one text setting per role that has a put operation and is not a part of an image (desc.h RomSpec::into), after the descriptor's own.
 // out gets the descriptor with them (store holds the settings, SETTINGS_MAX); no change to a descriptor without such a role. Null or the reason.

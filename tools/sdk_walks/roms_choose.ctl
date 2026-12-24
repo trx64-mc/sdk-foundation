@@ -1,0 +1,47 @@
+# The ROM walk of the block `roms` (T354 step 2), part 2, for a core whose F5 page ends in the ROM roles (the VIC-20), with `--dup <a ROM file>=<another name>` so that a role has a file besides Auto: the page, the list of files
+# of the BASIC role, a new choice (the ROM goes in through the role's put operation and the machine is reset, the menu closes), the menu again by CTRL + RESTORE, the F8 status of the ROMs, Restart core (a reload that scans again).
+key f5
+wait 1200
+png page
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 600
+png basic-row
+key return
+wait 1200
+png list
+key down
+wait 600
+png list-second
+key return
+wait 3500
+png chosen
+wait 3000
+png machine
+hold ctrl
+wait 400
+restore
+wait 300
+release ctrl
+wait 4000
+png reopened
+key f5
+wait 1200
+png page-again
+key f8
+wait 1200
+png f8-status
+key return
+wait 6000
+png restart
+wait 4000
+png after-restart

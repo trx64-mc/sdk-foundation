@@ -18,6 +18,8 @@ struct HcDlEnv {
     void (*when)(void *ctx, uint32_t utc, char *out, int n);    // D10: the wall-clock second as the screen shows a time ("2026/12/18 14:05")
     void (*menu_changed)(void *ctx);                             // an install, update or remove may have written boot.cfg: the boot menu reads its entries again
     void *ctx;
+    // #499: a host update is about to start and the flash is locked: the screen has put its question up (true), nothing is downloaded. Null: never locked (a bench)
+    bool (*locked)(void *ctx);
 };
 void hc_dl_init(const HcDlEnv *e);
 
@@ -44,7 +46,9 @@ struct HcDlView {
     char why[160];                                                          // what is missing and what to do (the gate), or why there is no client / no list
     // T328 D22: the bar of the download that runs; T239.4.2 D10: the same box, in the middle, for the read of the indexes, with the step it is at
     bool busy;
-    char ptitle[96], pwhat[96], pbytes[64], pstep[24], ppct[8];
+    // T356 D1: a bar only while bytes of a file are counted (pbar); the read of the registries and every wait for a connection show text only: pbytes and ppct are empty then
+    bool pbar;
+    char ptitle[96], pwhat[96], pbytes[64], pstep[80], ppct[8];
     int pval, prange;
     // the info area under the list (T328 D6's rule on F5): the selected row's help, and the question or the last note in its place
     char help[200];
@@ -54,12 +58,18 @@ struct HcDlView {
 };
 void hc_dl_geometry(int rows);                                              // the rows the screen's window holds
 void hc_dl_enter(void);                                                     // F5 opens: reg_open, the kept list (D10), and the read behind it at the first F5 of a start
+bool hc_dl_link(void);                                                      // T347 D9, when no key is near: one slice of the comparison of a core that came by ZIP, package or FTP with the registry's entry; true: a row changed (the page is drawn again)
+void hc_dl_resume(void);                                                    // #499: the question before a host update was answered yes ("once"): the update goes on
 bool hc_dl_poll(void);                                                      // D10, each pass of the screen's loop: true when the page is to be drawn again
 void hc_dl_leave(void);                                                     // F5 is left: the question ends, reg_close
 void hc_dl_view(HcDlView *v);
 const char *hc_dl_foot(const HcDlView *v);                               // the key bar of the view: v->foot, with "+/- page" when the list is longer than its window
 int hc_dl_ctx(void);                                                        // HCX_DOWNLOAD, or the question's / the gate's / the bar's context
 void hc_dl_key(int act);                                                    // an intent of those contexts
+#ifdef HOSTUI_RENDER_TEST
+struct RcWatch;
+void hc_dl_test_overlay(HcDlView *v, const RcWatch &w, bool busy, uint32_t done, uint32_t total);    // the bench: the overlay at a state of the watch (T356 S4)
+#endif
 int hc_dl_state(void);
 bool hc_dl_busy(void);                                                      // a download runs (nothing else starts)
 bool hc_dl_reading(void);                                                   // D10: the indexes are being read (on their task)

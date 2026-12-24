@@ -1,0 +1,34 @@
+name = "sd-slow"
+group = "host-platform"
+summary = "The SD card port, byte by byte: Gideon's spi_peripheral_io as ultimate_sys.vhd had it (12.5 MHz, one byte per register access) behind the same entity as sd-fast. The default of a core; sd-fast is the step up where it is worth it."
+licence = "GPL-3.0-or-later (sd_port.vhd: our own; the SPI block it wraps is Gideon Zweijtzer's, in gideon-io-misc)"
+licence_files = []
+default_for = [
+    "sd-card:spi-port",
+]
+provides = [
+    "sd-card:spi-port",
+]
+needs = [
+    "block:gideon-io-misc",
+    "block:gideon-ip-library",
+    "clock:sys_clk",
+    "pins:SD",
+]
+used_by = []
+files = [
+    "sd_port.vhd",
+    "README.md",
+]
+note = "Cost: Gideon's block only (71 LUT, 73 registers in the Standard core's synthesis) and nothing for the memory port (mem_req is a constant: the arbiter with the idle fifth port is 143 LUT out of context, as with four ports). No constraint file. The driver reads an odd byte 0x1C (CRC7 alias) and takes the byte mode. The benches are tests/gateware/sd."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "083b8afae1d11738e6ed4a13c4b0522f9e62c1a9"
+paths = [
+    "host",
+]
+
+[sha256]
+"sd_port.vhd" = "f9ef50eb9e2b3b758dc4ea47ae856d216ca68522b2be68ff40e83970818274ad"
+"README.md" = "b8ebea598af546c56b68f0ddee580e4918e88f466b416b60c40cb69cc30a7d54"

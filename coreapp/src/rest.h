@@ -2,18 +2,17 @@
 // come and go through the caller, so tests/coreapp/ drives it without a socket, and restsrv.cc (board only) is the socket loop around it.
 //
 //   GET  /v1/info                       what this is: the core, the counts, and the Ultimate's members (product, versions, `trx64`; T268 B2)
-//   GET  /v1/version                    the version of the Ultimate's REST interface it answers as, {"version":"0.1"} (T268 B2)
 //   GET  /v1/ops[?from=N]               the registered operations with their argument types, in pages
 //   GET  /v1/ops/<name>                 one operation
 //   POST /v1/ops/<name>                 calls it; arguments as a JSON object, a form body or the query: {"code":0,"msg":"..","more":false}
 //   GET  /v1/state[?from=N]             the state values, in pages
 //   GET  /v1/state/<name>               one state value with its revision
 //   GET  /v1/events                     the events a WS client can subscribe to
-//   GET  /v1/drives                     the Ultimate's list of the drives, from the drive library's table (T268 B5; RestHooks::drive_table)
-//   GET  /v1/machine:input              what REST holds down (T268 B3; rest_input); POST applies a batch of key, joystick and mouse events
-//   and the alias table below: the paths our board tests, deploy scripts and JTAG tools use today (Q2), each one naming an operation.
+//   and the Ultimate's routes of the block ultimate_rest (restx.h, T354 D16; an application whose record has no_ultimate_rest has none of them and answers 404): GET /v1/version,
+//   GET /v1/drives (from the drive library's table, T268 B5; RestHooks::drive_table), GET and POST /v1/machine:input (what REST holds down, a batch of key, joystick and mouse events, T268 B3),
+//   PUT /v1/apps:run_file and /v1/apps/<name>:run, and the alias table: the paths our board tests, deploy scripts and JTAG tools use today (Q2), each one naming an operation.
 //
-// The adapter has no operation names of its own except in the alias table. A native route takes the name from the path, so an operation a library
+// The adapter has no operation names of its own except in that alias table. A native route takes the name from the path, so an operation a library
 // registers tomorrow is reachable without a line changed here (S2).
 #ifndef COREAPP_REST_H
 #define COREAPP_REST_H
@@ -74,13 +73,6 @@ int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 bool rest_token_ok(const char *t);
 int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *body, int body_len, OpResult *r);
 
-// T268 B3: POST and GET /v1/machine:input. The application sets these to restinput_serve and restinput_release_all (restinput.h; restsrv.cc on the board); null
-// (a bench without them): the route answers 501, a reset releases nothing. A POST's body is read into a buffer of REST_INPUT_BODY_MAX bytes, trx64g's cap (fork
-// route_input.cc INPUT_JSON_BODY_MAX_SIZE); a longer one is 400 {"errors":["JSON body is too large."]}, trx64g's answer.
-#define REST_INPUT_BODY_MAX 4096
-extern int (*rest_input)(bool post, const char *ctype, const char *body, int len, bool menu_open, char *out, int cap, int *status);
-extern void (*rest_input_release)(void);
-
 // The answer for a request that never became ready (HS_BAD): a status and a short JSON body.
 int rest_serve_bad(const HttpReq &q, char *out, int cap);
 
@@ -100,31 +92,5 @@ struct RestTemp {
     bool (*free_bytes)(uint64_t *out);
 };
 void rest_set_temp(const RestTemp &t);
-
-// The alias table is data; tests read it too. The first row that matches method and path is taken. T268 D2 (TRX64-Ultimate U24 D4, Alex 2026-11-28: the token
-// counts as the person's consent): a request that carries the UI service's token runs the operation of every row, a destructive one (D19a) included, without the
-// question on the screen; without a token (a build without the UI service's token) a row of a destructive operation is refused, it cannot wait for the answer.
-struct RestAlias {
-    const char *method;                   // "PUT"
-    const char *pattern;                  // "/v1/machine:reset", or segments with {name} (becomes the argument `name`; it ends at '/' or at the pattern's next character) and {_} (ignored)
-    const char *ops;                      // the operation name; null: a row that only refuses (status, refuse)
-    const char *from;                     // an argument the client names `from` is `to` for the operation; null: none renamed
-    const char *to;
-    int body;                             // T268 B1: REST_BODY_INLINE (the request's body holds arguments), REST_BODY_FILE (the body is a file: an upload)
-    const char *ext;                      // REST_BODY_FILE: the upload's extension ("prg"); null: the client's file name decides. "=name" (T268 B5): the argument `name` is the
-                                          // file's extension - an upload's temp file is named after it, the `path` of a file must end in it; it is not passed on
-    const char *fixed;                    // T268 B5: arguments the row sets, form text ("slot=drive_a&value=1"); a name with '?' in front is a default, set only when the client gave none
-    const char *maps;                     // T268 B5: the values an argument may take, "mode:readwrite=rw,unlinked;type:d64,g64": "a=b" passes b on, a value not listed is 400
-                                          // "Invalid <Name> '<value>'" (trx64g's words, fork route_drives.cc)
-    const char *before;                   // T268 B6: an operation called first with its arguments, "stream.stop?id=2"; its result is not looked at
-    int status;                           // T268 B5: a row that refuses (ops null): the status, and `refuse` the text, its %s the value of the pattern's first {name}
-    const char *refuse;
-    int flags;                            // T268 B7: REST_RELEASE_INPUT - after the operation succeeded, every REST key, line and button is let go (rest_input_release)
-                                          // T268 B6: REST_NAME_NOCASE - the pattern's last segment before ':' is matched without case (trx64g's stream names)
-};
-enum { REST_RELEASE_INPUT = 1, REST_NAME_NOCASE = 2 };
-enum { REST_BODY_INLINE = 0, REST_BODY_FILE = 1 };
-extern const RestAlias rest_aliases[];
-extern const int rest_naliases;
 
 #endif

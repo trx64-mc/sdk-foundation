@@ -8,44 +8,8 @@
 #include <stdint.h>
 #include "desc.h"
 #include "ctx.h"
-#include "libtab.h"
-#include "padkeys_api.h"
-
-#define HK_NONE 0xFF
-#define HK_RESTORE 64
-#define HK_NKEYS 65
-
-enum { HKA_MENU, HKA_VOL_UP, HKA_VOL_DOWN, HKA_RESET, HKA_SWAP, HKA_PICTURE, HKA_CORE, HK_NACT };
-// T228 R1: the tasks of a core's menu that declare a hotkey (Task::hotkey), in the order of the tasks (tools/descrec.py refuses a fifth). Task j fires as
-// bit HK_NACT + j of HkDetect::poll and HkLoop::perform.
-#define HK_TASKS_MAX 4
-// T305 D3: the system actions of every core with hotkeys, the base's, with no default key and nothing in the descriptor's record: Power cycle and Power off.
-// Action s fires as bit HK_SYS_BIT + s of HkDetect::poll and HkLoop::perform; its key raises the question of its F8 System row (HkLoop::perform).
-enum { HKS_POWER_CYCLE, HKS_POWER_OFF, HK_NSYS };
-#define HK_SYS_BIT (HK_NACT + HK_TASKS_MAX)
-
-struct HkMap {
-    uint8_t mod_a, mod_b;                 // the modifier: mod_a HK_NONE = the feature is off; mod_b HK_NONE = mod_a alone
-    uint8_t act[HK_NACT];                 // the action keys (HK_NONE: that action has no hotkey)
-    uint8_t ntask;                        // T228 R1: how many of task[] hold the keys of the core's hotkey tasks (hk_tasks); 0 in a map written as a literal
-    uint8_t task[HK_TASKS_MAX];           // their keys (HK_NONE: no key)
-    uint8_t nsys;                         // T305: HK_NSYS when sys[] holds the keys of the system actions (hk_map_of); 0 in a map written as a literal or read from a record
-    uint8_t sys[HK_NSYS];                 // their keys (HK_NONE: no key)
-};
-
-// What a descriptor brings (CoreDesc::hotkeys; null = the core has no hotkeys, no items, the registers stay off).
-struct HkSpec {
-    HkMap def;                            // the default map, harmless in this core (spec T181 section 5 has the reason per core)
-    const char *vol_key;                  // the setting the volume keys step (null: VOLUME_KEY)
-    const char *swap_key;                 // the setting swap-joystick toggles between its values 0 and 1 (null: "Joystick ports")
-    uint64_t own_keys;                    // keys (bit = index) that are functions of this core while the modifier is held: no default may be one
-    // T194 D12: a function of the core's own (the C128's 40/80 picture). core_op null: the core has none, no F8 item, act[HKA_CORE] stays HK_NONE.
-    // Otherwise the operation (no arguments) the hotkey calls, the item's key in the .cfg and its label in the menu; def.act[HKA_CORE] is its default key.
-    const char *core_op;
-    const char *core_key;
-    const char *core_label;
-    bool pc_keys;                         // the core is no C64 family keyboard: the items name the keys of the USB keyboard (WIN / CMD, ESC, F12), not the C64's keycaps
-};
+#include "hkrec.h"
+#include "hkapi.h"
 
 // The names of the keys, for the F8 items and the tables: hk_key_name(i), i = 0..64.
 const char *hk_key_name(int i);
@@ -91,31 +55,8 @@ const HkMap &hk_current();
 #define HK_REPEAT_FIRST_MS 400
 #define HK_REPEAT_MS 120
 
-struct HkKeys {
-    uint64_t k;                           // bit = matrix index, set = down
-    bool restore;
-    bool down(int i) const { return i == HK_RESTORE ? restore : (i >= 0 && i < 64 && ((k >> i) & 1)); }
-    HkKeys() : k(0), restore(false) { }
-};
-
 bool hk_modifier_held(const HkMap &m, const HkKeys &keys);
-// The physical keys now: the USB keyboard's raw matrix plus CoreIo::keys_read (what HkLoop::poll looks at).
-HkKeys hk_read_keys(CoreCtx *c);
 
-// ---- learning a key by pressing it (T207) -----------------------------------------------------------------------------------------------
-#define HK_LEARN_SETTLE_MS 350
-// Watches the physical keys after the prompt is up. Keys already down when it starts are ignored until they are up (the RETURN that opened the
-// prompt). An action key is taken at once (the lowest key index when several arrive together); a modifier is the set of keys held, taken when it
-// has not changed for HK_LEARN_SETTLE_MS or when the keys are released.
-class HkLearn {
-public:
-    void begin(const HkKeys &now, bool modifier, uint32_t t_ms, bool pad = false);   // pad: a pad-key row (settle mode; SHIFT held alone does not end it)
-    bool poll(const HkKeys &now, uint32_t t_ms, HkKeys *got);
-private:
-    uint64_t ign_k_ = 0, peak_k_ = 0, last_k_ = 0;
-    bool ign_r_ = false, peak_r_ = false, last_r_ = false, mod_ = false, pad_ = false;
-    uint32_t since_ = 0;
-};
 // What the key(s) `got` mean for the setting `set` (index in c->desc->settings, a hotkey item of hk_extend or a pad-key row). Returns the setting's new value (index into its
 // values), or -1 with the reason in `line` (the key is the modifier or another hotkey's, or the keys are no modifier of the list; for a pad-key row: no key, not one key, or a key that is not available).
 int hk_learn_value(CoreCtx *c, int set, const HkKeys &got, char *line, int n);
@@ -143,7 +84,7 @@ private:
 // action keys are removed while the whole modifier is held, and stay removed until they are released. The raw state is kept for the detection.
 class HkFilter {
 public:
-    HkFilter() { reset(); }
+    constexpr HkFilter() : hidden_(0), hidden_restore_(false) { }       // constant initialisation: a global HkFilter has no constructor to run at start (T354)
     void reset() { hidden_ = 0; hidden_restore_ = false; }
     void apply(const HkMap &m, uint8_t mtx[8], uint8_t *restore);
 private:
@@ -152,7 +93,6 @@ private:
 };
 // The application's shared state for the USB task (the map, the raw USB keys) and the filter the keyboard driver calls (keyboard_usb.cc hook).
 void hk_usb_matrix_filter(uint8_t mtx[8], uint8_t *restore);
-HkKeys hk_usb_keys();
 void hk_usb_set_map(const HkMap &m);
 // A USB report (boot protocol, 8 bytes) with the usages of the action keys removed while the whole modifier is held: for a core that takes the USB
 // keyboard as raw key events (rawkeys.h). The usage map (hk_usb_set_usage_map) says which matrix key a HID usage makes (HK_NONE: none).
@@ -187,19 +127,5 @@ struct HkLoop {
     uint32_t poll(CoreCtx *c);
     bool perform(CoreCtx *c, uint32_t fired, char *line, int n);
 };
-
-// The generic side of the table "padkeys" (padkeys_api.h): found through libtab_export, so the header the SDK ships does not need libtab.h.
-static inline const PadkeysApi *padkeys_api(void)
-{
-    const PadkeysApi *a = (const PadkeysApi *)libtab_export(PADKEYS_API_NAME, 1);
-    return a && a->size >= sizeof(PadkeysApi) ? a : 0;
-}
-
-// The generic side: false (not a pad-key row) in an app without the library.
-static inline bool padkeys_is_row(const Setting &s)
-{
-    const PadkeysApi *a = padkeys_api();
-    return a && a->row(&s);
-}
 
 #endif

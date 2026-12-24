@@ -200,7 +200,7 @@ int wz_flow_read(int (*load)(char *buf, int cap), WzFlow *out, char *why, int wh
 
 int wz_flow_pick(int (*load)(void *ctx, const char *path, char *buf, int cap), void *ctx, int occasion, WzFlow *out, const char **from, char *why, int whylen)
 {
-    static const char *const FILES[] = { WZ_FLOW_PATH, WZ_UPDATE_PATH };
+    const char *const FILES[] = { WZ_FLOW_PATH, WZ_UPDATE_PATH };
     why[0] = 0;
     *from = "";
     for (unsigned i = 0; i < sizeof(FILES) / sizeof(FILES[0]); i++) {
@@ -222,7 +222,7 @@ int wz_flow_pick(int (*load)(void *ctx, const char *path, char *buf, int cap), v
 bool wz_tour_load(int (*load)(void *ctx, const char *path, char *buf, int cap), void *ctx, const char *name, WzFlow *out, char *why, int whylen)
 {
     char path[64];
-    snprintf(path, sizeof(path), "%s/%s.toml", WZ_TOURS_DIR, name);
+    setloc_tour_path(name, path, sizeof(path));
     why[0] = 0;
     char w[120];
     int r = load ? tour_read(load, ctx, path, wz_host_app(), out, w, sizeof(w)) : TFR_NONE;
@@ -436,19 +436,25 @@ int wz_cores(CmFs &fs, WzCore *out, int max, int *found)
         if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
             continue;                                              // the flash: Gideon's firmware keeps its files there (as cm_scan)
         }
-        char dir[CM_PATH];
-        snprintf(dir, sizeof(dir), "/%s/cores", media[i].name);
-        int ne = fs.list(dir, ents, CM_DIR);
-        for (int k = 0; k < ne; k++) {
-            size_t l = strlen(ents[k].name);
-            if (ents[k].dir || l <= 4 || strcasecmp(ents[k].name + l - 4, ".cor")) {
-                continue;
-            }
-            total++;
-            if (n < max) {
-                snprintf(out[n].medium, sizeof(out[n].medium), "%s", media[i].name);
-                snprintf(out[n].file, sizeof(out[n].file), "%s", ents[k].name);
-                n++;
+        char dirs[2][CM_PATH];
+        const int nd = cm_cores_dirs(fs, media[i].name, dirs);
+        for (int d = 0; d < nd; d++) {
+            const char *dir = dirs[d];
+            char pre[SETLOC_FOLDER_MAX];
+            cm_cores_pre(media[i].name, dir, pre, sizeof(pre));
+            int ne = fs.list(dir, ents, CM_DIR);
+            for (int k = 0; k < ne; k++) {
+                size_t l = strlen(ents[k].name);
+                if (ents[k].dir || l <= 4 || strcasecmp(ents[k].name + l - 4, ".cor")) {
+                    continue;
+                }
+                total++;
+                if (n < max) {
+                    snprintf(out[n].medium, sizeof(out[n].medium), "%s", media[i].name);
+                    snprintf(out[n].pre, sizeof(out[n].pre), "%s", pre);
+                    snprintf(out[n].file, sizeof(out[n].file), "%s", ents[k].name);
+                    n++;
+                }
             }
         }
     }
@@ -461,7 +467,9 @@ int wz_cores(CmFs &fs, WzCore *out, int max, int *found)
 
 void wz_core_path(const WzCore &c, char *out, int cap)
 {
-    snprintf(out, cap, "/%s/cores/%s", c.medium, c.file);
+    char dir[CM_PATH];
+    cm_cores_path(c.medium, c.pre, dir, sizeof(dir));
+    snprintf(out, cap, "%s/%s", dir, c.file);
 }
 
 // ---- T299 S24: the ROM tour's facts come from the live ROM list ------------------------------------------------------------------------------
@@ -519,7 +527,9 @@ void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
         if (bl > 4) {
             base[bl - 4] = 0;                                                 // "c128.cor" -> "c128": the folder beside the .cor
         }
-        snprintf(dir, sizeof(dir), "/%s/cores/%s/roms/", c.medium, base);
+        char cdir[CM_PATH];
+        cm_cores_path(c.medium, c.pre, cdir, sizeof(cdir));
+        snprintf(dir, sizeof(dir), "%s/%s/roms/", cdir, base);
     }
     // $romcount: the live list's red numbers in a sentence that leads the page (the update flow); $romnofolder: the line's own words, only when a line says them
     char count[96], nof[64] = "", other[64] = "";

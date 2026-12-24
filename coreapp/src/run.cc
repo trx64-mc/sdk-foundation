@@ -1,5 +1,6 @@
 // The application's life after identification (T93 D4 steps 3-8, the Freeze menu, the menu loop and the start of the service layer's tasks). Board code; the sequences
 // it calls (boot.cc, freeze.cc, menuctl.cc, video.cc, settings.cc) are tested natively against models of the core.
+#include "setloc.h"
 #include "listgrow.h"
 #include "FreeRTOS.h"
 #include "run.h"
@@ -23,19 +24,18 @@
 #include "menubuild.h"
 #include "hostwifi.h"
 #include "wifinet.h"
-#include "volume.h"
-#include "hotkeys.h"
+#include "menuclose.h"
+#include "hkapi.h"
 #include "power.h"
-#include "mediamounts.h"
+#include "mediaapi.h"
+#include "mediarec.h"
 #include "home.h"
-#include "freeze.h"
 #include "menuctl.h"
 #include "coretour.h"
-#include "romfind.h"
+#include "romapi.h"
 #include "ops_glue.h"
 #include "exec.h"
 #include "service.h"
-#include "writeback.h"
 #include "coredlg.h"
 extern "C" uint32_t get_fattime(void);
 extern "C" void heapcfg_report(uint32_t *start, uint32_t *size, uint32_t *word, uint32_t *reserve, uint32_t *region_end);   // heapcfg.c
@@ -45,7 +45,6 @@ extern "C" bool rtc_time_valid(void);
 #include "rest.h"
 #include "uiapp.h"
 #include "bundle.h"
-#include "instfiles.h"
 #include "apphost.h"
 #include "appsvc.h"
 #include "engines.h"
@@ -53,7 +52,6 @@ extern "C" bool rtc_time_valid(void);
 #include "hookhost.h"
 #include "hooklib.h"
 #include "product.h"
-#include "rawkeys.h"
 #include "trx_io.h"
 #include "trx_lv_port.h"
 #include "keyboard_usb.h"
@@ -70,7 +68,7 @@ extern "C" bool rtc_time_valid(void);
 #include <stdio.h>
 #include <string.h>
 
-static uint32_t rom_names_gen;                      // boot_rom_generation() the ROM names were collected at (T311)
+static uint32_t rom_names_gen;                      // rx_generation() the ROM names were collected at (T311)
 static void collect_rom_names(void);
 
 namespace {
@@ -183,30 +181,6 @@ static void loading_note(CoreCtx *c, bool on)
         ui_message_clear();
     }
 }
-
-class BoardFreeze : public FreezeOps {
-public:
-    void stop(bool on) { ctx.io->stop(on); }
-    uint8_t status() { return freeze_status(ctx.io, ctx.desc->freeze); }
-    // T256: the overlay service holds the layer's state: it takes the core's picture off when LVGL takes the layer (BoardOverlayHost::layer_to_ui) and puts it back when the layer is the
-    // core's again (layer_to_core), so a paused machine keeps the still and its tag on the layer after the menu closed.
-    void layer_to_menu() { ui_overlay_frozen(true); ui_show(); }
-    void layer_to_core() { ui_overlay_frozen(false); ui_hide(); }
-    bool wait_keys_idle(uint32_t timeout_ms)
-    {
-        uint32_t t0 = ctx.io->now_ms();
-        if (matrix_kb) {
-            matrix_kb->wait_free();                   // returns when no key is down (or after its own 2 s limit)
-            matrix_kb->clear_buffer();
-        }
-        while (getch_nowait() >= 0) {
-        }
-        return ctx.io->now_ms() - t0 < timeout_ms;
-    }
-    uint32_t now_ms() { return ctx.io->now_ms(); }
-    void delay_ms(uint32_t ms) { vTaskDelay(ms >= 5 ? pdMS_TO_TICKS(ms) : 1); }
-    void log(const char *t) { printf("%s\n", t); }
-};
 
 // T256: what the overlay service asks of the board. The still comes from Video (the host's capture, or the core's frame buffer), the layer changes hands through Video, and a library's
 // menu_hide / menu_show reach the main loop as a request it takes at its next pass.
@@ -505,7 +479,7 @@ public:
             break;
         }
         case 4:
-            if (rom_names_gen != boot_rom_generation()) {          // T311 D4: the ROMs were put again (a new choice): the names of the files in the machine now
+            if (rom_names_gen != rx_generation()) {          // T311 D4: the ROMs were put again (a new choice): the names of the files in the machine now
                 collect_rom_names();
             }
             snprintf(out, n, "%s", rom_names[0] ? rom_names : ((ctx.desc->nroms || ctx.desc->romset) ? "(not loaded)" : "none needed"));
@@ -520,19 +494,32 @@ public:
 
 }
 
+// The keys of the matrix and the USB keyboard are up (or the time is out): the freeze block waits for it before the machine runs again (freeze_block.cc).
+bool coreapp_wait_keys_idle(uint32_t timeout_ms)
+{
+    uint32_t t0 = ctx.io->now_ms();
+    if (matrix_kb) {
+        matrix_kb->wait_free();                   // returns when no key is down (or after its own 2 s limit)
+        matrix_kb->clear_buffer();
+    }
+    while (getch_nowait() >= 0) {
+    }
+    return ctx.io->now_ms() - t0 < timeout_ms;
+}
+
 static void collect_rom_names(void)
 {
     rom_names[0] = 0;
-    rom_names_gen = boot_rom_generation();
-    if (ctx.desc->romset && ctx.eng) {
-        snprintf(rom_names, sizeof(rom_names), "%s", ctx.eng->rs.loaded);       // the member of the ROM set that went into the window
+    rom_names_gen = rx_generation();
+    if (ctx.desc->romset && roms_api()) {
+        snprintf(rom_names, sizeof(rom_names), "%s", roms_api()->loaded(&ctx));       // the member of the ROM set that went into the window
     }
     if (!ctx.desc->nroms) {
         return;
     }
     RomResult res[ROMS_MAX];
     char sum[240];
-    rom_scan_chosen(&ctx, res, sum, sizeof(sum));         // T311: the same choice the start read
+    rx_scan_chosen(&ctx, res, sum, sizeof(sum));         // T311: the same choice the start read
     int parts = 0;
     for (int i = 0; i < ctx.desc->nroms; i++) {
         const int of = ctx.desc->roms[i].into;                 // T258 D11: an image made from its parts is one value, "VICE parts (n)" (n = the parts used); a part of an image that is not made so is not listed
@@ -640,7 +627,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     ops_record_groups = record_groups;                        // before anything makes the registry (ops_of)
     ui_live_key_changed = hooks_menu_video;                   // the core hears each change of the picture behind the menu (core_hooks.h menu_video)
     static BoardUi board_ui;
-    static BoardFreeze board_freeze;
     static BoardMenuHost board_host;
     memset(&ctx, 0, sizeof(ctx));
     baseset_attach(&ctx, &board_set_port);        // the USB driver reads the mouse settings through it, the settings' operations act through the port
@@ -680,7 +666,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     ctx.io = hw_io();
     ctx.saving = saving_note;
     ctx.loading = loading_note;
-    ctx.mount_changed = mounts_engine_changed;     // T180 D2: a mount or unmount in the core's own media engine is stored (mediamounts.h)
+    ctx.mount_changed = media_api() ? media_api()->engine_changed : 0;     // T180 D2: a mount or unmount in the core's own media engine is stored (mediamounts.h)
     // a .d64 / .d81 is a folder for everything that goes through CoreFs (the browser, Run PRG, Mount & Run of a PRG inside an image; d1541_fs.h)
     static DiskFs disk_fs(fm_fs());
     static NetFs net_fs(&disk_fs);                      // the FTP hosts and the Assembly64 results are folders of the same file system
@@ -710,7 +696,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     if (board && board->kind == BOARD_MONOLITH && !(h && handover_valid(h) && h->path[0])) {      // T230 P-2, D6: monolith only (a host start always fills the page, a page-less start there is a dev start): no page, no medium of a .cor to wait for: the file may lie on a stick that is still coming up
         uint64_t sfsz;
         bool sfdir;
-        if (!ctx.fs->stat("/SD/" STARTFILE_NAME, &sfsz, &sfdir)) {
+        char sfp[64];
+        snprintf(sfp, sizeof(sfp), "%s/%s", setloc_sd(), STARTFILE_NAME);
+        if (!ctx.fs->stat(sfp, &sfsz, &sfdir)) {
             lib_board_wait_stick(&ctx);
         }
     }
@@ -730,8 +718,8 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     // by their `init` entry (libtab_init, coreapp.cc; an app without the mouse library gets a sink there that drops every report, T321 S11), and the XInput claim follows the core's description
     // by their `core` entry (libtab_core), so this file names none of them.
     libtab_core(&ctx, desc, 0);                       // before the record is known; the second call, below the bundle, decides (T196 D3, D4)
-    keyboard_usb_matrix_filter = hk_usb_matrix_filter;   // T181: the USB keyboard's hotkey combination does not reach the core (hotkeys.h)
-    hk_usb_set_usage_map(usb_usage_matrix_index);
+    keyboard_usb_matrix_filter = hkx_usb_matrix_filter;   // T181: the USB keyboard's hotkey combination does not reach the core (hotkeys.h)
+    hkx_set_usage_map(usb_usage_matrix_index);
     usb_hid_set_keyboard_sink(rawkeys_usb_report);       // T141: a core with a rawkeys record gets the USB keyboard as its own key events
     g_joymenu = file_joymenu || (h && handover_valid(h) && handover_joymenu(h));            // T287 D3: a core of a host that knows no such field reads Off
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
@@ -788,7 +776,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         video_unpack(h && handover_valid(h) ? h->video : 0, &sys, &hdmi);
         picture_start(&ctx, sys, hdmi);
     }
-    Freeze *freeze = new Freeze(desc->freeze, &board_freeze);
     MenuCtl *menu = new MenuCtl(&ctx, &board_host);
     bool menu_open = false;
 
@@ -854,8 +841,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         ctx.desc = &merged_desc;
         ctx.merge = &merge;
     };
-    ctx.install_files = core_files_install;
-    core_files_install(&ctx);                     // record 8 of the bundle: the files the core installs on the card, when missing (instfiles.h); before the application scan below, so that a sub-app it writes is listed at this start
+    libtab_files(&ctx);                           // the install block: record 8 of the bundle: the files the core installs on the card, when missing (instfiles.h); before the application scan below, so that a sub-app it writes is listed at this start
     {
         static char app_folders[APP_FOLDERS_MAX][APP_PATH_MAX];
         int nf = AppIndex::folders(&ctx, app_folders, APP_FOLDERS_MAX);
@@ -879,7 +865,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         menu->tour_first_start(first_start);          // T299 D12: after the rebuild, which looked for the core's tour (coretour.h)
     }
 
-    hk_apply(&ctx);                               // T181: the map into the host's mask registers (and the USB filter) before the core runs
+    hkx_apply(&ctx);                               // T181: the map into the host's mask registers (and the USB filter) before the core runs
     cs_step(3, desc->nroms || desc->romset ? "ROM files, then the core" : "Starting the core");
     // The libraries' groups before the first reset and the start hook (api.md 9.7.10, 9.7.5.1): a library's init and start have api->io, the operations, the
     // machine's groups and the jobs. The application host fills them when it installs. A dialog is served by the main loop only, so init and start ask none
@@ -930,10 +916,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         ctx.exec = &executor;
         ctx.lock = &core_lock;
     }
-    wb_attach(&ctx, hw_wb_port());                           // T154: "Save Changed Cartridge", the interrupt of the cartridge's flash, the writes of the file
-    if (lib_board_loader()) {
-        lib_board_loader()->set_wb(wb_lib_svc());            // T239.3 D51: api->wb, the service for libraries (a library registers from the core's start hook on; before it: SVCWB_E_NOSERVICE)
-    }
+    libtab_save_attach(&ctx);                                // the saves block (T154, T239.3 D51): "Save Changed Cartridge", the interrupt of the cartridge's flash, the writes of the file, api->wb for the libraries (a library registers from the core's start hook on; before it: SVCWB_E_NOSERVICE)
     if (ident_ok && hooks_present()) {                       // a library of the core starts its own engine (not on a bitstream that is not the core's: P1-4) (core_hooks.h start)
         char why[120];
         core_lock.lock();
@@ -944,12 +927,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         }
         core_lock.unlock();
     }
-    static PollTask wb_task(&board_os, &core_lock, ops_of(&ctx), &ctx, "writeback.poll", WB_POLL_MS, false);   // the first poll: after the start hook (core_hooks.h start)
-    if (!ident_ok) {
-        printf("[core] the write-back task does not start: the bitstream is not this core's\n");
-    } else if (!wb_task.start("Save cartridge", 0, 8 * configMINIMAL_STACK_SIZE)) {
-        printf("[core] the write-back task did not start; a changed cartridge is written at the menu's open only\n");
-    }
+    libtab_save_task(&ctx, &board_os, &core_lock, ident_ok);  // the saves block's poll task; the first poll: after the start hook (core_hooks.h start)
     rest_report = diag_report_rest;                           // T162: GET /v1/report
     static PollTask poll(&board_os, &core_lock, ops_of(&ctx), &ctx, desc->service_op, desc->service_period_ms, desc->poll_when_frozen);
     if (!ident_ok) {
@@ -1025,17 +1003,22 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     host_dialogs.dlg = &app_host.dialog();
     ctx.dialogs = &host_dialogs;
     uint32_t t_req = 0;
+    bool menu_over_core = false;                  // the menu was opened with the machine started: its close gives back what the open took
 
     auto open_menu = [&]() {
         t_req = ctx.io->now_ms();
+        menu_over_core = ctx.started;
         if (ctx.started) {
             ctx.frozen = true;                    // no poll starts from here on ...
             core_lock.lock();                     // ... and one that is in the core is finished (it holds the lock)
             core_lock.unlock();
-            freeze->enter();                      // C64_STOP, PAUSED, the layer to the menu
+            libtab_hold(&ctx);                    // the block that holds the machine (freeze): C64_STOP, PAUSED, the layer to the menu
+            if (!libtab_frozen()) {
+                ui_show();                        // no block holds a machine in this application: the menu takes the layer by itself, nothing was stopped
+            }
             hooks_freeze_start();                 // T335 D7: the one path of every freeze (the menu key, a library's freeze()): the core's hook, then the volume, then the menu or the caller's picture
-            volume_freeze(&ctx, true);            // T335 D3: the core's Volume register to 0, the stored setting untouched
-            rawkeys_menu(&ctx, true);             // T141: the keys down on USB are released in the machine; USB keys go to the menu now
+            libtab_mute(&ctx, MUTE_ON);          // T335 D3: the core's Volume register to 0, the stored setting untouched
+            rkx_menu(&ctx, true);             // T141: the keys down on USB are released in the machine; USB keys go to the menu now
         } else {
             ui_show();                            // the core is not running yet: nothing to freeze
         }
@@ -1063,7 +1046,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         t_req = ctx.io->now_ms();
         scr_svc.menu_closing();                   // T335 D6: the menu goes: a caller that holds the picture loses it (its `lost` is called), the layer is the base's again
         ui_overlay_closing();                     // T256: the core's menu_closed hook may take its still away: the base takes no new one for a machine that runs again
-        rawkeys_menu(&ctx, false);                // T141: the keys still held are ignored until they are up
+        rkx_menu(&ctx, false);                // T141: the keys still held are ignored until they are up
         menu->toast_clear();                      // T160: the volume line does not stay over the running core
         ui_toast_render(*menu);
         ui_menu_visible(false);
@@ -1071,12 +1054,20 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             hooks_menu_closed();                  // the core's library gives back its debugger's hold and lands what the menu chose (core_hooks.h menu_closed)
         }
         ui_paused_tag(ctx.paused);                // T256: Pause is told to the service first, so the layer goes from the menu to the still and the tag in one step
-        if (freeze->frozen()) {
-            volume_freeze(&ctx, false);           // T335 D3: the stored Volume goes back into the register, then the machine runs
-            freeze->leave(ctx.paused);            // the picture back, the closing key out of the matrix, then C64_STOP = 0
-        } else {
+        const MenuClosePlan plan = menu_close_plan(menu_over_core, libtab_frozen());
+        if (plan.volume_back) {
+            libtab_mute(&ctx, MUTE_BACK);        // T335 D3: the stored Volume goes back into the register, then the machine runs
+        }
+        if (plan.release) {
+            libtab_release(&ctx, ctx.paused);     // the picture back, the closing key out of the matrix, then C64_STOP = 0
+        }
+        if (plan.hide) {
             ui_hide();                            // the service gives the layer back to the core (BoardOverlayHost::layer_to_core), or keeps it for the still
         }
+        if (plan.wait_keys) {
+            coreapp_wait_keys_idle(2000);         // no block held the machine: the key that closed the menu must not reach it (the freeze block does the same in its release)
+        }
+        menu_over_core = false;
         ctx.frozen = false;
         ctx.menu_open = false;
         menu_open = false;
@@ -1159,7 +1150,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         video->still_start();
         ui_overlay_start(&ov_host, merge.has_elem ? &merge.elem_store : menu_elem_base(), video->own_picture());
         scr_host.bind();
-        volume_reset();                           // T335 D3: no freeze mutes at the start of a core
+        libtab_mute(&ctx, MUTE_RESET);               // T335 D3: no freeze mutes at the start of a core
         scr_svc.set_enabled(true);
         if (lib_board_loader()) {
             lib_board_loader()->set_overlay(ui_overlay());
@@ -1250,12 +1241,11 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     };
     // T181: the hotkeys. hotkey_poll reads the physical keys (CoreIo::keys_read) and the USB keyboard's, and says which actions fired (HkDetect); hotkey_act performs them
     // with the operations the menu uses (volume and picture are settings, reset is machine.cold_reset); nothing is drawn (D4), the console says what happened.
-    static HkLoop hk_loop;
-    auto hotkey_poll = [&]() -> uint32_t { return hk_loop.poll(&ctx); };
+    auto hotkey_poll = [&]() -> uint32_t { return hkx_poll(&ctx); };
     auto hotkey_act = [&](uint32_t f) {
         char line[64];
         // T181 D4 (Alex, board 2026-11-06): nothing is drawn over the running core - the action is done and only told on the console.
-        if (hk_loop.perform(&ctx, f, line, sizeof(line))) {
+        if (hkx_perform(&ctx, f, line, sizeof(line))) {
             printf("[core] hotkey: %s\n", line);
         }
     };
@@ -1306,7 +1296,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                     uiapp_local_key(k);               // Q7: the key that keeps the mode (the answer "yes" of the service's question) is not the one that opens the menu
                     continue;
                 }
-                want |= (k == KEY_F10 && !rawkeys_active()) || k == KEY_SCRLOCK || k == KEY_MENU;   // T141 D5: F10 is the Amiga's
+                want |= (k == KEY_F10 && !rkx_active()) || k == KEY_SCRLOCK || k == KEY_MENU;   // T141 D5: F10 is the Amiga's
             }
             if (want && ctx.started) {
                 uiapp_local_open();
@@ -1335,7 +1325,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             int k, nk = 0;
             close_req = false;
             while (!close_req && nk < 24 && (k = getch_nowait()) > 0) {
-                if (held && ((k == KEY_F10 && !rawkeys_active()) || k == KEY_SCRLOCK || k == KEY_MENU)) {
+                if (held && ((k == KEY_F10 && !rkx_active()) || k == KEY_SCRLOCK || k == KEY_MENU)) {
                     scr_key = true;
                     continue;
                 }

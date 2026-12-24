@@ -62,6 +62,15 @@ FlashLockResult flashlock_apply(FlashSpi &spi, bool enabled, FlashLockInfo *info
 // Read only (S6): the chip's ID and, for a W25Q128JV only, both status registers. false for any other chip: nothing but the ID was read.
 bool flashlock_status(FlashSpi &spi, FlashLockInfo *info);
 
+// #499: is the flash locked right now? A W25Q128JV whose status registers read as flashlock_apply() sets them; read only. Any other chip: false (nothing was read but its ID).
+bool flashlock_locked(FlashSpi &spi);
+
+// #499: when does a host update (U on a .txu, F5, the restore of a firmware, REST and web alike) ask before it reads anything? A person who set Protect Flash expects no update without
+// asking, and a core started by a power cycle (Core program = Flash, stock firmware) leaves the chip open although the setting is on. So: the chip locked -> FPA_REBOOT (only a power cycle
+// opens it); else the setting on and this update not yet allowed -> FPA_ONCE (RETURN lets this one update go on, the setting stays on, nothing is restarted); else FPA_NONE.
+enum FlashAsk { FPA_NONE = 0, FPA_REBOOT, FPA_ONCE };
+FlashAsk flashprot_ask(bool chip_locked, bool setting_on, bool allowed_once);
+
 // Is this the state flashlock_apply() promises? (SRP clear, SEC clear, TB set, BP = 101, CMP clear, SRL set)
 bool flashlock_is_set(uint8_t sr1, uint8_t sr2);
 
@@ -80,5 +89,7 @@ bool flashprot_before_handover(const char **msg);
 void flashprot_register(void);                         // makes the settings store (called once at start, after hostcfg_install_board)
 // The chip and its status registers right now, as one line for the F8 page (S6: the host menu keeps the flash open). Reads only.
 void flashprot_status_text(char *out, int n);
+// #499: the board's chip is locked now (flashlock_locked); a host update asks about it before it downloads or reads anything. Reads only.
+bool flashprot_is_locked(void);
 
 #endif

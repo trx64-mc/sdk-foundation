@@ -1,6 +1,6 @@
 // The applications a core has on its medium (T104.3 D6, T104 D9.4): "<core folder>/apps/*.u2a", where the core folder is the one beside the .cor (T148:
-// "/SD/cores/trx64u/" for "/SD/cores/trx64u.cor") or, for a start without a .cor (JTAG, ue2emu), "<root>/cores/<core name>/apps" on each root. After them
-// the folder every core reads (T180 D9, APP_SHARED_FOLDER): "<dir of the .cor>/apps" ("/SD/cores/apps"), else "<root>/cores/apps". What is
+// "/SD/cores/trx64u/" for "/SD/cores/trx64u.cor") or, for a start without a .cor (JTAG, ue2emu), "<cores folder of the root>/<core name>/apps" on each root. After them
+// the folder every core reads (T180 D9, APP_SHARED_FOLDER): "<dir of the .cor>/apps" ("/SD/cores/apps"), else "<cores folder of the root>/apps". What is
 // used now and then - the cartridge tools, the monitor, Unzip - is not linked into the application; it is a file here and is loaded when it is opened.
 //
 // The index reads only what the menu needs, from the header and the menu record of each file, and loads nothing: the image comes into memory when the
@@ -19,8 +19,8 @@
 
 #define APP_FOLDER "apps"
 #define APPS_MAX 8
-#define APP_SHARED_FOLDER "apps"          // T180 D9: "<dir of the .cor>/apps" (else "<root>/cores/apps"), read by every core after its own folder; the first of a name counts, so the core's own wins
-#define APP_FOLDERS_MAX 12                // the core's own folders and the shared ones: one of each per root
+#define APP_SHARED_FOLDER "apps"          // T180 D9: "<dir of the .cor>/apps" (else "<cores folder of the root>/apps"), read by every core after its own folder; the first of a name counts, so the core's own wins
+#define APP_FOLDERS_MAX 20                // the core's own folders and the shared ones: one of each per cores folder, at most two cores folders (T358 D12) on each of five roots
 #define APP_PATH_MAX 200
 #define APP_WORK_BYTES (64u * 1024u)      // T197 P4: what a running application needs from the heap beside its image (miniz's inflate state and window, a zip directory, buffers)
 #define PRG_APPS_MAX 16                   // T228 R21 #14: the <ext>.prg files of the flash's apps folder that the library offers as "Run with App" (FW user_file_interaction.cc:55-76)

@@ -1,0 +1,139 @@
+# The blocks of the SDK (T354 D5, D6): what an application gets only when it uses it. A block is a library (same keys as coreapp/libs/shared.toml: sources, headers, needs and the entries
+# the table calls) that no TOML B names: tools/app_build.py chooses the blocks from what the application is, and writes the choice with the reason of each to sdkblocks.txt in the output
+# directory (tools/libtab.py `choose`). The kernel is what no block holds (the service, the pages, the key table, file access, the access to the core, the log): it names no block and
+# includes no header of one but what blocks.ledger lists, and walks the table libtab.py makes (g_libtab, libtab.cc). The loop of a core (run.cc, the menu service, the REST server)
+# is the block coreloop, the start of a core the block start; a host has its own and takes neither. A block includes the headers of the blocks it `needs` and of the kernel, and has no
+# global object with a constructor (but the ones of blocks.ledger).
+#
+#   take   when the build takes the block (tools/libtab.py, the head of its section on blocks):
+#            always       every application                                     kinds    ["core"] or ["host"]: the application kinds it may be in (default both)
+#            tables       a core's record has one of these tables                  ops      a core's record names an operation or a state that starts with one of these prefixes, or a string
+#                                                                                          literal of the core's own C++ or of its libraries does (not a comment, not an #include line)
+#            caps         the core names one of these capabilities
+#            start        the application's [app] start is one of these ("sdk": the base's start, coreapp.cc; "own": the application brings its ultimate_main)
+#          and, for every block, a source of the application (a library, its own files) that includes one of its `headers`; and a block another chosen block `needs`
+#   owns   the name prefixes of the operations and states the block registers (a prefix ends in a dot; a whole name is allowed, media.persist_apply): the name check of the build (S10) refuses a menu row, an operation, a state or a
+#          setting of the record that names one of them when the application does not have the block
+#
+# The entries a block has beside the library entries (libtab.h): hold, frozen, release (the menu over a running machine).
+
+# The machine stops when the menu opens and runs again when it closes. An application without it (a record without [freeze]) has no machine to stop: its menu opens over nothing.
+[[block]]
+name = "freeze"
+sources = ["freeze.cc", "freeze_block.cc"]
+headers = ["freeze.h"]
+needs = ["coreloop"]
+hold = "freeze_hold"
+frozen = "freeze_frozen"
+release = "freeze_release"
+take = { kinds = ["core"], tables = ["freeze"] }
+
+# What a core's own life is made of: the start (block start) and the loop with the menu service and the REST server (block coreloop). A host has its own start and its own loop, so it takes
+# neither: its link has not one byte of this code (before the cut the host linked it and never ran it: the global objects of these files keep their code in an image for ever). Every core takes both.
+# What the loop calls of the other blocks (media, saves, hotkeys, roms, sound, freeze) it calls through the table (libtab.h, hkapi.h, mediaapi.h, romapi.h); blocks.ledger lists what is still called direct.
+[[block]]
+name = "start"
+sources = ["coreapp.cc"]
+needs = ["coreloop"]
+take = { kinds = ["core"], always = true, start = ["sdk"] }
+
+[[block]]
+name = "coreloop"
+sources = ["run.cc", "uiapp.cc", "uiapp_board.cc", "ui.cc", "restsrv.cc"]
+headers = ["run.h", "uiapp.h", "ui.h", "restsrv.h"]
+needs = ["saves"]
+take = { kinds = ["core"], always = true }
+
+# The Ultimate's REST routes (T268; T354 D16, issue #505): the alias table (machine:, runners:, drives/, streams/, configs/), GET /v1/version, GET and POST /v1/machine:input, GET /v1/drives and PUT /v1/apps:run_file and
+# /v1/apps/<name>:run, with the HTTP side of machine:input (restinput_http.cc). The block exports ONE table, "restx" (restxapi.h RestxApi), which rest.cc asks for every request that none of its own routes took (/v1/ui, ops, state,
+# events, report, info and the WebSocket stay in the base, and so do all operations the aliases call and the sources of machine:input a library's keys and joystick lines use: restinput.cc). Taken by every core but one whose record's
+# [core] has `no_ultimate_rest` (take.unless_flags): that core has not one byte of it in its image, and each of these paths answers 404 "No such route" like any path nobody knows; /v1/info then says "ultimate_rest":false.
+[[block]]
+name = "ultimate_rest"
+sources = ["restx.cc", "restx_block.cc", "restinput_http.cc"]
+headers = ["restx.h"]
+exports = [{ name = "restx", major = 1, table = "restx_table" }]
+take = { kinds = ["core"], always = true, unless_flags = ["no_ultimate_rest"] }
+
+# The mounted media (T354 step 2): the window drives (DF0..DF3: winslot.cc), the sector units (HD0.., a folder disk: sectors.cc), the mounts kept across a restart ("Persist medium mounts"), the configs that hold them with the
+# settings, the window and sector operations (window.*, sectors.*, media.persist_apply, config.*) and the media service's share of media.poll. The block exports ONE table, "media" (mediaapi.h MediaApi), puts its row at BS_MOUNTS
+# (menu_build), its operations window.*, sectors.* at BS_MEDIA (engines_register) and the persist and config operations at BS_MOUNTS (ops_register_base), and owns the state of the slots (no global object with a constructor).
+# What stays the kernel's: the record types (winrec.h, secrec.h, mediarec.h), where the configs are and the start with one (configstart.cc: a host that names a config starts any core with it), the home folder (home.cc: the
+# F3 browser's "Home Directory" and "Enter Home on Startup" are for every core), the media rows of the menu (they follow the record: a core without [[media]] has none), the medium wait of the start (mediumwait.cc) and the host's
+# own media pages (mediaui.cc, mediasniff.cc). Taken by a core that USES it: its record has [mount], [[media]], [window_media] or [sector_media], names a window.*, sectors.* or config.* operation (a file type that mounts
+# names one), or a source of the core includes mediamounts.h, winslot.h or sectors.h (the Amiga's library does). A core with none has no slot, no "Persist medium mounts" row, no "Save as config..." and "Load config..." rows,
+# nothing stored or restored, no window.*, sectors.*, media.persist_apply and config.* operation (a remote call answers "no such operation"), and its media.poll serves no mailbox; a config the host names still starts it.
+[[block]]
+name = "media"
+sources = ["mediamounts.cc", "winslot.cc", "sectors.cc", "media_block.cc"]
+headers = ["mediamounts.h", "winslot.h", "sectors.h"]
+base_ops = "media_base_ops"
+extend = "media_extend"
+exports = [{ name = "media", major = 1, table = "media_table" }]
+owns = ["window.", "sectors.", "config.", "media.persist_apply"]
+take = { kinds = ["core"], tables = ["mount", "media", "window_media", "sector_media"], ops = ["window.", "sectors.", "config.", "media.persist"] }
+
+# What a game writes to its cartridge or battery RAM goes back to the user's file (T354 step 2): the service, its task, the operations writeback.*, the writer of a .crt and the group api->wb for the libraries. Taken by every core:
+# the record cannot tell whether a core saves - every core has writeback.* in its operations (VIC-20 as well), and a library a core's bundle loads at run time may register a medium - so a take by what the record names would cut
+# operations a core has today. A host has none (kinds).
+[[block]]
+name = "saves"
+sources = ["writeback.cc", "writeback_crt.cc", "save_block.cc", "save_hw.cc"]
+headers = ["writeback.h", "writeback_crt.h"]
+save_attach = "saves_attach"
+save_task = "saves_task"
+save_pending = "saves_pending"
+save_flush = "saves_flush"
+base_ops = "saves_base_ops"
+owns = ["writeback."]
+take = { kinds = ["core"], always = true }
+
+# The hotkeys while a core runs (a modifier plus an action key: volume, reset, the menu, the core's own tasks, Power cycle and Power off) and the USB keyboard as the core's own key events (T354 step 2). The block puts its F8 rows and the operation
+# hotkeys.apply at the place BS_KEYS and exports ONE table, "hotkeys" (hkapi.h HotkeysApi), for the loop and the menu. What a key is, the keys down and learning a key by pressing it are the kernel's (hkrec.h, keysin.cc). Taken by a core that USES it:
+# its record has [hotkeys] or [rawkeys], or a source of the core includes hotkeys.h or rawkeys.h. A core with neither has no hotkey, no F8 Hotkeys row and no hotkeys.apply, and its USB keyboard reaches it as it is.
+[[block]]
+name = "hotkeys"
+sources = ["hotkeys.cc", "rawkeys.cc", "hotkeys_block.cc"]
+headers = ["hotkeys.h", "rawkeys.h"]
+base_ops = "hotkeys_base_ops"
+extend = "hotkeys_extend"
+exports = [{ name = "hotkeys", major = 1, table = "hotkeys_table" }]
+owns = ["hotkeys."]
+take = { kinds = ["core"], tables = ["hotkeys", "rawkeys"] }
+
+# The files the core's bundle installs on the card (record 8, core.toml install_dir) and the reader of the bundle's files the core's own tour uses. Taken by every core: the record (desc.toml) does not say whether the
+# core's .cor carries record 8 - that is cor_pack.py's input, core.toml - so nothing the build reads can tell it; the take stays `always` (reported in the hand-over).
+[[block]]
+name = "install"
+sources = ["instfiles.cc", "instcore.cc", "install_block.cc"]
+headers = ["instfiles.h"]
+files = "install_files_start"
+take = { kinds = ["core"], always = true }
+
+# The master Volume and the Tone preset (T354 step 2): rows and operations of every core whose gateware has the host's audio_master (the same test as `#ifdef DRV_HAS_audio_master` in volume.cc), and of a record that names
+# one of their operations or a setting of that key. An application without it has no row, no volume.* / tone.* operation, a key + or - that finds none and declines, and nothing to mute when a freeze opens the menu.
+[[block]]
+name = "sound"
+sources = ["volume.cc", "tone.cc", "sound_block.cc"]
+headers = ["volume.h", "tone.h"]
+base_ops = "sound_base_ops"
+extend = "sound_extend"
+mute = "sound_mute"
+muted = "sound_muted"
+owns = ["volume.", "tone."]
+take = { kinds = ["core"], drivers = ["audio_master"], ops = ["volume.", "tone."], settings = ["Volume", "Tone"], flags = ["own_volume", "no_tone"] }
+
+# Where a core's ROM files are found and what is done with them (T354 step 2): the scan of the roms folders, the person's choice per role (the F8 rows "ROM <role>"), the ROM set (a Kickstart), the wait screen of the start
+# when a file is missing, "Reload ROMs" and the reset that puts a new choice in. The block exports ONE table, "roms" (romapi.h RomsApi), puts its rows at BS_ROMS and its operations machine.put_builtin_rom (BS_ROMS) and
+# romset.put (BS_ROMSET), and holds the state of the set. What stays the kernel's: the hold and the release of the machine, the reset, the settings into the registers and the flush of the media before a reset (boot.cc), the
+# records (romrec.h). Taken by a core that USES it: its record has [[rom]] or [romset], or a source of the core includes romfind.h, romset.h or bootroms.h. A core with none starts without the wait screen
+# and without a ROM row, "Reload ROMs" finds nothing to put, and a library that asks for machine.put_builtin_rom or romset.put is told there is no such operation.
+[[block]]
+name = "roms"
+sources = ["romfind.cc", "romset.cc", "roms_block.cc"]
+headers = ["romfind.h", "romset.h", "bootroms.h"]
+base_ops = "roms_base_ops"
+extend = "roms_extend"
+exports = [{ name = "roms", major = 1, table = "roms_table" }]
+owns = ["romset."]
+take = { kinds = ["core"], tables = ["rom", "romset"] }
