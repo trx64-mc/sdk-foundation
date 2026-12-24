@@ -42,6 +42,9 @@ Building works before the first commit. `update` needs a git checkout with a com
   `trx64mc-cli restore --archive trx64-sdk-<version>.tar.gz` from a copy.
 - `Unable to find image` / `--pull=never`: build your Vivado image first (`trx64mc-cli setup vivado --dry-run` lists the steps).
 - `Missing or failing WNS`: timing failed; see `build/@CORE_ID@/out/timing.rpt` and `vivado.log`.
+- The SD block is `sd-slow` (byte block, no `sd_pins.xdc`). To read large files faster take `sd-fast` (+600 LUT): see the README of `blocks/host-platform/sd-fast`
+  (`add host-platform/sd-fast` with the bindings listed there, `remove host-platform/sd-slow --confirm-unreferenced`, the stage rows). If timing then fails on the SD pins or the core does not fit,
+  go back to `sd-slow` the same way: nothing else changes.
 - A file `tests/test_project.py` (test_source_history, `bash tools/test.sh`) reports missing from `trx64.sources.toml`: restore it from
   git, or stop tracking it with `trx64mc-cli detach ID`.
 

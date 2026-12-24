@@ -1,0 +1,41 @@
+name = "sd-fast"
+group = "host-platform"
+summary = "The SD card port, streaming (the second choice in a core: take it where large files come from the SD card and the timing allows; the host has it): Gideon's byte registers plus an engine that moves whole blocks between the card and the DDR2 at 25 MHz (about 3.1 MB/s in the bench), CRC16 in hardware. The same entity as sd-slow."
+licence = "GPL-3.0-or-later (our own VHDL: sd_phy, sd_stream, sd_port)"
+licence_files = []
+provides = [
+    "sd-card:spi-port",
+    "sd-card:stream-engine",
+]
+needs = [
+    "block:gideon-ip-library",
+    "clock:sys_clk",
+    "clock:tick_1kHz",
+    "bus:memory-port",
+    "pins:SD",
+]
+used_by = [
+    "host",
+]
+files = [
+    "sd_port.vhd",
+    "sd_stream.vhd",
+    "sd_phy.vhd",
+    "sd_pins.xdc",
+    "README.md",
+]
+note = "Cost, xc7a50t: about 600 LUT, 270 registers, no block RAM, no DSP (the host's routed builds, T322 5.9.2: +597 LUT, +267 registers; synthesis of the Standard core from this kit: i_sd 633 LUT / 462 FF against 71 / 73 with sd-slow, the whole design +625 LUT, +24 LUT as memory, the 16-word FIFO). sd_pins.xdc constrains the four pin flops and must be read. The benches are tests/gateware/sd."
+
+[origin]
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "083b8afae1d11738e6ed4a13c4b0522f9e62c1a9"
+paths = [
+    "host",
+]
+
+[sha256]
+"sd_port.vhd" = "67b36291ac6a1ac3ab0a2bccedef2b0770e470677a6cadae7634e1803afe285c"
+"sd_stream.vhd" = "13d7c62b2bb59dc5947e44167bcfc46a179a72998b4e2400fd94925eefa56b33"
+"sd_phy.vhd" = "cd31625bb8da469c0c1b221dfdf7d8207abd60a61447b4bb3c29787c010c153d"
+"sd_pins.xdc" = "fcf8d14db83cde9044595660b724e0bc36a0f9ba7c2f740702d8171d2c853128"
+"README.md" = "d1d26cdfe3d374dbda0ccb3a85be45f4f8a5e31a633fbdf63a0c212409d64a3b"

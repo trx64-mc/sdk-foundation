@@ -50,6 +50,7 @@ needs = [
     "block:gideon-* (VHDL list: gideon_vhdl.tcl)",
     "block:trx-* (cart_fill, iec_bus, trx_io, trx_sys, dma_win, trx_engine, drv_dbg are read from cores/common)",
     "block:av-port (av_port.v)",
+    "sd-card:spi-port",
 ]
 used_by = [
     "amiga",
@@ -1410,7 +1411,7 @@ origin = "cores/c64scpu/mono/host/vic_scaler.v"
 "dfx_decouple.v" = "a41ee63ac2564793e0a5ed4d0c358dc8c1b1745d37128f50b6b6759f3a4fbda9"
 "esp_ctl.v" = "e57b38bcf8c61a9c27fd2be1bd432cf0db8008218a737811c0bcc68ffe88b562"
 "flash_gate.vhd" = "8e116d2031628c6610f268394d8ac33541f0a8a1c3d2b791798072080c685490"
-"gideon_vhdl.tcl" = "1ca451ab716e70bf6e4eb12950078b73813c9c943f1ca4734cfebf3d3ea60134"
+"gideon_vhdl.tcl" = "48697225a4e34d39707276ea17f96134d228fd77c526dd8ac34a8754a44f85d2"
 "gtp_pins.xdc" = "15c16bfc09b3312791c94c1538b62c471a3f7958920dc3ebafd0925eaff7edba"
 "hdmi_enc/LICENSE-APACHE" = "7c6c1ea9fbe1f376e2fc1ff4b0e5fe3f9896dd41f9fff101b7e69994a55f0d56"
 "hdmi_enc/LICENSE-MIT" = "b39d2287911147fbe58a5a288aa0f2a38b4459575e168551c2a3e3853e01536d"
@@ -1452,7 +1453,7 @@ origin = "cores/c64scpu/mono/host/vic_scaler.v"
 "trx_tone.v" = "c705f7e9bf822a32804c871d649016b72d93aaab998b9aa980b423861b81121a"
 "uci_unit.vhd" = "705179702e4be82a2d0235d6c9cb1706f79dedadcdbab760fd7c1219e697fc2a"
 "ui_buttons.v" = "c275c19ecf8826bce31eb0a7e4cddd49ef3b7b4fc2124d188a1ef5055217bb03"
-"ultimate_sys.vhd" = "677c80f22174fa511322cb6657d806756ef0dd869930b0fef79963c00bd35a57"
+"ultimate_sys.vhd" = "85a87ae623ccd96aa4d1035bf633e2fd825970ea055c8b10d8b895dc484cb219"
 "usb_dpram.vhd" = "a82bd587f45786ffffdc016840d1b388e74f1d5ad663d0d91f5d1089b4c37af0"
 "usb_phy.v" = "edf86e3ce3ad9783da85f123a61ba31a3a3ba59403c67a730522e5c3bbf26a82"
 "usb_pins.xdc" = "a54bef36e0616d4a55b58e5838c1d909aca4e0110cead44879c516c1bd3a99e2"

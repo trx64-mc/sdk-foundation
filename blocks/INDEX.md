@@ -17,6 +17,7 @@ A block is a directory `blocks/<group>/<block>/` with a `block.toml` and the fil
 | `used_by` | the cores that build it (MultiCore's, or a fork's by its id: `msx`), from where the files lie and from the core's build scripts (`host` = the menu bitstream, `core-example`); a vendor tree read by glob counts as used |
 | `files` | the block's files, relative to the block directory; a file keeps the path it has in the build that reads it (`hdmi_enc/hdmi.v`) |
 | `[origin]` | repository (MultiCore, or the fork the files come from), commit and source directories of the files |
+| `default_for` | optional: capabilities for which this block is the default when several blocks provide them and the core names none (`sd-slow`: `sd-card:spi-port`) |
 | `note`, `omitted` | free text; `omitted` names files left out on purpose and why |
 | `[[variant]]` | a file of the same name with different bytes: `file` (under `variants/<tag>/`), `of` (the main file), `used_by`, `differs` (line count against the main file), `origin` (a path in `[origin]`'s repository, or `owner/repo@commit:path` for another) |
 | `[sha256]` | the sha256 of every file in `files` |
@@ -28,6 +29,14 @@ nothing is merged. Generated forms (GHDL output) stay with the machine that buil
 
 `python3 tools/blocks.py check` verifies the tables against the files; `python3 tools/blocks.py index` rewrites this file's block list.
 
+## Interchangeable blocks: one capability, several providers
+
+Some blocks give the same entity or interface so that a core takes one of them and changes nothing else. The first case is the SD card port: `sd-slow` (Gideon's byte block, the default of a core)
+and `sd-fast` (streaming engine, the second choice for a core that reads large files from the card and has room and timing) both provide `sd-card:spi-port` as the entity `sd_port`, which `ultimate_sys.vhd` instantiates.
+A block lists the capability in `provides`, the block that needs it lists it in `needs`; `trx64mc-cli add` resolves it: the block you ask for (or already hold) wins, else the block that says
+`default_for`, else it stops and asks you to bind (`--bind sd-card:spi-port=host-platform/sd-slow`). To change the choice later `add` the other, bind the needs it lists, `remove` the first and read the files
+the new one lists (the VHDL list `gideon_vhdl.tcl` finds the files by name; the constraint file `sd_pins.xdc` exists for sd-fast only and `tools/large_core.tcl` reads it if it is there).
+
 ## Not in the blocks
 
 The per-core application sources (`app/`), testbenches and sim media (`sim/`), Vivado reports, logos, the host's software (`host/app`, `vendor/gideon/software`), and the cores that moved to their own repositories
@@ -35,7 +44,7 @@ The per-core application sources (`app/`), testbenches and sim media (`sim/`), V
 
 ## Blocks
 
-### host-platform (14)
+### host-platform (16)
 
 The part every large core brings with the board: HDMI and A/V out, audio out, DDR2, the RISC-V system and its menu interface, USB, network, pins, buttons, boot and flash; Gideon's generic VHDL; the menu bitstream.
 
@@ -62,6 +71,8 @@ The part every large core brings with the board: HDMI and A/V out, audio out, DD
   - part `board-io`: Board pins and the user-facing I/O: buttons, case LEDs, Bling board, keyboard and joystick scan, app I2C, ESP32 control, the keys the app may inject.
   - part `boot-and-machine-interface`: Flash write guard, the cartridge fill from the app, the packet port to the machine and the DFX leftovers the large-core top still instantiates.
 - [`menu-host`](host-platform/menu-host/block.toml): The flat menu bitstream since T284: the same host files without a machine (no layer2 instance), the menu identity block, the pins, the crypto and TRNG blocks, the boot ROM source and the build script.
+- [`sd-fast`](host-platform/sd-fast/block.toml): The SD card port, streaming (the second choice in a core: take it where large files come from the SD card and the timing allows; the host has it): Gideon's byte registers plus an engine that moves whole blocks between the card and the DDR2 at 25 MHz (about 3.1 MB/s in the bench), CRC16 in hardware. The same entity as sd-slow.
+- [`sd-slow`](host-platform/sd-slow/block.toml): The SD card port, byte by byte: Gideon's spi_peripheral_io as ultimate_sys.vhd had it (12.5 MHz, one byte per register access) behind the same entity as sd-fast. The default of a core; sd-fast is the step up where it is worth it.
 - [`vivado-build-lib`](host-platform/vivado-build-lib/block.toml): Tcl procedures every core build script sources (ip generation, static timing helpers).
 
 ### trx-services (5)

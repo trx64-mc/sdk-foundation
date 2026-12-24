@@ -107,11 +107,63 @@ class Gateware(unittest.TestCase):
         self.cli("remove", CPU, "--index", self.path, "--confirm-unreferenced", code=1)
         self.assertTrue(p.exists())
 
+    def tracked(self, *ids):
+        ix = self.index
+        srcs = [sources.Source(i, ix.release, ix.repository, ix.commit, ix.archive_sha256) for i in ids]
+        sources.write(self.root / sources.NAME, sources.Sources(srcs))
+
+    def test_s04_replacement_provider(self):
+        # T322 D5: removing one SD block while the other is held is no loss for the block that needs the capability
+        self.seed()
+        self.tracked(CPU, "clk/a")
+        self.cli("remove", "clk/a", "--index", self.path, "--confirm-unreferenced", code=1)
+        self.tracked(CPU, "clk/a", "clk/b")
+        self.cli("remove", "clk/a", "--index", self.path, "--confirm-unreferenced")
+
+    def test_s05_add_keeps_held_dependency(self):
+        # T322 D5: adding the other SD block does not import again what the project holds already
+        self.tracked("clk/a")
+        c = self.index.get("clk/b"); c.needs = ["clock:enable"]          # clk/b needs what clk/a provides, which the project holds
+        (self.root / self.path).write_text(kitindex.dumps(self.index))
+        r = self.cli("add", "clk/b", "--index", self.path, "--dry-run", "--bind", "clock:enable=clk/a")
+        self.assertNotIn("blocks/clk/a/a.v", r["data"]["paths"])
+        self.assertTrue(any("already in this project" in n for n in r["data"]["notes"]))
+
     def test_s05_providers(self):
         self.assertEqual(len(gateware.resolve(self.index, [CPU]).ambiguities), 1)
         plan = gateware.resolve(self.index, [CPU], {"clock:enable": "clk/a"})
         self.assertEqual([(c.id, c.requested) for c in plan.components], [("clk/a", False), (CPU, True)])
         self.assertEqual(len(gateware.resolve(self.index, [CPU], {"clock:enable": "local"}).components), 1)
+
+    def test_s05_default_provider(self):
+        # T322 D5: a block that names itself the default for a capability gets chosen when the core says nothing; an explicit choice still wins
+        a = self.index.get("clk/a")
+        a.extra["default_for"] = ["clock:enable"]
+        plan = gateware.resolve(self.index, [CPU])
+        self.assertEqual(plan.ambiguities, [])
+        self.assertEqual([c.id for c in plan.components], ["clk/a", CPU])
+        plan = gateware.resolve(self.index, [CPU], {"clock:enable": "clk/b"})
+        self.assertEqual([c.id for c in plan.components], ["clk/b", CPU])
+        plan = gateware.resolve(self.index, [CPU, "clk/b"])
+        self.assertEqual([c.id for c in plan.components], ["clk/b", CPU])
+        self.index.get("clk/b").extra["default_for"] = ["clock:enable"]     # two defaults: no default
+        self.assertEqual(len(gateware.resolve(self.index, [CPU]).ambiguities), 1)
+
+    def test_s05_sd_block_choice_in_the_real_kit(self):
+        # T322 D5: this checkout's kit: large-core-host alone gets sd-slow; sd-fast by a binding or by asking for it; both interchangeable by capability
+        k = kit_release.produce(support.ROOT, "kit-0.3.0", self.root / "release")
+        ids = lambda p: [c.id for c in p.components if c.id.startswith("host-platform/sd-")]
+        provided = {p for c in k.components for p in c.provides} | {"block:" + c.id.split("/")[1] for c in k.components}
+        need = {n: "local" for c in k.components for n in c.needs if n not in provided}      # what no block gives: the core's own wiring
+        plan = gateware.resolve(k, ["host-platform/large-core-host"], need)
+        self.assertEqual([a for a in plan.ambiguities if a["need"] == "sd-card:spi-port"], [])
+        self.assertEqual(ids(plan), ["host-platform/sd-slow"])
+        plan = gateware.resolve(k, ["host-platform/large-core-host"], {**need, "sd-card:spi-port": "host-platform/sd-fast"})
+        self.assertEqual(ids(plan), ["host-platform/sd-fast"])
+        plan = gateware.resolve(k, ["host-platform/large-core-host", "host-platform/sd-fast"], need)
+        self.assertEqual(ids(plan), ["host-platform/sd-fast"])
+        for cid in ("host-platform/sd-fast", "host-platform/sd-slow"):
+            self.assertIn("sd-card:spi-port", k.get(cid).provides)
 
     def test_s06_invalid(self):
         c = self.index.get(CPU)

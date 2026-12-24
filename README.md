@@ -45,6 +45,17 @@ Only the downloads and `restore` need the network. `trx64mc-cli doctor` says wha
 `trx64mc-cli <command> --help` explains each one. The scripts and the workflow that `init` writes into your project are yours from then on; newer
 versions are in `platform/trx64mc/templates/` here, and `outdated` says when there is one.
 
+## The SD card block: `sd-slow` or `sd-fast`
+
+A large core takes one of two interchangeable SD card blocks (both give the entity `sd_port`; the application is the same, the driver asks the hardware what it has).
+**`sd-slow`** is what a core takes when it says nothing: Gideon's byte block as it was (12.5 MHz), no constraint file. **`sd-fast`** is the second choice, for a core that reads large files
+from the SD card and has the room and the timing for it: a streaming engine (25 MHz, whole blocks card to DDR2, about 3.1 MB/s in the bench) for about 600 LUT and 270 registers, no block RAM,
+and `sd_pins.xdc` with the timing of the pins. The host (menu-host) has sd-fast; the Amiga 1200 and ZX Next have T149's 25 MHz byte block and take sd-fast or keep it, never sd-slow. `init` takes sd-slow.
+To step up: `trx64mc-cli add host-platform/sd-fast --bind clock:sys_clk=local --bind pins:SD=local --bind bus:memory-port=local --bind clock:tick_1kHz=local --bind clock:any=local --yes`, then
+`remove host-platform/sd-slow --confirm-unreferenced`, and in the stage list replace the file `host/sd_port.vhd` by the four sd-fast files (`sd_port`, `sd_stream`, `sd_phy`, `sd_pins.xdc`). If the timing fails
+with sd-fast, go back to sd-slow the same way. A core that is already on its own copy of `ultimate_sys.vhd` is not touched by a new kit; it moves when it takes the new `large-core-host` together with
+one of the two blocks ([sd-fast](blocks/host-platform/sd-fast/README.md), [sd-slow](blocks/host-platform/sd-slow/README.md)).
+
 ## Publish your core by tag
 
 You register your account once at the [registry](https://github.com/trx64-mc/registry), with one signing key for all your repositories.
