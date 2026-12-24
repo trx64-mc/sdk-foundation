@@ -10,6 +10,9 @@
 // The roots, in order: the flash first (the files a user keeps with the machine), then the sticks, then the card. Each
 // root is searched under "<root>/roms/<folder>".
 const char *const *rom_roots_list(void);   // "/flash", the sticks, the card (each volume: "/USB0/Part2"), null-terminated; valid until the next call
+// The name up to SDK 0.7: rom_roots[r] still reads the list, so that a core written for the old array builds as it is.
+struct RomRootsArray { const char *operator[](int i) const { return rom_roots_list()[i]; } };
+static const RomRootsArray rom_roots = RomRootsArray();
 
 // One pass over all specs. out[i] for spec i. Returns the worst status among the required ROMs (ROM_FOUND when all are
 // there). ROMs with a `set` (desc.h) are judged together: the result is ROM_FOUND when at least one set is complete, else the status of

@@ -82,6 +82,8 @@ class BuildError(Exception):
     pass
 
 
+RETIRED_BASE_BLOCKS = {"partition": "the partition control of the 0.3 line"}
+
 def default_inc():
     """Where the headers are: the repository's coreapp/src, or the package's base/inc/coreapp/src (the same file at the same repository path)."""
     for p in (os.path.join(HERE, "..", "coreapp", "src"), os.path.join(HERE, "..", "base", "inc", "coreapp", "src")):
@@ -456,6 +458,9 @@ def cmd_build(a):
     base_blocks = app.get("base_blocks", [])
     if not isinstance(base_blocks, list) or not all(isinstance(x, str) and IDENT.match(x) for x in base_blocks):
         raise BuildError("%s: [app] base_blocks is a list of block names of the base's TOML A" % a["toml-b"])
+    for gone in [b for b in base_blocks if b in RETIRED_BASE_BLOCKS]:      # a block an older SDK had and nothing needs any more: said, not refused
+        print("app_build: %s: base_blocks names %s, which the base no longer has (%s): left out, the line can go" % (a["toml-b"], gone, RETIRED_BASE_BLOCKS[gone]))
+    base_blocks = [b for b in base_blocks if b not in RETIRED_BASE_BLOCKS]
     if base_blocks:
         merge_a(a, base_blocks, maps, out)
     else:
