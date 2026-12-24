@@ -187,7 +187,7 @@ and for every core `start`, `coreloop` and `install`. A host takes none of the c
   joystick lines and the mouse, at the operation `machine.warm_reset` or `machine.cold_reset` itself.
 - What moved out of the kernel with the cut, and what to use: `Engines::win` and `Engines::sec` (the window drives, the sector units) are `win_all()` and `sec_all()` (`winslot.h`, `sectors.h`); `Engines::rs` (the ROM set) is `romset_state()`
   (`romset.h`); `rom_scan_chosen`, `rom_choice_note`, `rom_choice_list`, `rom_choice_warning`, `boot_rom_generation`, `boot_rom_choice_changed`, `boot_put_roms` and `boot_put_builtin_rom` are declared in `bootroms.h` under the same names
-  (`boot.h` no longer includes `romfind.h`). `engines.h` no longer includes `winslot.h`, `sectors.h`, `romset.h`, `rawkeys.h` and `writeback.h` (it gives `hkapi.h`, `wbwhy.h`, `kickstart.h` and `romsetspec.h`) and `descrec.h` no
+  (`boot.h` no longer includes `romfind.h`). The array `rom_roots` of `romfind.h` is the function `rom_roots_list()` there (the same list, null-terminated: `for (const char *const *r = rom_roots_list(); *r; r++)`). `engines.h` no longer includes `winslot.h`, `sectors.h`, `romset.h`, `rawkeys.h` and `writeback.h` (it gives `hkapi.h`, `wbwhy.h`, `kickstart.h` and `romsetspec.h`) and `descrec.h` no
   longer includes `hotkeys.h`, `winslot.h`, `sectors.h` and `rawkeys.h` (it includes the record types `hkrec.h`, `winrec.h`, `secrec.h`): a source that used a function of one of them includes its header itself, which also
   tells the build that the core uses the block.
 
