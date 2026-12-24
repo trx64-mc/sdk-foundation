@@ -336,6 +336,11 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.8.1 (base API 4.6)
+
+The tests of a core run again without a change: the test harness of 0.8.0 no longer gave them the headers and the name `HOSTSHARE_CFG_PATH` that came with `engines.h`, `descrec.h` and
+`boot.h` before, and the render build took three sources that only the board has. An application built with 0.8.0 is not affected; the base is the same.
+
 ## What is new in 0.8.0 (base API 4.6)
 
 The base is cut into a kernel and blocks (T354, "Blocks" above). The base API is 4.6 (T358 D10): no call table changed; `fsif.h` has one rule less and one more (a core writes no `/Flash/boot.cfg` any more; the crash guard's mark is the file `lib_attempt` in the core's own folder, in the flash only for a core whose `.cor` lies there, `api.md` 4.4.3). A library built against 4.5 loads and runs unchanged. An application links only the blocks it uses, so a core that has no

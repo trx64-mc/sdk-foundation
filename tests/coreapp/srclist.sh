@@ -13,6 +13,7 @@ NOT_HERE="coreapp.cc freeze_block.cc libexports.cc libtab.cc c64cart_exports.cc 
 NOT_HERE="$NOT_HERE libfiles.cc diag.cc netops.cc netsvc.cc dmasvc.cc hostwifi.cc netfs.cc ftp_client.cc resid8.cc dma_uart.cc appsvc.cc network_esp32.cc wifi.cc wifi_cmd.cc esp32.cc wifinet.cc usb_xinput.cc mouse_board.cc pad_board.cc u64_resample.cc restinput.cc"   # restinput.cc: the USB keyboard's REST matrix and the USB mouse (its own unit, restinput); usb_xinput.cc: the XInput USB driver (T196), on the USB stack
 # T239.6: sources of the core app's Makefile that only the host app calls (the settings file, the saved picture settings, the file operations): they stand on Gideon's config store and the board's FileManager, which the native build has not
 NOT_HERE="$NOT_HERE hostcfg.cc hostcfg_io.cc hostvideo.cc fileops.cc netlib_board.cc netlib_host.cc"   # netlib_*: T352, the loader of the network drives' library (FreeRTOS, the board's heap), with netfs.cc
+NOT_HERE="$NOT_HERE restinput_http.cc restx_block.cc save_hw.cc"   # SDK 0.8.0 split them out of restinput.cc and the save code: the REST input parser and the save memory's registers of the board
 # test-only sources: the descriptor check, sha256.c (a SRCS_C file of the Makefile) built as C++, the board's video stubbed
 TEST_SRCS="$ROOT/tests/coreapp/libtab_native.cc $SRC/desc_check.cc $ROOT/tests/coreapp/video_stub.cc $ROOT/tests/coreapp/sha256_cc.cc $ROOT/tests/coreapp/board_stubs.cc"
 # the defines and the include path (LV_CONF_INCLUDE_SIMPLE: lv_conf.h comes from the directory the caller puts first)
