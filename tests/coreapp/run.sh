@@ -78,6 +78,8 @@ tpath() { if [ -n "${CORE_TESTS:-}" ] && [ -f "$CORE_TESTS/$1" ]; then echo "$CO
 python3 "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$T/drv" --maps "$ROOT/app/sdkpkg/maps" > /dev/null || { echo "coreapp: the driver table of the shared units was not generated" >&2; exit 1; }
 python3 "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$T/drv" > /dev/null || { echo "coreapp: the base table of the shared units was not generated" >&2; exit 1; }
 INC=(-DGOLDEN_DIR=\"$TST/golden\" -DCOREAPP_DIR=\"$ROOT/coreapp\" -I"$ROOT/host-app/software/io/c64" -DVIDEOMODE_NO_BOARD=1 -I"$SRC" -I"$ROOT/uicore" -I"$CORES" -I"$T/drv" -I"$LOADERS" -I"$VIDEO" -I"$ROOT/app/view" -I"$LIB1541" -I"$EDIT" -I"$HA" -I"$HAB" -I"$TST" -I"$TST/ftpstub" -I"$TST/hidstub" -I"$ROOT/host-app/software/io/usb")
+# a core's own unit (its wrapper sets CORE_TESTS, CA_APP): compat07.h in front of it, in the key too
+core_flags() { if [ -n "${CORE_TESTS:-}${CA_APP:-}" ]; then echo "-include $TST/compat07.h"; fi; }
 build() {
   local out="$1" test="$2"; shift 2
   local files=()
@@ -93,7 +95,7 @@ build() {
       *) files+=("$f");;
     esac
   done
-  $CXX $FLAGS ${MUTDIR:+-I"$MUTDIR"} "${INC[@]}" ${more[@]+"${more[@]}"} -o "$out" "$test" ${files[@]+"${files[@]}"}
+  $CXX $FLAGS $(core_flags) ${MUTDIR:+-I"$MUTDIR"} "${INC[@]}" ${more[@]+"${more[@]}"} -o "$out" "$test" ${files[@]+"${files[@]}"}
 }
 run() {   # run NAME TEST.cc SRC...
   local name="$1" test="$2"; shift 2
@@ -104,7 +106,7 @@ run() {   # run NAME TEST.cc SRC...
   grp="$(ca_group "$test" "$@")"; ca_in "$grp" || return 0
   ca_unit "$name" || return 0
   CA_CUR_GROUP="$grp" CA_CUR_NAME="$name"
-  key="$(cc_key coreapp "test $name $test $* ${RARGS:-}" --runargs "${RARGS:-}" -- $FLAGS "${INC[@]}" -- "$(tpath "$test")" ${srcs[@]+"${srcs[@]}"})"
+  key="$(cc_key coreapp "test $name $test $* ${RARGS:-}" --runargs "${RARGS:-}" -- $FLAGS $(core_flags) "${INC[@]}" -- "$(tpath "$test")" ${srcs[@]+"${srcs[@]}"})"
   [ -z "${UPDATE_GOLDEN:-}${FH_ONLY:-}" ] || key=""   # a run that writes goldens or runs a part of a test proves nothing for the next one
   if cc_cached "$name" "$key" test; then PASS=$((PASS + 1)); return 0; fi
   build "$T/$name" "$(tpath "$test")" "$@"
@@ -121,7 +123,7 @@ control_job() {
   # T100 D13: the key is made of the unmutated tree's dependency list (the mutated file is in it) and the sed itself
   local key srcs=() s; for s in "$@"; do srcs+=("$(find_src "$s")"); done
   CA_CUR_GROUP="$(ca_group "$test" "$@")" CA_CUR_NAME="$name"
-  key="$(cc_key coreapp "control $name $file $expr $test $* ${CARGS:-}" --runargs "${CARGS:-}" -- $FLAGS "${INC[@]}" -- "$(tpath "$test")" ${srcs[@]+"${srcs[@]}"})"
+  key="$(cc_key coreapp "control $name $file $expr $test $* ${CARGS:-}" --runargs "${CARGS:-}" -- $FLAGS $(core_flags) "${INC[@]}" -- "$(tpath "$test")" ${srcs[@]+"${srcs[@]}"})"
   if cc_cached "$name" "$key"; then return 0; fi
   local d="$JOBDIR/mut"; mkdir -p "$d"
   cp "$SRC"/* "$d"/ 2>/dev/null || true
@@ -596,7 +598,7 @@ run cut test_cut.cc overlay.cc screensvc.cc libload.cc libmenu.cc menuctl.cc pic
 CRSRC="$RESTSRC corereport.cc iectrace.cc bugreport.cc overlay.cc descrec.cc"   # descrec.cc: T228 R8; iectrace.cc: T170 D2
 run corereport test_corereport.cc $CRSRC
 control cr_overwrite corereport.cc 's|if (c->fs->stat(path, \&sz, \&dir)) {|if (false) {|' test_corereport.cc $CRSRC
-control cr_no_folder corereport.cc 's|if (c->fs->mkdir(dirs\[i\])) {|if (true) {|' test_corereport.cc $CRSRC
+control cr_no_folder corereport.cc 's|if (c->fs->mkdir(dir)) {|if (true) {|' test_corereport.cc $CRSRC
 # T170 D2: the serial port trace in the bug report (iectrace.cc) against a model of the register page
 run iectrace test_iectrace.cc iectrace.cc bugreport.cc
 control rs_setop settings_ops.cc 's/    bool saved = c->settings->set(i, v);/    bool saved = true; (void)v;/' test_rest.cc $RESTSRC

@@ -213,3 +213,23 @@ jobs:
           set -o pipefail
           python3 -I ci/sdk_pin_push.py --release "$RELEASE" --sha "$GITHUB_SHA" | tee pins.txt
           { echo "### SDK pin push to core-example"; echo; sed 's/^/- /' pins.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+  # The pin of the release as its asset <release>.sdk.pin: trx64mc-cli takes the SDK of a new core from it (README.md, `init --store`). It is the sdk.pin the push above wrote into core-example.
+  pin-asset:
+    name: SDK pin as an asset of the release
+    needs: pin-push
+    if: ${{ needs.pin-push.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh api repos/trx64-mc/core-example/contents/sdk.pin -H 'Accept: application/vnd.github.raw' > "$TAG.sdk.pin"
+          grep -qx "sdk_release=$TAG" "$TAG.sdk.pin" || { echo "core-example's sdk.pin does not name $TAG: no asset" >&2; exit 1; }
+          gh release upload "$TAG" "$TAG.sdk.pin" --clobber -R "$GITHUB_REPOSITORY"
