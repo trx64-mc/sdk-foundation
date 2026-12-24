@@ -1,0 +1,76 @@
+# M: worker stacks while writing, over NFS, SMB, and SMB with encryption required (a measuring build prints [NET] worker stack lines)
+!sh grep -q "^\[enc\]" /etc/samba/smb.conf || { printf '[enc]\n  path = /srv/share\n  read only = no\n  force user = root\n  smb encrypt = required\n' >> /etc/samba/smb.conf; smbcontrol all reload-config; }; rm -f /srv/share/m1.bin /srv/share/m2.bin /srv/share/m3.bin; [ -f /srv/share/disks/zzbig.bin ] || head -c 3000000 /dev/urandom > /srv/share/disks/zzbig.bin; echo enc share ready
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@add_smb smbenc 10.0.2.2 enc smbuser pass123 rw 0
+@browse
+# m1 -> nfsd
+@drive 2
+@rep down 1
+key c
+wait 1200
+@rep left 2 900
+@rep down 3
+key return
+wait 3000
+key return
+wait 3000
+png M01-m1-to-nfsd
+wait 14000
+png M02-m1-done
+# m2 -> smbd
+@root
+@drive 2
+@rep down 2
+key c
+wait 1200
+@rep left 2 900
+@rep down 4
+key return
+wait 3000
+key return
+wait 3000
+wait 14000
+png M03-m2-done
+# m3 -> smbenc (encryption required)
+@root
+@drive 2
+@rep down 3
+key c
+wait 1200
+@rep left 2 900
+@rep down 5
+key return
+wait 3000
+key return
+wait 3000
+png M04-m3-to-smbenc
+wait 100000
+png M05-m3-mid
+wait 90000
+png M05b-m3-done
+!sh ls -l /srv/share/m1.bin /srv/share/m2.bin /srv/share/m3.bin; sha256sum /srv/share/m?.bin
+# read back over the encrypted share: /smbenc/disks/data.bin to USB0
+@root
+@drive 5
+@rep down 3
+key return
+wait 4000
+@rep down 12 250
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 3000
+key return
+wait 3000
+png M06-read-enc-start
+wait 60000
+png M07-read-enc-mid
+wait 90000
+png M07b-read-enc-done

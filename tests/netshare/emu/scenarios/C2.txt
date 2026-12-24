@@ -1,0 +1,20 @@
+# C2: start a core from a read only share (the start hand-over file cannot be written there)
+!sh rm -rf /srv/share/cores/diag /srv/share/trx64-start.txt; ls /srv/share/cores
+wait 21000
+key space
+wait 1500
+@tab5
+@add_smb smbro 10.0.2.2 ro smbuser pass123 ro 0
+@browse
+@drive 3
+@rep down 2
+key return
+wait 3000
+key down
+png C20-cor-on-readonly-selected
+key s
+wait 25000
+png C21-after-start
+expect-console "core identified" 90000
+wait 8000
+png C22-core

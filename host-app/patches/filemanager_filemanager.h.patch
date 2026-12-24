@@ -1,9 +1,184 @@
 --- a/filemanager.h
 +++ b/filemanager.h
-@@ -254,6 +254,8 @@
+@@ -13,6 +13,12 @@
+ #ifdef OS
+ #include "FreeRTOS.h"
+ #include "semphr.h"
++#include "task.h"
++typedef TaskHandle_t FmTaskId;
++#elif defined(FM_HOSTED_LOCK)
++// T352 D2: the tests of the lock run the real FileManager on a hosted system with threads
++#include <pthread.h>
++typedef pthread_t FmTaskId;
+ #else
+ //typedef void * SemaphoreHandle_t;
+ #endif
+@@ -90,6 +96,13 @@
+ {
+ #ifdef OS
+     SemaphoreHandle_t serializer;
++    FmTaskId owner;         // the task that holds the serializer, 0 when none (T352 D2)
++    int depth;              // how often it holds it
++#elif defined(FM_HOSTED_LOCK)
++    pthread_mutex_t serializer;
++    FmTaskId owner;
++    int depth;
++    bool has_owner;
+ #endif
+ 	IndexedList<MountPoint *>mount_points;
+     IndexedList<File *>open_file_list;
+@@ -103,11 +116,22 @@
+ 	FileSystem *rootfs;
+ 
+     FileManager() : mount_points(8, NULL), open_file_list(16, NULL), managed_temp_entries(16, NULL), next_temp_seq(0), mount_use_seq(0), temp_auto_cleanup_enabled(true), temp_use_cache_subfolder_enabled(true), /*used_paths(8, NULL), */observers(4, NULL) {
++        private_file[0] = 0;
+         root = new CachedTreeNode(NULL, "RootNode");
+         root->get_file_info()->attrib = AM_DIR;
+         rootfs = new FileSystem_Root(root);
+ #ifdef OS
+         serializer = xSemaphoreCreateRecursiveMutex();
++        owner = 0;
++        depth = 0;
++#elif defined(FM_HOSTED_LOCK)
++        pthread_mutexattr_t a;
++        pthread_mutexattr_init(&a);
++        pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
++        pthread_mutex_init(&serializer, &a);
++        owner = 0;
++        depth = 0;
++        has_owner = false;
+ #endif
+     }
+ 
+@@ -135,7 +159,9 @@
+     }
+ 
+ 	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
+-	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **);
++	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false);
++    char private_file[64];      // T352 D3: one file only the host's own code may open (the network drives' passwords); see set_private_file()
++    bool is_private(PathInfo &pi);
+ 	FRESULT rename_impl(PathInfo &from, PathInfo &to);
+ 	FRESULT delete_file_impl(PathInfo &pathInfo);
+ 	void release_mount_point(MountPoint *mp);
+@@ -155,13 +181,91 @@
+     void lock() {
+ #ifdef OS
+     	xSemaphoreTakeRecursive(serializer, portMAX_DELAY);
++        owner = xTaskGetCurrentTaskHandle();
++        depth++;
++#elif defined(FM_HOSTED_LOCK)
++        pthread_mutex_lock(&serializer);
++        owner = pthread_self();
++        has_owner = true;
++        depth++;
+ #endif
+     }
+     void unlock() {
+ #ifdef OS
++        if (--depth == 0) {
++            owner = 0;
++        }
+     	xSemaphoreGiveRecursive(serializer);
++#elif defined(FM_HOSTED_LOCK)
++        if (--depth == 0) {
++            has_owner = false;
++        }
++        pthread_mutex_unlock(&serializer);
++#endif
++    }
++
++    // T352 D2: the serializer is not held while a REMOTE drive (a network share) answers. A remote call takes the lock off for its time and
++    // puts it back (RemoteWindow below). Only the task that holds the lock can do that, and only for a FileSystem that says is_remote(): the
++    // path of every other drive is the old one, byte for byte.
++    int release_all() {
++#ifdef OS
++        if (owner != xTaskGetCurrentTaskHandle() || depth == 0) {
++            return 0;
++        }
++        int d = depth;
++        depth = 0;
++        owner = 0;
++        for (int i = 0; i < d; i++) {
++            xSemaphoreGiveRecursive(serializer);
++        }
++        return d;
++#elif defined(FM_HOSTED_LOCK)
++        if (!has_owner || !pthread_equal(owner, pthread_self()) || depth == 0) {
++            return 0;
++        }
++        int d = depth;
++        depth = 0;
++        has_owner = false;
++        for (int i = 0; i < d; i++) {
++            pthread_mutex_unlock(&serializer);
++        }
++        return d;
++#else
++        return 0;
+ #endif
+     }
++    void reacquire(int d) {
++        for (int i = 0; i < d; i++) {
++            lock();
++        }
++    }
++    class RemoteWindow {
++        FileManager *fm;
++        FileSystem *fs;
++        int levels;
++    public:
++        RemoteWindow(FileManager *m, FileSystem *f) : fm(m), fs(0), levels(0) {
++            if (f && f->is_remote()) {
++                fs = f;
++                fs->acquire();                  // the drive stays until the window is closed, whatever happens to its root entry
++                levels = fm->release_all();
++            }
++        }
++        ~RemoteWindow() {
++            if (fs) {
++                fm->reacquire(levels);
++                fs->release();
++            }
++        }
++    };
++    friend class RemoteWindow;
++    FRESULT fclose_impl(File *f, bool window);
++    class FsHold {
++        FileSystem *fs;
++    public:
++        explicit FsHold(FileSystem *f) : fs(f && f->is_remote() ? f : 0) { if (fs) { fs->acquire(); } }
++        ~FsHold() { if (fs) { fs->release(); } }
++    };
+ public:
+ 
+     static FileManager* getFileManager() {
+@@ -184,7 +288,7 @@
+ 
+     	for(int i=0;i<open_file_list.get_elements();i++) {
+     		File *f = open_file_list[i];
+-    		char szbuf[21];
++    		char szbuf[21];
+     		printf("'%s' (%s), FS=%p\n", f->get_path(), u64_dec(f->get_size(), szbuf), f->get_file_system());
+     	}
+ 
+@@ -239,6 +343,10 @@
+     FRESULT fstat(const char *path, const char *name, FileInfo &info);
+     FRESULT fstat(const char *pathname, FileInfo &info);
+ 
++    // T352 D3: a file that no caller of the ordinary calls can open, list, stat, rename or delete (FTP, the web server, REST, the file browser's copy and the bug report all
++    // come through them): the drive code opens it with fopen_private. One path, set once at start.
++    void set_private_file(const char *path);
++    FRESULT fopen_private(const char *path, uint8_t flags, File **);
+     FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
+     FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
+ 	FRESULT fopen(const char *pathname, uint8_t flags, File **);
+@@ -253,7 +361,9 @@
+ 	bool is_temp_auto_cleanup_enabled(void) { return temp_auto_cleanup_enabled; }
  	bool is_temp_use_cache_subfolder_enabled(void) { return temp_use_cache_subfolder_enabled; }
  
-     void 	fclose(File *f);
+-    void 	fclose(File *f);
++    FRESULT fclose(File *f);      // T352 F4: the result of the close (a network drive's last block); a caller that writes must look at it
 +    // MultiCore T327: the files under `prefix` that are open for writing (an FTP upload into the flash drive); the flash drive's repairs wait for none
 +    int     count_open_writes(const char *prefix);
      FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);

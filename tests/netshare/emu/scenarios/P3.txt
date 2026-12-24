@@ -1,0 +1,14 @@
+# P3: the same board again; the File Browser looks into /Flash/trx; the FTP rename of the private file is refused after RNFR too
+wait 26000
+key space
+wait 3000
+@browse
+key down
+key return
+wait 3000
+png P30-flash
+@rep down 3
+key return
+wait 3500
+png P31-flash-trx
+!sh python3 /tmp/ftpleak.py Zq7leakPW9 | grep -a "RNFR\|after\|ALL CLEAN\|LEAK"

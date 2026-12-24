@@ -1,0 +1,13 @@
+# R: the repair task (F14) with a measuring build: the board starts with the drives on "connect at start", netdrives.u2a is not in the flash and a .txu with it is on the stick (/txu), packed for this build's version. The first start finds the stick not ready (the repair looks once a minute, REPAIR_GAP_MS), so after a minute T tests a drive: the host writes the library from the .txu (on the task of its own) and the drive connects. A measuring build prints "[NET] repair stack: N of 24576 bytes used"
+wait 45000
+key space
+wait 2500
+png R01-home
+@tab5
+wait 30000
+png R02-drives-before
+key t
+wait 20000
+png R03-after-test
+@browse
+png R04-root

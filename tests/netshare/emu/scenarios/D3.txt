@@ -1,0 +1,40 @@
+# D3: read only refuses a write with a sentence, DEL deletes on a drive, a file written into a disk image on USB0 and on the share (FTP of the board)
+!sh rm -rf /srv/share/up.bin /srv/share/up2.bin /srv/share/data.bin /srv/share/newdir* /srv/share/zz_newdir_keep; echo hello > /srv/share/readme.txt; python3 /tmp/mkd64.py /srv/share/disks/t.d64; echo seeded
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbro 10.0.2.2 ro smbuser pass123 ro 0
+# the browser: read only
+@browse
+@drive 2
+@rep down 3
+png D3-01-usb-up2-selected
+key c
+wait 1200
+@rep left 2 900
+@rep down 4
+key return
+wait 3000
+png D3-02-pick-smbro
+key return
+wait 3000
+png D3-03-readonly-refused
+wait 4000
+png D3-04-readonly-refused-later
+key larrow
+wait 1500
+!sh ls /srv/share
+# the browser: DEL twice on a drive
+@root
+@drive 3
+@rep down 4
+png D3-05-nfs-readme-selected
+key inst
+wait 1000
+png D3-06-del-armed
+key del
+wait 3000
+png D3-07-del-done
+!sh ls /srv/share; cat /srv/share/readme.txt 2>&1 | head -2

@@ -1,0 +1,29 @@
+# F3: names with a backslash and "..\" on both servers are not selectable (hidden in the folder) and no call reaches them (FTP of the board: 550; a `..\` spelled in the FTP path is the board's own `..`, not a name); the server's canary file and the local file on the stick stay as they are
+!sh pgrep smbd >/dev/null || smbd -D --configfile=/etc/samba/smb.conf; pgrep ganesha.nfsd >/dev/null || ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 2; rm -rf /srv/share/f3dir /srv/share/evil.txt /srv/share/newdir* /srv/share/m?.bin /srv/share/up*.bin; mkdir /srv/share/f3dir; echo good > /srv/share/f3dir/good.txt; echo x > '/srv/share/f3dir/a\b.txt'; echo y > '/srv/share/f3dir/..\evil.txt'; echo y > '/srv/share/f3dir/c:\evil.txt'; echo server-canary > /srv/share/evil.txt; chmod -R a+rwX /srv/share/f3dir /srv/share/evil.txt; ls -la /srv/share/f3dir; md5sum /srv/share/evil.txt /srv/share/f3dir/*
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@browse
+@drive 3
+png F3-01-nfs-root
+@rep down 4
+png F3-02-nfs-f3dir-selected
+key return
+wait 3000
+png F3-03-nfs-f3dir-listing
+@root
+@drive 4
+@rep down 4
+key return
+wait 3000
+png F3-04-smb-f3dir-listing
+!sh python3 /tmp/ftpc.py ls /nfsd/f3dir
+!sh python3 /tmp/ftpc.py ls /smbd/f3dir
+!sh python3 /tmp/ftpc.py raw 'RETR /nfsd/f3dir/a\b.txt' 'SIZE /nfsd/f3dir/c:\evil.txt' 'RNFR /nfsd/f3dir/a\b.txt' 'DELE /nfsd/f3dir/a\b.txt' 'DELE /nfsd/f3dir/c:\evil.txt' 'DELE /USB0/evil.txt.nothere'
+!sh echo "--- Samba shows the three names mangled (no backslash, no colon); deleting all three takes the three files of f3dir and nothing else"; for n in $(python3 /tmp/ftpc.py ls /smbd/f3dir | grep -o '[A-Z0-9_]*~[A-Z0-9]*\.TXT'); do python3 /tmp/ftpc.py raw "DELE /smbd/f3dir/$n" | grep "DELE"; done
+!sh echo "--- the server after"; ls -la /srv/share/f3dir; md5sum /srv/share/evil.txt /srv/share/f3dir/*; echo "--- the stick after"; ls -la /w/out/F3/stick; md5sum /w/out/F3/stick/evil.txt
+wait 2000
+png F3-05-after

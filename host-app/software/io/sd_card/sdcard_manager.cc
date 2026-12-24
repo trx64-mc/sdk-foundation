@@ -21,8 +21,15 @@ static void poll_sdcard(void *param)
 
 SdCardManager :: SdCardManager(void)
 {
+	err_ms = 0;
+	err_told = false;
 	fm = FileManager :: getFileManager();
 	init();
+}
+
+uint32_t SdCardManager :: now_ms(void)
+{
+	return (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS;
 }
 
 SdCardManager :: ~SdCardManager()
@@ -47,8 +54,13 @@ void SdCardManager :: poll()
 	switch(sd_card->get_state()) {
 		case e_device_unknown: // boot state
 		    if(sense & SD_CARD_DETECT) {
-				if(sd_card->init()) { // initialize card
+				DSTATUS ist = sd_card->init(); // initialize card
+				if(ist & SD_STA_LOCKED) // the lock of the card was not free (another task is busy with it): the card was not looked at, ask again
+					break;
+				if(ist) {
 					sd_card->set_state(e_device_error);
+					err_ms = now_ms();
+					err_told = true;
 				} else { // initial insertion
 					sd_card->set_state(e_device_ready);
                     sd_dev->attach_disk(512); // block size
@@ -69,13 +81,23 @@ void SdCardManager :: poll()
 
 		case e_device_not_ready:
 			vTaskDelay(50);
-			if(sd_card->init()) { // initialize card
+			{
+			DSTATUS ist = sd_card->init(); // initialize card
+			if(ist & SD_STA_LOCKED) // not the card's fault: the state stays, the next poll tries again
+				break;
+			if(ist) {
 				sd_card->set_state(e_device_error);
-				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
+				err_ms = now_ms();
+				if(!err_told) { // a retry that fails again is not news
+					err_told = true;
+					fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
+				}
 			} else {
+				err_told = false;
 				sd_card->set_state(e_device_ready);
                 sd_dev->attach_disk(512); // block size
 				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
+			}
 			}
 			break;
 		
@@ -84,6 +106,13 @@ void SdCardManager :: poll()
 				fm->sendEventToObservers(eNodeMediaRemoved, "/", sd_dev->get_name());
 				sd_dev->detach_disk();
 				sd_card->set_state(e_device_no_media);
+				fm->invalidate(sd_dev);
+			} else if(sd_card->is_dead()) { // T322: the driver gave the card up (it did not answer CMD12 and did not start again): the volume goes, the start is tried again
+				fm->sendEventToObservers(eNodeMediaRemoved, "/", sd_dev->get_name());
+				sd_dev->detach_disk();
+				sd_card->set_state(e_device_error);
+				err_ms = now_ms();
+				err_told = true;
 				fm->invalidate(sd_dev);
 			}
 			break;
@@ -94,6 +123,9 @@ void SdCardManager :: poll()
 				sd_dev->detach_disk();
 				sd_card->set_state(e_device_no_media);
 				fm->invalidate(sd_dev);
+				err_told = false;
+			} else if(now_ms() - err_ms >= SD_RETRY_MS) { // T322: the way back without taking the card out: init again every few seconds while it is in
+				sd_card->set_state(e_device_not_ready);
 			}
 			break;
 			

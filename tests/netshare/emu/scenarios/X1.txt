@@ -1,0 +1,30 @@
+# X1: the NFS listing after a server restart and a test (D5 showed an empty folder)
+!sh pgrep ganesha.nfsd >/dev/null || ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 2; : > /tmp/ganesha.log
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@browse
+@drive 3
+png X1-01-first-listing
+@root
+key f8
+wait 1500
+key 5
+wait 1500
+!sh pkill ganesha.nfsd; sleep 1; ss -ltn | grep -c :2049
+@test X1-02-test-server-off 12000
+!sh ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 4; ss -ltn | grep -c :2049
+@test X1-03-test-server-back 10000
+!sh sleep 15
+@test X1-03b-test-again 10000
+!sh rpcinfo -p 127.0.0.1 | grep -c mountd; ss -tn | grep -c ESTAB
+@browse
+@drive 3
+png X1-04-listing-after
+wait 6000
+@root
+@drive 3
+png X1-05-listing-again
+!sh tail -30 /tmp/ganesha.log | cut -c1-200

@@ -1,0 +1,152 @@
+# T: the tour of every new screen (run at 480p, 720p, 1080p with EMU_SCREEN): F8 tab 5, every entry and pick page, the remove question, the test notes, the File Browser with drives, a folder that cannot be read, a copy, the read only refusal
+!sh pgrep smbd >/dev/null || smbd -D --configfile=/etc/samba/smb.conf; pgrep ganesha.nfsd >/dev/null || ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; rm -f /srv/share/up.bin /srv/share/up2.bin; sleep 1; echo servers up
+wait 21000
+key space
+wait 1500
+key f8
+wait 1500
+key 4
+wait 2000
+key a
+wait 1500
+png T00-registry-entry-same-cover
+key larrow
+wait 1200
+key 5
+wait 2000
+png T01-tab5-empty
+key a
+wait 1500
+png T02-entry-name
+type nfs1
+wait 900
+key return
+wait 900
+png T03-pick-kind
+key up
+wait 800
+key return
+wait 900
+png T04-entry-server
+type 10.0.2.2
+wait 900
+key return
+wait 900
+png T05-entry-folder
+type /srv/share
+wait 900
+key return
+wait 900
+png T06-pick-access
+key down
+wait 800
+key return
+wait 900
+png T07-pick-start
+key return
+wait 3000
+png T08-list-one
+key a
+wait 1500
+type smb1
+wait 900
+key return
+wait 900
+key return
+wait 900
+type 10.0.2.2
+wait 900
+key return
+wait 900
+type data
+wait 900
+key return
+wait 900
+png T09-entry-user
+type smbuser
+wait 900
+key return
+wait 900
+png T10-entry-password
+type pass123
+wait 900
+png T11-entry-password-typed
+key return
+wait 900
+key down
+wait 800
+key return
+wait 900
+key return
+wait 3000
+png T12-list-two
+key t
+wait 9000
+png T13-test-connected
+@add_smb smbbad 10.0.2.2 data smbuser WRONG ro 0
+@test T14-test-login-refused
+@add_smb smbnos 10.0.2.2 nosuch smbuser pass123 ro 0
+@test T15-test-no-share
+@add_smb smbgone 10.0.2.99 data smbuser pass123 ro 0
+@test T16-test-no-server 14000
+@add_smb smbro 10.0.2.2 ro smbuser pass123 ro 0
+key return
+wait 1500
+png T17-change-first-page
+key return
+wait 1200
+png T18-change-password-keep-new-none
+key larrow
+wait 1200
+key larrow
+wait 1200
+key del
+wait 1200
+png T19-remove-question
+key larrow
+wait 1500
+png T20-remove-cancelled
+@browse
+png T21-browser-root
+@rep down 3
+wait 800
+png T21b-browser-root-drive-selected
+@rep up 3
+wait 500
+@drive 5
+png T22-folder-cannot-be-read-login
+@root
+@drive 3
+png T23-drive-listing-nfs
+@root
+@drive 4
+@rep down 3
+key return
+wait 3000
+@rep down 2
+png T24-smb-file-selected
+key c
+wait 1200
+png T25-copy-pick
+@rep left 2 900
+@rep down 2
+key return
+wait 2500
+key return
+wait 3500
+png T26-copy-running
+wait 30000
+png T27-copy-done
+@root
+@drive 2
+@rep down 1
+key c
+wait 1200
+@rep left 2 900
+@rep down 8
+key return
+wait 3000
+png T28-pick-readonly-drive
+key return
+wait 2500
+png T29-readonly-refused

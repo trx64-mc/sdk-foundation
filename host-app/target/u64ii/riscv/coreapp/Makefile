@@ -121,12 +121,9 @@ SRCS_CC	 =  u64ii_init.cc \
 			settings.cc \
 			picture.cc \
 			picmodes.cc \
-			volume.cc \
-			tone.cc \
 			baseset.cc \
 			hookhost.cc \
 			hooklib.cc \
-			hotkeys.cc \
 			power.cc \
 			ops.cc \
 			ops_glue.cc \
@@ -146,11 +143,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			screensvc.cc \
 			libmenu.cc \
 			bundle.cc \
-			instfiles.cc \
-			instcore.cc \
 			settings_ops.cc \
-			writeback.cc \
-			writeback_crt.cc \
 			memops.cc \
 			svcjson.cc \
 			svc.cc \
@@ -160,28 +153,24 @@ SRCS_CC	 =  u64ii_init.cc \
 			rpccontract.cc \
 			wsproto.cc \
 			nettransport.cc \
-			restsrv.cc \
 			restinput.cc \
 			regset.cc \
 			engines.cc \
 			ledload.cc \
-			winslot.cc \
-			sectors.cc \
-			mediamounts.cc \
+			mediax.cc \
+			configstart.cc \
 			home.cc \
 			menubuild.cc \
 			textcopy.cc \
-			romset.cc \
-			rawkeys.cc \
+			keysin.cc \
 			fbwin.cc \
-			romfind.cc \
+			romsx.cc \
 			corefolder.cc \
 			tour.cc \
 			coach.cc \
 			wizpanel.cc \
 			coretour.cc \
 			video.cc \
-			freeze.cc \
 			menutree.cc \
 			menuctl.cc \
 			filemgr.cc \
@@ -197,6 +186,13 @@ SRCS_CC	 =  u64ii_init.cc \
 			corereport.cc \
 			iectrace.cc \
 			netfs.cc \
+			netshare.cc \
+			netlib_board.cc \
+			netlib_host.cc \
+			netshare_board.cc \
+			netdrive.cc \
+			netdrive_cfg.cc \
+			netdrive_store.cc \
 			netops.cc \
 			netsvc.cc \
 			hostwifi.cc \
@@ -204,6 +200,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			kickstart.cc \
 			fm_fs.cc \
 			fm_medium.cc \
+			fm_setio.cc \
 			mediasniff.cc \
 			mediaui.cc \
 			fileops.cc \
@@ -212,10 +209,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			hostvideo.cc \
 			dma_uart.cc \
 			hw.cc \
-			ui.cc \
 			screens.cc \
-			uiapp.cc \
-			uiapp_board.cc \
 			uic_json.cc \
 			uic_sha.cc \
 			uic_svc.cc \
@@ -230,12 +224,11 @@ SRCS_CC	 =  u64ii_init.cc \
 			videomode.cc \
 			edid.cc \
 			ovtext.cc \
-			run.cc \
-			$(PRJ).cc
 
 VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v
 VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v/chip_specific_extensions/RV32I_CLINT_no_extensions
 VPATH +=	$(PATH_SW)/portable/riscv
+VPATH +=	$(PATH_SW)/netshare
 VPATH +=	$(PATH_SW)/u64ii
 VPATH +=	$(PATH_SW)/u64
 VPATH +=	$(PATH_SW)/u64ctrl/main
@@ -285,7 +278,9 @@ VPATH += $(BASETAB_DIR)
 # $(OUTPUT)/lib, each file only when its content changes. The sources of a library are not in SRCS_CC above: an app whose TOML B leaves a library out has none of its code.
 LIB_TOMLB = $(PATH_SW)/../../coreapp/libs/shared.toml
 LIB_DIR   = $(OUTPUT)/lib
-LIB_GEN  := $(shell python3 $(PATH_SW)/../../tools/libtab.py table $(LIB_TOMLB) $(LIB_DIR) 2>&1 || echo "libtab: the library table was not generated")
+# T354 D5: the tree's own build holds every block (coreapp/libs/blocks.toml, in front of the libraries in the table); an application of the SDK package takes the ones its record uses.
+LIB_BLOCKS = $(PATH_SW)/../../coreapp/libs/blocks.toml
+LIB_GEN  := $(shell python3 $(PATH_SW)/../../tools/libtab.py table $(LIB_TOMLB) $(LIB_DIR) --blocks $(LIB_BLOCKS) 2>&1 || echo "libtab: the library table was not generated")
 ifneq ($(strip $(LIB_GEN)),)
 $(error $(LIB_GEN))
 endif
@@ -298,7 +293,7 @@ SIZES_GEN := $(shell python3 $(PATH_SW)/../../tools/app_build.py sizes $(LIB_TOM
 ifneq ($(strip $(SIZES_GEN)),)
 $(error $(SIZES_GEN))
 endif
-SRCS_CC += $(LIB_SRCS_CC) libtab.cc libtab_table.cc
+SRCS_CC += $(LIB_SRCS_CC) libtab.cc libtab_blocks.cc libtab_table.cc
 SRCS_C  += $(LIB_SRCS_C)
 VPATH += $(LIB_DIR)
 
@@ -365,7 +360,8 @@ sdkbase: all
 	@rm -rf $(SDKBASE)/lib $(SDKBASE)/incdirs.txt $(SDKBASE)/archive.objs
 	@mkdir -p $(SDKBASE)/lib
 	@# the include path of the build, in order, as real paths: ffconf first, then the directories the sources are found in
-	@for d in $(PATH_SW)/../../coreapp/ffconf $(PATH_SW)/lvgl $(VPATH); do [ -d "$$d" ] && (cd "$$d" && pwd -P); done | awk '!s[$$0]++' > $(SDKBASE)/incdirs.txt
+	@# T354 D16: Gideon's REST input headers (input_api.h and two more, OPTIONS -idirafter above) come last, as -idirafter has them: the block ultimate_rest's restinput_http.cc includes them, so the package carries them
+	@for d in $(PATH_SW)/../../coreapp/ffconf $(PATH_SW)/lvgl $(VPATH) $(PATH_SW)/../../vendor/gideon/software/api; do [ -d "$$d" ] && (cd "$$d" && pwd -P); done | awk '!s[$$0]++' > $(SDKBASE)/incdirs.txt
 	@(cd $(PATH_SW)/../.. && pwd -P) > $(SDKBASE)/root.txt
 	@python3 $(PATH_SW)/../../tools/app_build.py split $(SDKBASE)/incdirs.txt $(SDKBASE) $(SDK_PATHS)
 	@# the code of the cores that ship with the shared app (coreapp/cores/) is no part of the archive: an app links it only when its TOML B names it ([app] base_sources, a library)

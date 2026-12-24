@@ -1,0 +1,34 @@
+--- vendor/gideon/software/filesystem/partition.cc	2026-10-14 06:38:03
++++ host-app/software/filesystem/partition.cc	2026-12-23 12:00:00
+@@ -51,11 +51,21 @@
+ 	return NULL;
+ }
+     
++/* T322: the sectors of a call lie inside the partition and, added to its start, inside the 32 bits of a sector address: the sum is made in 64 bits and a
++   wrap is refused (the SD driver takes the sectors it is given and the card's own address space ends at 2^32). */
++static bool span_ok(uint32_t start, uint32_t length, uint32_t sector, int count)
++{
++	if (count < 0 || sector >= length)
++		return false;
++	uint64_t end = (uint64_t)sector + (uint64_t)count;
++	return end <= (uint64_t)length && (uint64_t)start + end <= 0x100000000ull;
++}
++
+ DRESULT Partition::read(uint8_t *buffer, uint32_t sector, int count)
+ {
+ 	if(!dev)
+         return RES_NOTRDY;
+-	if (sector >= length)
++	if (!span_ok(start, length, sector, count))
+ 	    return RES_PARERR;
+ 	return dev->read(buffer,start + sector,count);
+ }
+@@ -65,7 +75,7 @@
+ {
+     if(!dev)
+         return RES_NOTRDY;
+-    if (sector >= length)
++    if (!span_ok(start, length, sector, count))
+         return RES_PARERR;
+     return dev->write(buffer,start + sector,count);
+ }

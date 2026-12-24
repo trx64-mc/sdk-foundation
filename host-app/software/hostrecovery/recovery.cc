@@ -25,6 +25,7 @@
 #include "indexed_list.h"
 #include "path.h"
 #include "blockdev_flash.h"
+#include "sd_card.h"
 #include "flash.h"
 #include "guardimg.h"
 
@@ -115,6 +116,7 @@ static void start_stage(int medium, uint32_t total)
     REC_BLK[7] = ~(w[0] ^ w[1] ^ w[2] ^ w[3] ^ w[4] ^ w[5] ^ w[6]);           // guard_recovery_chk
     REC_BLK[0] = w[0];                                                         // the magic last: a block is valid only whole
     // nothing runs behind the application's back: the USB engine stops, no interrupt reaches it
+    sd_engine_quiesce();                                                       // the SD engine (T322 D3) reads and writes the DDR2 by itself: it ends before the application's image is copied over
     NANO_START = 0;
     ioWrite8(ITU_IRQ_GLOBAL, 0);
     portDISABLE_INTERRUPTS();

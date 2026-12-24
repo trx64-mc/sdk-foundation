@@ -49,6 +49,11 @@ public:
     virtual const char *get_partition_type(void) { return "NAT"; }
 	virtual FRESULT format(const char *name);    // create initial structures of empty disk
 	virtual bool    supports_direct_sector_access(void) { return false; }
+    // T352 D2: a file system whose calls wait for a server (a network share). The FileManager does not hold its global lock while such a call
+    // is under way. acquire() and release() keep the object alive for that time: a drive that is taken away waits until nobody holds it.
+    virtual bool    is_remote(void) { return false; }
+    virtual void    acquire(void) { }
+    virtual void    release(void) { }
 
     virtual FRESULT get_free (uint32_t *e, uint32_t *cs) { *e = 0; *cs = 0; return FR_OK; } // Get number of free sectors on the file system
     virtual FRESULT sync(void) { return FR_OK; } // by default we can't write, and syncing is thus always successful

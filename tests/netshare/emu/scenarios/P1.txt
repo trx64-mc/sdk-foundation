@@ -1,0 +1,15 @@
+# P1: a drive with a password, set up by the menu, connect at start; used; the flash image is kept for P2
+!sh useradd -M pwuser 2>/dev/null; (echo Zq7leakPW9; echo Zq7leakPW9) | smbpasswd -s -a pwuser; echo user made
+wait 21000
+key space
+wait 1500
+@tab5
+@add_smb smbpw 10.0.2.2 data pwuser Zq7leakPW9 rw 1
+@test P10-test-with-password
+@browse
+@drive 3
+png P11-in-drive
+@rep down 3
+key return
+wait 3000
+png P12-disks

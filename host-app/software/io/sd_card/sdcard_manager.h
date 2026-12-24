@@ -21,6 +21,9 @@ class SdCardManager //: public DeviceManager
 	SdCard *sd_card;
 	FileDevice *sd_dev;
 	TaskHandle_t task_handle;
+	uint32_t err_ms;   // T322: when the card went into e_device_error (ms); init is tried again SD_RETRY_MS later while the card is in
+	bool     err_told; // the observers have been told about this error (a retry that fails again does not tell them again)
+	uint32_t now_ms(void);
 public:
 	SdCardManager();
 	~SdCardManager();

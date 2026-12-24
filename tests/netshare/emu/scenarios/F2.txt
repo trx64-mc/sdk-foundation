@@ -1,0 +1,64 @@
+# F2: a drive whose server name DNS answers very slowly (a resolver 7 s late: the batch starts slowdns.py 7 and points the container's resolv.conf at it before the run), then a server that accepts and hangs; the menu works, a copy on the stick runs, and nothing breaks past the 30 s after which the network library is given back
+wait 21000
+key space
+wait 1500
+@tab5
+@add_smb slowdns slow.nas.test data smbuser pass123 rw 0
+key t
+wait 1500
+png F2-01-slow-dns-test-running
+@browse
+@drive 2
+@rep down 3
+png F2-02-usb-up2-selected
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 3000
+png F2-03-pick-usb
+key down
+key return
+wait 3000
+png F2-04-pick-sub
+key return
+wait 6000
+png F2-05-copy-done
+!sh python3 /tmp/ftpc.py ls /USB0/sub
+wait 45000
+png F2-06-after-45s
+!sh echo "--- the hanging server"; pkill smbd; sleep 1; (python3 /tmp/hang.py 445 > /tmp/hang.log 2>&1 &); sleep 1; ss -ltn | grep :445
+@root
+@tab5
+@add_smb hangsmb 10.0.2.2 data smbuser pass123 rw 0
+key t
+wait 1500
+png F2-07-hang-test-running
+@browse
+@drive 2
+@rep down 3
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 3000
+key down
+key return
+wait 3000
+key return
+wait 3000
+key return
+wait 6000
+png F2-08-copy-while-hang
+wait 45000
+png F2-09-after-45s
+!sh python3 /tmp/ftpc.py ls /USB0/sub
+!sh pkill -f 'hang[.]py'; sleep 1; smbd -D --configfile=/etc/samba/smb.conf; sleep 2; echo smb back
+wait 10000
+@root
+@tab5
+key t
+wait 9000
+png F2-10-test-after-hang-gone

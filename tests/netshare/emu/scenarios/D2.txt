@@ -1,0 +1,123 @@
+# D2: both ways with progress and read-back checksum, read only refuses, delete, FTP rename / mkdir / rmdir, a file written into a mounted image
+!sh python3 /tmp/mkd64.py /srv/share/disks/blank.d64; rm -f /srv/share/up.bin /srv/share/up2.bin /srv/share/data.bin /srv/share/disks/t.d64 /srv/share/disks/data.bin.part; cp /srv/share/disks/blank.d64 /srv/share/disks/t.d64; rm -rf /srv/share/newdir /srv/share/newdir3; echo seeded
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@add_smb smbro 10.0.2.2 ro smbuser pass123 ro 0
+@browse
+# --- NFS -> USB0: disks/data.bin (3 MB)
+@drive 3
+@rep down 3
+key return
+wait 3000
+@rep down 2
+png D2-01-nfs-data-selected
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 2500
+key return
+wait 3000
+png D2-02-copy-nfs-usb-running
+wait 12000
+png D2-03-copy-nfs-usb-reading-back
+wait 18000
+png D2-04-copy-nfs-usb-done
+# --- USB0 -> NFS root: up.bin (1.2 MB)
+@root
+@drive 2
+@rep down 2
+png D2-05-usb-up-selected
+key c
+wait 1200
+@rep left 2 900
+@rep down 3
+key return
+wait 3000
+key return
+wait 3000
+png D2-06-copy-usb-nfs-running
+wait 30000
+png D2-07-copy-usb-nfs-done
+# --- SMB -> USB0: disks/blank.d64
+@root
+@drive 4
+@rep down 3
+key return
+wait 4000
+@rep down 1
+png D2-08-smb-blank-selected
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 2500
+key return
+wait 3000
+png D2-09-copy-smb-usb-running
+wait 12000
+png D2-10-copy-smb-usb-done
+# --- USB0 -> SMB root: up2.bin
+@root
+@drive 2
+@rep down 4
+png D2-11-usb-up2-selected
+key c
+wait 1200
+@rep left 2 900
+@rep down 4
+key return
+wait 3000
+key return
+wait 3000
+wait 14000
+png D2-12-copy-usb-smb-done
+!sh ls -l /srv/share/up.bin /srv/share/up2.bin /srv/share/disks/data.bin; sha256sum /srv/share/up.bin /srv/share/up2.bin /srv/share/disks/data.bin
+# --- read only refuses a write: up.bin from USB0 to /smbro
+@root
+@drive 2
+@rep down 3
+png D2-13-usb-up-selected-again
+key c
+wait 1200
+@rep left 2 900
+@rep down 5
+key return
+wait 3000
+png D2-14-pick-smbro
+key return
+wait 2500
+png D2-15-readonly-refused
+wait 5000
+png D2-16-readonly-refused-later
+!sh ls /srv/share | head -20
+# --- delete in the browser: /nfsd/up2.bin (DEL twice)
+@root
+@drive 3
+@rep down 6
+png D2-17-nfs-up2-selected
+key inst
+wait 1000
+png D2-18-del-armed
+key del
+wait 3000
+png D2-19-del-done
+!sh ls /srv/share
+# --- FTP of the board: mkdir, rename, delete, rmdir on both drives; read only; a file into a mounted image
+!sh python3 /tmp/ftpc.py mkd /nfsd/newdir
+!sh python3 /tmp/ftpc.py mv /nfsd/readme.txt /nfsd/readme2.txt
+!sh python3 /tmp/ftpc.py mkd /smbd/newdir2
+!sh python3 /tmp/ftpc.py mv /smbd/newdir2 /smbd/newdir3
+!sh ls /srv/share
+!sh python3 /tmp/ftpc.py rmd /smbd/newdir3
+!sh python3 /tmp/ftpc.py rm /nfsd/readme2.txt
+!sh python3 /tmp/ftpc.py mkd /smbro/denied
+!sh ls /srv/share
+!sh printf 'AAAAAHELLOBYTES' > /tmp/hello.prg; python3 /tmp/ftpc.py put /tmp/hello.prg /nfsd/disks/t.d64/HELLO.PRG; sleep 4; python3 /tmp/d64ls.py /srv/share/disks/t.d64
+!sh mv /srv/share/newdir /srv/share/zz_newdir_keep 2>/dev/null; echo end

@@ -1,0 +1,51 @@
+# C1: start a core from the NFS drive, the same drives in the core's Library, leave the core with a drive open, back in the host with the drive open
+!sh rm -rf /srv/share/cores/diag /srv/share/trx64-start.txt; ls /srv/share/cores
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@add_smb smbro 10.0.2.2 ro smbuser pass123 ro 0
+@browse
+@drive 3
+@rep down 2
+key return
+wait 3000
+key down
+png C10-cor-selected
+key s
+expect-console "core identified" 120000
+wait 15000
+png C11-core-home
+key f3
+wait 3000
+png C12-core-library
+key down
+wait 1500
+png C13-core-library-down1
+key down
+wait 1500
+png C14-core-library-down2
+key down
+wait 1500
+png C15-core-library-down3
+key down
+wait 1500
+png C16-core-library-down4
+key return
+wait 4000
+png C17-core-library-open
+key f8
+wait 2500
+png C18-core-system
+key down
+wait 800
+png C19-core-system-down
+key return
+expect-console "menu marker" 60000
+wait 25000
+png C20-host-back
+key f3
+wait 3000
+png C21-host-browser-after-core

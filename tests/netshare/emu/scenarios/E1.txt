@@ -1,0 +1,68 @@
+# E1: the server goes off in the middle of a copy and comes back; the same with an image mounted (through FTP)
+!sh pgrep smbd >/dev/null || smbd -D --configfile=/etc/samba/smb.conf; pgrep ganesha.nfsd >/dev/null || ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 2; python3 /tmp/mkd64.py /srv/share/disks/t.d64; ls /srv/share/disks
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@browse
+# NFS: data.bin (3 MB) to USB0, server off at about a third
+@drive 3
+@rep down 3
+key return
+wait 3000
+@rep down 2
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 2500
+key return
+wait 4500
+png E01-nfs-copy-running
+!sh pkill ganesha.nfsd; sleep 1; ss -ltn | grep -c :2049
+wait 9000
+png E02-nfs-copy-server-off
+wait 8000
+png E03-nfs-copy-server-off-later
+!sh ganesha.nfsd -f /etc/ganesha.conf -L /tmp/ganesha.log -N NIV_EVENT; sleep 4; ss -ltn | grep -c :2049
+wait 3000
+@root
+@drive 2
+png E04-usb-after-failed-copy
+@root
+@drive 3
+@rep down 3
+key return
+wait 6000
+png E05-nfs-after-server-back
+# SMB: the same
+@root
+@drive 4
+@rep down 3
+key return
+wait 6000
+@rep down 2
+key c
+wait 1200
+@rep left 2 900
+@rep down 2
+key return
+wait 2500
+key return
+wait 4500
+png E06-smb-copy-running
+!sh pkill smbd; sleep 1; ss -ltn | grep -c :445
+wait 14000
+png E07-smb-copy-server-off
+!sh smbd -D --configfile=/etc/samba/smb.conf; sleep 3; ss -ltn | grep -c :445
+wait 3000
+@root
+@drive 4
+@rep down 3
+key return
+wait 8000
+png E08-smb-after-server-back
+# the mounted image: no core with a drive runs in the emulator (the host cannot enter an image), see section 5.11
