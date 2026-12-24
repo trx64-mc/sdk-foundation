@@ -13,6 +13,11 @@
 #include "hotkeys.h"
 #include "romfind.h"
 #include "bootroms.h"
+#include "mediamounts.h"
+#include "configlist.h"
+#include "libtab.h"
+#include "padkeys_api.h"
+#include "restx.h"
 #include "setloc.h"
 #ifndef HOSTSHARE_CFG_PATH
 #define HOSTSHARE_CFG_PATH setloc_cpath(SETF_HOST_CFG)     // the host's settings file, wherever the settings live
