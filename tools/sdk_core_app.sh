@@ -79,6 +79,7 @@ else
   cp "$W/out/app.bin" "$out/$core.app"
 fi
 cp "$W/out/app.map" "$out/$core.map"
+[ -n "$host" ] || [ ! -f "$W/out/sdkblocks.txt" ] || cp "$W/out/sdkblocks.txt" "$out/$core.blocks"   # the blocks the build chose: libtab.py mapcheck reads them beside the map
 # T239.5 (the emulator step of a core lane): the ELF of the link, whose symbols ue2emu reads for the app (tests/coreapp/emu/core_round.sh)
 [ -s "$W/out/app.elf" ] || fail "app.elf missing"
 cp "$W/out/app.elf" "$out/$core.elf"

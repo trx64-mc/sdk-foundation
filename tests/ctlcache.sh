@@ -26,7 +26,7 @@
 # PASS / "fails as it must" mean. A comment-only edit leaves every cached unit valid. tools/check_cc_key_version.py (lint) refuses a commit that changes the code
 # of the three files (comments, blank lines and this line left out) without raising the number. A suite's own run.sh is still part of its units' keys
 # (the function closures and the dependency lists), because it is the test.
-CC_KEY_VERSION=4
+CC_KEY_VERSION=5
 # Needs $ROOT, $CXX and $T of the caller (T: the suite's scratch directory).
 CC_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ctlcache.py"
 CC_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

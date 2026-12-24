@@ -16,7 +16,7 @@
 #   lib/      libtrxbase.a (the objects of the sources that depend on nothing a core decides), liblwip.a, liblvgl.a, crt0.o, port_asm.o
 #   base/     the sources that depend on the core (compiled for each core, with its [sizes]) and the sources of the shared libraries, at their repository paths under src/, the headers
 #             they reach under inc/, SIZED.txt, incdirs.txt, linker.x (tools/app_build.py pack-base)
-#   libs/     shared.toml: the TOML B of the shared app, the catalog of the shared libraries (their sources are in base/)
+#   libs/     shared.toml: the TOML B of the shared app, the catalog of the shared libraries (their sources are in base/); blocks.toml: the blocks an application takes when it uses them (T354 D5), blocks.ledger: what the kernel still does that the blocks forbid
 #   gateware/ shared.toml: the TOML A of the shared app (the reference a core's TOML A starts from); host.toml: the TOML A of the host bitstream, whose base blocks no [[window]] may cover
 #             (descrec.py reads it beside itself; --toml-a names the TOML A of an app linked for another design)
 #   menusim/  the menu simulator with the tree it builds from (tools/menusim/run.sh inside; tools/core_toml.py, an empty cores/, app/sdkpkg/maps, u64_str.h), and bin/menusim, which runs it
@@ -68,7 +68,7 @@ cp "$ROOT/tests/drv_fake.h" "$P/test/"            # the register fake of a nativ
 # check_d24.py: libtab.py symcheck imports it (D12_TRX64U)
 for f in u2a_pack.py descrec.py cor_pack.py rtl_check.py toml_a_emit.py app_build.py libtab.py check_d24.py; do cp "$ROOT/tools/$f" "$P/tools/"; done
 mkdir -p "$P/maps" && cp "$ROOT"/app/sdkpkg/maps/*.map.toml "$P/maps/"       # the module maps of the shared drivers (TOML A, api.md 6.14.11)
-cp "$ROOT/coreapp/libs/shared.toml" "$P/libs/shared.toml"
+cp "$ROOT/coreapp/libs/shared.toml" "$ROOT/coreapp/libs/blocks.toml" "$ROOT/coreapp/libs/blocks.ledger" "$P/libs/"       # the catalog of the libraries and the blocks (T354 D5): tools/app_build.py chooses the blocks from the record
 cp "$ROOT/coreapp/gateware/shared.toml" "$P/gateware/shared.toml"
 cp "$ROOT/coreapp/gateware/host.toml" "$P/gateware/host.toml"
 cp "$ROOT/coreapp/version.toml" "$P/base-version.toml"

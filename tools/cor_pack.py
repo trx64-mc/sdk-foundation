@@ -825,7 +825,7 @@ def main(argv=None):
     g.add_argument("--desc", action="append", default=[], help="the menu description (TOML): record 6; repeat for a core's menu.toml and desc.toml (one record; a table or key in two files is refused)")
     g.add_argument("--sizes", help="the TOML B of the core's app: its [sizes] table sets the record maxima the description is compiled against (T239.3 P3-2); the heap its libraries keep (P4-1); the menu records of its libraries with `register` (record 7, base 4.0) and the library of [core] hooks")
     g.add_argument("--toml-a", help="the TOML A the core's app is linked with: a [[window]] of --desc may not cover a block of its base (T239.3 D30 point 1; default coreapp/gateware/host.toml)")
-    g.add_argument("--ops", help="what the application exports (cores/amiga1200/app/tests/golden/ops_amiga1200.txt): every name and binding of --desc is checked against it")
+    g.add_argument("--ops", help="what the application exports (tests/coreapp/golden/ops_amiga1200.txt): every name and binding of --desc is checked against it")
     g.add_argument("--files", help="a folder: every file below it is installed into the core's folder at the same relative path: record 8")
     g.add_argument("--files-old", help="earlier shipped versions of those files, <name>.v<N>.<ext>: the app replaces a file only when it is byte for byte one of them")
     g.add_argument("--pre", help="T239.4.4 P2: the pre install hook (TOML text, T239.4 D12): record 9")

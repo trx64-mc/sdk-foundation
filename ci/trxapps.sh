@@ -136,8 +136,9 @@ else
   done
 
   # T239.3 P3-1 (D31, S8): the symbol check on what the app's TOML B names: every source of its libraries is linked, and no generic object uses a symbol a library defines
-  # (the generic application reaches the libraries through the library table only). The file is the TOML B of the shared app.
-  ! part sdk || NM=riscv32-unknown-elf-nm python3 -I "$B/tools/libtab.py" symcheck "$B/coreapp/libs/shared.toml" "$H/u64ii/riscv/coreapp/output" "$B"
+  # (the generic application reaches the libraries through the library table only). The file is the TOML B of the shared app. T354 S11: the same for the blocks (coreapp/libs/blocks.toml:
+  # no kernel object uses a symbol of a block, no block has a global constructor), but for what coreapp/libs/blocks.ledger names.
+  ! part sdk || NM=riscv32-unknown-elf-nm python3 -I "$B/tools/libtab.py" symcheck "$B/coreapp/libs/shared.toml" "$H/u64ii/riscv/coreapp/output" "$B" --blocks "$B/coreapp/libs/blocks.toml"
 
   # T239.3 P2-6 (S8): the core application built for the other cores holds no trx64u symbol. The set is the code set P2-6 deleted (ring, ringfile, ringops, monitor, monsrv, u64cfg, trxmon's tm_*,
   # trx64u_ops), and the names TRX64-Ultimate's libraries define when they are linked into one image with the base (plat_*, srv_*); nm without -C and global symbols only, so only unmangled (C) names match, not a static and a C++ member such as MenuCtl::ring_listed does not; nm over the
@@ -193,6 +194,10 @@ else
   # (regapp.h, regclient.h, https.h, https_port.h, trng.h) and compiles vendor/mbedtls
   libapp apps/registry registry.u2a vendor/mbedtls ':(glob)host/app/lib/*.h'
   echo "=== trxapps: registry.u2a $(wc -c < "$out/registry.u2a") bytes"
+  # T352 D1: both back ends of the network drives (NFSv3, SMB2/3 over libsmb2) as the library the base loads from /Flash/trx when the first network drive is used; it compiles
+  # the netshare sources, libsmb2 and lwIP's headers
+  libapp apps/netdrives netdrives.u2a vendor/libsmb2 host-app/software/netshare host-app/software/network host-app/software/lwip ':(glob)host/app/lib/*.h'
+  echo "=== trxapps: netdrives.u2a $(wc -c < "$out/netdrives.u2a") bytes"
   fi
   if [ -z "$only" ]; then
   mkdir -p "$out/coreapps"
@@ -258,7 +263,7 @@ printf '%s\n' "${key:-inplace}" > "$out/trxapps_key"
 ( cd "$ROOT" && git rev-parse HEAD 2>/dev/null || echo inplace ) > "$out/trxapps_commit"
 ls -l "$out"; [ ! -d "$out/coreapps" ] || ls -l "$out/coreapps"
 sums=()
-part host && sums+=("$out/recovery_slot.app" "$out/registry.u2a"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
+part host && sums+=("$out/recovery_slot.app" "$out/registry.u2a" "$out/netdrives.u2a"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
 part sdk && sums+=("$out/coreapp.bin" "$out/unzip.u2a")
 sha256sum "${sums[@]}"; ! part sdk || [ ! -f "$out/coreapp.app" ] || sha256sum "$out/coreapp.app"   # an older cache entry has no .app
 : > "$out/DONE"

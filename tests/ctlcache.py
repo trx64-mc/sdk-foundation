@@ -27,7 +27,6 @@ BIG = 64 << 20   # files above this are named by size in a manifest
 # coarse mode only: tests that read product files at run time besides what they compile: test basename -> paths (relative to the root)
 RUNTIME_READS = {
     "test_noflash.cc": ["coreapp/src", "coreapp/cores"],
-    "test_amiga500.cc": ["cores/amiga/rtl/trx/amiga_regs.v"],
 }
 
 

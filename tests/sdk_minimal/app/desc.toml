@@ -1,0 +1,52 @@
+# The smallest application of T354 S9: the example core with a record that has no media, no ROM, no hotkeys, no sound, no freeze and so no [video] (descrec: the two are one pair). Built against an SDK package by
+# tests/sdk_minimal/run.sh and started in ue2emu: it must take only the blocks every core takes (sdkblocks.txt), show its menu, open and close it. Derived from the example core
+# (trx64-mc/core-example); the library is its own, unchanged.
+# EXAMPLE - owned by this core. Copy, rename and change it to what your core needs; it is not part of the host contract.
+# What this file fixes: a 352 x 200 RGB565 picture ([video] w and h: the frame writer's COLS and LINES, the register block's PIX_W and GEOM_LINES), shown 3 x 3
+# for 1920 x 1080, four buffers at the reset values of FB_BASE and FB_STRIDE.
+#
+# The description of the example core (record 6 of its .cor, compiled by the SDK's tools/descrec.py): its identity, the library that is its
+# code, the picture, Freeze, the menu. The registers are named as "block.property" of gateware.toml. `bin/menusim --desc app/desc.toml` of the
+# SDK shows the menu on the Mac.
+toml_a = "gateware.toml"
+
+[core]
+id = "EXMP"
+name = "Example"
+title = "Example core"
+short_title = "EXAMPLE"
+folder = "example"
+store = "Example Settings"
+min_contract = 1
+reset_ms = 20
+hooks = "example"             # the code of the core is the library example (lib/example.cc): it exports the core hooks
+caps = []                     # no drive, no cartridge, no medium of the core's own: the machine runs from power-up
+
+# ---- the one page of the core: the test picture (PICTURE b1:0, cores/example/rtl/example_video.v); it changes at once. A reg_bind register is written
+# whole, from the settings bound to it, so PICTURE holds nothing else (the reset hold is in CTRL, the 60 Hz raster in VMODE)
+[[core_setting]]
+key = "Test picture"
+group = "video"
+values = ["Colour bars", "Grid", "Gradient", "Checkerboard"]
+when = "live"
+reg_bind = { reg = "machine.picture", shift = 0, mask = 3 }
+
+# ---- the System Mode of the host's outputs (HDMI and the A/V port) and the raster that goes with it: the operation example.set_system
+# (lib/example.cc) asks the host for the 50 or 60 Hz HDMI row (picture_set_system) and sets VMODE b0 (the 60 Hz raster, layer2_example.v).
+# The value is the System Mode: 0 PAL, 1 NTSC, 2 PAL-60. The base applies it at every start, before the start hook (core-example #8).
+[[core_setting]]
+key = "Video system"
+group = "video"
+values = ["PAL (50 Hz)", "NTSC (60 Hz)", "PAL-60 (60 Hz)"]
+when = "live"
+apply = "example.set_system"
+
+# ---- tasks
+[[task]]
+label = "Save picture to file"
+op = "example.save"
+
+[[task]]
+label = "Reset"
+op = "machine.cold_reset"
+closes_menu = true

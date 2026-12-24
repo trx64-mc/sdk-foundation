@@ -37,7 +37,7 @@ ICON = bytes(2048)
 T_PARTIAL = 2                              # the record of a 0.3.x partial core; cor_pack knows it no more
 
 
-def legacy_partial(name="VIC-20", version="0.1", partial=None, app=APP, load=0x30000, entry=0x30000, host_key="820eded2", contract=2, icon=None, short=None, desc=None, libs=None, files=None, pre=None, post=None):
+def legacy_partial(name="Port Diagnostics", version="0.1", partial=None, app=APP, load=0x30000, entry=0x30000, host_key="820eded2", contract=2, icon=None, short=None, desc=None, libs=None, files=None, pre=None, post=None):
     """A bundle of 0.3.x (T284 S3): a manifest without kind "large", record 2 the partial bitstream. cor_pack.py cannot write one since T284; the host's and the core app's
     refusal units need the file, so this is its format written out by hand (the layout of cor_pack.py of 0.3.x)."""
     if partial is None:
@@ -60,7 +60,7 @@ def legacy_partial(name="VIC-20", version="0.1", partial=None, app=APP, load=0x3
 def make(**kw):
     """A large core in the shape the old layer-2 tests had: (blob, the bitstream's configuration data). The fields of a partial core (load, entry, host_key, contract, partial) are not."""
     bit = full_bit()
-    args = dict(cid="vc20", name="VIC-20", version="0.1", bit=bit, app=APP)
+    args = dict(cid="diag", name="Port Diagnostics", version="0.1", bit=bit, app=APP)
     args.update(kw)
     return C.pack_large(**args), C.bit_config_data(bit)
 
@@ -72,7 +72,7 @@ class CorTest(unittest.TestCase):
         self.assertEqual(C.bit_config_data(r[C.T_BIT]), data)
         self.assertEqual(r[C.T_APP], APP)
         self.assertEqual(r[C.T_ICON], ICON)
-        self.assertEqual((m["name"], m["kind"], m["app_load"]), ("VIC-20", "large", 0x30000))
+        self.assertEqual((m["name"], m["kind"], m["app_load"]), ("Port Diagnostics", "large", 0x30000))
 
     def test_corrupt_part_refused(self):
         blob, _ = make()
@@ -486,11 +486,11 @@ class RecordsTest(unittest.TestCase):
             self.assertEqual(a, b)
 
     def test_a_description_with_the_cores_data_sections(self):
-        # T239.3 D17: the VIC-20's own description (cores/vc20/app/desc.toml) is record 6 of its bundle; the core section names the manifest's core
+        # T239.3 D17: diag's own description (cores/diag/app/desc.toml; the VIC-20's until T336 S9) is record 6 of its bundle; the core section names the manifest's core
         import descrec
-        vc20 = os.path.join(os.path.dirname(DESC_TOML), "..", "..", "..", "cores", "vc20", "app", "desc.toml")
-        with open(vc20) as f:
-            desc = descrec.compile_text(f.read(), vc20)
+        diag = os.path.join(os.path.dirname(DESC_TOML), "..", "..", "..", "cores", "diag", "app", "desc.toml")
+        with open(diag) as f:
+            desc = descrec.compile_text(f.read(), diag)
         blob, _ = make(desc=desc)
         m, r = C.parse(blob)
         self.assertEqual(r[C.T_DESC], desc)
@@ -603,13 +603,13 @@ class RecordsTest(unittest.TestCase):
     def test_a_core_whose_code_is_a_library_needs_that_library_with_the_export_corehooks(self):
         # T239.3 base 3.3 (core_hooks.h), base 4.0: [core] hooks = "<library>" names the library whose export corehooks=1 is the core's code. The packer refuses a bundle whose TOML B
         # (--sizes) does not link that library, or links it without the export corehooks at major 1; without a TOML B a core that names hooks is refused.
-        desc = descrec.compile_text('[core]\nid = "VC20"\nname = "VIC-20"\ntitle = "V"\nshort_title = "V"\nfolder = "vic"\nstore = "V"\nhooks = "cmodel"\n')
+        desc = descrec.compile_text('[core]\nid = "VC20"\nname = "Port Diagnostics"\ntitle = "V"\nshort_title = "V"\nfolder = "vic"\nstore = "V"\nhooks = "cmodel"\n')
         good = blibs([("other", [], None), ("cmodel", [("corehooks", 1)], None)])
         blob, _ = make(desc=desc, libs=good)
         m, r = C.parse(blob)
         C.check_optional(m, r)                                                    # a made file passes its own check
         self.assertEqual(descrec.parse_desc(r[C.T_DESC])["core"]["hooks"], "cmodel")
-        C.pack_large("amiga1200", "VIC-20", "1", full_bit(), APP, ICON, desc=desc, libs=good)                     # the large kind has the same records
+        C.pack_large("amiga1200", "Port Diagnostics", "1", full_bit(), APP, ICON, desc=desc, libs=good)                     # the large kind has the same records
         make(desc=desc, libs=blibs([("cmodel", [("corehooks", 1), ("ring", 2)], None)]))
         with self.assertRaisesRegex(C.CorError, 'names the hooks library "cmodel".*--sizes'):
             make(desc=desc)                                                       # no TOML B at all
@@ -622,7 +622,7 @@ class RecordsTest(unittest.TestCase):
         with self.assertRaisesRegex(C.CorError, "does not export corehooks major 1.*ring=1"):
             make(desc=desc, libs=blibs([("cmodel", [("ring", 1)], None)]))
         with self.assertRaisesRegex(C.CorError, "does not export corehooks major 1"):
-            make_large(name="VIC-20", desc=desc, libs=blibs([("cmodel", [], None)]))
+            make_large(name="Port Diagnostics", desc=desc, libs=blibs([("cmodel", [], None)]))
         blob, _ = make(desc=desc_record(), libs=blibs([("cmodel", [], None)]))    # a core that names no library is as before
         C.check_optional(*C.parse(blob))
         # check_hooks directly: no description, or one without hooks, passes with any TOML B or none
@@ -970,7 +970,7 @@ class PackersCarryTheDescriptionTest(unittest.TestCase):
 
     def desc(self):
         import descrec
-        fn = os.path.join(self.ROOT, "cores", "vc20", "app", "desc.toml")
+        fn = os.path.join(self.ROOT, "cores", "diag", "app", "desc.toml")
         with open(fn) as f:
             return descrec.compile_text(f.read(), fn)
 
@@ -980,43 +980,28 @@ class PackersCarryTheDescriptionTest(unittest.TestCase):
             bit, app, out = (os.path.join(d, x) for x in ("a.bit", "app.bin", "out"))
             open(bit, "wb").write(full_bit())
             open(app, "wb").write(APP)
-            cmd = [os.path.join(self.ROOT, "tools", "pack_large_cor.sh"), "--id", "vc20", "--name", "VIC-20", "--version", "0.1", "--bit", bit, "--app-bin", app, "--out", out]
+            cmd = [os.path.join(self.ROOT, "tools", "pack_large_cor.sh"), "--id", "diag", "--name", "Port Diagnostics", "--version", "0.1", "--bit", bit, "--app-bin", app, "--out", out]
             r = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertEqual(C.parse(open(os.path.join(out, "vc20.cor"), "rb").read())[1][C.T_DESC], self.desc())
+            self.assertEqual(C.parse(open(os.path.join(out, "diag.cor"), "rb").read())[1][C.T_DESC], self.desc())
             # a menu.toml (key table, a window) given with --desc is packed with the core's desc.toml as ONE record 6
             menu = os.path.join(d, "menu.toml")
             open(menu, "w").write('key = [\n  { layout = "terminal", key = "f10", do = "decline" },\n]\n[[window]]\nname = "speaker_enable"\naddress = 0xA000000C\nsize = 1\n')
             r = subprocess.run(cmd + ["--desc", menu], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            texts = [(f, open(f).read()) for f in (menu, os.path.join(self.ROOT, "cores", "vc20", "app", "desc.toml"))]
-            self.assertEqual(C.parse(open(os.path.join(out, "vc20.cor"), "rb").read())[1][C.T_DESC], descrec.compile_files(texts))
+            texts = [(f, open(f).read()) for f in (menu, os.path.join(self.ROOT, "cores", "diag", "app", "desc.toml"))]
+            self.assertEqual(C.parse(open(os.path.join(out, "diag.cor"), "rb").read())[1][C.T_DESC], descrec.compile_files(texts))
             # a table in both files is refused
-            r = subprocess.run(cmd + ["--desc", os.path.join(self.ROOT, "cores", "vc20", "app", "desc.toml")], capture_output=True, text=True)
+            r = subprocess.run(cmd + ["--desc", os.path.join(self.ROOT, "cores", "diag", "app", "desc.toml")], capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0)
-            # D25: a core with cores/<id>/app/desc.toml and the switch off carries no record. Every core with a desc.toml has moved or will move, so the case is built on a tree of its own
-            # (CI_DATA_ROOT, which core_toml.py reads the cores from): the C128's desc.toml and no sdk.toml beside it
+            # D25: a core with cores/<id>/app/desc.toml and the switch off carries no record. No core of this tree is such a core (T336 S9: every one with a desc.toml has an own app, and the
+            # others left), so the case is built on a tree of its own (CI_DATA_ROOT, which core_toml.py reads the cores from): diag's desc.toml under another id and no sdk.toml beside it
             sw = os.path.join(d, "switch_off")
-            os.makedirs(os.path.join(sw, "cores", "c128", "app"))
-            shutil.copy(os.path.join(self.ROOT, "cores", "c128", "app", "desc.toml"), os.path.join(sw, "cores", "c128", "app", "desc.toml"))
-            r = subprocess.run(cmd[:2] + ["c128"] + cmd[3:], capture_output=True, text=True, env=dict(os.environ, CI_DATA_ROOT=sw))
+            os.makedirs(os.path.join(sw, "cores", "offcore", "app"))
+            shutil.copy(os.path.join(self.ROOT, "cores", "diag", "app", "desc.toml"), os.path.join(sw, "cores", "offcore", "app", "desc.toml"))
+            r = subprocess.run(cmd[:2] + ["offcore"] + cmd[3:], capture_output=True, text=True, env=dict(os.environ, CI_DATA_ROOT=sw))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertNotIn(C.T_DESC, C.parse(open(os.path.join(out, "c128.cor"), "rb").read())[1])
-            # the C128's own app has the switch on: its desc.toml is record 6 (under its own name, a manifest that names it)
-            c128 = os.path.join(self.ROOT, "cores", "c128", "app", "desc.toml")
-            r = subprocess.run(cmd[:2] + ["c128", "--name", "Commodore 128"] + cmd[5:], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertEqual(C.parse(open(os.path.join(out, "c128.cor"), "rb").read())[1][C.T_DESC], descrec.compile_files([(c128, open(c128).read())]))
-            # T213.3: the Amiga 1200, a large core with an app of its own, has the switch on: its desc.toml is record 6 (under its own name)
-            a12 = os.path.join(self.ROOT, "cores", "amiga1200", "app", "desc.toml")
-            r = subprocess.run(cmd[:2] + ["amiga1200", "--name", "Amiga 1200 (AGA, 68020)"] + cmd[5:], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertEqual(C.parse(open(os.path.join(out, "amiga1200.cor"), "rb").read())[1][C.T_DESC], descrec.compile_files([(a12, open(a12).read())]))
-            # T239.5 D15: the Amiga 500, a large core with an app of its own since its move, has the switch on: its desc.toml (its registers named through its TOML A) is record 6
-            a500 = os.path.join(self.ROOT, "cores", "amiga", "app", "desc.toml")
-            r = subprocess.run(cmd[:2] + ["amiga", "--name", "Amiga (OCS/ECS, 68000)"] + cmd[5:], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertEqual(C.parse(open(os.path.join(out, "amiga.cor"), "rb").read())[1][C.T_DESC], descrec.compile_files([(a500, open(a500).read())]))
+            self.assertNotIn(C.T_DESC, C.parse(open(os.path.join(out, "offcore.cor"), "rb").read())[1])
             # a core without cores/<id>/app/desc.toml carries no record
             r = subprocess.run(cmd[:2] + ["nodesc"] + cmd[3:], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
