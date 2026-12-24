@@ -1,0 +1,20 @@
+# T239.3 S6: the target of every file of the D24 ledger (tools/d24_ledger.txt), read from the code. tools/check_d24.py reads it: a ledger file without a line here is red.
+# Line: <path> <target> <reason: a few words>. Targets: data (tables that are TOML, register maps: D8), core-library (one core's own code: hooks and its formats, D9),
+# shared-library (code several cores use, kept here: D10, D12), ultimate-repo (only the D12 list), generic-module (code that belongs to the generic app for every core).
+coreapp/cores/c64_cart.cc shared-library C64 cartridges (D12)
+coreapp/cores/c64_cart.h shared-library C64 cartridges (D12)
+coreapp/cores/c64_cart_desc.h shared-library cartridge library's types
+coreapp/cores/c64_go.cc shared-library part of the cbmrun library (P3-1; P1-8: c64_go stays here)
+coreapp/cores/c64_go.h shared-library part of the cbmrun library (P3-1; P1-8: c64_go stays here)
+coreapp/cores/c64_regs.h data register map (D8)
+coreapp/cores/cbm1541.cc shared-library drive library (D15)
+coreapp/cores/cbm1541.h shared-library drive library (D15)
+coreapp/cores/cbm1541_desc.h shared-library drive library's pieces, own record P5
+coreapp/cores/cbm_run.cc shared-library Run PRG of five cores
+coreapp/cores/cbm_run.h shared-library Run PRG of five cores
+coreapp/cores/cores.h data core table, goes with compiled-in descriptors
+coreapp/src/amiga_ffs.cc core-library Amiga FFS format, Amiga only (D9)
+coreapp/src/amiga_ffs.h core-library Amiga FFS format, Amiga only (D9)
+coreapp/src/t64.cc shared-library C64 T64 lister, stays here (D12; TRX64-Ultimate takes only its T64 loading)
+coreapp/src/t64.h shared-library C64 T64 lister, stays here (D12; TRX64-Ultimate takes only its T64 loading)
+coreapp/src/u64_resample.inc shared-library resampling kept here (D12)

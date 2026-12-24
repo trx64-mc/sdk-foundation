@@ -17,6 +17,12 @@ import descrec as D  # noqa: E402
 import libtab as L  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
+
+
+def needs_tree(*rel):
+    """a test that reads a file of TRX64U MultiCore's tree (a core of its own, the host's TOML B, its packers): skipped where this repository does not hold it"""
+    missing = [r for r in rel if not os.path.exists(os.path.join(ROOT, r))]
+    return unittest.skipIf(bool(missing), "needs %s of the TRX64U MultiCore tree, which this repository does not hold" % ", ".join(missing))
 INC = [os.path.join(ROOT, "coreapp", "src")]
 MAKEFILE = os.path.join(ROOT, "host-app", "target", "u64ii", "riscv", "coreapp", "Makefile")
 APPFLAGS = os.path.join(ROOT, "app", "lib", "appflags.mk")
@@ -118,6 +124,7 @@ class HostRecord(unittest.TestCase):
         body = text.split("app_record[] __attribute__((aligned(4))) = {", 1)[1].split("};", 1)[0]
         return bytes(int(x, 16) for x in body.replace(",", " ").split())
 
+    @needs_tree('host/app/sdk.toml')
     def test_the_hosts_record_is_its_files_merged_and_compiled(self):
         files = A.record_files(self.HOST)
         self.assertEqual([os.path.relpath(p, os.path.dirname(self.HOST)) for p in files],
@@ -203,6 +210,7 @@ class CoreAppToml(unittest.TestCase):
         doc = D.resolve_maps(D.merge_toml_a(core, base, sdk["base_blocks"], "t"), D.load_maps([os.path.join(ROOT, "app", "sdkpkg", "maps")]))
         return sdk, core, doc, D.drivers_files(doc, "t")[0]
 
+    @needs_tree('cores/diag/app/gateware.toml')
     def test_the_diag_driver_table_holds_the_blocks_its_two_files_name(self):
         sdk, core, doc, head = self.diag_head()
         self.assertEqual(sdk["base_toml_a"], "host.toml")        # V-4b: the core runs on the host bitstream, its base blocks are the host's
@@ -215,6 +223,7 @@ class CoreAppToml(unittest.TestCase):
         self.assertEqual(doc["identity"]["id"], "DIAG")          # the core's identity, not the shared app's
         D.ldfrag_doc(doc, "t")
 
+    @needs_tree('cores/diag/app/gateware.toml')
     def test_the_diag_driver_table_has_the_block_of_no_probe_the_app_does_not_run(self):
         # hw.cc HwBoardProbe::blocks() sets a bit of board.h BB_* from DRV_HAS_<block>: diag's table has the block of the ICAP loader and none of the others (the VIC-20's had drive_a and iec_status too)
         import re

@@ -19,6 +19,12 @@ import libtab as L  # noqa: E402
 import sdk_api  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
+
+
+def needs_tree(*rel):
+    """a test that reads a file of TRX64U MultiCore's tree (a core of its own, the host's TOML B, its packers): skipped where this repository does not hold it"""
+    missing = [r for r in rel if not os.path.exists(os.path.join(ROOT, r))]
+    return unittest.skipIf(bool(missing), "needs %s of the TRX64U MultiCore tree, which this repository does not hold" % ", ".join(missing))
 SHARED = os.path.join(ROOT, "coreapp", "libs", "shared.toml")
 HAVE_CC = shutil.which("cc") is not None and shutil.which("nm") is not None
 
@@ -55,6 +61,7 @@ class Tests(unittest.TestCase):
                 L.load(p)
             self.assertIn(why, str(e.exception))
 
+    @needs_tree('cores/diag/app/sdk.toml')
     def test_diag_names_a_test_for_each_step(self):       # T336 S9: the VIC-20's TOML B left the tree; diag's names a test for every step too
         libs = L.load(os.path.join(ROOT, "cores", "diag", "app", "sdk.toml"))
         kinds = {k for lib in libs for k in lib.get("tests", {})}
@@ -267,6 +274,7 @@ class Planted(unittest.TestCase):
 DIAG_B = os.path.join(ROOT, "cores", "diag", "app", "sdk.toml")
 
 
+@needs_tree('cores/diag/app/sdk.toml')
 class DiagApp(unittest.TestCase):
     """T239.3 V-4 (S11, S12): the TOML B of a core's own app. T336 S9: diag's, the only one of this tree (the VIC-20's was)."""
 
@@ -308,6 +316,7 @@ class DiagApp(unittest.TestCase):
         self.assertEqual(L.samelib(L.load(SHARED), libs, "pad", [], text=lambda p: text), [])
 
 
+@needs_tree('host/app/sdk.toml')
 class PrivilegeTests(unittest.TestCase):
     """T239.6 S5 (D10): the host's flash, esp32 and install libraries are inputs of the host's link and of no other app's."""
 
@@ -448,6 +457,7 @@ class Blocks(unittest.TestCase):
         self.assertEqual(L.string_literals('a("x.y"); // "c.d"\n/* "e.f" */ b("g\\"h.i", \'"\');\n#include "j.k"\n  # include "l.m"\nc("n.o");'), ['x.y', 'g\\"h.i', 'n.o'])
         self.assertEqual(L.load(blocks_file('[[block]]\nname = "a"\nsources = ["a.cc"]\nowns = ["a.b_c", "d."]\ntake = { always = true }\n'), "block")[0]["owns"], ["a.b_c", "d."])
 
+    @needs_tree('cores/diag/app/sdk.toml')
     def test_the_link_map_holds_the_sources_of_the_blocks_taken_and_none_of_the_others(self):
         b = self.blocks()
         libs = L.load(DIAG_B)

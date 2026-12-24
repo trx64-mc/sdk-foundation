@@ -417,6 +417,15 @@ class LargeTest(unittest.TestCase):
 # ---- T104.1 D9, D12: the optional records 6 (description) and 7 (libraries) ----------------------------------------------------------
 
 LARGE_GOLDEN = "311d02a9c4df134d91ef859fe427b234560ffb56b1269188671588b26c0f4bb5"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def needs_tree(*rel):
+    """a test that reads a file of TRX64U MultiCore's tree (a core of its own, its packers): skipped where this repository does not hold it"""
+    missing = [r for r in rel if not os.path.exists(os.path.join(ROOT, r))]
+    return unittest.skipIf(bool(missing), "needs %s of the TRX64U MultiCore tree, which this repository does not hold" % ", ".join(missing))
+
+
 DESC_TOML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "coreapp", "golden", "desc_test.toml")
 
 
@@ -485,6 +494,7 @@ class RecordsTest(unittest.TestCase):
             b = Mn.pack_large("amiga1200", "A", "1", full_bit(), APP, icon)
             self.assertEqual(a, b)
 
+    @needs_tree('cores/diag/app/desc.toml')
     def test_a_description_with_the_cores_data_sections(self):
         # T239.3 D17: diag's own description (cores/diag/app/desc.toml; the VIC-20's until T336 S9) is record 6 of its bundle; the core section names the manifest's core
         import descrec
@@ -823,6 +833,7 @@ class FilesTest(unittest.TestCase):
             with self.assertRaises(C.CorError):                             # an earlier version of a file the core does not install
                 C.collect_files(d + "/sd", d + "/old")
 
+    @needs_tree('cores/diag/mono/core.toml')
     def test_the_diag_core_carries_no_record_8(self):
         """T260 D6: the diag core's tests and presets are a folder of its lane's delivery (cores/diag/sd), no record of its .cor: its descriptors name no install folder."""
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cores", "diag")
@@ -974,6 +985,7 @@ class PackersCarryTheDescriptionTest(unittest.TestCase):
         with open(fn) as f:
             return descrec.compile_text(f.read(), fn)
 
+    @needs_tree('tools/pack_large_cor.sh', 'cores/diag/app/desc.toml')
     def test_pack_large_cor_carries_it_and_takes_a_menu_next_to_it_as_one_record(self):
         import descrec
         with tempfile.TemporaryDirectory() as d:
