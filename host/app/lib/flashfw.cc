@@ -297,8 +297,8 @@ static bool write_range(Wr &w, uint32_t addr, const uint8_t *src, uint32_t len, 
     // sector is erased once, none outside [0, sectors).
     for (uint32_t s = 0; s < sectors;) {
         uint32_t unit = fe_unit(w.fl, addr + s * FW_SECTOR, (sectors - s) * FW_SECTOR) / FW_SECTOR;
-        if (unit < 1 || unit > sectors - s) {
-            unit = 1;
+        if (unit < 1 || unit > sectors - s || (header_last && s == 0)) {
+            unit = 1;                                           // header_last: the record's sector alone and first, so that a cut inside a later block erase finds it blank already
         }
         if (w.cb && !(header_last && s == 0)) {
             w.cb(w.ctx, phase, s, sectors, "erasing");
