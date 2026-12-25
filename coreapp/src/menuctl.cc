@@ -500,6 +500,7 @@ void MenuCtl::go(int area, int tab)
     pick_ = false;
     pick_dyn_ = false;
     pick_form_ = false;
+    pick_new_ = false;
     sf_edit_ = -1;
     sf_kept_ = false;
     pl_from_search_ = false;
@@ -655,6 +656,7 @@ void MenuCtl::open()
     sync_show();                            // T228 R21: what the machine holds may have changed while the menu was closed (a GEOS RAM drive in the REU)
     chooser_ = false;
     entry_ = false;
+    pick_new_ = false;
     learn_ = -1;
     area_ = 0;
     tab_ = 0;
@@ -886,6 +888,9 @@ int MenuCtl::rows()
         if (pick_form_) {
             return sf_edit_ >= 0 ? 1 : sf_rows();                    // T262 P5: the form, or the one line being typed
         }
+        if (pick_new_) {
+            return 1;                                                // the name of the new folder being typed
+        }
         return pick_modes_ ? pm_.n : pick_sets_ ? pick_n_ : pick_dyn_ ? pick_dyn_rows() : pick_head() + pick_n_;
     }
     if (entry_ && entry_text_mode_) {
@@ -909,7 +914,7 @@ int MenuCtl::selected() const
         return 0;
     }
     if (pick_) {
-        return pick_form_ && sf_edit_ >= 0 ? 0 : pick_sel_;
+        return (pick_form_ && sf_edit_ >= 0) || pick_new_ ? 0 : pick_sel_;
     }
     if (entry_ && entry_text_mode_) {
         return 0;
@@ -1035,7 +1040,15 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         }
         return;
     }
-    if (pick_ && pick_set_ >= 0 && pick_folder_) {                  // T266 D1, D2: the picker of a folder setting: "[ use this folder ]", "No folder", then the folders
+    if (pick_ && pick_new_) {                                       // the picker's "Create folder here": the one line being typed
+        snprintf(left, ln, "New folder");
+        entry_row(right, rn);
+        if (sub && sn) {
+            snprintf(sub, sn, "in %s - DEL deletes, RETURN creates, <- cancels", pick_path_);
+        }
+        return;
+    }
+    if (pick_ && pick_set_ >= 0 && pick_folder_) {                  // T266 D1, D2: the picker of a folder setting: "[ use this folder ]", "No folder", "Create folder here", then the folders
         if (i == 0) {
             snprintf(left, ln, "[ use this folder ]");
             if (strcmp(pick_path_, "/") == 0) {
@@ -1049,8 +1062,12 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
             if (sub && sn) {
                 snprintf(sub, sn, "RETURN clears the setting");
             }
-        } else if (i - 2 < pick_n_) {
-            snprintf(left, ln, "%s%s", pick_list_[i - 2].name, strcmp(pick_list_[i - 2].name, "..") ? "/" : "");
+        } else if (i == 2) {
+            snprintf(left, ln, "Create folder here");
+            *active = pick_can_create();
+        } else if (i - pick_head() < pick_n_) {
+            const char *nm = pick_list_[i - pick_head()].name;
+            snprintf(left, ln, "%s%s", nm, strcmp(nm, "..") ? "/" : "");
             if (!pick_ok_ && sub && sn) {
                 snprintf(sub, sn, "This folder cannot be read");
             }
@@ -2267,6 +2284,61 @@ void MenuCtl::begin_set_load()
 }
 
 // The file the selector took ("" clears): the setting's operation checks it; refused, the selector stays up and the status says why; kept, it closes.
+// "Create folder here" of a folder setting's picker: the name is typed in the picker's place, the new folder is opened with the cursor on "[ use this folder ]".
+bool MenuCtl::pick_can_create() const
+{
+    return strcmp(pick_path_, "/") != 0 && pick_ok_ && c_->fs->writable(pick_path_);
+}
+
+void MenuCtl::begin_pick_new()
+{
+    pick_new_ = true;
+    entry_ = true;
+    entry_text_mode_ = true;
+    entry_task_ = 0;
+    entry_set_ = -1;
+    ask_node_ = 0;
+    prompt_ = false;
+    confirm_node_ = 0;
+    confirm_task_ = 0;
+    entry_rename_ = false;
+    entry_mset_ = false;
+    search_edit_ = false;
+    entry_load("", NAME_LONG_MAX);
+    set_status("Name of the new folder", false);
+}
+
+void MenuCtl::pick_new_done(char *name)
+{
+    pick_new_ = false;
+    entry_ = false;
+    FileMgr::trim_name(name);
+    if (!name[0]) {
+        pick_status();
+        return;
+    }
+    const size_t l = strlen(pick_path_);
+    if (l + 1 + strlen(name) >= sizeof(pick_path_)) {
+        set_status("The path is too long", true);
+        return;
+    }
+    char dir[sizeof(c_->media_dir)];                                // files.mkdir makes it in the media folder: that one is the picker's for this call only
+    snprintf(dir, sizeof(dir), "%s", c_->media_dir);
+    snprintf(c_->media_dir, sizeof(c_->media_dir), "%s", pick_path_);
+    OpIn in = in_str("name", name);
+    OpResult r;
+    const int rc = m_call(c_, "files.mkdir", &in, 1, &r);
+    snprintf(c_->media_dir, sizeof(c_->media_dir), "%s", dir);
+    if (rc) {
+        set_status(r.msg[0] ? r.msg : "The folder was not made", true);
+        return;
+    }
+    snprintf(pick_path_ + l, sizeof(pick_path_) - l, "/%s", name);
+    pick_sel_ = 0;
+    load_pick();
+    set_status(r.msg, false);
+}
+
 MenuCtl::Result MenuCtl::pick_take(const char *path)
 {
     const Setting &s = c_->desc->settings[pick_set_];
@@ -2593,7 +2665,7 @@ bool MenuCtl::pick_key(int k, Result *out)
     case KEY_RETURN:
     case KEY_SPACE:
     case KEY_RIGHT: {
-        if (pick_folder_ && pick_set_ >= 0 && pick_sel_ <= 1) {      // T266 D1, D2: "[ use this folder ]" takes the folder shown, "No folder" clears the setting
+        if (pick_folder_ && pick_set_ >= 0 && pick_sel_ < pick_head()) {      // T266 D1, D2: "[ use this folder ]" takes the folder shown, "No folder" clears the setting; "Create folder here" asks for a name
             if (k == KEY_RIGHT) {
                 *out = R_NONE;
                 return true;
@@ -2604,6 +2676,15 @@ bool MenuCtl::pick_key(int k, Result *out)
             }
             if (strcmp(pick_path_, "/") == 0) {
                 set_status("Open a medium first; the list of the media is not a folder", true);
+                *out = R_REDRAW;
+                return true;
+            }
+            if (pick_sel_ == 2) {
+                if (!pick_can_create()) {
+                    set_status(pick_ok_ ? "That folder is read only" : "This folder cannot be read; <- goes up", true);
+                } else {
+                    begin_pick_new();
+                }
                 *out = R_REDRAW;
                 return true;
             }
@@ -3176,6 +3257,20 @@ bool MenuCtl::text_key(int k, Result *out)
     if (entry_rename_ && k == KEY_ESCAPE) {
         entry_rename_ = false;
     }
+    if (pick_new_ && k == KEY_RETURN) {
+        char text[LE_MAX + 1];
+        snprintf(text, sizeof(text), "%s", entry_le_.buf);
+        pick_new_done(text);
+        *out = R_REDRAW;
+        return true;
+    }
+    if (pick_new_ && k == KEY_ESCAPE) {                              // back to the picker, where it was
+        pick_new_ = false;
+        entry_ = false;
+        pick_status();
+        *out = R_REDRAW;
+        return true;
+    }
     if (entry_mset_ && k == KEY_RETURN) {
         entry_mset_ = false;
         entry_ = false;
@@ -3304,6 +3399,10 @@ bool MenuCtl::text_key(int k, Result *out)
         if (pick_form_) {
             pick_form_ = false;
             pick_ = false;
+        }
+        if (pick_new_) {
+            pick_new_ = pick_ = false;
+            pick_release();
         }
         return false;
     default: {
@@ -5324,7 +5423,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_FIND: return find_.open;
     case KS_TOUR: return tour_ != 0;
     case KS_BUSY: return busy_;
-    case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0);          // the form's own text being typed is the entry's
+    case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0) && !pick_new_;          // the form's own text being typed is the entry's, and so is the name of a new folder
     case KS_ENTRY: return entry_;
     case KS_PAGING: return !app_mode_ && (is_browser() && !chooser_ ? !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only
     case KS_VOLUME: return !app_mode_;

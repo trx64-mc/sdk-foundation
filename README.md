@@ -20,7 +20,7 @@ pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.
 
 mkdir store                                                                                   # your folder of downloaded releases
 gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
-gh release download sdk-0.8.1 -R trx64-mc/sdk-foundation -D store -p '*.sdk.pin'
+gh release download sdk-0.8.2 -R trx64-mc/sdk-foundation -D store -p '*.sdk.pin'
 
 trx64mc-cli init --store store mycore                                                         # asks, shows the plan, then writes mycore/
 cd mycore

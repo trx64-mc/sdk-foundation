@@ -22,6 +22,33 @@ void sec_set_folderhd(const FolderHdApi *api)
     g_folderhd = api;
 }
 
+static bool g_rdb_chain;
+void sec_set_rdb_chain(bool on)
+{
+    g_rdb_chain = on;
+}
+
+static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static void put_be32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+
+// The block was read from unit u: rdb_ID "RDSK", rdb_ChkSum (long 2: all long words add up to 0) and rdb_Flags (long 5).
+static void rdb_chain(const SectorMediaSpec *s, int u, uint32_t lba, uint8_t *sec)
+{
+    enum { RDB_LOCATION_LIMIT = 16, RDBFF_LAST = 1, RDBFF_LASTTID = 4 };
+    if (!g_rdb_chain || lba >= RDB_LOCATION_LIMIT || memcmp(sec, "RDSK", 4)) {
+        return;
+    }
+    bool behind = false;
+    for (int v = u + 1; v < s->nunits; v++) {
+        behind = behind || s_sec.unit[v].mounted;
+    }
+    const uint32_t flags = be32(sec + 20), off = flags & (RDBFF_LAST | RDBFF_LASTTID);
+    if (behind && off) {
+        put_be32(sec + 20, flags - off);
+        put_be32(sec + 8, be32(sec + 8) + off);
+    }
+}
+
 static const SectorMediaSpec *spec_of(CoreCtx *c)
 {
     return c->desc->sector_media;
@@ -355,6 +382,7 @@ static bool serve_one(CoreCtx *c)
             printf("[sectors] unit %d: read of sector %u failed\n", u, (unsigned)lba);
             memset(sec, 0, sizeof(sec));
         }
+        rdb_chain(s, u, lba, sec);
         c->io->ddr_write(s->stage_off, sec, SEC_BYTES);
     }
     {   // a request that took long is what a machine with its own timeout (the Next's firmware gives a block about 65 ms) gives up on: say which one, 20 lines at most

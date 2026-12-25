@@ -208,7 +208,7 @@ int win_eject(CoreCtx *c, int n, char *msg, int msglen)
     return rc;
 }
 
-int win_mount(CoreCtx *c, int n, const char *path, char *msg, int msglen)
+static int mount_slot(CoreCtx *c, int n, const char *path, bool ro, char *msg, int msglen)
 {
     const WindowMediaSpec *w = spec_of(c);
     if (!w || n < 0 || n >= w->nslots) {
@@ -225,12 +225,12 @@ int win_mount(CoreCtx *c, int n, const char *path, char *msg, int msglen)
         snprintf(msg, msglen, "%s: %u bytes. A disk image is %u bytes at most.", base_of(path), (unsigned)fs_size32(size), (unsigned)w->max_image);
         return 3;
     }
-    CoreFile *file = c->fs->open(path, true);      // a read only file or medium gives a read only file
+    CoreFile *file = c->fs->open(path, !ro);       // a read only file or medium gives a read only file
     if (!file) {
         snprintf(msg, msglen, "%s: cannot open the file", base_of(path));
         return 2;
     }
-    bool writable = file->writable();
+    bool writable = !ro && file->writable();
     if (eject_slot(c, n, msg, msglen)) {           // the old disk: flushed, announced absent, closed (T180 D1); one that cannot be written back stays
         c->fs->close(file);
         return 5;
@@ -266,12 +266,22 @@ int win_mount(CoreCtx *c, int n, const char *path, char *msg, int msglen)
         snprintf(f.name, sizeof(f.name), "%s%s", shown, suf);
     }
     f.spec[0] = 0;
-    if (strlen(path) < sizeof(f.spec)) {
+    if (!ro && strlen(path) < sizeof(f.spec)) {
         snprintf(f.spec, sizeof(f.spec), "%s", path);   // a path that does not fit is mounted but not stored
     }
     c->io->wr(w->mount_reg + w->mount_step * n, 1);
     mounts_changed(c, false, n);                   // T180 D2
     return 0;
+}
+
+int win_mount(CoreCtx *c, int n, const char *path, char *msg, int msglen)
+{
+    return mount_slot(c, n, path, false, msg, msglen);
+}
+
+int win_mount_ro(CoreCtx *c, int n, const char *path, char *msg, int msglen)
+{
+    return mount_slot(c, n, path, true, msg, msglen);
 }
 
 void win_service(CoreCtx *c)
