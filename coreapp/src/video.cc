@@ -607,15 +607,15 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
     }
     const uint32_t pb = d_.pixel_bytes();
     const uint32_t front = front_;                         // once: a library's task grabs while the UI task polls the next frame
-    if (!frame_ && !pic_) {
-        return false;                                      // the core has not told of a frame yet: the buffers hold the black of init(), or nothing (an alternative picture has no such count)
-    }
     if (!ready_ || !front || !vw_ || !vh_ || d_.pxfmt == 3 || !io_ || vw_ * pb > 8192) {
         return false;
     }
     const uint32_t bytes = d_.w * vh_ * pb;
     if (front < DDR_WINDOW_BASE || front >= DDR_CPU_END || bytes > DDR_CPU_END - front) {
         return false;                                      // the CPU would read other memory (the address wraps at 64 MB): no picture, the core's own stays on the layer
+    }
+    if (!frame_ && !pic_ && front - DDR_WINDOW_BASE + bytes > DDR_WINDOW_BYTES) {
+        return false;                                      // the core has not told of a frame yet, and init() does not clear a buffer up here: whatever the memory held (an alternative picture has no such count)
     }
     static uint8_t line[8192] __attribute__((aligned(4)));
     uint32_t last = 0xFFFFFFFFu;

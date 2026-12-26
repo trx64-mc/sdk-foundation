@@ -575,7 +575,7 @@ int main()
             if (reach) ref_fb(ref, 320, 200, 320, 200, 0, 0, 320, 320, 200, base, 320, 4);
             CHECK(memcmp(out, ref, sizeof(out)) == 0);                                     // no picture: nothing written
         }
-        // #459 review: no picture before the core's first frame; then the newest frame as of the last poll (the board polls in the UI task right before the still); one buffer for the whole
+        // #459 review: no picture before the core's first frame from a buffer that init() does not clear; then the newest frame as of the last poll (the board polls in the UI task right before the still); one buffer for the whole
         // picture, also when a poll comes in the middle of a grab from another task
         {
             struct FlipIo : PatternIo {
@@ -587,7 +587,7 @@ int main()
                     if (v && ++reads == 50) { frame(0); v->poll(); }
                 }
             };
-            fd.bpp = 4; fd.nbuf = 3; fd.fb_base = 0x01000000; fd.fb_stride = 0x100000;
+            fd.bpp = 4; fd.nbuf = 3; fd.fb_base = 0x02000000; fd.fb_stride = 0x100000;
             FlipIo pio;
             StillPx fpx;
             Video f(fd, &fpx, &pio);
