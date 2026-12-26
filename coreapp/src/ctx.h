@@ -42,6 +42,9 @@ struct CoreCtx {
     CoreFs *fs;
     Settings *settings;                   // the layered settings (settings.h); null before they are loaded
     Video *video;                         // the core's picture on the pixel layer; null before the window is set up
+    // T366 D4: starts this core again from its start state (bitstream, application, ROMs) with the named config, through the host; does not come back when it works, else 1 and the
+    // reason. Null when the host does not know the request (before 0.4.0) or the application has no way to it: the caller does what a running core can.
+    int (*restart_core)(CoreCtx *c, const char *config, char *msg, int msglen);
     char cor_path[HANDOVER_PATH_MAX];     // "" when the application started without a hand-over (JTAG, developer)
     char cfg_path[HANDOVER_PATH_MAX];     // "" when there is no .cor path: then there is no .cfg either
     char core_version[24];

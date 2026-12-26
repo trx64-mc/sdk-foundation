@@ -526,7 +526,7 @@ bool hw_menu_button_pressed(void)
 }
 
 #ifdef HW_HAS_ICAP
-bool hw_return_to_host(char *msg, int n)
+static bool leave_to_host(const char *cor_path, const char *core_name, const char *core_id, const char *config, char *msg, int n)   // cor_path null: the host's menu
 {
     if (!icap_loader()) {
         snprintf(msg, n, "no ICAP loader in this bitstream (ID byte is not 0x%02X)", HW_ICAP_ID_LOADER);
@@ -540,8 +540,11 @@ bool hw_return_to_host(char *msg, int n)
         0x20, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
     };
     sd_engine_quiesce();                              // T322 D3: no SD transfer is under way when the FPGA is configured again (nothing to do on a core with the byte block)
-    printf("[core] returning to the host: ICAP IPROG, WBSTAR 0\n");
-    handover_menu_request((void *)HANDOVER_ADDR);     // T135 D3: the host shows its menu and does not start the default again; DDR2 keeps the page across the IPROG
+    printf("[core] returning to the host: ICAP IPROG, WBSTAR 0%s\n", cor_path ? ", this core starts again" : "");
+    if (cor_path) {
+        handover_restart_request((void *)HANDOVER_ADDR, cor_path, core_name, core_id, config);
+    } else
+        handover_menu_request((void *)HANDOVER_ADDR); // T135 D3: the host shows its menu and does not start the default again; DDR2 keeps the page across the IPROG
     trx_lv_yield_layer();
     ioWrite8(ITU_IRQ_GLOBAL, 0);
     portDISABLE_INTERRUPTS();
@@ -554,7 +557,17 @@ bool hw_return_to_host(char *msg, int n)
     }
     return true;
 }
+bool hw_return_to_host(char *msg, int n) { return leave_to_host(0, 0, 0, 0, msg, n); }
+bool hw_restart_core(const char *cor_path, const char *core_name, const char *core_id, const char *config, char *msg, int n)
+{
+    return leave_to_host(cor_path, core_name, core_id, config, msg, n);
+}
 #else
+bool hw_restart_core(const char *, const char *, const char *, const char *, char *msg, int n)
+{
+    snprintf(msg, n, "this app is linked without an ICAP loader: it is standalone");
+    return false;
+}
 bool hw_return_to_host(char *msg, int n)
 {
     snprintf(msg, n, "this app is linked without an ICAP loader: it is standalone");
