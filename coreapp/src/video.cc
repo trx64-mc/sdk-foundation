@@ -366,6 +366,7 @@ void Video::init()
         io_->wr(d_.reg_fb_stride + i, (uint8_t)(d_.fb_stride >> (8 * i)));
     }
     front_ = d_.fb_base;
+    frame_ = false;
     last_seq_ = io_->rd(d_.reg_seq);
     on_ = false;                                   // the layer is the caller's to give: show()
     ready_ = true;
@@ -405,6 +406,7 @@ bool Video::poll()
         return false;
     }
     front_ = d_.fb_base + (uint32_t)(l & 3) * d_.fb_stride;
+    frame_ = true;
     if (on_) {
         px_->w32(PX_BACK, front_);
     }
@@ -604,11 +606,15 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
         return false;
     }
     const uint32_t pb = d_.pixel_bytes();
-    if (!ready_ || !front_ || !vw_ || !vh_ || d_.pxfmt == 3 || !io_ || vw_ * pb > 8192) {
+    const uint32_t front = front_;                         // once: a library's task grabs while the UI task polls the next frame
+    if (!frame_ && !pic_) {
+        return false;                                      // the core has not told of a frame yet: the buffers hold the black of init(), or nothing (an alternative picture has no such count)
+    }
+    if (!ready_ || !front || !vw_ || !vh_ || d_.pxfmt == 3 || !io_ || vw_ * pb > 8192) {
         return false;
     }
     const uint32_t bytes = d_.w * vh_ * pb;
-    if (front_ < DDR_WINDOW_BASE || front_ >= DDR_CPU_END || bytes > DDR_CPU_END - front_) {
+    if (front < DDR_WINDOW_BASE || front >= DDR_CPU_END || bytes > DDR_CPU_END - front) {
         return false;                                      // the CPU would read other memory (the address wraps at 64 MB): no picture, the core's own stays on the layer
     }
     static uint8_t line[8192] __attribute__((aligned(4)));
@@ -621,7 +627,7 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
             memcpy(row, row - stride, (size_t)w * 2);       // the same source line as the row above (y > 0 here: last starts at an impossible value): the same pixels
             continue;
         }
-        io_->ddr_read(front_ - DDR_WINDOW_BASE + sy * d_.w * pb, line, vw_ * pb);   // not ddr_abs_read: that one answers zeros outside the drive's areas (#459)
+        io_->ddr_read(front - DDR_WINDOW_BASE + sy * d_.w * pb, line, vw_ * pb);   // not ddr_abs_read: that one answers zeros outside the drive's areas (#459)
         last = sy;
         if (pb == 2) {
             for (int x = 0; x < w; x++) {

@@ -22,6 +22,8 @@ public:
     std::atomic<int> bad_login{0}, no_share{0};
     std::atomic<int> delay_ms{0};         // every call waits this long (a slow server)
     std::atomic<int> fail_reads_after{-1};// ST_IO from this read on (cable pulled), -1 never
+    std::atomic<int> fail_write_no{0};    // this write (counted from 1) fails with ST_FULL, the ones after it do not
+    std::atomic<int> fail_stat{0};        // stat answers ST_IO, everything else works
     std::atomic<int> drop_writes{0};      // mutant: writes are reported ok and lost
     std::atomic<uint32_t> read_cap{0};    // a read answers at most this many bytes (a server that cuts a read short, the file goes on)
     std::atomic<int> list_forever{0};     // a hostile listing that never ends (made-up names, or the same name over and over)
@@ -62,6 +64,7 @@ public:
     {
         n_stat++;
         Status g = gate(); if (g) return g;
+        if (fail_stat) return ST_IO;
         std::lock_guard<std::mutex> l(m);
         auto it = fs.find(path);
         if (it == fs.end()) return ST_NOT_FOUND;
@@ -117,8 +120,9 @@ public:
     }
     Status write(Handle h, uint64_t off_, const void *buf, uint32_t len)
     {
-        n_write++;
+        int n = ++n_write;
         Status g = gate(); if (g) return g;
+        if (fail_write_no == n) return ST_FULL;
         std::lock_guard<std::mutex> l(m);
         if (drop_writes) return ST_OK;
         auto &d = fs[((H *)h)->path].data;

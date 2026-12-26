@@ -108,7 +108,7 @@ public:
     // T256 D10: the picture of the machine that stopped, for the still of the overlay service. The picture is fitted to fw x fh RGB565 pixels by nearest sampling (0 x 0: to w x h), and dst
     // takes the window of w x h pixels of it that starts at ox, oy. A C64-type core (own_picture) has the host's still capture: still_start() points it at two slots of the base's own heap
     // once, at the core's start; grab() reads the last complete frame (4 bit VIC colours, 400 x 270 or 400 x 240 in the 60 Hz modes) and paints it with the palette the person's setting
-    // put on the screen (set_still_palette; Colodore when no source is set). Any other core: the newest frame buffer of its own picture (32 bit pixels are cut to RGB565), as far as the CPU reaches it (below 0x04000000). False: no picture.
+    // put on the screen (set_still_palette; Colodore when no source is set). Any other core: the newest frame buffer of its own picture (32 bit pixels are cut to RGB565), as far as the CPU reaches it (below 0x04000000), and as of the last poll(): the UI task calls that right before. False: no picture (also before the core's first frame).
     // The rows of dst are `stride` pixels apart (0: w). `pal` is a library's source of the colours, asked first (T256 D11); null: the base's own, then Colodore. Both grab paths keep static buffers (and one table of the source column of each output column: w is at most 960, wider is false): the
     // caller makes only one grab at a time (the overlay service's grab_lock).
     typedef bool (*StillPalette)(uint8_t rgb[16][3]);
@@ -165,6 +165,7 @@ private:
     uint8_t last_seq_;
     uint32_t vw_, vh_;                             // the part of the picture the layer shows (set_view)
     uint32_t front_;
+    bool frame_ = false;                           // the core has reported a complete frame since init()
     bool on_;
     bool ready_;
     bool hidden_;

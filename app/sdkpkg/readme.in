@@ -338,13 +338,17 @@ The base API stays 4.3; no public header changes.
 
 ## What is new in 0.8.3 (base API 4.6)
 
-Two fixes; the public headers of the libraries and the base API are the same, a core of 0.8.2 builds and runs as it is.
+Three fixes; the public headers of the libraries and the base API are the same, a core of 0.8.2 builds and runs as it is.
 
 - **The FTP server resumes a transfer (Jondalar/TRX64U-MultiCore#498).** `REST` and `APPE` are there, `FEAT` offers `REST STREAM`, an upload that broke off continues where it stopped and a
-  download continues at the byte a client names. A failed write, sync or close is answered with 452, not 226. A core that links the FTP server has nothing to do; its next build carries it.
+  download continues at the byte a client names. A failed write, sync or close is answered with 452, not 226. A file has one writer: an upload, a delete or a rename of a file that another
+  session uploads, or that the core itself has open for writing (a mounted disk image), is answered with 450; a client that comes back after a broken connection waits for its own old
+  upload to end (about a second) and continues. A core that links the FTP server has nothing to do; its next build carries it.
+- **A file on a network drive keeps its first write error.** Nothing more is sent after a block that failed, and every later write, sync and close of that file answers with the error, so the
+  file never has a hole in the middle. A disk image on a share that had a write error takes writes again after it is mounted again.
 - **The still behind Pause and under a library's overlay is the core's picture, not black (Jondalar/TRX64U-MultiCore#459).** The base read the frame buffer in a way that answers zeros outside the
-  drive's areas; it reads it through the DDR2 window now. A core whose buffers lie at 0x04000000 or above (where the CPU cannot read them) gets no still from the base and the overlay call `frame` answers
-  `OVL_E_NOFRAME`: its own picture stays on the layer, without the elements and the tag. A core has nothing to do for either.
+  drive's areas; it reads it through the DDR2 window now, and it is the newest frame, also when the pause came from the open menu. Before the core's first frame there is no still. A core whose buffers lie at 0x04000000 or above (where the CPU cannot read them) gets no still from the base and the overlay call `frame` answers
+  `OVL_E_NOFRAME`: its own picture stays on the layer, without the elements and the tag. A core has nothing to do for any of them.
 
 ## What is new in 0.8.2 (base API 4.6)
 

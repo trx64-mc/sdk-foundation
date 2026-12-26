@@ -144,7 +144,7 @@ class File {
 public:
     uint64_t size() const;
     Status read(uint64_t off, void *buf, uint32_t len, uint32_t *got);    // short only at the end of the file
-    Status write(uint64_t off, const void *buf, uint32_t len);            // write-behind: the error of an earlier block may come with a later call
+    Status write(uint64_t off, const void *buf, uint32_t len);            // write-behind: the error of an earlier block comes with a later call, and with every one after it (nothing more is sent)
     Status sync();
     Status close();         // flushes; deletes the object either way
     bool writable() const;

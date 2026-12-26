@@ -198,7 +198,16 @@ class BoardOverlayHost : public OverlayHost {
 public:
     void *alloc(uint32_t n) { return malloc(n); }
     void release(void *p) { free(p); }
-    bool grab_still(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, int stride = 0, OvPalette pal = 0) { return video && video->grab(dst, w, h, fw, fh, ox, oy, stride, pal); }
+    bool grab_still(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, int stride = 0, OvPalette pal = 0)
+    {
+        if (!video) {
+            return false;
+        }
+        if (ui_task()) {
+            video->poll();                             // the main loop does not poll while the menu is open: without this the still is the frame of the moment the menu opened
+        }
+        return video->grab(dst, w, h, fw, fh, ox, oy, stride, pal);
+    }
     // Video::grab keeps one capture buffer for the application: the base's still (UI task) and a library's frame() (its own task) take turns on a mutex, which may wait (not the critical section of enter()).
     void grab_lock() { if (grab_mx_) xSemaphoreTake(grab_mx_, portMAX_DELAY); }
     void grab_unlock() { if (grab_mx_) xSemaphoreGive(grab_mx_); }

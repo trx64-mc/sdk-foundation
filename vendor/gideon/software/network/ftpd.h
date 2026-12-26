@@ -67,6 +67,7 @@ public:
 
 class FTPDataConnection;
 class FTPDaemonThread;
+class FileClaim;
 
 enum FTPTransferResult {
 	FTP_TRANSFER_OK = 0,
@@ -126,6 +127,9 @@ class FTPDaemonThread
 	int open_dataconnection(bool passive);
 	void destroy_connection();
 	void upload(const char *arg, bool append);
+	bool rest_fits(const char *arg, uint64_t start);
+	bool control_gone(void);
+	uint32_t client(void);
 public:
 	FTPDaemonThread(int sock, uint32_t addr, uint16_t port);
 	~FTPDaemonThread();
@@ -187,6 +191,6 @@ public:
 
 	FTPTransferResult directory(int listType, vfs_dir_t *dir);
 	FTPTransferResult sendfile(vfs_file_t *file);
-	FTPTransferResult receivefile(vfs_t *vfs, const char *path, uint64_t start);
+	FTPTransferResult receivefile(vfs_t *vfs, const char *path, uint64_t start, bool append, FileClaim &claim);
 };
 #endif				/* __FTPD_H__ */

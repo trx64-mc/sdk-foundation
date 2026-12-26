@@ -37,8 +37,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filemanager/file_device.h` | `software/filemanager/file_device.h` | d245637349f7 (MODIFIED: T111: declares them and get_block_device()) |
 | `software/filemanager/file_partition.cc` | `software/filemanager/file_partition.cc` | bb164bae3270 |
 | `software/filemanager/file_partition.h` | `software/filemanager/file_partition.h` | d094c88267e3 |
-| `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd (MODIFIED: T327: count_open_writes(), the files under a path that are open for writing (the flash drive's repairs refuse while an FTP upload is open); T352 D2: RemoteWindow, the global lock is off while a remote drive's call is under way (a mount is made once, fclose_impl); T352 D3: set_private_file, fopen_private; T352 F4: fclose returns the result of the close (save_file passes it on), F9: FsHold keeps a remote drive for the whole listing) |
-| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 (MODIFIED: T327: declares count_open_writes(); T352: the lock's owner and depth, release_all, RemoteWindow, fclose_impl, set_private_file, fopen_private (FM_HOSTED_LOCK: the tests' pthread lock)) |
+| `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd (MODIFIED: T327: count_open_writes(), the files under a path that are open for writing (the flash drive's repairs refuse while an FTP upload is open); T352 D2: RemoteWindow, the global lock is off while a remote drive's call is under way (a mount is made once, fclose_impl); T352 D3: set_private_file, fopen_private; T352 F4: fclose returns the result of the close (save_file passes it on), F9: FsHold keeps a remote drive for the whole listing; T367: is_open_for_writing(), fopen_sole(), one writer per file) |
+| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 (MODIFIED: T327: declares count_open_writes(); T352: the lock's owner and depth, release_all, RemoteWindow, fclose_impl, set_private_file, fopen_private (FM_HOSTED_LOCK: the tests' pthread lock); T367: declares is_open_for_writing(), fopen_sole()) |
 | `software/filemanager/path.cc` | `software/filemanager/path.cc` | a411ec1b48f6 |
 | `software/filemanager/path.h` | `software/filemanager/path.h` | 2bd6de48dbf9 |
 | `software/filemanager/ult_syscalls.cc` | `software/filemanager/ult_syscalls.cc` | 0f72df7a77f8 |
@@ -57,7 +57,7 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filesystem/diskio.h` | `software/filesystem/diskio.h` | d7c08ef6b372 |
 | `software/filesystem/embedded_fs.h` | `software/filesystem/embedded_fs.h` | a7fc1ee007de |
 | `software/filesystem/file.cc` | `software/filesystem/file.cc` | ec7ab667929a |
-| `software/filesystem/file.h` | `software/filesystem/file.h` | 3b1e2b4af47a |
+| `software/filesystem/file.h` | `software/filesystem/file.h` | 074ece1809ae |
 | `software/filesystem/file_info.h` | `software/filesystem/file_info.h` | 1f6b839a7c26 |
 | `software/filesystem/file_system.cc` | `software/filesystem/file_system.cc` | c5bfb552ce1e |
 | `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 80d59a78b88d (MODIFIED: T352 D2: is_remote(), acquire(), release(): a file system whose calls wait for a server (a network drive)) |
@@ -172,8 +172,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/config/arch/sys_arch.h` | `software/network/config/arch/sys_arch.h` | 327f6b96b573 |
 | `software/network/config/lwipopts.h` | `software/network/config/lwipopts.h` | ecab05ea065a (MODIFIED: T352 step 2: TCP_WND 10 x TCP_MSS (14,600 bytes, was 7,300) for the network drives) |
 | `software/network/ftp_format.h` | `software/network/ftp_format.h` | c69933484e35 |
-| `software/network/ftpd.cc` | `software/network/ftpd.cc` | cc78e06fab38 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226) |
-| `software/network/ftpd.h` | `software/network/ftpd.h` | 30b08d38ca4e |
+| `software/network/ftpd.cc` | `software/network/ftpd.cc` | 8e0f89403569 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226; T367: a file that something else on the machine writes is refused) |
+| `software/network/ftpd.h` | `software/network/ftpd.h` | 602147c467ae |
 | `software/network/network_config.cc` | `software/network/network_config.cc` | e1ac25766119 |
 | `software/network/network_config.h` | `software/network/network_config.h` | 8c2d99f46d15 |
 | `software/network/sntp_time.cc` | `software/network/sntp_time.cc` | bb15d6d597f4 |
@@ -181,8 +181,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/socket_keepalive.h` | `software/network/socket_keepalive.h` | 6a1351c65063 |
 | `software/network/sys_arch.c` | `software/network/sys_arch.c` | 76ca23d6cc0d |
 | `software/network/time.c` | `software/network/time.c` | 00e776023a27 |
-| `software/network/vfs.cc` | `software/network/vfs.cc` | 9eeadeefd0e2 (MODIFIED: T352 F4: vfs_close returns the result of the close) |
-| `software/network/vfs.h` | `software/network/vfs.h` | bd3709155e0b (MODIFIED: T352 F4: declares vfs_close with a result) |
+| `software/network/vfs.cc` | `software/network/vfs.cc` | a76f4cb42efa (MODIFIED: T352 F4: vfs_close returns the result of the close; T367: vfs_open_elsewhere(), a file is opened for writing with fopen_sole()) |
+| `software/network/vfs.h` | `software/network/vfs.h` | 606e66d27f38 (MODIFIED: T352 F4: declares vfs_close with a result; T367: declares vfs_open_elsewhere()) |
 | `software/portable/riscv/crt0.S` | `software/portable/riscv/crt0.S` | 8d3d6b4d3c81 |
 | `software/portable/riscv/do_ctors.c` | `software/portable/riscv/do_ctors.c` | f65a08860875 |
 | `software/portable/riscv/endianness.h` | `software/portable/riscv/endianness.h` | 98a029effd53 |

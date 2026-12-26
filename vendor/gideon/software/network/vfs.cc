@@ -40,11 +40,13 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
     uint8_t bfl = FA_READ;
     if(flags[0] == 'w')
         bfl = FA_WRITE | FA_CREATE_ALWAYS;
-    else if(flags[0] == 'a')
-        bfl = FA_WRITE | FA_OPEN_ALWAYS;        // created when missing, what is there stays; the position is 0
+    else if(flags[0] == 'a' || flags[1] == '+')
+        bfl = FA_READ | FA_WRITE;               // what is there stays, the position is 0; only 'a' makes a missing file
         
     File *file = 0;
     FRESULT fres = FileManager :: getFileManager() -> fopen(path, (char *)name, bfl, &file);
+    if ((fres == FR_NO_FILE) && (flags[0] == 'a'))
+        fres = FileManager :: getFileManager() -> fopen(path, (char *)name, bfl | FA_CREATE_NEW, &file);     // never empties a file that is there after all
     if (!file)
         return NULL;
 
@@ -114,7 +116,29 @@ int  vfs_seek(vfs_file_t *file, uint64_t pos)
 
 int  vfs_sync(vfs_file_t *file)
 {
-    return (((File *)file->file)->sync() == FR_OK) ? 0 : -1;
+    File *f = (File *)file->file;
+    FRESULT fres = f->sync();
+    if ((fres == FR_NO_FILESYSTEM) && f->isValid())
+        fres = FR_OK;                           // the answer of a file that has no sync of its own (in a D64, D71, D81, DNP): its close writes
+    return (fres == FR_OK) ? 0 : -1;
+}
+
+uint64_t vfs_size(vfs_file_t *file)
+{
+    return ((File *)file->file)->get_size();
+}
+
+char *vfs_fullpath(vfs_t *fs, const char *name)
+{
+    FileManager *fm = FileManager :: getFileManager();
+    Path *temp = fm->get_new_path("FTP Full");
+    temp->cd(((Path *)fs->path)->get_path());
+    temp->cd(name);
+    char *retval = (char *)malloc(strlen(temp->get_path()) + 1);
+    if (retval)
+        strcpy(retval, temp->get_path());
+    fm->release_path(temp);
+    return retval;
 }
 
 int  vfs_truncate(vfs_file_t *file)

@@ -85,7 +85,7 @@ public:
     FRESULT read(void *buffer, uint32_t len, uint32_t *transferred);
     FRESULT write(const void *buffer, uint32_t len, uint32_t *transferred);
     FRESULT seek(uint64_t p) { pos = p; return FR_OK; }
-    FRESULT truncate(void) { return pos >= size ? FR_OK : FR_NOT_ENABLED; }       // T367: a share has no call that shortens a file (an upload continues at the end of it, not before)
+    FRESULT truncate(void) { return pos == size ? FR_OK : FR_NOT_ENABLED; }       // T367: a share has no call that shortens a file, and none that makes it longer
     uint64_t get_size(void) { return size; }
 };
 
@@ -597,7 +597,7 @@ bool netdrive_why(const char *path, bool write, char *out, int n)
     if (write && d->cfg.read_only) {
         snprintf(out, (size_t)n, "%s is read only: set read and write in F8 tab 5.", nm);
     } else if (d->fs->was_tried() && d->fs->last_status() != ST_OK) {
-        snprintf(out, (size_t)n, "%s: %s", nm, status_text(d->fs->last_status()));
+        snprintf(out, (size_t)n, "%s: %s", nm, status_text((Status)d->fs->last_status()));
     }
     return out[0] != 0;
 }

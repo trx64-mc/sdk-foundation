@@ -1,6 +1,15 @@
 --- a/ftpd.cc
 +++ b/ftpd.cc
-@@ -1343,7 +1343,9 @@
+@@ -298,7 +298,7 @@
+             free(path);
+             path = NULL;
+         }
+-        return path != NULL;
++        return path && !vfs_open_elsewhere(vfs, name);      // T367: nor may anything else on this machine write it (a mounted disk image, the web page)
+     }
+ 
+     // Is nobody writing the file? Waits as take() does, and claims nothing.
+@@ -1524,7 +1524,9 @@
          if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
              result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
          }

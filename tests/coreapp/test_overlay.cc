@@ -96,6 +96,10 @@ static bool lib_palette(uint8_t rgb[16][3])
 // A frame buffer that answers by address: each byte is a function of its address, so a wrong column or row shows in the pixel.
 // ddr_abs_read answers zeros outside the drive's areas, as the board's does (hw.cc): a grab through it is black (#459).
 struct PatternIo : FakeIo {
+    enum { SEQ = 0x7710, LATEST = 0x7711 };
+    uint8_t seq = 5, latest = 0;                                                           // what the core reports: the frame count, and b7 a buffer is complete, b1:0 which
+    void frame(int buf) { seq++; latest = (uint8_t)(0x80 | buf); }
+    uint8_t rd(uint32_t reg) { return reg == SEQ ? seq : reg == LATEST ? latest : FakeIo::rd(reg); }
     void ddr_write(uint32_t, const void *, uint32_t) { }
     void ddr_read(uint32_t off, void *p, uint32_t n)
     {
@@ -539,12 +543,14 @@ int main()
         CHECK(!v.grab(out, 961, 1, 961, 1));                                               // wider than any canvas: no picture
         VideoDesc fd = VideoDesc();
         for (uint32_t bpp : { 2u, 4u }) {
-            fd.w = 320; fd.h = 200; fd.scale = 3; fd.bpp = bpp; fd.nbuf = 1; fd.fb_base = 0x01D00000; fd.fb_stride = 0x100000;
+            fd.w = 320; fd.h = 200; fd.scale = 3; fd.bpp = bpp; fd.nbuf = 1; fd.fb_base = 0x01D00000; fd.fb_stride = 0x100000; fd.reg_seq = PatternIo::SEQ; fd.reg_latest = PatternIo::LATEST;
             PatternIo pio;
             StillPx fpx;
             Video f(fd, &fpx, &pio);
             f.set_gateware(true);
             f.init();
+            pio.frame(0);
+            CHECK(f.poll());
             const Geo fg[] = { { 320, 200, 320, 200, 0, 0, 0 }, { 960, 540, 1066, 720, 53, 90, 960 }, { 333, 201, 640, 400, 100, 40, 340 }, { 1, 1, 320, 200, 319, 199, 0 }, { 500, 130, 777, 131, 11, 0, 501 } };
             for (const Geo &g : fg) {
                 const int stride = g.stride < g.w ? g.w : g.stride;
@@ -561,11 +567,53 @@ int main()
             Video f(fd, &fpx, &pio);
             f.set_gateware(true);
             f.init();
+            pio.frame(0);
+            CHECK(f.poll());
             for (size_t i = 0; i < sizeof(out) / 2; i++) out[i] = ref[i] = 0xAAAA;
             const bool reach = base <= 0x04000000u - 320u * 200u * 4u;
             CHECK_EQ(f.grab(out, 320, 200, 320, 200, 0, 0), reach);
             if (reach) ref_fb(ref, 320, 200, 320, 200, 0, 0, 320, 320, 200, base, 320, 4);
             CHECK(memcmp(out, ref, sizeof(out)) == 0);                                     // no picture: nothing written
+        }
+        // #459 review: no picture before the core's first frame; then the newest frame as of the last poll (the board polls in the UI task right before the still); one buffer for the whole
+        // picture, also when a poll comes in the middle of a grab from another task
+        {
+            struct FlipIo : PatternIo {
+                Video *v = 0;
+                int reads = 0;
+                void ddr_read(uint32_t off, void *p, uint32_t n)
+                {
+                    PatternIo::ddr_read(off, p, n);
+                    if (v && ++reads == 50) { frame(0); v->poll(); }
+                }
+            };
+            fd.bpp = 4; fd.nbuf = 3; fd.fb_base = 0x01000000; fd.fb_stride = 0x100000;
+            FlipIo pio;
+            StillPx fpx;
+            Video f(fd, &fpx, &pio);
+            f.set_gateware(true);
+            f.init();
+            auto still = [&](uint32_t buf, bool want) {
+                for (size_t i = 0; i < sizeof(out) / 2; i++) out[i] = ref[i] = 0xAAAA;
+                CHECK_EQ(f.grab(out, 320, 200, 320, 200, 0, 0), want);
+                if (want) ref_fb(ref, 320, 200, 320, 200, 0, 0, 320, 320, 200, fd.fb_base + buf * fd.fb_stride, 320, 4);
+                CHECK(memcmp(out, ref, sizeof(out)) == 0);
+            };
+            still(0, false);
+            CHECK(!f.poll());
+            still(0, false);
+            pio.frame(1);
+            CHECK(f.poll());
+            still(1, true);
+            pio.frame(2);                                                                  // the core drew on while the menu was open, then it stands
+            CHECK(f.poll());
+            still(2, true);
+            pio.v = &f;
+            still(2, true);
+            CHECK(pio.reads == 200);
+            pio.v = 0;
+            still(0, true);
+            fd.nbuf = 1;
         }
     }
 
