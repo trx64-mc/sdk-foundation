@@ -94,11 +94,14 @@ static bool lib_palette(uint8_t rgb[16][3])
     return true;
 }
 // A frame buffer that answers by address: each byte is a function of its address, so a wrong column or row shows in the pixel.
+// ddr_abs_read answers zeros outside the drive's areas, as the board's does (hw.cc): a grab through it is black (#459).
 struct PatternIo : FakeIo {
-    void ddr_abs_read(uint32_t addr, void *p, uint32_t n)
+    void ddr_write(uint32_t, const void *, uint32_t) { }
+    void ddr_read(uint32_t off, void *p, uint32_t n)
     {
-        for (uint32_t i = 0; i < n; i++) ((uint8_t *)p)[i] = (uint8_t)((addr + i) * 2654435761u >> 13);
+        for (uint32_t i = 0; i < n; i++) ((uint8_t *)p)[i] = (uint8_t)((0x01000000u + off + i) * 2654435761u >> 13);
     }
+    void ddr_abs_read(uint32_t, void *p, uint32_t n) { memset(p, 0, n); }
 };
 // What Video::grab computed before the column table: one division per pixel, the formulas of that code. Colodore (no palette source), the 4 bit capture as the test fills it.
 static uint16_t ref_colodore(int i)
@@ -124,7 +127,7 @@ static void ref_fb(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, 
     uint8_t line[8192];
     for (int y = 0; y < h; y++) {
         const uint32_t sy = (uint32_t)(oy + y) * vh / (uint32_t)fh;
-        io.ddr_abs_read(base + sy * dw * pb, line, vw * pb);
+        io.ddr_read(base - 0x01000000u + sy * dw * pb, line, vw * pb);
         for (int x = 0; x < w; x++) {
             const uint32_t sx = (uint32_t)(ox + x) * vw / (uint32_t)fw;
             if (pb == 2) {
@@ -536,7 +539,7 @@ int main()
         CHECK(!v.grab(out, 961, 1, 961, 1));                                               // wider than any canvas: no picture
         VideoDesc fd = VideoDesc();
         for (uint32_t bpp : { 2u, 4u }) {
-            fd.w = 320; fd.h = 200; fd.scale = 3; fd.bpp = bpp; fd.nbuf = 1; fd.fb_base = 0x100000; fd.fb_stride = 0x100000;
+            fd.w = 320; fd.h = 200; fd.scale = 3; fd.bpp = bpp; fd.nbuf = 1; fd.fb_base = 0x01D00000; fd.fb_stride = 0x100000;
             PatternIo pio;
             StillPx fpx;
             Video f(fd, &fpx, &pio);
@@ -550,6 +553,19 @@ int main()
                 ref_fb(ref, g.w, g.h, g.fw, g.fh, g.ox, g.oy, stride, f.view_w(), 200, fd.fb_base, fd.w, bpp == 4 ? 4 : 2);
                 CHECK(memcmp(out, ref, sizeof(out)) == 0);
             }
+        }
+        for (uint32_t base : { 0x02000000u, 0x04000000u - 320u * 200u * 4u, 0x04000000u - 320u * 200u * 4u + 16u, 0x04000000u }) {   // above the core's window; the last one the CPU reaches; past it
+            fd.fb_base = base;
+            PatternIo pio;
+            StillPx fpx;
+            Video f(fd, &fpx, &pio);
+            f.set_gateware(true);
+            f.init();
+            for (size_t i = 0; i < sizeof(out) / 2; i++) out[i] = ref[i] = 0xAAAA;
+            const bool reach = base <= 0x04000000u - 320u * 200u * 4u;
+            CHECK_EQ(f.grab(out, 320, 200, 320, 200, 0, 0), reach);
+            if (reach) ref_fb(ref, 320, 200, 320, 200, 0, 0, 320, 320, 200, base, 320, 4);
+            CHECK(memcmp(out, ref, sizeof(out)) == 0);                                     // no picture: nothing written
         }
     }
 

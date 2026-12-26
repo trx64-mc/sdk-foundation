@@ -5,7 +5,9 @@
 #include <string.h>
 #include <stdlib.h>
 
+#define DDR_WINDOW_BASE  0x01000000u          // where CoreIo::ddr_read and ddr_write count from (io.h)
 #define DDR_WINDOW_BYTES 0x1000000u
+#define DDR_CPU_END      0x04000000u          // the CPU's DDR2 address has 26 bits: buffers from here on are the gateware's alone
 
 void Video::write_set(bool on)
 {
@@ -347,7 +349,7 @@ void Video::init()
     static uint8_t zero[4096];
     uint32_t bytes = d_.w * d_.h * d_.pixel_bytes();
     for (int b = 0; b < d_.nbuf; b++) {
-        uint32_t off = d_.fb_base - 0x01000000u + (uint32_t)b * d_.fb_stride;
+        uint32_t off = d_.fb_base - DDR_WINDOW_BASE + (uint32_t)b * d_.fb_stride;
         if (off + bytes > DDR_WINDOW_BYTES) {
             continue;                              // the app's window ends at 0x02000000; the core still writes there (T93 5.7)
         }
@@ -605,7 +607,11 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
     if (!ready_ || !front_ || !vw_ || !vh_ || d_.pxfmt == 3 || !io_ || vw_ * pb > 8192) {
         return false;
     }
-    static uint8_t line[8192];
+    const uint32_t bytes = d_.w * vh_ * pb;
+    if (front_ < DDR_WINDOW_BASE || front_ >= DDR_CPU_END || bytes > DDR_CPU_END - front_) {
+        return false;                                      // the CPU would read other memory (the address wraps at 64 MB): no picture, the core's own stays on the layer
+    }
+    static uint8_t line[8192] __attribute__((aligned(4)));
     uint32_t last = 0xFFFFFFFFu;
     grab_columns(w, ox, fw, (int)vw_);
     for (int y = 0; y < h; y++) {
@@ -615,7 +621,7 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
             memcpy(row, row - stride, (size_t)w * 2);       // the same source line as the row above (y > 0 here: last starts at an impossible value): the same pixels
             continue;
         }
-        io_->ddr_abs_read(front_ + sy * d_.w * pb, line, vw_ * pb);
+        io_->ddr_read(front_ - DDR_WINDOW_BASE + sy * d_.w * pb, line, vw_ * pb);   // not ddr_abs_read: that one answers zeros outside the drive's areas (#459)
         last = sy;
         if (pb == 2) {
             for (int x = 0; x < w; x++) {

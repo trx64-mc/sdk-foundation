@@ -95,7 +95,7 @@ static int op_remove(CoreCtx *, const OpArgs &, OpOut &o)
 
 static int op_paint(CoreCtx *, const OpArgs &, OpOut &o)
 {
-    static const uint16_t bars[8] = { 0xF800, 0x07E0, 0x001F, 0xFFE0, 0xF81F, 0x07FF, 0xFFFF, 0x8410 };
+    static const uint16_t bars[8] = { 0xF800, 0x07E0, 0x001F, 0xFFE0, 0xF81F, 0xFFFF, 0x8410, 0x4208 };   // the two on the right are dim: the PAUSED tag is found by its bright pixels
     static uint16_t line[VC_W];
     for (int x = 0; x < VC_W; x++) {
         line[x] = bars[x * 8 / VC_W];

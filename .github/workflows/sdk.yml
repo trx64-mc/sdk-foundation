@@ -90,7 +90,7 @@ jobs:
           if-no-files-found: error
 
   # 12 Emulator tests of the SDK lane (T335, T239.5 D19): the overlay and the screen features on the SDK example's app linked with the overlay test library (tests/ui/ovtest/build.sh, step 7 of the
-  # job sdk), on the machine of the emulator profile vc20 and a .cor that carries the test element: tests/ui/run.sh features_cores/screen_vc20.feature, then overlay_vc20.feature as a known-red step (issue #459)
+  # job sdk), on the machine of the emulator profile vc20 and a .cor that carries the test element: tests/ui/run.sh features_cores/screen_vc20.feature features_cores/overlay_vc20.feature
   ovtest-emu:
     name: "12 Emulator tests: the overlay and the screen service (the SDK example with ovtest)"
     needs: sdk
@@ -126,23 +126,12 @@ jobs:
           [ ! -d "$RUNNER_TEMP/gideon-roms" ] || roms=(--roms "$RUNNER_TEMP/gideon-roms")
           ci/emu_kit.sh "$RUNNER_TEMP/kit" ${roms[@]+"${roms[@]}"}
           [ -d "$RUNNER_TEMP/gideon-roms" ] || cp -R "$RUNNER_TEMP/kit/roms" "$RUNNER_TEMP/gideon-roms"
-      - name: 12 Emulator tests (tests/ui/run.sh - the screen feature on the SDK example's app)
+      - name: 12 Emulator tests (tests/ui/run.sh - the screen and the overlay feature on the SDK example's app)
         shell: bash
         run: |
           set -eu
-          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/screen_vc20.feature || rc=$?
+          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/screen_vc20.feature features_cores/overlay_vc20.feature --keep-going || rc=$?
           [ "$rc" -eq 0 ] || { echo "ovtest emu: tests/ui/run.sh exit $rc"; tail -40 tests/ui/work/emu.log 2>/dev/null || true; exit 1; }
-      # Known red, it does not stop the run: T256's overlay feature, which MultiCore's job skipped since vc20 has an app of its own. Its S5 shows the still of a
-      # standing layer core black, before T335 too (issue Jondalar/TRX64U-MultiCore#459). It runs, and its result is in the log and the summary only: the step
-      # ends with 0, so a green run carries no error annotation for it.
-      - name: 12 Emulator tests, known red (tests/ui/run.sh - the overlay feature, issue Jondalar/TRX64U-MultiCore#459)
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          set -eu
-          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/overlay_vc20.feature || rc=$?
-          [ "$rc" -eq 0 ] && msg="passed: close issue #459's emulator part" || msg="red (exit $rc), known: issue Jondalar/TRX64U-MultiCore#459"
-          echo "### overlay_vc20.feature: $msg" >> "$GITHUB_STEP_SUMMARY"; echo "overlay_vc20.feature: $msg"
       - name: Emulator output
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

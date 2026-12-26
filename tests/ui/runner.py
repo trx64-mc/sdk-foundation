@@ -141,6 +141,9 @@ def main(argv):
     print("\n%d passed, %d failed, %d errors (%.0f s)" % (total["pass"], total["fail"], total["error"], secs))
     if skipped:
         print("SKIPPED out loud: %d feature(s) of cores with an app of their own, no image given: %s" % (len(skipped), " ".join(skipped)))
+    if not sum(total.values()):
+        print("NOTHING RAN: no scenario of the given features was run, that is no pass")
+        return 1
     return 1 if total["fail"] or total["error"] else 0
 
 
