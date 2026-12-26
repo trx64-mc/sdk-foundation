@@ -85,6 +85,7 @@ public:
     FRESULT read(void *buffer, uint32_t len, uint32_t *transferred);
     FRESULT write(const void *buffer, uint32_t len, uint32_t *transferred);
     FRESULT seek(uint64_t p) { pos = p; return FR_OK; }
+    FRESULT truncate(void) { return pos >= size ? FR_OK : FR_NOT_ENABLED; }       // T367: a share has no call that shortens a file (an upload continues at the end of it, not before)
     uint64_t get_size(void) { return size; }
 };
 

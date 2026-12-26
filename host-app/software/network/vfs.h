@@ -84,6 +84,9 @@ EXTERNC int vfs_close(vfs_file_t *file);       // T352 F4: 0, or -1 when the clo
 EXTERNC int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file);
 EXTERNC int  vfs_write(const void *buffer, int chunks, int chunk_len, vfs_file_t *file);
 EXTERNC int  vfs_eof(vfs_file_t *file);
+EXTERNC int  vfs_seek(vfs_file_t *file, uint64_t pos);     // 0, or -1
+EXTERNC int  vfs_sync(vfs_file_t *file);                   // 0, or -1 when what was written did not reach the medium
+EXTERNC int  vfs_truncate(vfs_file_t *file);               // cuts the file at the current position; 0, or -1
 
 EXTERNC vfs_dir_t *vfs_opendir(vfs_t *fs, const char *name, into_mode_t into_mode);
 EXTERNC void vfs_closedir(vfs_dir_t *dir);

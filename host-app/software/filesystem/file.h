@@ -46,6 +46,7 @@ public:
     virtual FRESULT read(void *buffer, uint32_t len, uint32_t *transferred) { return FR_NO_FILESYSTEM; }
     virtual FRESULT write(const void *buffer, uint32_t len, uint32_t *transferred) { return FR_NO_FILESYSTEM; }
     virtual FRESULT seek(uint64_t pos) { return FR_NO_FILESYSTEM; }
+    virtual FRESULT truncate(void) { return FR_NO_FILESYSTEM; }   // cuts the file at the current position
     virtual uint32_t get_inode() { return 0; }
     virtual uint64_t get_size(void) { return 0; }
     // The same as seek and get_size, under the names the Amiga application (T102) uses.

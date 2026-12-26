@@ -55,7 +55,7 @@ int dbg_printf(const char *fmt, ...);
 #define msg150stor "150 Opening BINARY mode data connection for %s."
 #define msg200 "200 Command okay."
 #define msg202 "202 Command not implemented, superfluous at this site."
-#define msg211 "211-Features:\r\n MLST size*;type*;modify*\r\n MLSD\r\n211 End"
+#define msg211 "211-Features:\r\n MLST size*;type*;modify*\r\n MLSD\r\n REST STREAM\r\n SIZE\r\n211 End"
 #define msg212 "212 Directory status."
 #define msg214 "214 %s."
 /*
@@ -99,6 +99,7 @@ int dbg_printf(const char *fmt, ...);
 #define msg331 "331 User name okay, need password."
 #define msg332 "332 Need account for login."
 #define msg350 "350 Requested file action pending further information."
+#define msg350rest "350 Restarting at %s. Send STORE or RETRIEVE."
 #define msg421 "421 Service not available, closing control connection."
 /*
  This may be a reply to any command if the service knows it
@@ -136,6 +137,8 @@ int dbg_printf(const char *fmt, ...);
  dataset).
  */
 #define msg553 "553 Requested action not taken."
+#define msg554size "554 REST %s: the file has %s bytes."
+#define msg554none "554 REST %s: there is no such file to continue."
 /*
  File name not allowed.
  */
@@ -359,6 +362,8 @@ FTPDaemonThread::FTPDaemonThread(int socket, uint32_t addr, uint16_t port) :
     passive = 0;
     connection = 0;
     renamefrom = 0;
+    rest_pos = 0;
+    rest_now = 0;
     func = 0;
     container_mode = e_vfs_files_only;
     uint32_t fattime = rtc.get_fat_time();
@@ -683,6 +688,11 @@ void FTPDaemonThread::cmd_retr(const char *arg)
         send_msg(msg550);
         return;
     }
+    if (rest_now > st.st_size) {
+        char restbuf[21], sizebuf[21];
+        send_msg(msg554size, u64_dec(rest_now, restbuf), u64_dec(st.st_size, sizebuf));
+        return;
+    }
     vfs_file = vfs_open(vfs, arg, "rb");
     if (!vfs_file) {
         send_msg(msg550);
@@ -695,8 +705,14 @@ void FTPDaemonThread::cmd_retr(const char *arg)
         return;
     }
 
+    if (rest_now && vfs_seek(vfs_file, rest_now) != 0) {
+        send_msg(msg550);
+        vfs_close(vfs_file);
+        return;
+    }
+
     char szbuf[21];
-    send_msg(msg150recv, arg, u64_dec(st.st_size, szbuf));
+    send_msg(msg150recv, arg, u64_dec(st.st_size - rest_now, szbuf));
 
     FTPTransferResult result = connection->sendfile(vfs_file);
     destroy_connection();
@@ -704,8 +720,31 @@ void FTPDaemonThread::cmd_retr(const char *arg)
     send_msg(transfer_result_message(result));
 }
 
-void FTPDaemonThread::cmd_stor(const char *arg)
+// STOR continues at the position REST named (the file keeps its first rest_now bytes, whatever followed is cut off); APPE continues at the end of the
+// file, or starts it when there is none.
+void FTPDaemonThread::upload(const char *arg, bool append)
 {
+    uint64_t start = rest_now;
+
+    if (append && start) {
+        send_msg(msg503);
+        return;
+    }
+    if (append || start) {
+        vfs_stat_t st;
+        bool there = (vfs_stat(vfs, arg, &st) == 0) && VFS_ISREG(st.st_mode);
+        char restbuf[21], sizebuf[21];
+        if (append) {
+            start = there ? st.st_size : 0;
+        } else if (!there) {
+            send_msg(msg554none, u64_dec(start, restbuf));
+            return;
+        } else if (start > st.st_size) {
+            send_msg(msg554size, u64_dec(start, restbuf), u64_dec(st.st_size, sizebuf));
+            return;
+        }
+    }
+
     if (!connection) {
         send_msg(msg425);
         return;
@@ -713,10 +752,43 @@ void FTPDaemonThread::cmd_stor(const char *arg)
 
     send_msg(msg150stor, arg);
 
-    FTPTransferResult result = connection->receivefile(vfs, arg);
+    FTPTransferResult result = connection->receivefile(vfs, arg, start);
     destroy_connection();
 
     send_msg(transfer_result_message(result));
+}
+
+void FTPDaemonThread::cmd_stor(const char *arg)
+{
+    upload(arg, false);
+}
+
+void FTPDaemonThread::cmd_appe(const char *arg)
+{
+    upload(arg, true);
+}
+
+// Only digits, and a number that fits 64 bits. It holds for the next command only (dispatch_command).
+void FTPDaemonThread::cmd_rest(const char *arg)
+{
+    uint64_t pos = 0;
+    int digits = 0;
+
+    for (; arg[digits] >= '0' && arg[digits] <= '9'; digits++) {
+        uint64_t digit = arg[digits] - '0';
+        if (pos > (~(uint64_t)0 - digit) / 10) {
+            send_msg(msg501);
+            return;
+        }
+        pos = pos * 10 + digit;
+    }
+    if (digits == 0 || arg[digits] != '\0') {
+        send_msg(msg501);
+        return;
+    }
+    rest_pos = pos;
+    char restbuf[21];
+    send_msg(msg350rest, u64_dec(pos, restbuf));
 }
 
 void FTPDaemonThread::cmd_noop(const char *arg)
@@ -955,6 +1027,8 @@ struct ftpd_command ftpd_commands[] = {
         "MLST", &FTPDaemonThread::cmd_mlst,
         "MLSD", &FTPDaemonThread::cmd_mlsd,
         "FEAT", &FTPDaemonThread::cmd_feat,
+        "REST", &FTPDaemonThread::cmd_rest,
+        "APPE", &FTPDaemonThread::cmd_appe,
         NULL };
 
 void FTPDaemonThread::dispatch_command(char *text, int length)
@@ -979,6 +1053,9 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
 	++ftpd_cmd_index;
     }
 
+    rest_now = rest_pos;        // REST holds for the command that follows it, and for no other
+    rest_pos = 0;
+
     if(authenticated != 'y' && ftpd_cmd_index > ftpd_last_unauthenticated_command_index) {
         send_msg(msg530);
 	return;
@@ -988,6 +1065,11 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
         pt[0] = 0;
     else
         pt = &text[strlen(cmd) + 1];
+
+    // the commands a client sends between REST and the transfer to set the data connection up do not cancel it
+    if (ftpd_cmd->func == &FTPDaemonThread::cmd_pasv || ftpd_cmd->func == &FTPDaemonThread::cmd_port || ftpd_cmd->func == &FTPDaemonThread::cmd_type) {
+        rest_pos = rest_now;
+    }
 
     if (ftpd_cmd->func) {
         // this->*ftpd_cmd->func(pt);
@@ -1210,7 +1292,21 @@ FTPTransferResult FTPDataConnection::sendfile(vfs_file_t *file)
     return result;
 }
 
-FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
+// start 0: the file is made new. Else it keeps its first start bytes (the caller saw that it has that many), and what followed is cut off.
+static vfs_file_t *open_upload(vfs_t *vfs, const char *path, uint64_t start)
+{
+    if (start == 0) {
+        return vfs_open(vfs, path, "wb");
+    }
+    vfs_file_t *file = vfs_open(vfs, path, "ab");
+    if (file && ((vfs_seek(file, start) != 0) || (vfs_truncate(file) != 0))) {
+        vfs_close(file);
+        return NULL;
+    }
+    return file;
+}
+
+FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path, uint64_t start)
 {
     FTPTransferResult result = FTP_TRANSFER_OK;
     vfs_file_t *file = NULL;
@@ -1224,7 +1320,7 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
         n = recv(actual_socket, buffer, FTPD_DATA_BUFFER_SIZE, 0);
         if (n > 0) {
             if (!file) {
-                file = vfs_open(vfs, path, "wb");
+                file = open_upload(vfs, path, start);
                 if (!file) {
                     result = FTP_TRANSFER_STORAGE_ERROR;
                     break;
@@ -1242,8 +1338,19 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
         }
     } while (n > 0);
 
-    if (file && vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
-        result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
+    if (!file && result == FTP_TRANSFER_OK) {      // an upload of no bytes still makes (or cuts) the file
+        file = open_upload(vfs, path, start);
+        if (!file) {
+            result = FTP_TRANSFER_STORAGE_ERROR;
+        }
+    }
+    if (file) {
+        if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
+            result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
+        }
+        if (vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
+            result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
+        }
     }
     return result;
 }

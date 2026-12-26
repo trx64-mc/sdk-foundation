@@ -57,12 +57,12 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filesystem/diskio.h` | `software/filesystem/diskio.h` | d7c08ef6b372 |
 | `software/filesystem/embedded_fs.h` | `software/filesystem/embedded_fs.h` | a7fc1ee007de |
 | `software/filesystem/file.cc` | `software/filesystem/file.cc` | ec7ab667929a |
-| `software/filesystem/file.h` | `software/filesystem/file.h` | 033dfa72c697 |
+| `software/filesystem/file.h` | `software/filesystem/file.h` | 3b1e2b4af47a |
 | `software/filesystem/file_info.h` | `software/filesystem/file_info.h` | 1f6b839a7c26 |
 | `software/filesystem/file_system.cc` | `software/filesystem/file_system.cc` | c5bfb552ce1e |
 | `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 80d59a78b88d (MODIFIED: T352 D2: is_remote(), acquire(), release(): a file system whose calls wait for a server (a network drive)) |
-| `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | a284e2b7131f |
-| `software/filesystem/filesystem_fat.h` | `software/filesystem/filesystem_fat.h` | de6afba0163b |
+| `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | 8a2bfc953a13 |
+| `software/filesystem/filesystem_fat.h` | `software/filesystem/filesystem_fat.h` | 37a470500220 |
 | `software/filesystem/filesystem_root.cc` | `software/filesystem/filesystem_root.cc` | 498f2fd1efa2 |
 | `software/filesystem/filesystem_root.h` | `software/filesystem/filesystem_root.h` | 1f230d76fe8b |
 | `software/filesystem/fs_errors_flags.h` | `software/filesystem/fs_errors_flags.h` | 9a6fc114b166 |
@@ -172,8 +172,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/config/arch/sys_arch.h` | `software/network/config/arch/sys_arch.h` | 327f6b96b573 |
 | `software/network/config/lwipopts.h` | `software/network/config/lwipopts.h` | ecab05ea065a (MODIFIED: T352 step 2: TCP_WND 10 x TCP_MSS (14,600 bytes, was 7,300) for the network drives) |
 | `software/network/ftp_format.h` | `software/network/ftp_format.h` | c69933484e35 |
-| `software/network/ftpd.cc` | `software/network/ftpd.cc` | e541dc8b3603 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226) |
-| `software/network/ftpd.h` | `software/network/ftpd.h` | 5ed3de96dc61 |
+| `software/network/ftpd.cc` | `software/network/ftpd.cc` | cc78e06fab38 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226) |
+| `software/network/ftpd.h` | `software/network/ftpd.h` | 30b08d38ca4e |
 | `software/network/network_config.cc` | `software/network/network_config.cc` | e1ac25766119 |
 | `software/network/network_config.h` | `software/network/network_config.h` | 8c2d99f46d15 |
 | `software/network/sntp_time.cc` | `software/network/sntp_time.cc` | bb15d6d597f4 |
@@ -181,8 +181,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/socket_keepalive.h` | `software/network/socket_keepalive.h` | 6a1351c65063 |
 | `software/network/sys_arch.c` | `software/network/sys_arch.c` | 76ca23d6cc0d |
 | `software/network/time.c` | `software/network/time.c` | 00e776023a27 |
-| `software/network/vfs.cc` | `software/network/vfs.cc` | 78710bc4eff6 (MODIFIED: T352 F4: vfs_close returns the result of the close) |
-| `software/network/vfs.h` | `software/network/vfs.h` | 924be1911af9 (MODIFIED: T352 F4: declares vfs_close with a result) |
+| `software/network/vfs.cc` | `software/network/vfs.cc` | 9eeadeefd0e2 (MODIFIED: T352 F4: vfs_close returns the result of the close) |
+| `software/network/vfs.h` | `software/network/vfs.h` | bd3709155e0b (MODIFIED: T352 F4: declares vfs_close with a result) |
 | `software/portable/riscv/crt0.S` | `software/portable/riscv/crt0.S` | 8d3d6b4d3c81 |
 | `software/portable/riscv/do_ctors.c` | `software/portable/riscv/do_ctors.c` | f65a08860875 |
 | `software/portable/riscv/endianness.h` | `software/portable/riscv/endianness.h` | 98a029effd53 |

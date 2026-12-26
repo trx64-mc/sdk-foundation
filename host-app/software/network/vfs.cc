@@ -40,6 +40,8 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
     uint8_t bfl = FA_READ;
     if(flags[0] == 'w')
         bfl = FA_WRITE | FA_CREATE_ALWAYS;
+    else if(flags[0] == 'a')
+        bfl = FA_WRITE | FA_OPEN_ALWAYS;        // created when missing, what is there stays; the position is 0
         
     File *file = 0;
     FRESULT fres = FileManager :: getFileManager() -> fopen(path, (char *)name, bfl, &file);
@@ -101,6 +103,24 @@ int  vfs_eof(vfs_file_t *file)
     dbg_printf("(EOF");
     dbg_printf("%d)", file->eof);
     return file->eof;
+}
+
+int  vfs_seek(vfs_file_t *file, uint64_t pos)
+{
+    if (((File *)file->file)->seek(pos) != FR_OK)
+        return -1;
+    file->eof = 0;
+    return 0;
+}
+
+int  vfs_sync(vfs_file_t *file)
+{
+    return (((File *)file->file)->sync() == FR_OK) ? 0 : -1;
+}
+
+int  vfs_truncate(vfs_file_t *file)
+{
+    return (((File *)file->file)->truncate() == FR_OK) ? 0 : -1;
 }
 
 vfs_dir_t *vfs_opendir(vfs_t *fs, const char *name, into_mode_t into_mode)

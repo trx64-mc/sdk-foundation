@@ -76,6 +76,7 @@ public:
     FRESULT read(void *buffer, uint32_t len, uint32_t *transferred);
     FRESULT write(const void *buffer, uint32_t len, uint32_t *transferred);
     FRESULT seek(uint64_t pos);
+    FRESULT truncate(void);
     uint64_t get_size(void);
     uint32_t get_inode(void);
 };

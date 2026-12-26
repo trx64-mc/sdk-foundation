@@ -42,3 +42,4 @@ Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_t
 and software/io/network/network_interface.{cc,h} (T328 S13, dhcp_start_if_stopped: turning DHCP back on starts the stopped client again).
 Also: update_trx.cc, the new software/application/update_u2p/trx_medium_serial.cc and target/u64ii/riscv/update_trx/Makefile (T358 D13, the updater follows the settings pointer when it marks the update occasion; the Makefile compiles
 coreapp/src/fm_setio.cc and mediasniff.cc from the repository, COREAPP_SRC).
+Also: software/network/{ftpd.cc,ftpd.h,vfs.cc,vfs.h} and software/filesystem/{file.h,filesystem_fat.cc,filesystem_fat.h} (T367, the FTP server resumes an interrupted transfer: REST, APPE; File::truncate).

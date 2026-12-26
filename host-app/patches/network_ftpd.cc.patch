@@ -1,13 +1,13 @@
 --- a/ftpd.cc
 +++ b/ftpd.cc
-@@ -1242,8 +1242,8 @@
+@@ -1343,7 +1343,9 @@
+         if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
+             result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
          }
-     } while (n > 0);
- 
--    if (file) {
 -        vfs_close(file);
-+    if (file && vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
-+        result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
++        if (vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
++            result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
++        }
      }
      return result;
  }
