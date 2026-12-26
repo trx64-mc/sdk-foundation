@@ -556,6 +556,21 @@ static void s8_sets(const Prof &p)
     // change every slot
     for (size_t i = 0; i < p.cases.size(); i++) CHECK_EQ(p.cases[i].mount(a, p.cases[i].b, msg, sizeof(msg)), 0);
     int releases = g_releases;
+    {   // T366 D4: under a host that starts the core again, the config's name goes there and nothing of this run changes: no slot, no reset
+        static std::string asked;
+        asked.clear();
+        a.c.restart_core = [](CoreCtx *, const char *config, char *, int) { asked = config; return 0; };
+        const std::string before = a.spec(0);
+        CHECK_EQ(a.op("config.load", &nm, 1, msg, sizeof(msg)), OPE_OK);
+        CHECK_STR(asked.c_str(), "Set One");
+        CHECK_STR(a.spec(0).c_str(), before.c_str());
+        CHECK_EQ(g_releases, releases);
+        OpIn none = in_str("name", "No such");
+        asked.clear();
+        CHECK_EQ(a.op("config.load", &none, 1, msg, sizeof(msg)), OPE_FAILED);          // a config that is not there restarts nothing
+        CHECK(asked.empty());
+        a.c.restart_core = 0;
+    }
     CHECK_EQ(a.op("config.load", &nm, 1, msg, sizeof(msg)), OPE_OK);
     for (size_t i = 0; i < p.cases.size(); i++) {
         std::string want = i < nset ? p.cases[i].pre + p.cases[i].a : std::string("(empty)");

@@ -251,5 +251,27 @@ int main()
         n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "", false, true);
         CHECK(startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe));                                       // no joymenu pointer: the line is skipped
     }
+    {   // T366 D4: a core asks to be started again with a config
+        static uint32_t page[1024];
+        char cor[HANDOVER_PATH_MAX], name[48], cfg[48], t[STARTFILE_MAX];
+        bool safe, jm, rs = false;
+        handover_restart_request(page, "/SD/cores/amiga1200.cor", "Amiga 1200", "amiga1200", "AmigaVision");
+        CHECK(!handover_menu_take(page));                                                                            // the menu's reader does not take it for its own
+        handover_restart_request(page, "/SD/cores/amiga1200.cor", "Amiga 1200", "amiga1200", "AmigaVision");
+        CHECK(handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)));
+        CHECK_STR(cor, "/SD/cores/amiga1200.cor");
+        CHECK_STR(name, "Amiga 1200");
+        CHECK_STR(cfg, "AmigaVision");
+        CHECK(!handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)));                    // once
+        handover_menu_request(page);
+        CHECK(!handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)) && handover_menu_take(page));     // the menu's request stays the menu's
+        handover_restart_request(page, "/SD/cores/x.cor", "X", "x", "");
+        ((Handover *)page)->path[3] ^= 1;
+        CHECK(!handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)));                    // a damaged page starts nothing
+        int n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "a", false, true, true);
+        CHECK(n > 0 && startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe, &jm, &rs) && jm && rs);
+        n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "a", false, true);
+        CHECK(n > 0 && startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe, &jm, &rs) && !rs);              // an older host says nothing
+    }
     DONE("test_handover");
 }

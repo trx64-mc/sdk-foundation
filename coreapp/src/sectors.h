@@ -33,6 +33,10 @@ SecState &sec_all(void);
 struct FolderHdApi;
 // The folder disk library gives the engine its table (folderhd_exports.cc, the library's bind entry). Without one, mounting a folder is refused with a reason (T239.3 P3-1).
 void sec_set_folderhd(const FolderHdApi *api);
+// A disk with a Rigid Disk Block can say in its rdb_Flags that no disk comes after it (RDBFF_LAST, RDBFF_LASTTID): the machine then stops looking and never finds the units behind it. With this on, the
+// machine reads that block of a unit with a mounted unit behind it with the two flags off and the checksum right; the image is not changed. Off until a core asks for it.
+#define SEC_RDB_CHAIN 1
+void sec_set_rdb_chain(bool on);
 int sec_mount(CoreCtx *c, int u, const char *path, char *msg, int msglen);
 // T128: a folder as a hard disk. `spec` is what the menu hands over: "<folder>/<size in GB>" (the size is the last path component, empty: the default).
 int sec_mount_folder(CoreCtx *c, int u, const char *spec, char *msg, int msglen);

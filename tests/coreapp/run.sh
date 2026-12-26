@@ -557,6 +557,8 @@ run power test_power.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descr
 run tokenfile test_tokenfile.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T312: a file action with `job = true` runs as the menu's job (S1: Loading <file>, the percentage, the bar, <- cancels, closes when the load is in; S2 the slot's mount; S4 cancel; S5 without job)
 run loadjob test_loadjob.cc libfiles.cc desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
+# SDK 0.8.2: "Create folder here" in a folder row's picker, win_mount_ro (a core's own disk, read only and not stored), sec_set_rdb_chain (a hard disk's "no disk after this one")
+run folderrow test_folderrow.cc libfiles.cc desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T268 B1: the body path of the request reader - raw, chunked and multipart bodies split at every byte, the caps, a failed write, no plan as before
 run httpbody test_httpbody.cc httpreq.cc
 # T268 B3: machine:input. input_api.h's own host tests (vendor/gideon/software/api/tests, built as the fork's Makefile builds them, with the RTOS stubs of

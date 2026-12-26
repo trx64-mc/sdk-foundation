@@ -219,6 +219,37 @@ bool handover_menu_take(void *page)
     return hit;
 }
 
+void handover_restart_request(void *page, const char *cor_path, const char *core_name, const char *core_id, const char *config)
+{
+    Handover *h = (Handover *)page;
+    handover_fill(h, cor_path, core_name, "", 0, 0, core_id);
+    handover_set_config(h, config);
+    __asm__ volatile ("" ::: "memory");
+    volatile uint32_t *m = (volatile uint32_t *)((uint8_t *)page + HANDOVER_MENU_OFFSET);
+    m[0] = HANDOVER_START_MAGIC;
+    m[1] = ~HANDOVER_START_MAGIC;
+    (void)m[1];                                       // the stores are done before the caller goes on (DDR2 posts writes)
+}
+
+bool handover_restart_take(void *page, char *cor, int corlen, char *name, int namelen, char *config, int cfglen)
+{
+    volatile uint32_t *m = (volatile uint32_t *)((uint8_t *)page + HANDOVER_MENU_OFFSET);
+    if (m[0] != HANDOVER_START_MAGIC || m[1] != ~HANDOVER_START_MAGIC) {
+        return false;                                 // the menu's marker stays for handover_menu_take
+    }
+    m[0] = 0;
+    m[1] = 0;
+    (void)m[1];
+    const Handover *h = (const Handover *)page;
+    if (!handover_valid(h) || !h->path[0] || (int)strlen(h->path) >= corlen) {
+        return false;
+    }
+    snprintf(cor, corlen, "%s", h->path);
+    snprintf(name, namelen, "%s", h->core_name);
+    snprintf(config, cfglen, "%s", handover_config(h));
+    return true;
+}
+
 bool startfile_path(const char *cor_path, char *out, int outlen)
 {
     if (!cor_path || cor_path[0] != '/') {
@@ -237,17 +268,20 @@ bool startfile_path(const char *cor_path, char *out, int outlen)
     return true;
 }
 
-int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu)
+int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu, bool restart)
 {
     if (!cor_path || !cor_path[0] || strlen(cor_path) >= HANDOVER_PATH_MAX || (config && strlen(config) > HANDOVER_CONFIG_MAX)) {
         return 0;
     }
-    int n = snprintf(out, outlen, "TRXSTART1\ncor=%s\nconfig=%s\nsafe=%d\njoymenu=%d\n", cor_path, config ? config : "", safe ? 1 : 0, joymenu ? 1 : 0);
+    int n = snprintf(out, outlen, "TRXSTART1\ncor=%s\nconfig=%s\nsafe=%d\njoymenu=%d\n%s", cor_path, config ? config : "", safe ? 1 : 0, joymenu ? 1 : 0, restart ? "restart=1\n" : "");
     return n > 0 && n < outlen ? n : 0;
 }
 
-bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu)
+bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu, bool *restart)
 {
+    if (restart) {
+        *restart = false;
+    }
     if (joymenu) {
         *joymenu = false;
     }
@@ -283,6 +317,8 @@ bool startfile_parse(const char *text, int len, char *cor, int corlen, char *con
             *safe = true;
         } else if (l == 9 && !memcmp(ln, "joymenu=1", 9) && joymenu) {
             *joymenu = true;
+        } else if (l == 9 && !memcmp(ln, "restart=1", 9) && restart) {
+            *restart = true;
         }
         i = j + 1;
     }

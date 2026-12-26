@@ -68,6 +68,16 @@ extern "C" bool rtc_time_valid(void);
 #include <stdio.h>
 #include <string.h>
 
+// T366 D4: ctx.restart_core. What is pending goes to its media as on the way back to the host; no crash is counted for the libraries.
+static int restart_core(CoreCtx *c, const char *config, char *msg, int msglen)
+{
+    if (media_writeback(c, WB_WHY_CORE, msg, msglen)) {
+        return 1;
+    }
+    lib_board_left();
+    return hw_restart_core(c->cor_path, c->desc->cor_name, c->desc->core_id, config, msg, msglen) ? 0 : 1;
+}
+
 static uint32_t rom_names_gen;                      // rx_generation() the ROM names were collected at (T311)
 static void collect_rom_names(void);
 
@@ -684,7 +694,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     hostwifi_load(ctx.fs);                              // T184 D3: the WiFi settings are the host's (F8); read once, never written
     start_paths(&ctx, h, board);
     char file_config[HANDOVER_CONFIG_MAX + 2] = "";     // T223 D4: a large core's choice comes in a file beside the page
-    bool file_safe = false, file_joymenu = false;
+    bool file_safe = false, file_joymenu = false, file_restart = false;
     {                                                   // T148 D1, D5, D13: the core's own folder, made at the first start (after its medium is up); an old .cfg beside the .cor moves in
         class BoardMediumEnv : public MediumEnv {
         public:
@@ -702,7 +712,8 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             lib_board_wait_stick(&ctx);
         }
     }
-    start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe, &file_joymenu);    // after start_core_folder: it waits for the core's medium, the file lives on it
+    start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe, &file_joymenu, &file_restart);    // after start_core_folder: it waits for the core's medium, the file lives on it
+    ctx.restart_core = file_restart && ctx.cor_path[0] ? restart_core : 0;            // T366 D4: a host that knows the request started this core
     start_migrate_cfg(&ctx, board);
     // T294 D8: the boot menu's fallback start ("Boot safe graphics mode", the safe flag of the page or the start file): the host's defaults and no medium, no config
     const bool fallback = file_safe || (h && handover_valid(h) && handover_safe(h));

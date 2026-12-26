@@ -336,6 +336,21 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.8.2 (base API 4.6)
+
+Four additions; the public headers of the libraries and the base API are the same, a core of 0.8.1 builds and runs as it is.
+
+- **"Load config..." starts the core completely new**, bitstream, application and ROMs, with the config's settings and media, as a start from the host's menu. It needs a MultiCore host
+  that knows the request (0.4.0); under an older host, and for a core started with a patch, it changes the media and resets, as before. A core has nothing to do for it. `config.load`
+  over REST does the same: the core writes its media back, leaves, and the answer does not come.
+- The picker of a folder setting (`folder = true`) has a third row, "Create folder here": RETURN asks for a name, makes the folder in the folder shown and opens it, so that
+  "[ use this folder ]" takes it. A core has nothing to do for it; a test that counts the picker's rows finds one more.
+- `winslot.h`: `win_mount_ro(c, n, path, msg, msglen)` mounts a disk image of the core itself (a driver disk beside its `.cor`). The file is opened read only: what the machine writes to the
+  disk is gone at the eject, and "Persist medium mounts" stores an empty drive. The macro `WIN_MOUNT_RO` says that the function is there.
+- `sectors.h`: `sec_set_rdb_chain(true)` lets a machine with Rigid Disk Blocks see the units behind a disk whose `rdb_Flags` say that it is the last one. The block is read with
+  `RDBFF_LAST` and `RDBFF_LASTTID` off and a right checksum, only while a unit behind it is mounted; the image stays as it is. The macro `SEC_RDB_CHAIN` says that it is there. The machine reads
+  the block at its reset, so a disk mounted later is found after the next one.
+
 ## What is new in 0.8.1 (base API 4.6)
 
 The tests of a core run again without a change: the test harness of 0.8.0 no longer gave them the headers and the name `HOSTSHARE_CFG_PATH` that came with `engines.h`, `descrec.h` and

@@ -62,6 +62,14 @@ uint32_t handover_sum(const Handover *h);
 void handover_menu_request(void *page);      // page = HANDOVER_ADDR (or a test buffer of 4096 bytes)
 bool handover_menu_take(void *page);         // true when the marker was there; clears it either way
 
+// T366 D4: the "start this core again" request in the same two words. A core application fills the page with its own .cor and a config (handover_fill,
+// handover_set_config) and writes this marker instead of the menu's just before its IPROG to the host; the host takes it at the start of its decision and starts that
+// .cor with that config, as a start from its menu. Only for a host that says it knows the request (the start file's "restart=1"): an older one would read no marker at
+// all and start its default.
+#define HANDOVER_START_MAGIC 0x54525453u     // "STRT", little endian
+void handover_restart_request(void *page, const char *cor_path, const char *core_name, const char *core_id, const char *config);
+bool handover_restart_take(void *page, char *cor, int corlen, char *name, int namelen, char *config, int cfglen);   // true when a request with a valid page was there; clears the marker
+
 // Fills *h completely (the page is wiped first); strings are cut to their fields, never left unterminated.
 void handover_fill(Handover *h, const char *path, const char *core_name, const char *core_version, uint32_t host_key,
                    uint32_t video = 0, const char *core_id = 0);
@@ -97,13 +105,13 @@ static inline bool joymenu_keyboard_only(bool f8_on, bool test_allows) { return 
 
 // T223 D4: a large core is started as full firmware and the hand-over page may not survive its bitstream change, so the host also writes a small text file on the
 // medium of the .cor ("<medium>/trx64-start.txt", the SD card for the usual place) just before the jump. It carries the .cor path, the config and the safe flag; the core application
-// reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1", and (T287) "joymenu=0|1" - a reader that does not know a line skips it.
+// reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1", and (T287) "joymenu=0|1", and (T366) "restart=1" from a host that takes handover_restart_request - a reader that does not know a line skips it.
 #define STARTFILE_NAME "trx64-start.txt"
 #define STARTFILE_MAX  (HANDOVER_PATH_MAX + 96)
 bool startfile_path(const char *cor_path, char *out, int outlen);                 // "/SD/cores/x.cor" or "/SD/MultiCore/cores/x.cor" -> "/SD/trx64-start.txt" (the root of the medium); false for a path with no medium
-int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu = false);   // the text; its length, 0 when it does not fit
+int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu = false, bool restart = false);   // the text; its length, 0 when it does not fit
 // False for text that is not this file (other first line, no cor=, a config over HANDOVER_CONFIG_MAX characters).
-bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu = 0);
+bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu = 0, bool *restart = 0);
 
 // True when magic, version and sum agree and the path is terminated. DDR2 holds noise after a power-up and the previous
 // core's block after a JTAG start: this tells noise from a block, not a fresh block from a stale one.

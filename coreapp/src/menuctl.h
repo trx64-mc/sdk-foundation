@@ -527,7 +527,11 @@ private:
     const Task *pick_task_;
     int pick_set_;                                                 // >= 0: the selector chooses the file of this setting (pick_task_ is null)
     bool pick_folder_;                                             // T266: with pick_set_ >= 0, the setting is a folder (kind 4): folders only, "[ use this folder ]" and "No folder" on top
-    int pick_head() const { return pick_set_ >= 0 && pick_folder_ ? 2 : 1; }   // the rows before the list: the choice(s) on top
+    int pick_head() const { return pick_set_ >= 0 && pick_folder_ ? 3 : 1; }   // the rows above the list: "[ use this folder ]", "No folder" and "Create folder here", or one
+    bool pick_new_ = false;                                         // the name of the picker's new folder is being typed (entry_ is up, the picker behind it)
+    bool pick_can_create() const;
+    void begin_pick_new();
+    void pick_new_done(char *name);
     char pick_path_[200];
     FsEntry *pick_list_;                                           // the folder browser's entries: from the heap while it is open (listgrow.h)
     int pick_cap_;

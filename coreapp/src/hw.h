@@ -30,6 +30,7 @@ void hw_rocker_init(void);
 // app's boot menu comes back. Does not return on success; false and a reason when the bitstream has no ICAP loader. The sequence
 // is the standard 7-series one (UG470); the IPROG return is an open item of T79 and has not run on a board.
 bool hw_return_to_host(char *msg, int n);
+bool hw_restart_core(const char *cor_path, const char *core_name, const char *core_id, const char *config, char *msg, int n);   // T366 D4: the same way, with the request to start this core again with a config
 
 // The rocker's link to the ESP32 stands still (its UART driver and interrupt are off): before the application is left for other firmware.
 void hw_rocker_quiesce(void);

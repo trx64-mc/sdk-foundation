@@ -1030,6 +1030,11 @@ static int config_begin(CoreCtx *c, const char *name, char *msg, int msglen, boo
     if (media_writeback(c, WB_WHY_RESET, msg, msglen)) {
         return 1;
     }
+    // T366 D4 (Alex, 2026-12-26: "Load config starts the core completely new"): the core starts again with the config, as the host's menu starts it: nothing of this run stays. No
+    // slot has been touched yet; the media are written back (above).
+    if (c->restart_core) {
+        return c->restart_core(c, name, msg, msglen);
+    }
     snprintf(s_cl.name, sizeof(s_cl.name), "%s", name);
     snprintf(s_cl.path, sizeof(s_cl.path), "%s", path);
     s_cl.abandon = false;                                     // second review 7: a flag config_load_abandon left for an earlier load (set without the lock, after that load ended) would drop this one
