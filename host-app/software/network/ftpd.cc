@@ -27,6 +27,14 @@ static int num_threads = 0;
 // Cap on concurrent FTP sessions so abandoned connections cannot exhaust the
 // shared lwIP netconn pool (which would also take REST/Telnet down).
 #define FTPD_MAX_SESSIONS 4
+// An upload whose client sends nothing this long is over, looked at every FTPD_UPLOAD_POLL_MS; after FTPD_UPLOAD_YIELD_MS already when the same client came
+// back for the same file (FileClaim).
+#define FTPD_UPLOAD_IDLE_MS 5000
+#define FTPD_UPLOAD_YIELD_MS 1000
+#define FTPD_UPLOAD_POLL_MS 500
+// How long a session waits for the older upload of its own client: longer than FTPD_UPLOAD_IDLE_MS
+#define FTPD_CLAIM_WAIT_MS 7000
+#define FTPD_CLAIM_POLL_MS 100
 
 #ifdef FTPD_DEBUG
 int dbg_printf(const char *fmt, ...);
@@ -55,7 +63,7 @@ int dbg_printf(const char *fmt, ...);
 #define msg150stor "150 Opening BINARY mode data connection for %s."
 #define msg200 "200 Command okay."
 #define msg202 "202 Command not implemented, superfluous at this site."
-#define msg211 "211-Features:\r\n MLST size*;type*;modify*\r\n MLSD\r\n211 End"
+#define msg211 "211-Features:\r\n MLST size*;type*;modify*\r\n MLSD\r\n REST STREAM\r\n SIZE\r\n211 End"
 #define msg212 "212 Directory status."
 #define msg214 "214 %s."
 /*
@@ -99,6 +107,7 @@ int dbg_printf(const char *fmt, ...);
 #define msg331 "331 User name okay, need password."
 #define msg332 "332 Need account for login."
 #define msg350 "350 Requested file action pending further information."
+#define msg350rest "350 Restarting at %s. Send STORE or RETRIEVE."
 #define msg421 "421 Service not available, closing control connection."
 /*
  This may be a reply to any command if the service knows it
@@ -107,6 +116,7 @@ int dbg_printf(const char *fmt, ...);
 #define msg425 "425 Can't open data connection, use PORT or PASV first."
 #define msg426 "426 Connection closed; transfer aborted."
 #define msg450 "450 Requested file action not taken."
+#define msg450busy "450 The file is being written, try again later."
 /*
  File unavailable (e.g., file busy).
  */
@@ -136,6 +146,8 @@ int dbg_printf(const char *fmt, ...);
  dataset).
  */
 #define msg553 "553 Requested action not taken."
+#define msg554size "554 REST %s: the file has %s bytes."
+#define msg554none "554 REST %s: there is no such file to continue."
 /*
  File name not allowed.
  */
@@ -211,6 +223,95 @@ static int EndsWith(const char *str, const char *suffix)
         return 0;
     return strncmp(str + lenstr - lensuffix, suffix, lensuffix) == 0;
 }
+
+// One writer per file: FatFs runs without its file lock, so a second writer would free clusters the first one still writes, and a session whose client is
+// gone would write its last buffer over the data of the next. An upload, a delete and a rename claim their path (the case does not matter, as on FAT) for as
+// long as they run; whoever comes second is refused. A client that comes back after a broken connection finds its own old upload still open: it waits, and
+// asks that upload (wanted) to end as soon as nothing arrives there. An upload that still receives is not ended.
+class FileClaim
+{
+    static FileClaim *first;
+    FileClaim *next;
+    char *path;
+    const void *session;
+    uint32_t client;
+
+    static bool wait_free(const char *path, const void *session, uint32_t client, FileClaim *link)
+    {
+        uint32_t seen = 0;
+        for (int waited = 0; ; waited += FTPD_CLAIM_POLL_MS) {
+            bool wait = false;
+            portENTER_CRITICAL();
+            FileClaim *other = first;
+            while (other && ((other->session == session) || (strcasecmp(other->path, path) != 0))) {
+                other = other->next;
+            }
+            if (other) {
+                if (other->client == client) {
+                    if (waited <= FTPD_UPLOAD_YIELD_MS) {
+                        seen = other->blocks;       // what the old connection still held may come in until then
+                    }
+                    wait = (waited < FTPD_CLAIM_WAIT_MS) && (seen == other->blocks);
+                    other->wanted = wait;
+                }
+            } else if (link) {
+                link->next = first;
+                first = link;
+            }
+            portEXIT_CRITICAL();
+            if (!other) {
+                return true;
+            }
+            if (!wait) {
+                return false;
+            }
+            vTaskDelay(FTPD_CLAIM_POLL_MS / portTICK_PERIOD_MS);
+        }
+    }
+public:
+    volatile bool wanted;
+    volatile uint32_t blocks;       // counts what the upload received
+
+    FileClaim() : next(NULL), path(NULL), session(NULL), client(0), wanted(false), blocks(0) { }
+    ~FileClaim()
+    {
+        if (!path) {
+            return;
+        }
+        portENTER_CRITICAL();
+        for (FileClaim **p = &first; *p; p = &(*p)->next) {
+            if (*p == this) {
+                *p = next;
+                break;
+            }
+        }
+        portEXIT_CRITICAL();
+        free(path);
+    }
+
+    bool take(vfs_t *vfs, const char *name, const void *session, uint32_t client)
+    {
+        this->session = session;
+        this->client = client;
+        path = vfs_fullpath(vfs, name);
+        if (path && !wait_free(path, session, client, this)) {
+            free(path);
+            path = NULL;
+        }
+        return path && !vfs_open_elsewhere(vfs, name);      // T367: nor may anything else on this machine write it (a mounted disk image, the web page)
+    }
+
+    // Is nobody writing the file? Waits as take() does, and claims nothing.
+    static bool is_free(vfs_t *vfs, const char *name, const void *session, uint32_t client)
+    {
+        char *path = vfs_fullpath(vfs, name);
+        bool result = path && wait_free(path, session, client, NULL);
+        free(path);
+        return result;
+    }
+};
+FileClaim *FileClaim::first = NULL;
+
 FTPDaemon *ftpd = NULL; 
 
 FTPDaemon::FTPDaemon() : enabled(false)
@@ -359,6 +460,8 @@ FTPDaemonThread::FTPDaemonThread(int socket, uint32_t addr, uint16_t port) :
     passive = 0;
     connection = 0;
     renamefrom = 0;
+    rest_pos = 0;
+    rest_now = 0;
     func = 0;
     container_mode = e_vfs_files_only;
     uint32_t fattime = rtc.get_fat_time();
@@ -683,6 +786,11 @@ void FTPDaemonThread::cmd_retr(const char *arg)
         send_msg(msg550);
         return;
     }
+    if (rest_now > st.st_size) {
+        char restbuf[21], sizebuf[21];
+        send_msg(msg554size, u64_dec(rest_now, restbuf), u64_dec(st.st_size, sizebuf));
+        return;
+    }
     vfs_file = vfs_open(vfs, arg, "rb");
     if (!vfs_file) {
         send_msg(msg550);
@@ -695,8 +803,14 @@ void FTPDaemonThread::cmd_retr(const char *arg)
         return;
     }
 
+    if (rest_now && vfs_seek(vfs_file, rest_now) != 0) {
+        send_msg(msg550);
+        vfs_close(vfs_file);
+        return;
+    }
+
     char szbuf[21];
-    send_msg(msg150recv, arg, u64_dec(st.st_size, szbuf));
+    send_msg(msg150recv, arg, u64_dec(st.st_size - rest_now, szbuf));
 
     FTPTransferResult result = connection->sendfile(vfs_file);
     destroy_connection();
@@ -704,8 +818,60 @@ void FTPDaemonThread::cmd_retr(const char *arg)
     send_msg(transfer_result_message(result));
 }
 
-void FTPDaemonThread::cmd_stor(const char *arg)
+uint32_t FTPDaemonThread::client(void)
 {
+    uint32_t addr;
+    memcpy(&addr, your_ip, sizeof(addr));
+    return addr;
+}
+
+// Did the client close its control connection? The commands it sent already stay unread.
+bool FTPDaemonThread::control_gone(void)
+{
+    char c;
+    int n;
+    while (((n = recv(socket, &c, 1, MSG_PEEK)) > 0) && ((c == '\r') || (c == '\n'))) {
+        recv(socket, &c, 1, 0);     // the rest of the line end of the command that runs
+    }
+    return (n == 0) || ((n < 0) && (errno != EAGAIN) && (errno != EWOULDBLOCK));
+}
+
+// A function of its own (and not inlined), so that the stat structure is off the small stack of this task before the transfer begins.
+__attribute__((noinline)) bool FTPDaemonThread::rest_fits(const char *arg, uint64_t start)
+{
+    vfs_stat_t st;
+    char restbuf[21], sizebuf[21];
+
+    if ((vfs_stat(vfs, arg, &st) != 0) || !VFS_ISREG(st.st_mode)) {
+        send_msg(msg554none, u64_dec(start, restbuf));
+        return false;
+    }
+    if (start > st.st_size) {
+        send_msg(msg554size, u64_dec(start, restbuf), u64_dec(st.st_size, sizebuf));
+        return false;
+    }
+    return true;
+}
+
+// STOR continues at the position REST named (the file keeps its first rest_now bytes, whatever followed is cut off); APPE continues at the end of the
+// file, or starts it when there is none.
+void FTPDaemonThread::upload(const char *arg, bool append)
+{
+    uint64_t start = rest_now;
+
+    if (append && start) {
+        send_msg(msg503);
+        return;
+    }
+    FileClaim claim;
+    if (!claim.take(vfs, arg, this, client())) {
+        send_msg(msg450busy);
+        return;
+    }
+    if (start && !rest_fits(arg, start)) {
+        return;
+    }
+
     if (!connection) {
         send_msg(msg425);
         return;
@@ -713,10 +879,43 @@ void FTPDaemonThread::cmd_stor(const char *arg)
 
     send_msg(msg150stor, arg);
 
-    FTPTransferResult result = connection->receivefile(vfs, arg);
+    FTPTransferResult result = connection->receivefile(vfs, arg, start, append, claim);
     destroy_connection();
 
     send_msg(transfer_result_message(result));
+}
+
+void FTPDaemonThread::cmd_stor(const char *arg)
+{
+    upload(arg, false);
+}
+
+void FTPDaemonThread::cmd_appe(const char *arg)
+{
+    upload(arg, true);
+}
+
+// Only digits, and a number that fits 64 bits. It holds for the next command only (dispatch_command).
+void FTPDaemonThread::cmd_rest(const char *arg)
+{
+    uint64_t pos = 0;
+    int digits = 0;
+
+    for (; arg[digits] >= '0' && arg[digits] <= '9'; digits++) {
+        uint64_t digit = arg[digits] - '0';
+        if (pos > (~(uint64_t)0 - digit) / 10) {
+            send_msg(msg501);
+            return;
+        }
+        pos = pos * 10 + digit;
+    }
+    if (digits == 0 || arg[digits] != '\0') {
+        send_msg(msg501);
+        return;
+    }
+    rest_pos = pos;
+    char restbuf[21];
+    send_msg(msg350rest, u64_dec(pos, restbuf));
 }
 
 void FTPDaemonThread::cmd_noop(const char *arg)
@@ -781,6 +980,10 @@ void FTPDaemonThread::cmd_rnfr(const char *arg)
         send_msg(msg501);
         return;
     }
+    if (!FileClaim::is_free(vfs, arg, this, client())) {
+        send_msg(msg450busy);
+        return;
+    }
     if (renamefrom)
         delete[] renamefrom;
     renamefrom = new char[strlen(arg) + 1];
@@ -808,7 +1011,10 @@ void FTPDaemonThread::cmd_rnto(const char *arg)
         send_msg(msg501);
         return;
     }
-    if (vfs_rename(vfs, renamefrom, arg)) {
+    FileClaim from, to;
+    if (!from.take(vfs, renamefrom, this, client()) || !to.take(vfs, arg, this, client())) {
+        send_msg(msg450busy);
+    } else if (vfs_rename(vfs, renamefrom, arg)) {
         send_msg(msg450);
     } else {
         send_msg(msg250);
@@ -879,6 +1085,11 @@ void FTPDaemonThread::cmd_dele(const char *arg)
         send_msg(msg501);
         return;
     }
+    FileClaim claim;
+    if (!claim.take(vfs, arg, this, client())) {
+        send_msg(msg450busy);
+        return;
+    }
     if (vfs_stat(vfs, arg, &st) != 0) {
         send_msg(msg550);
         return;
@@ -905,6 +1116,10 @@ void FTPDaemonThread::cmd_size(const char *arg)
     }
     if (*arg == '\0') {
         send_msg(msg501);
+        return;
+    }
+    if (!FileClaim::is_free(vfs, arg, this, client())) {
+        send_msg(msg450busy);       // the size on the medium is an old one until the upload is closed, and a client would continue there
         return;
     }
     if (vfs_stat(vfs, arg, &st) != 0) {
@@ -955,6 +1170,8 @@ struct ftpd_command ftpd_commands[] = {
         "MLST", &FTPDaemonThread::cmd_mlst,
         "MLSD", &FTPDaemonThread::cmd_mlsd,
         "FEAT", &FTPDaemonThread::cmd_feat,
+        "REST", &FTPDaemonThread::cmd_rest,
+        "APPE", &FTPDaemonThread::cmd_appe,
         NULL };
 
 void FTPDaemonThread::dispatch_command(char *text, int length)
@@ -979,6 +1196,9 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
 	++ftpd_cmd_index;
     }
 
+    rest_now = rest_pos;        // REST holds for the command that follows it, and for no other
+    rest_pos = 0;
+
     if(authenticated != 'y' && ftpd_cmd_index > ftpd_last_unauthenticated_command_index) {
         send_msg(msg530);
 	return;
@@ -988,6 +1208,11 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
         pt[0] = 0;
     else
         pt = &text[strlen(cmd) + 1];
+
+    // the commands a client sends between REST and the transfer to set the data connection up do not cancel it, nor does one this server does not know (EPSV)
+    if (ftpd_cmd->cmd == NULL || ftpd_cmd->func == &FTPDaemonThread::cmd_pasv || ftpd_cmd->func == &FTPDaemonThread::cmd_port || ftpd_cmd->func == &FTPDaemonThread::cmd_type) {
+        rest_pos = rest_now;
+    }
 
     if (ftpd_cmd->func) {
         // this->*ftpd_cmd->func(pt);
@@ -1210,21 +1435,65 @@ FTPTransferResult FTPDataConnection::sendfile(vfs_file_t *file)
     return result;
 }
 
-FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
+// append: the file continues at its end. start 0: it is made new. Else it keeps its first start bytes, and what followed is cut off. The size that counts is
+// the one of the opened file: a seek beyond it would make the file longer.
+static vfs_file_t *open_upload(vfs_t *vfs, const char *path, uint64_t start, bool append)
+{
+    if (!append && (start == 0)) {
+        return vfs_open(vfs, path, "wb");
+    }
+    vfs_file_t *file = vfs_open(vfs, path, append ? "ab" : "r+b");
+    if (!file) {
+        return NULL;
+    }
+    uint64_t size = vfs_size(file);
+    if (append) {
+        start = size;
+    }
+    bool ok = (start <= size);
+    if (ok && start) {
+        ok = (vfs_seek(file, start) == 0);
+        if (ok && (start < size)) {
+            ok = (vfs_truncate(file) == 0) && (vfs_sync(file) == 0);    // the directory names the cut file before its clusters are used again
+        } else if (ok) {
+            char c;                                                     // a GEOS file in a disk image reports less than it has: its end is not at its size
+            ok = (vfs_read(&c, 1, 1, file) == 0) && (vfs_seek(file, start) == 0);
+        }
+    }
+    if (!ok) {
+        vfs_close(file);
+        return NULL;
+    }
+    return file;
+}
+
+FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path, uint64_t start, bool append, FileClaim &claim)
 {
     FTPTransferResult result = FTP_TRANSFER_OK;
     vfs_file_t *file = NULL;
+    int idle = 0;
 
     if (setup_connection() != ERR_OK) {
         return FTP_TRANSFER_SETUP_FAILED;
     }
 
+    ftp_set_socket_timeout(actual_socket, 0, FTPD_UPLOAD_POLL_MS * 1000);
+
     int n;
     do {
         n = recv(actual_socket, buffer, FTPD_DATA_BUFFER_SIZE, 0);
+        if ((n < 0) && ((errno == EAGAIN) || (errno == EWOULDBLOCK))) {
+            idle += FTPD_UPLOAD_POLL_MS;
+            if (idle < (claim.wanted ? FTPD_UPLOAD_YIELD_MS : FTPD_UPLOAD_IDLE_MS)) {
+                n = 1;              // nothing yet, once more
+                continue;
+            }
+        }
         if (n > 0) {
+            idle = 0;
+            claim.blocks++;
             if (!file) {
-                file = vfs_open(vfs, path, "wb");
+                file = open_upload(vfs, path, start, append);
                 if (!file) {
                     result = FTP_TRANSFER_STORAGE_ERROR;
                     break;
@@ -1242,8 +1511,22 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
         }
     } while (n > 0);
 
-    if (file && vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
-        result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
+    if (!file && result == FTP_TRANSFER_OK && parent->control_gone()) {
+        result = FTP_TRANSFER_ABORTED;              // the client is gone before its first byte: nobody asked for an empty file
+    }
+    if (!file && result == FTP_TRANSFER_OK) {      // an upload of no bytes still makes (or cuts) the file
+        file = open_upload(vfs, path, start, append);
+        if (!file) {
+            result = FTP_TRANSFER_STORAGE_ERROR;
+        }
+    }
+    if (file) {
+        if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
+            result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
+        }
+        if (vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
+            result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
+        }
     }
     return result;
 }

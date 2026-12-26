@@ -208,6 +208,18 @@ FRESULT FileFAT :: sync(void)
 #endif
 }
 
+FRESULT FileFAT :: truncate(void)
+{
+#if FF_FS_READONLY
+	return FR_NOT_ENABLED;
+#else
+    if (!get_file_system()) {
+        return FR_NOT_READY;
+    }
+    return f_truncate(getFIL());
+#endif
+}
+
 FRESULT FileFAT :: close(void)
 {
     FRESULT res = f_close(getFIL());

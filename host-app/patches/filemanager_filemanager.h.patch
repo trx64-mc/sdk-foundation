@@ -13,7 +13,14 @@
  #else
  //typedef void * SemaphoreHandle_t;
  #endif
-@@ -90,6 +96,13 @@
+@@ -86,10 +92,20 @@
+ };
+ 
+ 
++#define FM_PRIVATE_MAX  4           // private files at once (T358 review F4: the settings block has three secrets)
++#define FM_PRIVATE_PATH 160         // the longest path of one, with its end: the settings block's SETLOC_PATH_MAX
++
+ class FileManager
  {
  #ifdef OS
      SemaphoreHandle_t serializer;
@@ -27,11 +34,13 @@
  #endif
  	IndexedList<MountPoint *>mount_points;
      IndexedList<File *>open_file_list;
-@@ -103,11 +116,22 @@
+@@ -103,11 +119,24 @@
  	FileSystem *rootfs;
  
      FileManager() : mount_points(8, NULL), open_file_list(16, NULL), managed_temp_entries(16, NULL), next_temp_seq(0), mount_use_seq(0), temp_auto_cleanup_enabled(true), temp_use_cache_subfolder_enabled(true), /*used_paths(8, NULL), */observers(4, NULL) {
-+        private_file[0] = 0;
++        for (int i = 0; i < FM_PRIVATE_MAX; i++) {
++            private_files[i][0] = 0;
++        }
          root = new CachedTreeNode(NULL, "RootNode");
          root->get_file_info()->attrib = AM_DIR;
          rootfs = new FileSystem_Root(root);
@@ -50,18 +59,25 @@
  #endif
      }
  
-@@ -135,7 +159,9 @@
+@@ -135,9 +164,15 @@
      }
  
  	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
 -	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **);
-+	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false);
-+    char private_file[64];      // T352 D3: one file only the host's own code may open (the network drives' passwords); see set_private_file()
++	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
++    bool is_written(PathInfo &pathInfo);                    // T367: a file with exactly this path is open for writing (the lock is held)
++    // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions, the API token): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
++    char private_files[FM_PRIVATE_MAX][FM_PRIVATE_PATH];
++    bool (*private_rule)(const char *p, size_t n) = 0;      // beside the list: a rule over the path (set_private_rule)
 +    bool is_private(PathInfo &pi);
++    bool is_private_name(const char *p, size_t n);          // p: a path with no slash at its end, n its length
  	FRESULT rename_impl(PathInfo &from, PathInfo &to);
- 	FRESULT delete_file_impl(PathInfo &pathInfo);
+-	FRESULT delete_file_impl(PathInfo &pathInfo);
++	FRESULT delete_file_impl(PathInfo &pathInfo, bool priv = false);
  	void release_mount_point(MountPoint *mp);
-@@ -155,13 +181,91 @@
+ 	void discard_mounts_of_file(const char *path);
+ 	void get_temp_directory_path(const char *category, mstring &directory_out);
+@@ -155,13 +190,91 @@
      void lock() {
  #ifdef OS
      	xSemaphoreTakeRecursive(serializer, portMAX_DELAY);
@@ -153,7 +169,7 @@
  public:
  
      static FileManager* getFileManager() {
-@@ -184,7 +288,7 @@
+@@ -184,7 +297,7 @@
  
      	for(int i=0;i<open_file_list.get_elements();i++) {
      		File *f = open_file_list[i];
@@ -162,18 +178,26 @@
      		printf("'%s' (%s), FS=%p\n", f->get_path(), u64_dec(f->get_size(), szbuf), f->get_file_system());
      	}
  
-@@ -239,6 +343,10 @@
+@@ -239,6 +352,18 @@
      FRESULT fstat(const char *path, const char *name, FileInfo &info);
      FRESULT fstat(const char *pathname, FileInfo &info);
  
-+    // T352 D3: a file that no caller of the ordinary calls can open, list, stat, rename or delete (FTP, the web server, REST, the file browser's copy and the bug report all
-+    // come through them): the drive code opens it with fopen_private. One path, set once at start.
-+    void set_private_file(const char *path);
++    // T352 D3, T358 review F4: files that no caller of the ordinary calls can open, list, stat, rename or delete (FTP, the web server, REST, the file browser's copy and the bug report all
++    // come through them): the host's own code opens them with fopen_private, asks fstat_private and removes with delete_private. add_private_file / set_private_file: false when the path is longer than
++    // FM_PRIVATE_PATH - 1 or the list is full; nothing is cut and nothing is added then (a name cut short would protect another file than the secret). set_private_file replaces the list by one path.
++    bool set_private_file(const char *path);
++    bool add_private_file(const char *path);
++    // A path (n characters, no slash at its end) for which the rule says true is private as well, wherever it lies: for files whose place is not known at the time (T358: the secrets of a
++    // settings folder on a card that is not, or not certainly, this board's). Kept when the list is cleared; null: no rule.
++    void set_private_rule(bool (*rule)(const char *p, size_t n)) { private_rule = rule; }
++    bool is_private_path(const char *path);
 +    FRESULT fopen_private(const char *path, uint8_t flags, File **);
++    FRESULT fstat_private(const char *path, FileInfo &info);
++    FRESULT delete_private(const char *path);
      FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
      FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
  	FRESULT fopen(const char *pathname, uint8_t flags, File **);
-@@ -253,7 +361,9 @@
+@@ -253,7 +378,12 @@
  	bool is_temp_auto_cleanup_enabled(void) { return temp_auto_cleanup_enabled; }
  	bool is_temp_use_cache_subfolder_enabled(void) { return temp_use_cache_subfolder_enabled; }
  
@@ -181,6 +205,9 @@
 +    FRESULT fclose(File *f);      // T352 F4: the result of the close (a network drive's last block); a caller that writes must look at it
 +    // MultiCore T327: the files under `prefix` that are open for writing (an FTP upload into the flash drive); the flash drive's repairs wait for none
 +    int     count_open_writes(const char *prefix);
++    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it. fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
++    bool    is_open_for_writing(Path *path, const char *filename);
++    FRESULT fopen_sole(Path *path, const char *filename, uint8_t flags, File **);
      FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);
  
      FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);

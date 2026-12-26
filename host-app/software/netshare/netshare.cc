@@ -363,8 +363,13 @@ void run_job(Share::Impl *s, Job *j)
         j->h = h;
         if (st == ST_OK) {
             Attr a;
-            if (be->stat(j->path, &a) == ST_OK) {
+            Status sst = be->stat(j->path, &a);
+            if (sst == ST_OK) {
                 j->attr = a;
+            } else if (j->a && !j->c) {     // T367: a writer that keeps what is there needs the size: 0 would put its data over the start
+                be->close(h);
+                j->h = 0;
+                st = sst == ST_NOT_FOUND ? ST_IO : sst;
             } else {
                 j->attr.size = 0;
             }
@@ -382,6 +387,7 @@ void run_job(Share::Impl *s, Job *j)
             f->h = 0;
             break;
         }
+        bool lost = false;                          // T367: an earlier block of this file did not arrive: no later one is sent, it would leave a hole
         if (f->gen != s->gen || !f->h) {           // the connection was remade: open by path again, no create, no truncate
             if (f->h && f->gen == s->gen) {
                 be->close(f->h);
@@ -400,6 +406,9 @@ void run_job(Share::Impl *s, Job *j)
                 s->unlockm();
             }
         }
+        s->lockm();
+        lost = f->werr != ST_OK;
+        s->unlockm();
         if (j->kind == J_SYNC) {
             st = be->sync(f->h);
             if (st == ST_OK) {
@@ -407,12 +416,12 @@ void run_job(Share::Impl *s, Job *j)
             }
         } else if (j->kind == J_FLUSH) {
             uint32_t io = be->max_io(), done = 0;
-            while (done < j->len && st == ST_OK) {
+            while (done < j->len && st == ST_OK && !lost) {
                 uint32_t n = j->len - done < io ? j->len - done : io;
                 st = be->write(f->h, j->off + done, j->buf + done, n);
                 done += n;
             }
-            if (st == ST_OK) {
+            if (st == ST_OK && !lost) {
                 f->unc = true;
             }
         } else {
@@ -1077,6 +1086,19 @@ static Status start_fetch(Share::Impl *s, File::Impl *f, uint64_t idx, Block **o
     return ST_OK;
 }
 
+// T367: the first write error of a file stays (werr is never cleared) and what waits to be written goes. A later block would leave a hole that nobody sees in
+// the size, and an upload that continues would trust it.
+static Status write_failed(File::Impl *f, Status st)      // mu held
+{
+    if (f->werr == ST_OK) {
+        f->werr = st;
+    }
+    free(f->wb);
+    f->wb = 0;
+    f->wb_len = 0;
+    return f->werr;
+}
+
 static Status flush_wb(Share::Impl *s, File::Impl *f, bool wait)      // mu held
 {
     if (f->wb_len) {
@@ -1086,11 +1108,14 @@ static Status flush_wb(Share::Impl *s, File::Impl *f, bool wait)      // mu held
             s->os->cond_wait(s->cv, s->mu, s->op_ms - (s->now() - t0));
         }
         if (f->flush_inflight > 0) {
-            return ST_TIMEOUT;
+            return write_failed(f, ST_TIMEOUT);
+        }
+        if (f->werr != ST_OK) {
+            return write_failed(f, f->werr);
         }
         Status st;
         if (down_fast(s, &st)) {
-            return st;
+            return write_failed(f, st);
         }
         Job *j = job_new(J_FLUSH);
         j->f = f;
@@ -1108,7 +1133,7 @@ static Status flush_wb(Share::Impl *s, File::Impl *f, bool wait)      // mu held
         }
         job_release(s, j);
         if (wait && st != ST_OK) {
-            return st;
+            return write_failed(f, st);
         }
     }
     if (wait) {
@@ -1117,14 +1142,10 @@ static Status flush_wb(Share::Impl *s, File::Impl *f, bool wait)      // mu held
             s->os->cond_wait(s->cv, s->mu, s->op_ms * 2 - (s->now() - t0));
         }
         if (f->flush_inflight > 0) {
-            return ST_TIMEOUT;
+            return write_failed(f, ST_TIMEOUT);
         }
     }
-    Status w = f->werr;
-    if (wait) {
-        f->werr = ST_OK;
-    }
-    return w;
+    return f->werr;
 }
 
 Status File::read(uint64_t off, void *buf, uint32_t len, uint32_t *got)
@@ -1242,8 +1263,7 @@ Status File::write(uint64_t off, const void *buf, uint32_t len)
     s->lockm();
     touch_blocks_drop(f);
     if (f->werr != ST_OK) {
-        Status w = f->werr;
-        f->werr = ST_OK;
+        Status w = write_failed(f, f->werr);
         s->unlockm();
         return w;
     }
@@ -1258,8 +1278,9 @@ Status File::write(uint64_t off, const void *buf, uint32_t len)
         if (!f->wb) {
             f->wb = (uint8_t *)malloc(s->block);
             if (!f->wb) {
+                Status w = write_failed(f, ST_NOMEM);
                 s->unlockm();
-                return ST_NOMEM;
+                return w;
             }
             f->wb_off = off;
             f->wb_len = 0;
@@ -1298,6 +1319,9 @@ Status File::sync()
         enqueue(s, j);
         st = finish(s, j, s->op_ms);
         job_release(s, j);
+        if (st == ST_OK) {
+            st = f->werr;               // the connection was made again on the way here and unsafe data went with the old one
+        }
     }
     s->unlockm();
     return st;
@@ -1318,6 +1342,9 @@ Status File::close()
             enqueue(s, sj);
             st = finish(s, sj, s->op_ms * 2);
             job_release(s, sj);
+            if (st == ST_OK) {
+                st = f->werr;
+            }
         }
     }
     Job *j = job_new(J_CLOSE);

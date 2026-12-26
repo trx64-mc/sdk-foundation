@@ -48,6 +48,7 @@ public:
     virtual FRESULT seek(uint64_t pos) { return FR_NO_FILESYSTEM; }
     virtual uint32_t get_inode() { return 0; }
     virtual uint64_t get_size(void) { return 0; }
+    virtual FRESULT truncate(void) { return FR_NO_FILESYSTEM; }   // cuts the file at the current position. The last virtual one: code built before it keeps its slots
     // The same as seek and get_size, under the names the Amiga application (T102) uses.
     // For the code that holds a size in 32 bits (a file read into RAM, a header field): a file of 4 GiB and more reads as 0xFFFFFFFF,
     // so a size limit on it still refuses the file, where a truncated value would let a small number through.

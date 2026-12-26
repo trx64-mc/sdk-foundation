@@ -67,6 +67,7 @@ public:
 
 class FTPDataConnection;
 class FTPDaemonThread;
+class FileClaim;
 
 enum FTPTransferResult {
 	FTP_TRANSFER_OK = 0,
@@ -111,6 +112,8 @@ class FTPDaemonThread
 	FTPDataConnection *connection;
 
 	char *renamefrom;
+	uint64_t rest_pos;		// set by REST, valid for the next command only
+	uint64_t rest_now;		// what REST said directly before the command that runs now
 	int current_year;
 	char command_buffer[COMMAND_BUFFER_SIZE];
 
@@ -123,6 +126,10 @@ class FTPDaemonThread
 	void dispatch_command(char *a, int length);
 	int open_dataconnection(bool passive);
 	void destroy_connection();
+	void upload(const char *arg, bool append);
+	bool rest_fits(const char *arg, uint64_t start);
+	bool control_gone(void);
+	uint32_t client(void);
 public:
 	FTPDaemonThread(int sock, uint32_t addr, uint16_t port);
 	~FTPDaemonThread();
@@ -143,6 +150,8 @@ public:
 	void cmd_list(const char *arg);
 	void cmd_retr(const char *arg);
 	void cmd_stor(const char *arg);
+	void cmd_appe(const char *arg);
+	void cmd_rest(const char *arg);
 	void cmd_noop(const char *arg);
 	void cmd_syst(const char *arg);
 	void cmd_pasv(const char *arg);
@@ -182,6 +191,6 @@ public:
 
 	FTPTransferResult directory(int listType, vfs_dir_t *dir);
 	FTPTransferResult sendfile(vfs_file_t *file);
-	FTPTransferResult receivefile(vfs_t *vfs, const char *path);
+	FTPTransferResult receivefile(vfs_t *vfs, const char *path, uint64_t start, bool append, FileClaim &claim);
 };
 #endif				/* __FTPD_H__ */

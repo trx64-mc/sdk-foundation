@@ -5,7 +5,9 @@
 #include <string.h>
 #include <stdlib.h>
 
+#define DDR_WINDOW_BASE  0x01000000u          // where CoreIo::ddr_read and ddr_write count from (io.h)
 #define DDR_WINDOW_BYTES 0x1000000u
+#define DDR_CPU_END      0x04000000u          // the CPU's DDR2 address has 26 bits: buffers from here on are the gateware's alone
 
 void Video::write_set(bool on)
 {
@@ -347,7 +349,7 @@ void Video::init()
     static uint8_t zero[4096];
     uint32_t bytes = d_.w * d_.h * d_.pixel_bytes();
     for (int b = 0; b < d_.nbuf; b++) {
-        uint32_t off = d_.fb_base - 0x01000000u + (uint32_t)b * d_.fb_stride;
+        uint32_t off = d_.fb_base - DDR_WINDOW_BASE + (uint32_t)b * d_.fb_stride;
         if (off + bytes > DDR_WINDOW_BYTES) {
             continue;                              // the app's window ends at 0x02000000; the core still writes there (T93 5.7)
         }
@@ -364,6 +366,7 @@ void Video::init()
         io_->wr(d_.reg_fb_stride + i, (uint8_t)(d_.fb_stride >> (8 * i)));
     }
     front_ = d_.fb_base;
+    frame_ = false;
     last_seq_ = io_->rd(d_.reg_seq);
     on_ = false;                                   // the layer is the caller's to give: show()
     ready_ = true;
@@ -403,6 +406,7 @@ bool Video::poll()
         return false;
     }
     front_ = d_.fb_base + (uint32_t)(l & 3) * d_.fb_stride;
+    frame_ = true;
     if (on_) {
         px_->w32(PX_BACK, front_);
     }
@@ -602,10 +606,18 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
         return false;
     }
     const uint32_t pb = d_.pixel_bytes();
-    if (!ready_ || !front_ || !vw_ || !vh_ || d_.pxfmt == 3 || !io_ || vw_ * pb > 8192) {
+    const uint32_t front = front_;                         // once: a library's task grabs while the UI task polls the next frame
+    if (!ready_ || !front || !vw_ || !vh_ || d_.pxfmt == 3 || !io_ || vw_ * pb > 8192) {
         return false;
     }
-    static uint8_t line[8192];
+    const uint32_t bytes = d_.w * vh_ * pb;
+    if (front < DDR_WINDOW_BASE || front >= DDR_CPU_END || bytes > DDR_CPU_END - front) {
+        return false;                                      // the CPU would read other memory (the address wraps at 64 MB): no picture, the core's own stays on the layer
+    }
+    if (!frame_ && !pic_ && front - DDR_WINDOW_BASE + bytes > DDR_WINDOW_BYTES) {
+        return false;                                      // the core has not told of a frame yet, and init() does not clear a buffer up here: whatever the memory held (an alternative picture has no such count)
+    }
+    static uint8_t line[8192] __attribute__((aligned(4)));
     uint32_t last = 0xFFFFFFFFu;
     grab_columns(w, ox, fw, (int)vw_);
     for (int y = 0; y < h; y++) {
@@ -615,7 +627,7 @@ bool Video::grab(uint16_t *dst, int w, int h, int fw, int fh, int ox, int oy, in
             memcpy(row, row - stride, (size_t)w * 2);       // the same source line as the row above (y > 0 here: last starts at an impossible value): the same pixels
             continue;
         }
-        io_->ddr_abs_read(front_ + sy * d_.w * pb, line, vw_ * pb);
+        io_->ddr_read(front - DDR_WINDOW_BASE + sy * d_.w * pb, line, vw_ * pb);   // not ddr_abs_read: that one answers zeros outside the drive's areas (#459)
         last = sy;
         if (pb == 2) {
             for (int x = 0; x < w; x++) {

@@ -1,6 +1,19 @@
 --- a/vfs.cc
 +++ b/vfs.cc
-@@ -59,12 +59,13 @@
+@@ -44,9 +44,10 @@
+         bfl = FA_READ | FA_WRITE;               // what is there stays, the position is 0; only 'a' makes a missing file
+         
+     File *file = 0;
+-    FRESULT fres = FileManager :: getFileManager() -> fopen(path, (char *)name, bfl, &file);
++    FRESULT fres = (bfl & FA_WRITE) ? FileManager :: getFileManager() -> fopen_sole(path, name, bfl, &file)       // T367: one writer per file
++                                    : FileManager :: getFileManager() -> fopen(path, (char *)name, bfl, &file);
+     if ((fres == FR_NO_FILE) && (flags[0] == 'a'))
+-        fres = FileManager :: getFileManager() -> fopen(path, (char *)name, bfl | FA_CREATE_NEW, &file);     // never empties a file that is there after all
++        fres = FileManager :: getFileManager() -> fopen_sole(path, (char *)name, bfl | FA_CREATE_NEW, &file);     // never empties a file that is there after all
+     if (!file)
+         return NULL;
+ 
+@@ -63,12 +64,13 @@
      return vfs_file;    
  }
  
@@ -16,3 +29,15 @@
  }
  
  int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file)
+@@ -128,6 +130,11 @@
+     return ((File *)file->file)->get_size();
+ }
+ 
++int  vfs_open_elsewhere(vfs_t *fs, const char *name)
++{
++    return FileManager :: getFileManager() -> is_open_for_writing((Path *)fs->path, name) ? 1 : 0;
++}
++
+ char *vfs_fullpath(vfs_t *fs, const char *name)
+ {
+     FileManager *fm = FileManager :: getFileManager();

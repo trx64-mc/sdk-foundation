@@ -842,7 +842,7 @@ FRESULT FileManager::fopen_private(const char *pathname, uint8_t flags, File **f
     return res;
 }
 
-FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, bool priv)
+FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, bool priv, bool sole)
 {
     // Reset output file pointer
     *file = NULL;
@@ -854,6 +854,10 @@ FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, 
 
     if (fres == FR_NO_PATH)
         return fres;
+
+    if (sole && is_written(pathInfo)) {     // T367: after the walk, which puts the names as they are on the medium
+        return FR_LOCKED;
+    }
 
     if ((fres == FR_OK) && (flags & FA_CREATE_NEW)) {
         return FR_EXIST;
@@ -1043,6 +1047,41 @@ int FileManager::count_open_writes(const char *prefix)
     }
     unlock();
     return n;
+}
+
+// T367: one writer per file (FatFs runs without its file lock)
+bool FileManager::is_written(PathInfo &pathInfo)
+{
+    mstring work;
+    const char *path = pathInfo.workPath.getTail(0, work);
+    for (int i = 0; i < open_file_list.get_elements(); i++) {
+        File *f = open_file_list[i];
+        if (f && f->write_intent && f->isValid() && !strcasecmp(f->get_path(), path)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool FileManager::is_open_for_writing(Path *path, const char *filename)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(path, filename);
+    lock();
+    find_pathentry(pathInfo, false);
+    const bool r = is_written(pathInfo);
+    unlock();
+    return r;
+}
+
+FRESULT FileManager::fopen_sole(Path *path, const char *filename, uint8_t flags, File **file)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(path, filename);
+    lock();
+    FRESULT res = fopen_impl(pathInfo, flags, file, false, true);
+    unlock();
+    return res;
 }
 
 FRESULT FileManager::fclose(File *f)

@@ -288,11 +288,33 @@ def _png_rect(path, x0, y0, x1, y1, pred):
     return n, tot, allp, w
 
 
+def _canvas_place(path):
+    """The menu canvas in a picture of the output (UI_VIDEO names the mode, the picture has its size): (canvas w, canvas h, output pixels per canvas pixel, x, y of its top left),
+    as trx_canvas_for places it (app/video/trxcanvas.h): 960 x 540 at a whole factor in the middle, a canvas of its own size below 960."""
+    fw, fh = struct.unpack(">II", open(path, "rb").read()[16:24])
+    if fw < 960:
+        w, h, k = fw, 540 if fh == 576 else fh, 1
+    else:
+        w, h, k = 960, 540, max(1, fh // 540)
+    return w, h, k, max(0, (fw - w * k) // 2), max(0, (fh - h * k) // 2)
+
+
 def _canvas_rect(path, cx0, cy0, cx1, cy1, pred):
-    """The same for a rectangle of the 960 x 540 canvas: the picture is scaled by its width over 960."""
-    w = struct.unpack(">I", open(path, "rb").read()[16:20])[0]
-    k = w / 960.0
-    return _png_rect(path, int(cx0 * k), int(cy0 * k), int(cx1 * k), int(cy1 * k), pred)
+    """The same for a rectangle in canvas pixels."""
+    _w, _h, k, x, y = _canvas_place(path)
+    return _png_rect(path, x + int(cx0 * k), y + int(cy0 * k), x + int(cx1 * k), y + int(cy1 * k), pred)
+
+
+def _tag_box(path):
+    """The PAUSED tag on the canvas (coreapp/base_ui.toml: top_right, dx -14, dy 14, 126 x 30)."""
+    w = _canvas_place(path)[0]
+    return w - 140, 14, w - 14, 44
+
+
+def _ov_box(path):
+    """The element of tests/ui/ovtest/ovtest.toml on the canvas (bottom_mid, dy -40, 160 x 40); the library paints it red with a white frame."""
+    w, h = _canvas_place(path)[:2]
+    return (w - 160) // 2, h - 80, (w + 160) // 2, h - 40
 
 
 @step(r'the picture "([^"]+)" has text in the box')
@@ -805,7 +827,8 @@ def machine_resumes(c):
 @step(r'the picture "([^"]+)" shows the PAUSED tag at its place')
 def picture_tag(c, name):
     """The tag is the base UI TOML's element "paused": 126 x 30 canvas pixels from the top right corner, 14 pixels in, 14 down; its text is bright on the dark box."""
-    n = _canvas_rect(os.path.join(emu_mod.OUT, name + ".png"), 820, 14, 946, 44, lambda r, g, b: max(r, g, b) >= 200)[0]
+    path = os.path.join(emu_mod.OUT, name + ".png")
+    n = _canvas_rect(path, *_tag_box(path), lambda r, g, b: max(r, g, b) >= 200)[0]
     if n < 80:
         raise AssertionFailed("the tag's place shows %d bright pixels: the text PAUSED is not drawn there" % n)
 
@@ -813,7 +836,9 @@ def picture_tag(c, name):
 @step(r'the picture "([^"]+)" shows the machine\'s last frame behind the tag, not black')
 def picture_still(c, name):
     """The still is the whole canvas (the base UI TOML's element "still"): below the tag the picture holds colour, not the black of a halted machine."""
-    n, tot, allp, w = _canvas_rect(os.path.join(emu_mod.OUT, name + ".png"), 0, 120, 800, 500, lambda r, g, b: max(r, g, b) > 24)
+    path = os.path.join(emu_mod.OUT, name + ".png")
+    cw, ch = _canvas_place(path)[:2]
+    n, tot, allp, w = _canvas_rect(path, 0, 120, cw - 160, ch - 40, lambda r, g, b: max(r, g, b) > 24)
     if allp == 0 or n * 10 < allp * 3:
         raise AssertionFailed("only %d of %d pixels behind the tag are not black: the still is not there" % (n, allp))
 
@@ -822,7 +847,8 @@ def picture_still(c, name):
 def picture_no_tag(c, name):
     """With the menu closed: no bright pixel at the tag's place. With the menu open the top bar draws its own text there, so that picture is checked against a picture of the tag
     (the step below)."""
-    n = _canvas_rect(os.path.join(emu_mod.OUT, name + ".png"), 820, 14, 946, 44, lambda r, g, b: max(r, g, b) >= 200)[0]
+    path = os.path.join(emu_mod.OUT, name + ".png")
+    n = _canvas_rect(path, *_tag_box(path), lambda r, g, b: max(r, g, b) >= 200)[0]
     if n >= 80:
         raise AssertionFailed("the tag's place shows %d bright pixels: a tag is drawn" % n)
 
@@ -832,9 +858,8 @@ def picture_not_tag_of(c, name, tagpic):
     """The text of the tag (bright pixels of PAUSED in `tagpic`, the picture of the tag with the menu closed) is not at the same pixels of `name`: the tag alone makes that text, a menu
     bar's own text does not land on it."""
     def pixels(pic):
-        px = []
-        _canvas_rect(os.path.join(emu_mod.OUT, pic + ".png"), 820, 14, 946, 44, lambda r, g, b: px.append((r, g, b)) or False)
-        return px
+        path = os.path.join(emu_mod.OUT, pic + ".png")
+        return _pixels(path, _tag_box(path))
     a, t = pixels(name), pixels(tagpic)
     if len(a) != len(t) or not t:
         raise AssertionFailed("%s and %s are not pictures of one size" % (name, tagpic))
@@ -905,24 +930,22 @@ def lib_shows_menu(c):
     c.emu.wait(900)
 
 
-# the element of tests/ui/ovtest/ovtest.toml: 160 x 40, bottom_mid, 40 above the bottom edge of the 960 x 540 canvas; the library paints it red with a white frame
-OV_BOX = (400, 460, 560, 500)
-
-
 def _ov_red(r, g, b):
     return r >= 200 and g <= 60 and b <= 60
 
 
 @step(r'the picture "([^"]+)" shows the library\'s element at its place')
 def picture_ov_element(c, name):
-    n, tot, allp, w = _canvas_rect(os.path.join(emu_mod.OUT, name + ".png"), OV_BOX[0], OV_BOX[1], OV_BOX[2], OV_BOX[3], _ov_red)
+    path = os.path.join(emu_mod.OUT, name + ".png")
+    n, tot, allp, w = _canvas_rect(path, *_ov_box(path), _ov_red)
     if allp == 0 or n * 2 < allp:
         raise AssertionFailed("%d of the %d pixels at the element's place are the element's red: it is not on the screen" % (n, allp))
 
 
 @step(r'the picture "([^"]+)" shows no element of the library')
 def picture_no_ov_element(c, name):
-    n, tot, allp, w = _canvas_rect(os.path.join(emu_mod.OUT, name + ".png"), OV_BOX[0], OV_BOX[1], OV_BOX[2], OV_BOX[3], _ov_red)
+    path = os.path.join(emu_mod.OUT, name + ".png")
+    n, tot, allp, w = _canvas_rect(path, *_ov_box(path), _ov_red)
     if n * 10 >= allp:
         raise AssertionFailed("%d of the %d pixels at the element's place are the element's red: it is on the screen" % (n, allp))
 
@@ -935,8 +958,7 @@ def _pixels(path, box):
 
 def _moved(a, b):
     """The count of pixels above the element that differ between two saved pictures; the pictures have to be of one size."""
-    box = (0, 100, 960, 440)
-    pa, pb = _pixels(os.path.join(emu_mod.OUT, a + ".png"), box), _pixels(os.path.join(emu_mod.OUT, b + ".png"), box)
+    pa, pb = [_pixels(path, (0, 100, _canvas_place(path)[0], _ov_box(path)[1] - 20)) for path in (os.path.join(emu_mod.OUT, n + ".png") for n in (a, b))]
     if len(pa) != len(pb) or not pa:
         raise AssertionFailed("%s and %s are not pictures of one size" % (a, b))
     return sum(1 for x, y in zip(pa, pb) if abs(x[0] - y[0]) + abs(x[1] - y[1]) + abs(x[2] - y[2]) > 48)
@@ -951,32 +973,35 @@ def picture_moves(c, a, b, c2=None):
         raise AssertionFailed("%s pixels above the element differ between the pictures: the picture under the element does not move" % "/".join(str(d) for d in diffs))
 
 
+def _block_grid(path):
+    """The canvas in 24 x 18 blocks (40 x 30 canvas pixels each on 960 x 540): {(bx, by): its rectangle in canvas pixels}."""
+    cw, ch = _canvas_place(path)[:2]
+    return {(bx, by): (bx * cw // 24, by * ch // 18, (bx + 1) * cw // 24, (by + 1) * ch // 18) for by in range(18) for bx in range(24)}
+
+
 def _blocks(path):
-    """The picture as the canvas of 960 x 540 in blocks of 40 x 30 canvas pixels: {(bx, by): the mean (r, g, b)}."""
-    w = struct.unpack(">I", open(path, "rb").read()[16:20])[0]
-    k = w / 960.0
-    px = _pixels(path, (0, 0, 960, 540))
-    W = int(960 * k)
+    """The canvas of the picture in blocks: {(bx, by): the mean (r, g, b)}."""
+    cw, ch, k = _canvas_place(path)[:3]
+    px = _pixels(path, (0, 0, cw, ch))
     out = {}
-    for by in range(18):
-        for bx in range(24):
-            acc, n = [0, 0, 0], 0
-            for y in range(int(by * 30 * k), int((by + 1) * 30 * k)):
-                row = y * W
-                for x in range(int(bx * 40 * k), int((bx + 1) * 40 * k)):
-                    p = px[row + x]
-                    acc[0] += p[0]; acc[1] += p[1]; acc[2] += p[2]
-                    n += 1
-            out[(bx, by)] = tuple(a / n for a in acc) if n else (0, 0, 0)
+    for key, (x0, y0, x1, y1) in _block_grid(path).items():
+        acc, n = [0, 0, 0], 0
+        for y in range(y0 * k, y1 * k):
+            for p in px[y * cw * k + x0 * k:y * cw * k + x1 * k]:
+                acc[0] += p[0]; acc[1] += p[1]; acc[2] += p[2]
+                n += 1
+        out[key] = tuple(v / n for v in acc)
     return out
 
 
 @step(r'the picture "([^"]+)" is the picture "([^"]+)" outside the library\'s element and the tag')
 def picture_same_outside(c, still, before):
-    """S5: the picture behind the element is the one the machine showed before it stopped: the blocks of 40 x 30 canvas pixels agree (the still is sampled from the frame buffer,
+    """S5: the picture behind the element is the one the machine showed before it stopped: the blocks of the canvas agree (the still is sampled from the frame buffer,
     the running picture is scaled by the layer, so a block mean has a tolerance), the blocks of the element and of the tag left out; and it is a picture, not black."""
-    a, b = _blocks(os.path.join(emu_mod.OUT, still + ".png")), _blocks(os.path.join(emu_mod.OUT, before + ".png"))
-    skip = lambda bx, by: (bx * 40 < OV_BOX[2] and (bx + 1) * 40 > OV_BOX[0] and by * 30 < OV_BOX[3] and (by + 1) * 30 > OV_BOX[1]) or (bx * 40 < 946 and (bx + 1) * 40 > 820 and by * 30 < 44 and (by + 1) * 30 > 14)
+    path = os.path.join(emu_mod.OUT, still + ".png")
+    a, b = _blocks(path), _blocks(os.path.join(emu_mod.OUT, before + ".png"))
+    grid, boxes = _block_grid(path), (_ov_box(path), _tag_box(path))
+    skip = lambda *k: any(grid[k][0] < x1 and grid[k][2] > x0 and grid[k][1] < y1 and grid[k][3] > y0 for x0, y0, x1, y1 in boxes)
     keys = [k for k in a if not skip(*k)]
     bright = sum(1 for k in keys if max(b[k]) > 24)
     if bright * 4 < len(keys):
@@ -1169,18 +1194,18 @@ def picture_equals(c, a, b):
 
 @step(r'the picture "([^"]+)" has black beside the still')
 def picture_black_beside(c, name):
-    """S5 (D2): the machine stands (Pause), the still is narrower than the canvas, and the canvas beside it is black, never white. The strips are inside the
-    canvas, between its edge and the still: at 720p the canvas is x 160-1120, y 90-630, the still of the test core x 264-1016 (the baseline without D2
-    shows them white there, issue #459). Above y 0.2 the right strip would meet the PAUSED tag. The pillarbox outside the canvas is black in any case and
-    proves nothing. Whether the still itself is there is overlay_vc20.feature's S5 (issue #459: black in the emulator, before T335 too)."""
+    """S5 (D2): the machine stands (Pause), and the canvas beside the still is black, never white. The strips lie on the canvas between its edge and the still, below the PAUSED tag; the
+    still of the test core is 376 x 283 (tests/ui/ovtest/video_desc.toml) at the largest whole factor that fits the output, in the middle. In 1280 x 1024 it covers the canvas."""
     path = os.path.join(emu_mod.OUT, name + ".png")
-    w, h = struct.unpack(">II", open(path, "rb").read()[16:24])    # the PNG header (IHDR), as _frac reads it
-    if (w, h) != (1280, 720):
-        raise AssertionFailed("%s: the step knows the strips of 720p only, the picture is %dx%d" % (name, w, h))
-    for box in ((0.135, 0.2, 0.195, 0.85), (0.805, 0.2, 0.865, 0.85)):
-        n, _, allp, _w = _frac(path, box[0], box[1], box[2], box[3], _is_black)
+    fw, fh = struct.unpack(">II", open(path, "rb").read()[16:24])
+    cw, ch, k, x, _y = _canvas_place(path)
+    left = ((fw - 376 * max(1, min(fw // 376, fh // 283))) // 2 - x) // k
+    if left < 12:
+        return
+    for box in ((4, 60, left - 4, ch - 4), (cw - left + 4, 60, cw - 4, ch - 4)):
+        n, _, allp, _w = _canvas_rect(path, *box, _is_black)
         if allp == 0:
             raise AssertionFailed("%s: no pixels beside the still to look at" % name)
-        w_n, _, _, _ = _frac(path, box[0], box[1], box[2], box[3], _is_white)
+        w_n, _, _, _ = _canvas_rect(path, *box, _is_white)
         if w_n or n * 100 < allp * 98:
             raise AssertionFailed("%s: beside the still %d of %d pixels are not black (%d white)" % (name, allp - n, allp, w_n))

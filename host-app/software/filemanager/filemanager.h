@@ -164,7 +164,8 @@ class FileManager
     }
 
 	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
-	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false);
+	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
+    bool is_written(PathInfo &pathInfo);                    // T367: a file with exactly this path is open for writing (the lock is held)
     // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions, the API token): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
     char private_files[FM_PRIVATE_MAX][FM_PRIVATE_PATH];
     bool (*private_rule)(const char *p, size_t n) = 0;      // beside the list: a rule over the path (set_private_rule)
@@ -380,6 +381,9 @@ public:
     FRESULT fclose(File *f);      // T352 F4: the result of the close (a network drive's last block); a caller that writes must look at it
     // MultiCore T327: the files under `prefix` that are open for writing (an FTP upload into the flash drive); the flash drive's repairs wait for none
     int     count_open_writes(const char *prefix);
+    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it. fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
+    bool    is_open_for_writing(Path *path, const char *filename);
+    FRESULT fopen_sole(Path *path, const char *filename, uint8_t flags, File **);
     FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);
 
     FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);

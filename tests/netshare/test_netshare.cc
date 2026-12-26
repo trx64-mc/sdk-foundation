@@ -167,6 +167,68 @@ static void t_write_error_surfaces()
     CHECK(st != ST_OK || c != ST_OK);                        // the loss is reported, never silent
 }
 
+// T367: the first error of a write stays. The block that waits behind the failed one is not sent, so the file never has a hole a resumed upload would trust.
+static void t_write_error_stays()
+{
+    std::vector<uint8_t> w(65536, 0x11);
+    {
+        FakeBackend fb;
+        Share s(&fb, posix_os(), cfg());
+        File *f; CHECK(s.open("/w", true, true, true, &f) == ST_OK);
+        CHECK(f->write(0, w.data(), w.size()) == ST_OK);
+        CHECK(f->sync() == ST_OK && fb.n_write == 4);            // 4 pieces of 16 KB
+        fb.fail_write_no = 5;                                    // the first piece of the second block
+        Status st = f->write(65536, w.data(), w.size());         // flushed behind: the error comes later
+        usleep(100 * 1000);
+        if (st == ST_OK) st = f->write(131072, w.data(), 1000);  // the partly filled third block
+        CHECK(st == ST_FULL && fb.n_write == 5);
+        CHECK(f->write(132072, w.data(), 1000) == ST_FULL && f->sync() == ST_FULL && f->sync() == ST_FULL && f->close() == ST_FULL);
+        CHECK(fb.n_write == 5 && fb.fs["/w"].data.size() == 65536);
+    }
+    {   // the third block is taken before the error of the second is known
+        FakeBackend fb;
+        Share s(&fb, posix_os(), cfg());
+        File *f; CHECK(s.open("/w", true, true, true, &f) == ST_OK);
+        CHECK(f->write(0, w.data(), w.size()) == ST_OK && f->sync() == ST_OK);
+        fb.fail_write_no = 5; fb.delay_ms = 100;
+        CHECK(f->write(65536, w.data(), w.size()) == ST_OK && f->write(131072, w.data(), 1000) == ST_OK);
+        CHECK(f->close() == ST_FULL);
+        CHECK(fb.n_write == 5 && fb.fs["/w"].data.size() == 65536);
+    }
+    {   // the connection went after a write that was not safe yet: what comes behind it is not sent on the new connection
+        FakeBackend fb;
+        Share s(&fb, posix_os(), cfg());
+        File *f; CHECK(s.open("/w", true, true, true, &f) == ST_OK);
+        CHECK(f->write(0, w.data(), w.size()) == ST_OK);
+        usleep(100 * 1000);
+        CHECK(fb.n_write == 4);
+        fb.off = 1;
+        Attr a; CHECK(s.stat("/elsewhere/x", &a) != ST_OK);
+        fb.off = 0;
+        CHECK(s.connect() == ST_OK);
+        fb.fs["/w"].data.clear();                                // the server lost it
+        CHECK(f->write(65536, w.data(), 1000) == ST_OK && f->close() == ST_IO);
+        CHECK(fb.n_write == 4 && fb.fs["/w"].data.empty());
+    }
+}
+
+// T367: a writer that keeps the file needs its size: no answer to stat is no open. A new or emptied file needs none.
+static void t_open_without_size()
+{
+    FakeBackend fb; fb.add_file("/f", 1000);
+    Share s(&fb, posix_os(), cfg());
+    CHECK(s.connect() == ST_OK);
+    File *f = 0;
+    fb.fail_stat = 1;
+    CHECK(s.open("/f", true, false, false, &f) != ST_OK);
+    CHECK(s.connect() == ST_OK);
+    CHECK(s.open("/f", true, true, false, &f) != ST_OK && fb.fs["/f"].data.size() == 1000);
+    CHECK(s.connect() == ST_OK);
+    CHECK(s.open("/n", true, true, true, &f) == ST_OK && f->close() == ST_OK);
+    fb.fail_stat = 0;
+    CHECK(s.open("/f", true, false, false, &f) == ST_OK && f->size() == 1000 && f->close() == ST_OK);
+}
+
 static void t_redact()
 {
     Config c = cfg(); char out[200]; redact(c, out, sizeof(out));
@@ -323,7 +385,7 @@ int main()
     t_review();
     t_idle_disconnect();
     t_basic(); t_negative_control_writes(); t_server_off_and_back(); t_login_share_readonly(); t_cable_out_mid_read_and_back();
-    t_cut_midway_read_error(); t_write_error_surfaces(); t_redact(); t_slow_server_10s(); t_list_all();
+    t_cut_midway_read_error(); t_write_error_surfaces(); t_write_error_stays(); t_open_without_size(); t_redact(); t_slow_server_10s(); t_list_all();
     printf("test_netshare: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

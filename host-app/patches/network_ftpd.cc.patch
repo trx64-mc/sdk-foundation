@@ -1,13 +1,22 @@
 --- a/ftpd.cc
 +++ b/ftpd.cc
-@@ -1242,8 +1242,8 @@
+@@ -298,7 +298,7 @@
+             free(path);
+             path = NULL;
          }
-     } while (n > 0);
+-        return path != NULL;
++        return path && !vfs_open_elsewhere(vfs, name);      // T367: nor may anything else on this machine write it (a mounted disk image, the web page)
+     }
  
--    if (file) {
+     // Is nobody writing the file? Waits as take() does, and claims nothing.
+@@ -1524,7 +1524,9 @@
+         if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
+             result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
+         }
 -        vfs_close(file);
-+    if (file && vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
-+        result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
++        if (vfs_close(file) != 0 && result == FTP_TRANSFER_OK) {
++            result = FTP_TRANSFER_STORAGE_ERROR;        // T352 F4: the last block did not reach a network drive: no 226
++        }
      }
      return result;
  }
