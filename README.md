@@ -120,3 +120,7 @@ merge of upstream. Without the App's credential the job warns, and the pin is mo
 This repository has no cores, no host gateware and no bitstream build. `cores/` is empty on purpose: the tools that list cores read it.
 
 Licence: GPL-3.0 (`LICENSE`), as TRX64U-MultiCore; third-party parts keep their own licence texts.
+
+## Issues
+
+Report problems and wishes in the [issues of TRX64U MultiCore](https://github.com/Jondalar/TRX64U-MultiCore/issues), not in this repository.
