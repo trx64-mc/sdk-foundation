@@ -75,7 +75,7 @@ static int restart_core(CoreCtx *c, const char *config, char *msg, int msglen)
         return 1;
     }
     lib_board_left();
-    return hw_restart_core(c->cor_path, c->desc->name, c->desc->core_id, config, msg, msglen) ? 0 : 1;
+    return hw_restart_core(c->cor_path, c->desc->cor_name, c->desc->core_id, config, msg, msglen) ? 0 : 1;
 }
 
 static uint32_t rom_names_gen;                      // rx_generation() the ROM names were collected at (T311)
