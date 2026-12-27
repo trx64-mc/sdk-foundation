@@ -54,6 +54,7 @@ const HAction ACTIONS[] = {
     KEYS("list.page_down", "Page down", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
     KEYS("list.page_up", "Page up", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
     KEYS("list.jump_down", "Jump down", -1, 0, 0, 0, -1, "four pages of rows of the list on the page (SHIFT with + on the keyboard)"),
+    KEYS("list.first", "First entry", HVW_MENU, 0, 0, 0, -1, "the cursor goes to the first entry of the boot menu (CLR/HOME, on a USB keyboard Home)"),
     KEYS("list.jump_up", "Jump up", -1, 0, 0, 0, -1, "four pages of rows of the list on the page (SHIFT with - on the keyboard)"),
     // T296: the published names of the old per-view page actions stay; hc_act_by_name resolves them to list.page_down / list.page_up
     KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
@@ -69,11 +70,13 @@ const HAction ACTIONS[] = {
     KEYS("browse.restore", "Restore a firmware", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cfw file or a backup .cor; asks before any write"),
     KEYS("browse.update", "Install an update", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .txu file; asks before any write"),
     KEYS("browse.unzip", "Unzip", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .zip file; asks into a folder, here or one file"),
+    KEYS("browse.mcfolder", "Use as MultiCore folder", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a folder that holds cores; asks first, the board restarts"),
     KEYS("browse.format", "Format the medium", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "at the media level; its pages ask for the medium's name"),
     KEYS("browse.pick_cancel", "Cancel the pick", HVW_BROWSE, 0, 0, 0, -1, "copy / move target pick, firmware inspection pick"),
     ACT("browse.pick_here", "Use this folder", HA_FIELD, HVW_BROWSE, 0, "pick.here", 1, HAF_FLOW, 0, HMODE_PICK, "the folder the browser shows is the target of the copy or move"),
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
     FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
+    FIELD("set.boot_prev", "Boot behaviour: previous", HVW_SET, "settings.boot", -1, 0, "Menu, Last, Auto; the board's LEFT (T360: the web page's left arrow)"),
     FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
     FIELD("set.joymenu", "Joystick in menus: Off / On", HVW_SET, "settings.joymenu", 1, 0, "toggles; by name (off, on) with a set (T287)"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),
@@ -88,6 +91,8 @@ const HAction ACTIONS[] = {
     FIELD("set.wifi_open", "WiFi page", HVW_SET, "settings.wifi", 1, 0, "opens the WiFi page"),
     FIELD("set.eth_open", "Ethernet page", HVW_SET, "settings.eth", 1, 0, "opens the Ethernet page (T328 D13)"),
     FIELD("set.esp_inspect", "Inspect a .cfw / .ue2 for the ESP32", HVW_SET, "settings.esp", 1, HAF_FLOW, "opens the File Browser to pick the file"),
+    FIELD("set.mcfolder", "MultiCore folder", HVW_SET, "settings.mcfolder", 1, HAF_FLOW, "moves the cores and the settings to another medium or folder; asks first"),
+    FIELD("set.checkall", "Check all cores", HVW_SET, "settings.checkall", 1, HAF_FLOW, "checks every entry of the boot menu; Cancel stops it"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
@@ -102,6 +107,7 @@ const HAction ACTIONS[] = {
     FIELD("set.regadd", "Add a registry by URL", HVW_SET, "settings.regadd", 1, HAF_FLOW, "opens the entry field for the URL (T328 D14)"),
     FIELD("set.ndadd", "Add a network drive", HVW_SET, "settings.ndadd", 1, HAF_FLOW, "adds a network drive (T352)"),
     FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off and on (T305)"),
+    FIELD("set.webrevoke", "Remove all web access", HVW_SET, "settings.webrevoke", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); every browser asks for the access token again (T360)"),
     FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off (T305)"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
@@ -114,6 +120,7 @@ const HAction ACTIONS[] = {
     // ---- the Ethernet page (over the settings, T328 D13): the WiFi page's rows on the store "Ethernet Settings" ---------------------------------------------------------
     FIELD("eth.dhcp", "Use DHCP (Ethernet)", HVW_SET, "eth.dhcp", 1, 0, "the Ethernet page"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
+    KEYSF("cores.import", "Import ROMs from a folder", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: pick a folder, then a list of what each core gets, then RETURN copies"),
     KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the colour test (tab 1 of F8, the C key; it was the key of the F7 page) ----------------------------------------------------------------
     KEYS("net.colors", "Colour test", HVW_SET, 0, HAF_FIND, 0, -1, "F8 tab 1: the layer proof screen; <- returns"),
@@ -132,8 +139,11 @@ const HItem ITEMS[] = {
     { "settings", "wifi", HI_BUTTON, "WiFi", "settings.wifi", "set.wifi_open", 0 },
     { "settings", "ftp", HI_TOGGLE, "FTP service", "settings.ftp", "set.ftp", 0 },
     { "settings", "ntp", HI_TOGGLE, "NTP", "settings.ntp", "set.ntp", 0 },
+    { "settings", "webrevoke", HI_BUTTON, "Remove all web access", "settings.webrevoke", "set.webrevoke", 0 },
     { "settings", "esp", HI_BUTTON, "Inspect .cfw/.ue2 for ESP32", "settings.esp", "set.esp_inspect", 0 },
     { "settings", "cores", HI_BUTTON, "Cores and ROMs", "settings.cores", "set.cores_open", 0 },
+    { "settings", "mcfolder", HI_BUTTON, "MultiCore folder", "settings.mcfolder", "set.mcfolder", 0 },
+    { "settings", "checkall", HI_BUTTON, "Check all cores", "settings.checkall", "set.checkall", 0 },
     { "settings", "setup", HI_BUTTON, "Setup", "settings.setup", "set.setup_open", 0 },
     { "settings", "report", HI_BUTTON, "Bug report", "settings.report", "set.report", 0 },
     { "settings", "format", HI_BUTTON, "Format flash drive", "settings.format", "set.format", 0 },
@@ -192,7 +202,7 @@ const HPage PAGES[] = {
 const char *const ROW_ENTRY[] = { "entry.start", "config.list", "entry.recheck", 0 };
 const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.config_prev", "entry.config_next", "entry.rename", "entry.remove", 0 };
 const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.delete", "browse.convert", "browse.restore",
-                                 "browse.update", "browse.unzip", "browse.format", 0 };
+                                 "browse.update", "browse.unzip", "browse.mcfolder", "browse.format", 0 };
 
 const HostDecl DECL = {
     PAGES, (int)(sizeof(PAGES) / sizeof(PAGES[0])), ITEMS, (int)(sizeof(ITEMS) / sizeof(ITEMS[0])), ACTIONS, (int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])),

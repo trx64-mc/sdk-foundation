@@ -173,6 +173,22 @@ static void parse_head(HttpReq *q)
             char *v = strchr(p, ':') + 1;
             while (*v == ' ') v++;
             snprintf(q->tok_x, sizeof(q->tok_x), "%s", v);
+        } else if (ieq_prefix(p, "If-None-Match")) {
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->inm, sizeof(q->inm), "%s", v);
+        } else if (ieq_prefix(p, "Origin")) {                       // T360 A: the browser's own words about who sent the request
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->origin, sizeof(q->origin), "%s", v);
+        } else if (ieq_prefix(p, "Host")) {
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->host, sizeof(q->host), "%s", v);
+        } else if (ieq_prefix(p, "Sec-Fetch-Site")) {
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->fetch_site, sizeof(q->fetch_site), "%s", v);
         } else if (ieq_prefix(p, "X-Password")) {
             char *v = strchr(p, ':') + 1;
             while (*v == ' ') v++;
@@ -222,8 +238,11 @@ static void sink_fail(HttpReq *q, int st, const char *why)
     bad(q, st, why);
 }
 
-static const char *sink_why(int st)
+static const char *sink_why(const HttpReq *q, int st)
 {
+    if (q->sink && q->sink->why()) {
+        return q->sink->why();
+    }
     return st == 413 ? "The body is longer than this route takes" : st == 507 ? "The upload could not be written" : "The upload was refused";
 }
 
@@ -236,7 +255,7 @@ static void put(HttpReq *q, const char *d, int n)
     if (q->sink) {
         int st = q->sink->write(d, n);
         if (st) {
-            sink_fail(q, st, sink_why(st));
+            sink_fail(q, st, sink_why(q, st));
         }
         return;
     }
@@ -257,7 +276,7 @@ static void mp_part_begins(HttpReq *q)
     if (b.mp_part == 0 && q->sink) {
         int st = q->sink->open(b.mp_name);
         if (st) {
-            sink_fail(q, st, sink_why(st));
+            sink_fail(q, st, sink_why(q, st));
         }
     }
 }
@@ -373,7 +392,7 @@ static void body_done(HttpReq *q)
     if (q->sink) {
         int st = q->sink->close();
         if (st) {
-            sink_fail(q, st, sink_why(st));
+            sink_fail(q, st, sink_why(q, st));
             return;
         }
     }
@@ -445,7 +464,7 @@ static void body_begin(HttpReq *q)
         }
         int r = q->sink->open(q->cd_name);                         // a raw upload: the file begins with the body
         if (r) {
-            sink_fail(q, r, sink_why(r));
+            sink_fail(q, r, sink_why(q, r));
         }
     }
 }

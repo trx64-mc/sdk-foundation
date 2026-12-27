@@ -23,6 +23,11 @@
 #define UIC_HISTORY 32                    // entries kept for `history` (epic D19d: RAM only, 20-50)
 #define UIC_HISTORY_LEN 64
 #define UIC_POLL_SAME (-2)                // file_poll: no read has finished since the last look
+#define UIC_FILE_BAD (-3)                 // file_load, file_poll: the file is there and cannot be read now: never taken for "no file" (nothing is written over it, the token in memory stays)
+#define UIC_GRANT_MS 60000                // how long the board asks for one grant
+#define UIC_GRANT_PAUSE_MS 10000          // after a refusal (or a question nobody answered) the same address waits this long, twice as long after each further one ...
+#define UIC_GRANT_PAUSE_MAX_MS 600000     // ... at most ten minutes
+#define UIC_GRANT_ADDRS 8                 // so many addresses are remembered
 #define UIC_TOKEN_LEN 32                  // 16 bytes as lower case hex
 
 // ---- what the target supplies ---------------------------------------------------------------------------------------------------------
@@ -34,7 +39,7 @@ struct UicPort {
     void (*sleep_ms)(void *u, int ms);    // a network task waits for the UI task
     bool (*on_ui_task)(void *u);          // true on the UI task; null: not checked (T192.1-S17 asserts with it)
     int (*entropy)(void *u, uint8_t *out, int n);   // raw material for the token (T192.1 Q3): up to n bytes, returns how many; null: none
-    int (*file_load)(void *u, char *buf, int cap);  // the token file's text, its length; -1 when there is no file
+    int (*file_load)(void *u, char *buf, int cap);  // the token file's text, its length; -1 when there is no file, UIC_FILE_BAD when it is there and cannot be read
     bool (*file_save)(void *u, const char *buf, int n);   // writes the token file (replacing it); false on failure
     bool (*file_remove)(void *u);
     void (*log)(void *u, const char *line);   // optional: one line per applied intent ("[ui] activate fs:x.adf -> asked"); null: silent
@@ -125,6 +130,7 @@ class UicDomain {
 public:
     virtual ~UicDomain() { }
     virtual const char *app() = 0;                            // "core" | "host"
+    virtual const char *version() { return ""; }              // the application's version for `hello` ("" = not named): the page shows it in its top bar
     // Who takes keys now: "menu", "dialog", "monitor", "picture", "search", "job", "closed" (the menu is not open). select/activate/set/back-to-an-item
     // are `blocked` unless it is "menu" (T192.1-S8).
     virtual const char *keys_owner() = 0;
@@ -142,6 +148,13 @@ public:
     virtual void job_result(const char *key, bool *ok, char *text, int n) { (void)key; *ok = true; if (n > 0) text[0] = 0; }
     virtual void set_text(const char *text) { (void)text; }   // history recall into the field being edited
     virtual void tick(uint32_t ms) { (void)ms; }              // once per pass, before the question and job polls
+    // T360 A (T200 P2): a client asks for the first token. The domain shows a question on the board with `code` (four digits, the page shows the same) and, when the person
+    // has answered or 60 s have passed, calls uic_grant_result(code, yes) with the code it showed; only a key of the board itself may answer. `from`: the address the request came from
+    // ("" unknown). False: this app has no such question; the token is handed out as before (the core app, P3).
+    virtual bool grant_asks() { return false; }              // true: this app asks on the board, so a grant must come with a secret of the asker
+    virtual bool grant_begin(const char *code, const char *from) { (void)code; (void)from; return false; }
+    // The question was abandoned by the service (time out): the domain takes it from the screen.
+    virtual void grant_end() { }
 };
 
 // ---- the service ----------------------------------------------------------------------------------------------------------------------
@@ -201,6 +214,13 @@ struct UicService {
     char tok[UIC_TOKEN_LEN + 1];
     bool tok_have;
     uint32_t tok_polled, grant_n;
+    int grant_st;                         // T360 A: 0 none, 1 the board asks, 2 yes: the token waits for the one who asked, 3 no
+    uint32_t grant_since;
+    char grant_code[5];
+    char grant_secret[36];                // the asker's own word: only the request that repeats it gets the answer
+    char grant_tok[UIC_TOKEN_LEN + 1];
+    char grant_from[16];                  // the address the open question came from
+    struct UicRefused { char from[16]; int n; uint32_t at; } refused[UIC_GRANT_ADDRS];   // the addresses that were refused: how often in a row, when last
     bool quiet;                           // the app asks for no file access of the service's own (the token poll) while it writes flash
     int tok_miss;                         // consecutive looks that found no file: one miss may be a busy medium, two are a deleted file
     // history
@@ -245,6 +265,11 @@ int uic_render(UicService *s, char *out, int cap);
 // The service's short critical section for an adapter that keeps state of its own beside it (the host's T106 page: the question it raised): hold, read or write, release.
 // The service's own fields (q_open, q_id, q) are read inside it. Network side.
 void uic_hold(UicService *s);
+// UI task: the board's answer to the grant question (the domain calls it after grant_begin): yes makes the token and the file, no refuses. `code` is
+// the code the person saw: an answer to a question that is not open any more (another request took its place, the time is over) is ignored.
+void uic_grant_result(UicService *s, const char *code, bool yes);
+// UI task: removes the token file and the token in memory; every client must ask again. False when there was none.
+bool uic_revoke(UicService *s);
 // UI task: while true the service reads no token file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);
@@ -257,7 +282,8 @@ bool uic_route_public(const char *method, const char *path);
 bool uic_token_ok(UicService *s, const char *t);
 // The /v1/ui/hello, /v1/ui/grant, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
 // or -2 when the path is none of these (the transport goes on). `v1` is the transport's own handler for /v1/ui/state?v=1; here only v2.
-int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status);
+// `from`: the client's address as text (the grant question names it, a refusal is remembered for it).
+int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status, const char *from = "");
 // The cached snapshot, fresh for the current rev (asks the UI task and waits at most 3 s). The length, -1 on a timeout or when cap is too small.
 int uic_snapshot(UicService *s, char *out, int cap, uint32_t *rev);
 // One intent from the network: queued, applied on the UI task, the reply handed back (waits at most 3 s, then `busy`).

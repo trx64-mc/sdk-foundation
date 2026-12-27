@@ -33,6 +33,10 @@ HcJob *hc_convert_job(const HcConvertEnv &env, const char *path);     // the .co
 HcJob *hc_patch_job(const HcFlowEnv &env, const char *path);          // the .txp job (host_core_flow_patch.cc)
 bool hc_patch_file(const HcFlowEnv &env, const char *path);           // true: the file holds an application and no bitstream (the patch job's)
 const char *hc_convert_dst(const HcJob *finished_job);                // the .cor (or .txp) a finished convert job wrote (its path)
+// T374: the same conversion without a page and without a question, for F5 (RcEnv::fw_make): `fw` becomes the .cor `cor`, a file of that name is replaced once the new one is written
+// and read back. cb: the bytes done of all three passes; non-zero cancels. An RcResult (regclient.h), why says more. The icon and the buffer are those of hc_convert_bind's environment.
+int hc_convert_quiet(const char *fw, const char *cor, int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx, char *why, int whylen);
+void hc_convert_bind(const HcConvertEnv *env);
 int hc_convert_runs(void);                  // conversions started (the bench's counter)
 const char *hc_convert_why(void);           // the first line of the last refusal or failure (the bench reads it)
 

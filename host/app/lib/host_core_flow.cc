@@ -410,7 +410,7 @@ bool RestartSub::step(HcJob &j)
         }
         hp_line(&pg, line - 1, HCT_WARN, a);
         hp_line(&pg, line, HCT_INK, "Switch the power off and on to start it.");
-        snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        snprintf(pg.hint, sizeof(pg.hint), "%s", then);
         draw(e, pg);
         pc = 3;
     case 3: {
@@ -762,7 +762,7 @@ private:
 };
 
 // a page that says no before anything is written: amber, one reason; it waits for a key and the job ends not ok
-#define UP_REFUSE(t, a, b, c) do { state = HCJ_RESULT; fw_refuse_draw(env, t, a, b, c); HJ_WAIT_KEY(k); return finish(false); } while (0)
+#define UP_REFUSE(t, a, b, c) do { state = HCJ_RESULT; flog(env, "[host] update from %s refused: %s", file, a); fw_refuse_draw(env, t, a, b, c); HJ_WAIT_KEY(k); return finish(false); } while (0)
 
 bool UpdateJob::run()
 {

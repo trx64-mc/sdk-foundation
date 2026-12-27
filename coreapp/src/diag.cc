@@ -122,7 +122,7 @@ const char *diag_text(int kind, int *n)
             "Left arrow      back\n"
             "R/S, F10, Menu  close the menu (the machine goes on)\n"
             "Letters         the foot of a list names its letters\n"
-            "C= Z, C= B, C= K  restart the core, power cycle, power off\n"
+            "C= Z, C= B, C= K  Restart Core, power cycle, power off\n"
             "                (power cycle and off where the core has them)\n\n"
             "THE LIBRARY (F3)\n\n"
             "RETURN          the actions of the file; a folder: open it\n"

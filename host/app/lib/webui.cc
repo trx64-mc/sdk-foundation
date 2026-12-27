@@ -1,4 +1,5 @@
 #include "webui.h"
+#include "webapi.h"
 #include "videomode.h"
 #include "hostvideo.h"
 #include "bugreport.h"
@@ -18,6 +19,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+#include "hostdomain.h"
 #define WEB_LOCK() portENTER_CRITICAL()
 #define WEB_UNLOCK() portEXIT_CRITICAL()
 static SemaphoreHandle_t g_snap_mx;
@@ -47,6 +49,7 @@ static void snap_give(void) { }
 
 static WebSnapshot *g_snap;                // T347 D6: ~60 KB with 256 entries: from the heap at the first publish
 static volatile bool g_snap_valid;
+static volatile unsigned g_menu_rev;       // the revision of the menu list the page reads (webapi_snap_rev), kept for the UI service's snapshot
 static WebCmd g_cmd;
 static volatile bool g_cmd_waiting;
 static char g_note[96];
@@ -77,8 +80,11 @@ void web_publish(const WebSnapshot *s)
     }
     snap_copy(g_snap, s);
     g_snap_valid = true;
+    g_menu_rev = webapi_snap_rev(s);
     snap_give();
 }
+
+unsigned web_menu_rev(void) { return g_menu_rev; }
 
 bool web_take(WebCmd *out)
 {
@@ -148,28 +154,6 @@ bool web_has_net(char *ip, int len)
 #define EMIT(...) do { int w_ = snprintf(out + n, max - n, __VA_ARGS__); \
                        if (w_ < 0 || w_ >= max - n) { out[n] = 0; return n; } n += w_; } while (0)
 
-// HTML-escapes a bundle name - it is the user's text, not ours. Four rotating buffers, because two
-// escaped strings in one printf would otherwise be the same buffer twice.
-static const char *esc(const char *s)
-{
-    static char buf4[4][200];
-    static int turn;
-    char *buf = buf4[turn++ & 3];
-    const int max = (int)sizeof(buf4[0]);
-    int n = 0;
-    for (; s && *s && n < max - 7; s++) {
-        switch (*s) {
-        case '<': memcpy(buf + n, "&lt;", 4); n += 4; break;
-        case '>': memcpy(buf + n, "&gt;", 4); n += 4; break;
-        case '&': memcpy(buf + n, "&amp;", 5); n += 5; break;
-        case '"': memcpy(buf + n, "&quot;", 6); n += 6; break;
-        default: buf[n++] = *s; break;
-        }
-    }
-    buf[n] = 0;
-    return buf;
-}
-
 // One field out of "a=1&b=2". Returns false when the key is not there.
 static char g_parse_why[96];                 // why the last web_parse said 400 ("" = no reason)
 const char *web_parse_why(void) { return g_parse_why; }
@@ -213,75 +197,6 @@ static int field_int(const char *body, const char *key, int def)
 {
     char v[24];
     return field(body, key, v, sizeof(v)) ? atoi(v) : def;
-}
-
-// ---- the page ------------------------------------------------------------------------------------
-int web_page(const WebSnapshot *s, const char *note, char *out, int max)
-{
-    int n = 0;
-    EMIT("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>TRX64 host</title><style>"
-         "body{background:#070a12;color:#f4f2fb;font:15px system-ui,sans-serif;margin:0;padding:16px}"
-         "h1{font-size:19px;margin:0 0 4px}h2{font-size:13px;color:#9da6bd;margin:20px 0 6px;"
-         "text-transform:uppercase;letter-spacing:.08em}"
-         "a{color:#8376ff}.p{background:#0d1220;border:1px solid #273047;border-radius:4px;padding:10px;margin:8px 0}"
-         ".r{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #273047}"
-         ".r:last-child{border:0}.g{color:#9da6bd;font-size:13px}.k{color:#6de7ff}"
-         "button{background:#8376ff;color:#070a12;border:0;border-radius:3px;padding:5px 10px;font:inherit}"
-         "button.s{background:#111827;color:#f4f2fb;border:1px solid #273047}"
-         "select,input{background:#111827;color:#f4f2fb;border:1px solid #273047;border-radius:3px;padding:4px;font:inherit}"
-         "</style></head><body>");
-    EMIT("<h1>TRX64 <span class=\"g\">host</span></h1>");
-    EMIT("<div class=\"g\">app %s &middot; host %s &middot; %s</div>",
-         esc(s->app), esc(s->host_ver), s->net ? s->ip : "no network");
-    if (note && *note) {
-        EMIT("<div class=\"p\"><b>%s</b></div>", esc(note));
-    }
-    if (s->q_text[0]) {                                       // a question this page raised (D19a): nothing runs before Yes
-        EMIT("<div class=\"p\"><b>%s</b><div class=\"r\">", esc(s->q_text));
-        EMIT("<form method=\"post\" action=\"/v1/answer\"><input type=\"hidden\" name=\"q\" value=\"%s\">"
-             "<input type=\"hidden\" name=\"choice\" value=\"yes\"><button>Yes</button></form>", esc(s->q_id));
-        EMIT("<form method=\"post\" action=\"/v1/answer\"><input type=\"hidden\" name=\"q\" value=\"%s\">"
-             "<input type=\"hidden\" name=\"choice\" value=\"no\"><button class=\"s\">No</button></form></div></div>", esc(s->q_id));
-    }
-
-    EMIT("<h2>Boot menu</h2><div class=\"p\">");
-    if (!s->n) {
-        EMIT("<div class=\"g\">empty &mdash; nothing starts by itself</div>");
-    }
-    for (int i = 0; i < s->n; i++) {
-        EMIT("<div class=\"r\"><div style=\"flex:1\"><b>%s</b><div class=\"g\">%s &middot; %s</div></div>",
-             esc(s->name[i]), esc(s->path[i]), s->state[i]);
-        if (s->startable[i]) {
-            EMIT("<form method=\"post\" action=\"/v1/boot\"><input type=\"hidden\" name=\"index\" value=\"%d\">"
-                 "<button>start</button></form>", i);
-        }
-        EMIT("<form method=\"post\" action=\"/v1/menu/remove\"><input type=\"hidden\" name=\"index\" value=\"%d\">"
-             "<button class=\"s\">remove</button></form></div>", i);
-    }
-    EMIT("</div>");
-
-    EMIT("<h2>Picture</h2><div class=\"p\"><form method=\"post\" action=\"/v1/video\" class=\"r\">");
-    EMIT("<select name=\"hdmi\"><option value=\"-1\"%s>from the screen</option>", s->vid_def < 0 ? " selected" : "");
-    int hl[VID_HDMI_COUNT];
-    int hn = hv_list((uint16_t)s->vid_mask, s->vid_sys, hl);
-    for (int k = 0; k < hn; k++) {
-        EMIT("<option value=\"%d\"%s>%s</option>", hl[k], hl[k] == s->vid_def ? " selected" : "", video_hdmi_name(hl[k]));
-    }
-    EMIT("</select><button>apply</button></form>"
-         "<div class=\"g\">HDMI only &mdash; only the modes the screen names are listed. Now: %s. The choice is kept in "
-         "host.cfg; a change goes back after 8 s unless a key is pressed on the host.</div></div>",
-         s->vid_hdmi < 0 ? "?" : video_hdmi_name(s->vid_hdmi));
-
-    EMIT("<h2>Media</h2><div class=\"p\"><div class=\"r\"><span class=\"k\">%s</span><span class=\"k\">%s</span>"
-         "<span style=\"flex:1\" class=\"g\">%s</span></div></div>",
-         s->usb ? "USB" : "", s->sd ? "SD" : "", esc(s->media));
-
-    EMIT("<h2>Also</h2><div class=\"p\" class=\"g\"><div class=\"g\">FTP is open on port 21 for files. "
-         "The same facts as JSON: <a href=\"/v1/status\">/v1/status</a>.</div></div>");
-    EMIT("</body></html>");
-    return n;
 }
 
 // ---- the JSON ------------------------------------------------------------------------------------
@@ -337,20 +252,9 @@ int web_json(const WebSnapshot *s, const char *note, char *out, int max)
 }
 
 // ---- T162: GET /v1/report ------------------------------------------------------------------------
-WebGet web_get_route(const char *uri)
+WebGet web_get_route(const char *path)
 {
-    if (!uri) {
-        return WEBGET_NONE;
-    }
-    const char *q = strchr(uri, '?');
-    size_t pl = q ? (size_t)(q - uri) : strlen(uri);
-    if (pl == 10 && !strncmp(uri, "/v1/status", 10)) {
-        return WEBGET_STATUS;
-    }
-    if (pl == 10 && !strncmp(uri, "/v1/report", 10)) {
-        return WEBGET_REPORT;
-    }
-    return WEBGET_NONE;
+    return path && !strcmp(path, "/v1/status") ? WEBGET_STATUS : path && !strcmp(path, "/v1/report") ? WEBGET_REPORT : WEBGET_NONE;
 }
 
 int web_report_head(uint32_t fattime, bool time_valid, char *out, int max)
@@ -361,24 +265,16 @@ int web_report_head(uint32_t fattime, bool time_valid, char *out, int max)
 }
 
 // ---- the routes ----------------------------------------------------------------------------------
-bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status)
+bool web_parse(const char *path, const char *query, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status)
 {
     memset(cmd, 0, sizeof(*cmd));
     g_parse_why[0] = 0;
     *status = 404;
-    if (!uri) {
+    if (!path) {
         return false;
     }
-    const char *q = strchr(uri, '?');
-    char path[96];
-    int pl = (int)(q ? (size_t)(q - uri) : strlen(uri));
-    if (pl > (int)sizeof(path) - 1) {
-        pl = (int)sizeof(path) - 1;
-    }
-    memcpy(path, uri, pl);
-    path[pl] = 0;
     if (!body || !*body) {
-        body = q ? q + 1 : "";
+        body = query ? query : "";
     }
 
     if (!strcmp(path, "/v1/video")) {
@@ -445,6 +341,11 @@ bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot
 
 #ifndef WEBUI_NO_BOARD
 #include "webnet.h"
+#include "webapi.h"
+#include "webfile.h"
+#include "hostfs.h"
+#include "cor.h"
+#include "filemanager.h"
 #include "nettransport.h"
 #include "netalloc.h"
 
@@ -471,16 +372,24 @@ public:
 class UiWsConn : public HostWs {
 public:
     UicClient *c;
-    UiWsConn() : HostWs(true), c(0) { }
-    int handle(const char *msg, int n, char *out, int cap) { return webnet_ui_handle(c, msg, n, out, cap); }
-    int next(char *out, int cap) { return webnet_ui_next(c, out, cap); }
-    bool done() { return webnet_ui_done(c); }
+    WebnetPage page;                     // T360 D14: one page at a time
+    UiWsConn() : HostWs(true), c(0) { page.epoch = page.drop = 0; page.told = false; }
+    int handle(const char *msg, int n, char *out, int cap) { return webnet_page_gone(&page) ? 0 : webnet_ui_handle(c, msg, n, out, cap); }
+    int next(char *out, int cap)
+    {
+        int t = webnet_page_next(&page, out, cap);
+        if (t > 0 || webnet_page_gone(&page)) return t;                // the taken-over page gets its one message and nothing after it
+        return webnet_ui_next(c, out, cap);
+    }
+    bool done() { return webnet_page_gone(&page) || webnet_ui_done(c); }
 };
 
 class HostNet : public NetApp {
 public:
     int serve(const HttpReq &q, char *out, int cap, bool *ws) { return webnet_serve(q, out, cap, ws); }
     int serve_bad(const HttpReq &q, char *out, int cap) { return webnet_serve_bad(q, out, cap); }
+    int body_plan(HttpReq *q) { return strcmp(q->method, "PUT") ? -1 : webfile_plan(q, webnet_guard(*q)); }        // T360 B: the page's upload; every other body stays inline
+    NetStream *open_stream(const HttpReq &q) { return strcmp(q.method, "GET") ? 0 : webfile_open_download(q, webnet_guard(q)); }
     NetWs *ws_open_path(const char *path)
     {
         if (!strcmp(path, "/v1/ui/ws")) {
@@ -493,6 +402,7 @@ public:
                 net_delete(w);
                 return 0;
             }
+            webnet_page_claim(&w->page);            // the newest page wins; the one before is told on its next turn (<= 100 ms)
             return w;
         }
         return ws_open();
@@ -518,6 +428,32 @@ public:
 };
 HostNet g_net;
 
+// The icon of a core file for the page: the file's own icon part (a large .cor), read with the network task's own FileSource as the listings are. A .cfw has none here (the page shows its tag).
+bool web_icon(const char *path, uint8_t *out, uint32_t *tag)
+{
+    uint32_t size = 0, mtime = 0;
+    if (!hostfs_stat(path, &size, &mtime)) {
+        return false;
+    }
+    CorInfo *ci = net_new<CorInfo>();
+    if (!ci) {
+        return false;
+    }
+    bool ok = false;
+    FileSource src(path);
+    if (src.ok() && cor_probe(src, *ci) == COR_ERR_LARGE && ci->size[COR_PART_ICON] == 2048) {
+        ok = cor_read_part(src, *ci, COR_PART_ICON, out, 0, 0, false) == COR_OK;
+    }
+    net_delete(ci);
+    *tag = size * 2654435761u ^ mtime;
+    return ok;
+}
+bool web_fm_private(const char *path) { return FileManager::getFileManager()->is_private_path(path); }
+bool web_fm_busy(const char *path) { return FileManager::getFileManager()->is_open_for_writing(path); }
+uint32_t web_conn_id() { return (uint32_t)(uintptr_t)xTaskGetCurrentTaskHandle(); }
+void web_crit_enter() { portENTER_CRITICAL(); }
+void web_crit_exit() { portEXIT_CRITICAL(); }
+
 // D6: no address, nothing to serve
 bool net_up(char *ip, int len)
 {
@@ -541,6 +477,12 @@ void web_start(void)
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
     cfg.name = "web";
+    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, hostapi_web_read, web_icon, webfile_settle };      // the page reads the media with the network task's own calls (as FTP does)
+    webapi_set_fs(&fs);
+    webnet_set_crit(web_crit_enter, web_crit_exit);
+    webnet_set_conn_id(web_conn_id);
+    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, web_fm_busy, hostapi_fs_touched };
+    webfile_set_env(&fenv);
     nettransport_start(&g_net, cfg, net_up);
 }
 #endif

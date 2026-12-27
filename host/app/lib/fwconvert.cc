@@ -126,11 +126,15 @@ static int jstr(char *o, int n, const char *s)
 static int manifest(char *o, int n, const FwConvPlan &p, const CfwInfo &ci, const char *bit_sha, const char *app_sha, const char *icon_sha, bool icon)
 {
     int k = 0;
-    char nm[160], vr[80];
+    char nm[160], vr[80], fpga[12];
+    snprintf(fpga, sizeof(fpga), "%s", cfw_part_name(ci.idcode));          // the manifest writes the part in small letters (tools/cor_pack.py PARTS)
+    for (char *c = fpga; *c; c++) {
+        *c = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
+    }
     jstr(nm, sizeof(nm), p.name);
     jstr(vr, sizeof(vr), p.version);
-    k += snprintf(o + k, n - k, "{\"app_entry\":%u,\"app_load\":%u,\"app_sha256\":\"%s\",\"app_size\":%u,\"bit_sha256\":\"%s\",\"bit_size\":%u,\"format\":2,\"fpga\":\"xc7a50t\",",
-                  (unsigned)CFW_APP_ADDR, (unsigned)CFW_APP_ADDR, app_sha, (unsigned)ci.app_len, bit_sha, (unsigned)ci.bit_len);
+    k += snprintf(o + k, n - k, "{\"app_entry\":%u,\"app_load\":%u,\"app_sha256\":\"%s\",\"app_size\":%u,\"bit_sha256\":\"%s\",\"bit_size\":%u,\"format\":2,\"fpga\":\"%s\",",
+                  (unsigned)CFW_APP_ADDR, (unsigned)CFW_APP_ADDR, app_sha, (unsigned)ci.app_len, bit_sha, (unsigned)ci.bit_len, fpga);
     if (icon) {
         k += snprintf(o + k, n - k, "\"icon_sha256\":\"%s\",\"icon_size\":2048,", icon_sha);
     }

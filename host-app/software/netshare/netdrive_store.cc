@@ -20,8 +20,10 @@ NetDriveCfg g_cfg[NETDRIVE_MAX];
 int g_n;
 NdWriteFn g_writer;
 
+bool g_unread;                   // T360: a file of the list is there and could not be read at the start: the list in memory is not the list, it is not written over the file
 bool g_pw_unsafe;                // T358 review F4: the passwords' file could not be made private: it is neither read nor written
 
+// The file's length; -1: it is not there; -2: it is there, or its medium is not, and it cannot be read now.
 int read_file(const char *path, bool priv, char *buf, int cap)
 {
     if (priv && g_pw_unsafe) {
@@ -31,13 +33,17 @@ int read_file(const char *path, bool priv, char *buf, int cap)
     ::File *f = 0;
     FRESULT r = priv ? fm->fopen_private(path, FA_READ, &f) : fm->fopen(path, FA_READ, &f);
     if (r != FR_OK || !f) {
-        return -1;
+        return (r == FR_NO_FILE || r == FR_NO_PATH) && strncmp(path, "/?", 2) ? -1 : -2;
     }
     uint32_t got = 0, total = 0;
-    while (total < (uint32_t)cap - 1 && f->read(buf + total, cap - 1 - total, &got) == FR_OK && got) {
+    r = FR_OK;
+    while (total < (uint32_t)cap - 1 && (r = f->read(buf + total, cap - 1 - total, &got)) == FR_OK && got) {
         total += got;
     }
     fm->fclose(f);
+    if (r != FR_OK) {
+        return -2;
+    }
     buf[total] = 0;
     return (int)total;
 }
@@ -120,6 +126,21 @@ void start_task(void *)
 
 }   // namespace
 
+// The two files into g_cfg; false when one of them could not be read.
+static bool list_read(void)
+{
+    static char cfg[4096], pw[2048];
+    int a = read_file(NDCFG_FILE, false, cfg, sizeof(cfg));
+    int b = read_file(NDCFG_PW, true, pw, sizeof(pw));
+    g_unread = a < -1 || b < -1;
+    if (!g_unread || a >= 0) {
+        g_n = a < 0 ? 0 : ndcfg_parse(cfg, b < 0 ? 0 : pw, g_cfg, NETDRIVE_MAX);
+    }
+    memset(cfg, 0, sizeof(cfg));
+    memset(pw, 0, sizeof(pw));
+    return !g_unread;
+}
+
 void netdrive_set_writer(NdWriteFn w) { g_writer = w; }
 
 void netdrive_start()
@@ -132,12 +153,7 @@ void netdrive_start()
         g_pw_unsafe = true;
         printf("[NET] %s cannot be kept private (path too long): the passwords are neither read nor written\n", pwp);
     }
-    static char cfg[4096], pw[2048];
-    int a = read_file(NDCFG_FILE, false, cfg, sizeof(cfg));
-    int b = read_file(NDCFG_PW, true, pw, sizeof(pw));
-    g_n = a < 0 ? 0 : ndcfg_parse(cfg, b < 0 ? 0 : pw, g_cfg, NETDRIVE_MAX);
-    memset(cfg, 0, sizeof(cfg));
-    memset(pw, 0, sizeof(pw));
+    list_read();
     apply();
     bool any = false;
     for (int k = 0; k < g_n; k++) {
@@ -166,6 +182,15 @@ bool netdrive_save(const NetDriveCfg *d, int n, const char **why)
         why = &dummy;
     }
     *why = "";
+    if (g_unread) {                                                  // nothing is written over a list that is not known; readable again, it is shown and the person makes the change anew
+        if (list_read()) {
+            apply();
+            *why = "The saved list could not be read before. It is back now: open this page again";
+        } else {
+            *why = "The saved list of network drives cannot be read, so it is not changed";
+        }
+        return false;
+    }
     if (n > NETDRIVE_MAX) {
         *why = "Too many network drives";
         return false;

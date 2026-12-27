@@ -289,8 +289,13 @@ bool RestoreJob::run()
         why = "This file cannot be restored.";
         more = "";
         if (fw_pkg.kind == FWK_BACKUP_COR) {
-            why = "This backup was read from another flash chip.";
-            snprintf(l1, sizeof(l1), "Backup: %s.  This board: %s.", fw_pkg.flash_id, chip);
+            if (chip && !strcmp(fw_pkg.flash_id, chip)) {
+                why = "This backup was read from the other FPGA part.";            // same chip, other flash layout (50T / 100T)
+                snprintf(l1, sizeof(l1), "Backup: application at 0x%06X.  This board: 0x%06X.", (unsigned)fw_pkg.flash_app, (unsigned)FW_APP_ADDR);
+            } else {
+                why = "This backup was read from another flash chip.";
+                snprintf(l1, sizeof(l1), "Backup: %s.  This board: %s.", fw_pkg.flash_id, chip);
+            }
             more = l1;
         } else if (fw_pkg.kind == FWK_FOREIGN_COR) {
             why = "A converted .cor cannot be restored.";

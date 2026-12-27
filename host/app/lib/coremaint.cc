@@ -393,6 +393,11 @@ void cm_rom_status_rows(const CmRows &rows, const CmEntry *entries, int n, int *
     rom_status(rows.req, rows.n, 0, entries, n, need, have, missing, missing_len);
 }
 
+void cm_rom_missing_rows(const CmRows &rows, const CmEntry *entries, int n, int *need, int *have, char *missing, int missing_len)
+{
+    rom_status(rows.req, rows.n, 0, entries, n, need, have, missing, missing_len, true);
+}
+
 static bool row_add(CmRows *o, const char *role, const char *const *names, int nnames, const uint32_t *sizes, int flags, int set)
 {
     if (o->n >= CM_ROWS) {
@@ -439,7 +444,7 @@ static bool rows_of(const DescRecord *d, CmRows *out)
     }
     if (ok && d->sec->has_romset) {
         const RomSetSpec &q = d->sec->romset;
-        ok = row_add(out, q.role, &q.ext, 1, q.sizes, 1 | 4, 0);
+        ok = row_add(out, q.role, &q.ext, 1, q.sizes, 1 | 4 | (d->sec->romset_version ? (q.want ? q.want : 1) << 4 : 0), 0);
     }
     if (!ok) {
         out->n = 0;
@@ -468,6 +473,43 @@ static const Setting *setting_of(const DescRecord *d, const char *key, const cha
 }
 
 static const char *def_label(const Setting &s) { return s.def >= 0 && s.def < s.nvalues && s.values[s.def] ? s.values[s.def] : ""; }
+
+bool cm_row_present(const CmReq &r, const CmEntry *e, int n) { return row_present(r, e, n); }
+bool cm_row_parts_present(const CmRows &rows, int image, const CmEntry *e, int n) { return parts_present(rows.req, rows.n, 0, image, e, n); }
+int cm_row_takes(const CmReq &r, const char *name, uint64_t size)
+{
+    char nm[CM_ROW_NAMES];
+    if (!size_in(r, size)) {
+        return -1;
+    }
+    if (r.flags & 4) {
+        return ends_with(name, r.names) ? 0 : -1;
+    }
+    for (int k = 0; row_name(r, k, nm, sizeof(nm)); k++) {
+        if (!strcasecmp(nm, name)) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+bool cm_rows_of_core(CmFs &list, const char *cor_path, CmRows *out)
+{
+    if (list.core_roms(cor_path, out)) {
+        return true;
+    }
+    char name[48];
+    out->n = 0;
+    if (!list.core_name(cor_path, name, sizeof(name)) || !name[0]) {
+        return false;
+    }
+    for (int i = 0; i < CM_NREQ && out->n < CM_ROWS; i++) {
+        if (!strcasecmp(cm_reqs[i].core, name)) {
+            out->req[out->n++] = cm_reqs[i];                 // its texts are the table's constants
+        }
+    }
+    return out->n > 0;
+}
 
 bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
 {
@@ -541,11 +583,11 @@ static CmEntry le2[CM_SUB];      // a folder below it
 static CmEntry lroms[CM_SUB];
 static bool g_cut;               // a listing filled its buffer: the folder may hold more than was read
 
-// Every listing of the scan goes through here: a full buffer means the rest of the folder was not read.
+// Every listing of the scan goes through here: a full buffer, or a damaged entry, means the rest of the folder was not read.
 static int lst(CmFs &list, const char *dir, CmEntry *out, int max)
 {
     int n = list.list(dir, out, max);
-    if (n >= max) {
+    if (n >= max || (n >= 0 && list.list_cut())) {
         g_cut = true;
     }
     return n;

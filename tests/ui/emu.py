@@ -161,10 +161,20 @@ class Emu:
 
     # ---- the application's state ------------------------------------------------------------------------------------------------------
     def _grant(self):
-        """A core with a core folder asks for the service's token (T192.1 S14): the first login gets it."""
-        req = urllib.request.Request("http://127.0.0.1:%d/v1/ui/grant" % REST_PORT, data=b"", method="POST")
-        with urllib.request.urlopen(req, timeout=10) as r:
-            self.token = json.loads(r.read().decode("utf-8")).get("token")
+        """The board's access token (T192.1 S14, #519): the core asks at the board, RETURN allows. The first login pays for the question."""
+        def ask():
+            req = urllib.request.Request("http://127.0.0.1:%d/v1/ui/grant" % REST_PORT, data=b'{"secret":"uitests0001"}', method="POST")
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.loads(r.read().decode("utf-8"))
+        a = ask()
+        for _ in range(8):
+            if a.get("token"):
+                break
+            self.wait(1500)                      # the board takes no key in the first second
+            self.key("return")
+            self.wait(500)
+            a = ask()
+        self.token = a.get("token")
 
     def op(self, name, **args):
         """T256: an operation of the application over REST (POST /v1/ops/NAME), as the person's tools call it; `args` go in the query (T335: app.open app=...)."""

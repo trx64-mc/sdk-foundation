@@ -9,7 +9,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     machine_info = "System Mode,REU Size"   # top-level, optional: the names of the settings whose values the Home machine line prints (record v4); a setting with
                                    # show_state is named only while that state holds (T228 DC5)
 
-    [restart]                      # optional (T228 R17, record v5): what F8 "Restart core" clears before the core starts again (CoreDesc::cold_ram_bytes)
+    [restart]                      # optional (T228 R17, record v5): what "Restart Core" clears before the core starts again (CoreDesc::cold_ram_bytes)
     clear_ram = 65536              # the machine RAM in bytes from address 0, cleared through the RAM window while the core is held (256 .. 16 MiB, whole 256s)
     ram_only = true                # optional: the window in its memory-only mode while it clears (io.h ram_memonly: RAM under the I/O range too)
 
@@ -1389,7 +1389,7 @@ def _pad_token(code):
 
 
 def _restart_words(rs):
-    """[restart] -> the two header words of version 5 (T228 R17): the bytes F8 "Restart core" clears from address 0, flags (bit 0: memory-only). None: no table."""
+    """[restart] -> the two header words of version 5 (T228 R17): the bytes "Restart Core" clears from address 0, flags (bit 0: memory-only). None: no table."""
     if rs is None:
         return None
     _only(rs, {"clear_ram", "ram_only"}, "restart")

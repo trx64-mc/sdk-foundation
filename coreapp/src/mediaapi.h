@@ -33,6 +33,7 @@ struct MediaApi {
     void (*job_loading)(void);                                                           // ... its first call answered `more` ...
     bool (*job_dropped)(void);                                                           // ... the base cancelled it (the menu closed) ...
     void (*job_end)(void);                                                               // ... its end
+    bool (*keep)(CoreCtx *c, bool on, char *msg, int msglen);                            // T366 D5: what is in the slots is noted for the start that follows (on), or the note is dropped
 };
 
 // The table of the block, null in an application without it (mediax.cc).
@@ -53,5 +54,6 @@ void mx_job_begin(const char *op, const OpBind *bind, int nbind, const char *fil
 void mx_job_loading(void);
 bool mx_job_dropped(void);                                         // false
 void mx_job_end(void);
+bool mx_keep(CoreCtx *c, bool on, char *msg, int msglen);          // true: nothing is mounted
 
 #endif

@@ -18,6 +18,15 @@ public:
     virtual bool done() { return false; }
 };
 
+// T360 B: a streamed answer (a file of several MB): its head, then the body in blocks, never held whole. One object per answer, made by NetApp::open_stream.
+class NetStream {
+public:
+    virtual ~NetStream() { }
+    virtual int head(char *out, int cap) = 0;      // the status line and headers; -1 when they do not fit
+    virtual int read(char *out, int cap) = 0;      // the next block of the body; 0 = end, -1 = the source failed (the connection is cut, so the client sees a short body)
+    virtual void free_self() = 0;                  // the maker's allocator
+};
+
 class NetApp {
 public:
     virtual ~NetApp() { }
@@ -36,6 +45,8 @@ public:
     // T268 B1: once the head of a request with a body is read, where the body goes (HttpReq::plan): -1 the inline body as before (the host application), 0 read it
     // (q->sink set or not, q->skip_body), a status refuses it. Called on the client's task.
     virtual int body_plan(HttpReq *q) { (void)q; return -1; }
+    // T360 B: a ready request that is answered as a stream instead of by serve(): null (the default, and the core application) = serve() answers. Called on the client's task.
+    virtual NetStream *open_stream(const HttpReq &q) { (void)q; return 0; }
 };
 
 struct NetConfig {

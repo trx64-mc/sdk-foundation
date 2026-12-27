@@ -71,6 +71,7 @@ public:
     bool stat(const char *p, FoStat *st) { return in->stat(p, st); }
     int dir_entries(const char *p) { return in->dir_entries(p); }
     bool free_bytes(const char *p, uint64_t *b) { return in->free_bytes(p, b); }
+    uint64_t max_file(const char *p) { return in->max_file(p); }
     bool same_volume(const char *a, const char *b) { return in->same_volume(a, b); }
     void *open_read(const char *p) { return wrap(in->open_read(p), false); }
     void *open_write(const char *p)

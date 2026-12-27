@@ -145,6 +145,10 @@ bool fw_flash_check(Flash *fl, const char **type, const char **why)
         *why = "no flash chip answered";
         return false;
     }
+    if (!fw_reg().type) {                                       // T53 8.4 P2: the regions are the running part's; a part that has none is written nowhere
+        *why = "this board's FPGA is not a part the flash layout is known for";
+        return false;
+    }
     *type = fl->get_type_string();
     if (!fw_chip_ok(*type)) {
         *why = "not the flash chip this firmware is written for (W25Q128)";
@@ -554,6 +558,10 @@ static bool seal_impl(FwImage *img, bool checked, const uint8_t *bit, uint32_t b
 {
     memset(img, 0, sizeof(*img));
     img->bit_slot = bit_slot;
+    if (!fw_reg().type) {
+        *why = "this board's FPGA is not a part the flash layout is known for";
+        return false;
+    }
     if (!checked) {
         *why = "the package did not pass its check";
         return false;

@@ -70,6 +70,16 @@ bool handover_menu_take(void *page);         // true when the marker was there; 
 void handover_restart_request(void *page, const char *cor_path, const char *core_name, const char *core_id, const char *config);
 bool handover_restart_take(void *page, char *cor, int corlen, char *name, int namelen, char *config, int cfglen);   // true when a request with a valid page was there; clears the marker
 
+// #519: the board's access token that a core made (its person allowed the first browser at the board) while the host's settings lie in the flash, which a core does not write. It goes to the host in
+// the same page when the core leaves, outside struct Handover and its sums; the host takes it at its start and stores it when it has none. Magic, 32 characters, a check word.
+#define HANDOVER_TOKEN_OFFSET 0xFC0u
+#define HANDOVER_TOKEN_MAGIC  0x4E4B4F54u    // "TOKN", little endian
+#define HANDOVER_TOKEN_LEN    32
+void handover_token_put(void *page, const char *token);          // token: HANDOVER_TOKEN_LEN characters of lower case hex
+bool handover_token_text_ok(const char *text, int n);             // what a token file holds is a token: 32 characters of lower case hex, then nothing but line ends
+bool handover_token_take(void *page, char out[HANDOVER_TOKEN_LEN + 1]);   // true when a whole one was there; the place is wiped either way
+inline const char *&handover_leave_token(void) { static const char *t = 0; return t; }      // the token to give the host when this application leaves; null: none (one object for the whole app)
+
 // Fills *h completely (the page is wiped first); strings are cut to their fields, never left unterminated.
 void handover_fill(Handover *h, const char *path, const char *core_name, const char *core_version, uint32_t host_key,
                    uint32_t video = 0, const char *core_id = 0);
@@ -105,13 +115,14 @@ static inline bool joymenu_keyboard_only(bool f8_on, bool test_allows) { return 
 
 // T223 D4: a large core is started as full firmware and the hand-over page may not survive its bitstream change, so the host also writes a small text file on the
 // medium of the .cor ("<medium>/trx64-start.txt", the SD card for the usual place) just before the jump. It carries the .cor path, the config and the safe flag; the core application
-// reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1", and (T287) "joymenu=0|1", and (T366) "restart=1" from a host that takes handover_restart_request - a reader that does not know a line skips it.
+// reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1", and (T287) "joymenu=0|1", and (T366) "restart=1" from a host that takes handover_restart_request, with
+// "again=0|1": 1 when this start is the answer to such a request (the media that were in stay in, mediamounts.cc) - a reader that does not know a line skips it.
 #define STARTFILE_NAME "trx64-start.txt"
 #define STARTFILE_MAX  (HANDOVER_PATH_MAX + 96)
 bool startfile_path(const char *cor_path, char *out, int outlen);                 // "/SD/cores/x.cor" or "/SD/MultiCore/cores/x.cor" -> "/SD/trx64-start.txt" (the root of the medium); false for a path with no medium
-int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu = false, bool restart = false);   // the text; its length, 0 when it does not fit
+int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu = false, bool restart = false, int again = -1);   // again < 0: no such line   // the text; its length, 0 when it does not fit
 // False for text that is not this file (other first line, no cor=, a config over HANDOVER_CONFIG_MAX characters).
-bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu = 0, bool *restart = 0);
+bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu = 0, bool *restart = 0, int *again = 0);   // *again: 0 or 1, -1 when the host said nothing
 
 // True when magic, version and sum agree and the path is terminated. DDR2 holds noise after a power-up and the previous
 // core's block after a JTAG start: this tells noise from a block, not a fresh block from a stale one.

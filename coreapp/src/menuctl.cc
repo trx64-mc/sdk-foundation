@@ -4238,12 +4238,12 @@ MenuCtl::Result MenuCtl::run_fixed(const MenuEntry &e)
         return R_REDRAW;
     }
     int rc = m_call(c_, fd->op, 0, 0, &r);
-    if (fd->ok_text) {
+    if (fd->ok_text || fd->closes) {
         if (rc) {
-            set_status(r.msg[0] ? r.msg : fd->fail_text, true);
+            set_status(r.msg[0] ? r.msg : fd->fail_text ? fd->fail_text : "failed", true);
             return R_REDRAW;
         }
-        set_status(fd->ok_text, false);
+        set_status(fd->ok_text ? fd->ok_text : "", false);
         return fd->closes ? R_CLOSE : R_REDRAW;
     }
     set_status(r.msg, rc != 0);

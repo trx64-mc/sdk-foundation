@@ -403,7 +403,7 @@ struct Ack {
 };
 Ack g_ack[HC_TXP_MAX];
 int g_nack;
-bool g_ack_loaded;
+bool g_ack_loaded, g_ack_bad;                      // bad: the file is there and could not be read: it is tried again, and not written over
 
 void ack_load(void)
 {
@@ -414,6 +414,8 @@ void ack_load(void)
     g_nack = 0;
     static char buf[HC_TXP_MAX * 96 + 64];
     int n = g_have_io && g_io.load ? g_io.load(buf, (int)sizeof(buf) - 1) : -1;
+    g_ack_bad = n < -1;
+    g_ack_loaded = !g_ack_bad;
     if (n <= 0) {
         return;
     }
@@ -475,6 +477,9 @@ bool ack_has_unread(const char *sha)
 bool ack_save(void)
 {
     static char buf[HC_TXP_MAX * 96 + 64];
+    if (g_ack_bad) {
+        return false;
+    }
     int n = 0;
     for (int i = 0; i < g_nack; i++) {
         if (g_ack[i].anyver) {
@@ -528,6 +533,9 @@ int hc_patch_esp_answer(const char *file, bool yes)
     hc_patch_esp(file, &q);
     if (q.known ? ack_has(g_reg[r].ti.app_sha, q.major, q.minor) : ack_has_unread(g_reg[r].ti.app_sha)) {
         return HCR_OK;                                              // known already: nothing to write
+    }
+    if (g_ack_bad) {
+        return HCR_SAVE_FAILED;
     }
     if (g_nack >= HC_TXP_MAX) {
         memmove(&g_ack[0], &g_ack[1], sizeof(Ack) * (HC_TXP_MAX - 1));          // the oldest pair goes

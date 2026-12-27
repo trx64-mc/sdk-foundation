@@ -46,6 +46,7 @@ struct vfs_dir {
     int index;
     bool do_alternative;
     into_mode_t into_mode;
+    bool cut;                 // the folder could not be read to its end: `entries` is what was read
     struct vfs_dirent *entry; // owned
     struct vfs *parent_fs;    // reference only
 };

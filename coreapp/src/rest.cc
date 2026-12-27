@@ -528,7 +528,7 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
     }
     if (rest_uic && strncmp(q.path, "/v1/ui/", 7) == 0) {
         int status = 200;
-        int n = uic_http(rest_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status);
+        int n = uic_http(rest_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status, q.peer);
         if (n >= 0) {
             return rest_respond_inplace(out, cap, status, n);
         }

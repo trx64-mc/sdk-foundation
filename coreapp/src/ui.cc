@@ -973,6 +973,7 @@ static void ui_menu_render_page(MenuCtl &m)
         return;
     }
     msg_up = false;
+    msg_text_s[0] = 0;                                               // no message stands now: the access question sees it and comes back (run.cc grant_tick)
     g_msg_label = g_msg_panel = 0;
     if (g_look_dirty) {                                              // a new transparency or colour scheme: the frame is built again with it
         g_look_dirty = false;
@@ -2051,6 +2052,13 @@ void ui_picture_question(int left_s, const char *now, const char *prev, int hint
     pq_up = true;
 }
 
+void ui_grant_question(const char *text)
+{
+    g_msg_foot = "RETURN ALLOWS  ANY OTHER KEY REFUSES";
+    ui_message("Allow web access?", text, false);
+    g_msg_foot = 0;
+}
+
 const char *ui_chip_say_text(void) { return chip_say; }
 const char *ui_message_text(void) { return msg_text_s; }
 
@@ -2059,6 +2067,7 @@ void ui_message_clear(void)
     msg_up = false;
     pq_up = false;
     g_msg_label = g_msg_panel = 0;
+    msg_text_s[0] = 0;
     if (have_ui) {
         trx_shell_forget();
         ui_menu_forget_rows();
@@ -2122,6 +2131,7 @@ static void still_clear(void)
 static void scr_forget(void)
 {
     msg_up = false;
+    msg_text_s[0] = 0;
     pq_up = false;
     g_msg_label = g_msg_panel = 0;
     trx_shell_forget();

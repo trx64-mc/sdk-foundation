@@ -1,12 +1,14 @@
 // The rows of every page, as data (host_core_rows.h). The code of hostui.cc's fill_row, update_menu / edit / browse / net / settings, the manifest panel, the chips and the
 // WiFi page's value lines, moved with its texts unchanged; what stayed in hostui.cc is the drawing.
 #include <ctype.h>
+#include <stdlib.h>
 #include "host_core_rows.h"
 #include "setloc.h"
 #include "host_core_cfgov.h"
 #include "host_core_brread.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow_fileops.h"
+#include "host_core_flow_move.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_nd.h"
 #include "hostdecl.h"
@@ -29,6 +31,7 @@
 #include "hostsetup.h"
 #include "host_core_dl.h"
 #include "host_core_fh.h"
+#include "boardinfo.h"
 // T223: while the menu is full the browser does not offer "A adds it"
 #define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F7 first.\n" rest : "A adds it to the boot menu\n" rest)
 
@@ -343,7 +346,7 @@ void hc_browse_title(char *out, int n)
 {
     const HcNav &v = hc_nav();
     if (v.br_mode == HCB_PICK) {
-        snprintf(out, n, "%s to: %s", hc_fo_pick_move() ? "Move" : "Copy", v.bpath);
+        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "Import ROMs from" : hc_fo_pick_mc() ? "Move MultiCore to" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
     } else {
         snprintf(out, n, "%s", v.bpath);
     }
@@ -414,7 +417,7 @@ static const char *browse_foot_base(void)
         return hc_foot(HCF_BR_INSPECT);
     }
     if (v.br_mode == HCB_PICK) {
-        return hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
+        return hc_fo_pick_roms() || hc_fo_pick_mc() ? hc_foot(HCF_BR_PICK_ROMS) : hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
     }
     if (hc_browse_at_media()) {
         return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
@@ -769,6 +772,28 @@ static void panel_full(HcPanel *p, const char *path, const HcBrManifest &bm)
     }
 }
 
+// In a pick (a folder, or a firmware file to look into) the browser's own keys do nothing (HCX_BROWSE_PICK, HCX_BROWSE_INSPECT): the panel names none of them, it says what RETURN does.
+static void panel_pick(HcPanel *p)
+{
+    const HcNav &v = hc_nav();
+    const bool some = v.bsel >= 0 && v.bsel < v.bn, folder = some && v.bl[v.bsel].dir && strcmp(v.bl[v.bsel].name, "..");
+    char t[320], sz[24] = "";
+    p->err_vis = true;
+    if (some && !v.bl[v.bsel].dir) {
+        ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
+        strncat(sz, "\n", sizeof(sz) - strlen(sz) - 1);
+    }
+    if (folder) {
+        snprintf(t, sizeof(t), "RETURN opens this folder.");
+    } else if (v.br_mode == HCB_INSPECT) {
+        snprintf(t, sizeof(t), some && !v.bl[v.bsel].dir ? "%sNot a .cfw or .ue2 file." : "%sRETURN goes up a folder.", sz);
+    } else {
+        snprintf(t, sizeof(t), "%sRETURN uses the folder %s", sz, v.bpath);
+    }
+    cell(&p->title, some ? v.bl[v.bsel].name : "", HCT_INK);
+    cell(&p->err, t, HCT_MUTED);
+}
+
 void hc_browse_panel(HcPanel *p)
 {
     memset(p, 0, sizeof(*p));
@@ -776,6 +801,10 @@ void hc_browse_panel(HcPanel *p)
     char path[200];
     if (hc_browse_at_media()) {
         panel_media(p);
+        if (v.br_mode != HCB_NORMAL && p->msg_vis) {   // a pick formats nothing
+            p->kv_vis[4] = false;
+            cell(&p->msg, "RETURN opens it", HCT_MUTED);
+        }
         return;
     }
     p->keys_mode = 0;
@@ -787,6 +816,10 @@ void hc_browse_panel(HcPanel *p)
         snprintf(t, sizeof(t), "%s\nRETURN looks into this file for an ESP32 image set and its version. The file is only read, nothing is written.", sz);
         cell(&p->title, v.bl[v.bsel].name, HCT_INK);
         cell(&p->err, t, HCT_MUTED);
+        return;
+    }
+    if (v.br_mode != HCB_NORMAL) {
+        panel_pick(p);
         return;
     }
     bool sel_cor = hc_browse_sel_bundle(path, sizeof(path));
@@ -931,6 +964,19 @@ void hc_net_texts(HcNetTexts *t)
     cell(&t->note, nav.nnote[0] ? nav.nnote : "Ethernet and WiFi are set in the rows below.", nav.nnote[0] ? nav.nnote_tone : HCT_MUTED);
 }
 
+void hc_board_texts(HcBoardTexts *t)
+{
+    BoardRaw r;
+    BoardText x;
+    memset(t, 0, sizeof(*t));
+    boardinfo_read(&r);
+    boardinfo_text(r, &x);
+    cell(&t->fpga, x.fpga, strncmp(x.fpga, "unknown", 7) ? HCT_INK : HCT_BAD);
+    cell(&t->fpga_id, x.fpga_id, x.fpga_id_ok ? HCT_INK : HCT_MUTED);
+    cell(&t->flash, x.flash, r.jedec_ok ? HCT_INK : HCT_MUTED);
+    cell(&t->flash_id, x.flash_id, x.flash_id_ok ? HCT_INK : HCT_MUTED);
+}
+
 const char *hc_wifi_net_set_name(int i)
 {
     static const char *const id[NS_N] = { "radio", "dhcp", "ip", "mask", "gw", "dns" };
@@ -1017,7 +1063,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webrevoke", "checkall", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1041,6 +1087,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
         k[n++] = SK_SETUP;                       // T294 D6
         k[n++] = SK_CORES;
+        k[n++] = SK_CHECKALL;                    // T372 (#380)
         k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
         k[n++] = SK_POWER_CYCLE;                 // T305 D1
         k[n++] = SK_POWER_OFF;
@@ -1051,6 +1098,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_FTP;
         k[n++] = SK_NTP;                         // T331 P5 (#436)
         k[n++] = SK_ESP;
+        k[n++] = SK_WEBREV;                      // T360: the web page's access, all of it, after a question
         break;
     case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
         k[n++] = SK_APPSLOT;                     // T327 D6
@@ -1058,6 +1106,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
             k[n++] = SK_PROTECT;                 // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
         }
         k[n++] = SK_FHBACKUP;                    // T327 D7
+        k[n++] = SK_MCFOLDER;                    // T358 D9 (#423): what lies in the flash and what in the MultiCore folder
         k[n++] = SK_FREELOST;
         k[n++] = SK_COMPACT;
         if (hc_nav().stab != 2 || hc_fh_has_copy()) {   // T327 Q10: only with a core copy on the drive (the shown tab reads it; another tab is not drawn)
@@ -1140,7 +1189,7 @@ int hc_set_foot(void)
 char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD || kind == SK_NDADD ? 'A' : 0; }   // T328 D14: A adds a registry; T352: or a network drive
 // T352: the fifth tab does not fit the strip of the compact canvas (480p, 576p: 720 wide) with its whole name; there it is "Drives" (the tabs also take less room round them, trx_tabstrip_build)
 const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? (tab == 4 && g_compact ? "Drives" : SET_TAB_TITLE[tab]) : ""; }
-bool hc_set_tab_has_data(int tab) { return tab == 1 || tab == 2; }
+bool hc_set_tab_has_data(int tab) { return tab == 0 || tab == 1 || tab == 2; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
 
@@ -1217,6 +1266,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
                                : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
         break;
+    case SK_WEBREV:
+        name = hc_set_name(SK_WEBREV);
+        snprintf(v, sizeof(v), "remove");
+        help = "RETURN asks first, then every browser that was allowed to change this board from its web page has to ask for access again.";
+        break;
     case SK_ETH:
         name = hc_set_name(SK_ETH);
         snprintf(v, sizeof(v), "open");
@@ -1230,7 +1284,17 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_CORES:
         name = hc_set_name(SK_CORES);
         snprintf(v, sizeof(v), "open");
-        help = "Each core's folder, its ROM files and saves; what belongs to no core and what is there twice. Deletes the files that belong to no core.";
+        help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
+        break;
+    case SK_CHECKALL:
+        name = hc_set_name(SK_CHECKALL);
+        snprintf(v, sizeof(v), "run");
+        help = "Checks every core of the boot menu, as R does for one, and says which are not ready. Use it after an update or after copying cores. RETURN starts it; <- stops it.";
+        break;
+    case SK_MCFOLDER:
+        name = hc_set_name(SK_MCFOLDER);
+        hc_move_row(v, sizeof(v));
+        help = "RETURN moves the cores with their ROMs and saves to another medium or folder, or the settings between the flash and that folder (\"+ settings\": they are in the folder). It asks first; the board restarts at the end.";
         break;
     case SK_SETUP:
         name = hc_set_name(SK_SETUP);
@@ -1330,6 +1394,7 @@ bool hc_set_toggle_state(int kind)
     case SK_PROTECT: return flashprot_enabled();
     case SK_FTP: return ftp_state_now().on;
     case SK_NTP: return ntp_state_now();
+    case SK_SHOWTEST: return hc_reg_show_test();             // the page draws a toggle from this
     }
     return false;
 }
@@ -1338,14 +1403,48 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webrevoke", "settings.checkall", "settings.mcfolder",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 
+// A row of a field that stands for several is named with its place: "settings.source#2" is the registry row 2, "settings.drive#0" the first network drive.
+const char *hc_set_key_at(int kind, char *buf, int n)
+{
+    if (kind >= SK_SRC0 && kind < SK_SRCEND) {
+        snprintf(buf, (size_t)n, "%s#%d", hc_set_key_name(kind), kind - SK_SRC0);
+    } else if (kind >= SK_ND0 && kind < SK_COUNT) {
+        snprintf(buf, (size_t)n, "%s#%d", hc_set_key_name(kind), kind - SK_ND0);
+    } else {
+        snprintf(buf, (size_t)n, "%s", hc_set_key_name(kind));
+    }
+    return buf;
+}
+
 int hc_set_kind_of(const char *key)
 {
+    const char *hash = strchr(key, '#');
+    if (hash) {                                                           // a row with its place (hc_set_key_at)
+        char base[32];
+        const int len = (int)(hash - key);
+        if (len <= 0 || len >= (int)sizeof(base)) {
+            return -1;
+        }
+        memcpy(base, key, (size_t)len);
+        base[len] = 0;
+        const int first = hc_set_kind_of(base), at = atoi(hash + 1);
+        if (at < 0 || first < 0) {
+            return -1;
+        }
+        if (first == SK_SRC0) {
+            return at < SK_SRCEND - SK_SRC0 ? SK_SRC0 + at : -1;
+        }
+        if (first == SK_ND0) {
+            return at < SK_COUNT - SK_ND0 ? SK_ND0 + at : -1;
+        }
+        return -1;
+    }
     for (int k = 0; k < SK_COUNT; k++) {
         if (!strcmp(key, hc_set_key_name(k))) {
             return k;

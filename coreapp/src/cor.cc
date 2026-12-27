@@ -254,7 +254,7 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
         if (ci.origin == COR_ORIGIN_BACKUP) {
             if (!get_u32(m, "flash_bit", &ci.flash_bit) || !get_u32(m, "flash_app", &ci.flash_app) ||
                 !cor_json_get(m, "flash_id", ci.flash_id, sizeof(ci.flash_id)) || !ci.flash_id[0] ||
-                ci.flash_bit != 0x000000u || ci.flash_app != 0x220000u) {
+                ci.flash_bit != 0x000000u || (ci.flash_app != 0x220000u && ci.flash_app != 0x3C0000u)) {   // the application's address of the 50T and of the 100T; which one is this board's is the host's check (fwrestore.cc)
                 return COR_ERR_FORMAT;
             }
         } else if (has_fl) {

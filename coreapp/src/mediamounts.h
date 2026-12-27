@@ -64,6 +64,10 @@ int mounts_op_gate(CoreCtx *c, const char *op, char *msg, int msglen);
 // (cancelled)" in a start with a config); a mount whose reported progress (the percentage and the path of ctx.job_progress) does not change for STEP_STALL_MAX answers
 // is cancelled the same way ("not mounted (stopped: no progress)", "<spec> (stopped: no progress)").
 void mounts_restore(CoreCtx *c, BootUi *ui);
+// T366 D5: Restart Core. `on`: what is in the slots now is written into <core folder>/restart.cfg, for the start that follows; mounts_restore takes the file once, deletes it and mounts what it names in
+// place of the stored mounts, whatever "Persist medium mounts" says (nothing is stored by it). It is dropped unread when the host says that the start is no answer to a restart (CoreCtx::start_again 0).
+// False with the reason in msg, and no file: a medium whose path is too long, a folder that cannot be written. `on` false removes the file.
+bool mounts_keep(CoreCtx *c, bool on, char *msg, int msglen);
 
 // ---- configs (T198, replaces the media sets of D5); where they are, their list and the start with one are the kernel's (mediarec.h)
 // 0, or a reason in msg. Writes configs/<name>.cfg: every setting at the value in force and one Mount key per mounted slot. Never a half file.

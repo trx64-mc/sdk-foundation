@@ -113,7 +113,7 @@ int main()
     auto text = [&](int i, int which) { char l[200], r[100], sb[200]; bool act; m->row(i, l, 200, r, 100, &act, sb, 200); return std::string(which == 0 ? l : which == 1 ? r : sb); };
     auto seek = [&](const char *label) { for (int n = 0; n < 30; n++) m->key(KEY_UP); for (int n = 0; n < 60 && text(m->selected(), 0) != label; n++) m->key(KEY_DOWN); CHECK_STR(text(m->selected(), 0).c_str(), label); };
 
-    // ---- S1: the rows of F8 System > Actions, in order: Restart core, Return to host menu, Power cycle, Power off, then Network
+    // ---- S1: the rows of F8 System > Actions, in order (T366: Restart core left it for F1): Return to host menu, Power cycle, Power off, then Network
     int fa = -1, ft = -1;
     for (int a = 0; a < m->tree().nareas; a++) {
         if (!strcmp(m->tree().a[a].key, "F8")) {
@@ -128,10 +128,17 @@ int main()
         for (int i = 0; i < tb.count; i++) {
             if (m->tree().e[tb.first + i].kind == EK_POWER_CYCLE) at = i;
         }
-        CHECK(at >= 3);
+        CHECK_EQ(at, 2);
         CHECK_EQ(m->tree().e[tb.first].kind, EK_HEADING);
         CHECK_STR(m->tree().e[tb.first].label, "Actions");
-        CHECK_EQ(m->tree().e[tb.first + at - 2].kind, EK_RESTART_CORE);
+        const MenuTab &home = m->tree().a[0].tabs[0];             // T366 S1: the first two rows of F1
+        CHECK_EQ(m->tree().e[home.first].kind, EK_RESET);
+        CHECK_STR(m->tree().e[home.first].label, "Reset");
+        CHECK_EQ(m->tree().e[home.first + 1].kind, EK_RESTART_CORE);
+        CHECK_STR(m->tree().e[home.first + 1].label, "Restart Core");
+        m->key(KEY_F1);                                           // RETURN on Reset: the machine is reset and the menu closes, or it would stand behind the open menu
+        CHECK_EQ(m->key(KEY_RETURN), MenuCtl::R_CLOSE);
+        m->key(KEY_F8);
         CHECK_EQ(m->tree().e[tb.first + at - 1].kind, EK_RETURN_HOST);
         CHECK_STR(m->tree().e[tb.first + at].label, "Power cycle");
         CHECK_EQ(m->tree().e[tb.first + at + 1].kind, EK_POWER_OFF);
@@ -395,7 +402,7 @@ int main()
         CHECK_EQ(n1.cycle_label, 1);                                                  // one row of that label: the core's
         CHECK_EQ(n1.cycle_fixed, 0);
         CHECK_EQ(n1.off_fixed, 1);
-        CHECK_EQ(n1.restart, 1);
+        CHECK_EQ(n1.restart, 0);                 // T366: it stands in F1
         CHECK_EQ(n1.hk_cycle, 0);                                                     // no base hotkey row for it
         CHECK_EQ(n1.hk_off, 1);
         // a key stored for it (a .cfg from before) is not a key: only Power off's counts
@@ -461,7 +468,7 @@ int main()
             }
             CHECK_EQ(fixed[EK_POWER_CYCLE], 1);
             CHECK_EQ(fixed[EK_POWER_OFF], 1);
-            CHECK_EQ(fixed[EK_RESTART_CORE], 1);
+            CHECK_EQ(fixed[EK_RESTART_CORE], 0);      // T366: it stands in F1
             CHECK_EQ(build_info, 0);
             CHECK_EQ(roms_info, 1);
             Counts nc = count(cmerged, mc);

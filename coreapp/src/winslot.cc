@@ -196,6 +196,7 @@ static int eject_slot(CoreCtx *c, int n, char *msg, int msglen)
     f.unsynced = false;
     f.name[0] = 0;
     f.spec[0] = 0;
+    f.own = false;
     return 0;
 }
 
@@ -266,6 +267,7 @@ static int mount_slot(CoreCtx *c, int n, const char *path, bool ro, char *msg, i
         snprintf(f.name, sizeof(f.name), "%s%s", shown, suf);
     }
     f.spec[0] = 0;
+    f.own = ro;
     if (!ro && strlen(path) < sizeof(f.spec)) {
         snprintf(f.spec, sizeof(f.spec), "%s", path);   // a path that does not fit is mounted but not stored
     }

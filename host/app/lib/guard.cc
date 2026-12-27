@@ -6,8 +6,8 @@
 #include <string.h>
 #include <stdlib.h>
 
-static_assert(GUARDIMG_BLK_ADDR == GUARD_BLK_ADDR && GUARDIMG_RECOVERY_MAGIC == GUARD_RECOVERY_MAGIC && GUARDIMG_RECORD_ADDR == FW_RECORD_ADDR &&
-              GUARDIMG_RECORD_MAGIC == FW_GUARD_MAGIC && GUARDIMG_APP_SLOT == FW_APP_SLOT, "the recovery program and the application disagree on the guard's numbers");
+static_assert(GUARDIMG_BLK_ADDR == GUARD_BLK_ADDR && GUARDIMG_RECOVERY_MAGIC == GUARD_RECOVERY_MAGIC && GUARDIMG_RECORD_MAGIC == FW_GUARD_MAGIC,
+              "the recovery program and the application disagree on the guard's numbers");   // the record's address and the slot are one table for both: flashregion.h
 
 static uint32_t le32(const uint8_t *p) { return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 
@@ -424,3 +424,37 @@ void guard_repair_finish(Flash *fl, const GuardInfo &gi, const FwImage &img, Gua
     GuardMem src(img.app, img.app_len);
     guard_finish(fl, src, img.app_len, gi.stage_crc, gi.medium == GM_FLASH_COPY, o);
 }
+
+// ---- T355: the time of the start (guard.h BootTime); no board access but the block the stub leaves, which only the board's start code reads ----------------------------------
+static BootTime g_boot;
+
+void boottime_capture(uint32_t itu_ms, volatile uint32_t *p)
+{
+    memset(&g_boot, 0, sizeof(g_boot));
+    g_boot.app_first = itu_ms;
+    if (p[0] == BOOTTIME_MAGIC) {
+        g_boot.stub = true;
+        g_boot.entry = p[1];
+        g_boot.unpacked = p[2];
+        g_boot.checked = p[3];
+        g_boot.jump = p[4];
+        g_boot.in_len = p[5];
+        g_boot.out_len = p[6];
+        p[0] = 0;                                  // read once, like the guard blocks
+    }
+}
+
+void boottime_mark_sched(uint32_t itu_ms, uint32_t tick_ms)
+{
+    g_boot.sched = itu_ms;
+    g_boot.sched_tick = tick_ms;
+    if (g_boot.stub) {
+        printf("[host] boot timing (ITU ms): stub entry %u, unpacked +%u, checked +%u, cache +%u, packed %u -> %u bytes; application first line %u; scheduler %u\n", (unsigned)g_boot.entry,
+               (unsigned)(g_boot.unpacked - g_boot.entry), (unsigned)(g_boot.checked - g_boot.unpacked), (unsigned)(g_boot.jump - g_boot.checked), (unsigned)g_boot.in_len,
+               (unsigned)g_boot.out_len, (unsigned)g_boot.app_first, (unsigned)itu_ms);
+    } else {
+        printf("[host] boot timing (ITU ms): unpacked image, application first line %u; scheduler %u\n", (unsigned)g_boot.app_first, (unsigned)itu_ms);
+    }
+}
+
+const BootTime &boottime_info(void) { return g_boot; }

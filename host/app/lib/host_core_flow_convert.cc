@@ -10,6 +10,8 @@
 #include "cfw.h"
 #include "mediaui.h"
 #include "keyboard.h"
+#include "regclient.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -246,6 +248,52 @@ bool ConvertJob::run()
 }
 
 }  // namespace
+
+static const HcConvertEnv *g_bound;
+void hc_convert_bind(const HcConvertEnv *env) { g_bound = env; }
+
+namespace {
+struct QuietUi {
+    int (*cb)(void *, uint32_t, uint32_t);
+    void *ctx;
+};
+int quiet_cb(void *ctx, int phase, uint64_t done, uint64_t total)       // fw_convert's three passes (read, write, read back) as one run of bytes
+{
+    QuietUi &q = *(QuietUi *)ctx;
+    const uint32_t t = total ? (uint32_t)total : 1, d = done > t ? t : (uint32_t)done;
+    return q.cb ? q.cb(q.ctx, (uint32_t)phase * t + d, 3u * t) : 0;
+}
+}  // namespace
+
+int hc_convert_quiet(const char *fw, const char *cor, int (*cb)(void *, uint32_t, uint32_t), void *ctx, char *why, int whylen)
+{
+    FileSource src(fw);
+    static CfwInfo ci;
+    const cfw_result_t pr = src.ok() ? cfw_probe(src, cfw_host_idcode(), ci) : CFW_ERR_IO;
+    if (pr != CFW_OK) {
+        snprintf(why, (size_t)whylen, "%s", cfw_result_str(pr));
+        return RCR_NOT_COR;
+    }
+    cfw_read_self(src, ci);                                             // the name and version it gives itself (T254)
+    const uint8_t *icon = g_bound ? g_bound->icon(g_bound->ctx, fw, ci.name) : 0;
+    static FwConvPlan plan;
+    FwConvResult r = fwcv_plan(*hostfs_fo(), ci, 0, icon != 0, cor, &plan);
+    if (r == FWCV_OK || r == FWCV_EXISTS) {
+        uint32_t len = 0;
+        uint8_t *own = 0, *buf = g_bound ? g_bound->buf(g_bound->ctx, &len) : 0;
+        if (!buf) {
+            len = 16384;
+            buf = own = (uint8_t *)malloc(len);
+        }
+        QuietUi q = { cb, ctx };
+        n_cv_runs++;
+        r = buf ? fw_convert(*hostfs_fo(), src, ci, plan, icon, true, buf, len, quiet_cb, &q) : FWCV_ERR_WRITE;
+        free(own);
+    }
+    printf("[host] firmware %s -> %s: %s\n", fw, cor, fwcv_text(r));
+    snprintf(why, (size_t)whylen, "%s", r == FWCV_OK ? "" : fwcv_text(r));
+    return r == FWCV_OK ? RCR_OK : r == FWCV_CANCELLED ? RCR_DOWNLOAD : r == FWCV_ERR_NOROOM ? RCR_NO_ROOM : RCR_WRITE;
+}
 
 HcJob *hc_convert_job(const HcConvertEnv &env, const char *path)
 {

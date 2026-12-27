@@ -16,7 +16,7 @@ int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, c
     br_section(&o, "Versions");
     br_kv(&o, "Host app", "%s built %s", s->app, s->app_date);
     br_kv(&o, "Host bitstream", "%s", s->host_ver[0] ? s->host_ver : "not named");
-    br_kv(&o, "Board", "%s", s->board);
+    br_kv(&o, "Board", "%s%s%s", s->board, s->chips[0] ? "; " : "", s->chips);
     br_kv(&o, "Core", "none running (the host menu is open)");
 
     br_section(&o, "Network and storage");
