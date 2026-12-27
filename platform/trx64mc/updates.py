@@ -1081,17 +1081,19 @@ class Plan:
     def check_named(self):
         """A file that goes, but one of the repository's own files names it (a workflow, a script): git cannot see that, so the plan says it."""
         results = {c.path: c.result for c in self.changes if c.action not in ("keep", "conflict")}
+        ours = {c.path for c in self.changes if c.incoming is not None and results.get(c.path, c.local) == c.incoming}       # as we deliver them: they know
         for c in self.changes:
             if not (c.action == "delete" or c.kind == "edit-delete") or self.tracked is None:
                 continue
             base = posixpath.basename(c.path)
             words = [c.path] + ([base] if base.endswith((".sh", ".py", ".tcl", ".yml", ".yaml")) else [])
-            r = _git(self.root, "grep", "-lIFw", "-z", *[x for w in words for x in ("-e", w)], "--", ".", ":(exclude)*.md", ":(exclude,glob)**/" + sources.NAME)
+            r = _git(self.root, "grep", "-lIFw", "-z", *[x for w in words for x in ("-e", w)], "--", ".", ":(exclude)*.md", ":(exclude)docs", ":(exclude,glob)**/" + sources.NAME)
             by = []
-            for p in (x for x in r.stdout.split("\0") if x and x != c.path):
-                if p in results and (results[p] is None or not any(re.search(rb"(?<!\w)" + re.escape(w.encode()) + rb"(?!\w)", results[p]) for w in words)):
-                    continue                      # it goes too, or its new version does not name the file any more
-                by.append(p)
+            for p in (x for x in r.stdout.split("\0") if x and x != c.path and x not in ours):
+                text = results[p] if p in results else _local(self.root, p)[0]        # None: it goes too
+                text = re.sub(rb"(?m)(^|\s)#.*$", b"", text or b"")                   # a comment that names it breaks nothing
+                if any(re.search(rb"(?<!\w)" + re.escape(w.encode()) + rb"(?!\w)", text) for w in words):
+                    by.append(p)
             if by:
                 self.notice("still-named", "%s goes, but %s still name%s it: change %s first or in the same commit%s" % (
                     c.path, ", ".join(sorted(by)), "s" if len(by) == 1 else "", "that" if len(by) == 1 else "them",

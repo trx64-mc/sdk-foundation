@@ -387,7 +387,7 @@ class Made(unittest.TestCase):
         self.assertEqual((got["repo/stage"]["added"], offered), (["blocks/repo/stage/tools/LIC-s"], []))
 
     def test_r17_still_named(self):
-        d, _ = self.adopted(**{".github/workflows/own.yml": "run: python3 tools/old.py\n", "tools/own.py": "older.py\n", "README.md": "tools/old.py\n"})
+        d, _ = self.adopted(**{".github/workflows/own.yml": "run: python3 tools/old.py\n", "tools/own.py": "older.py  # tools/old.py\n", "README.md": "tools/old.py\n", "docs/a.md.in": "tools/old.py\n"})
         rc, r = cli_json("update", "--root", d, "--dry-run", "repo/tools", "repo/pipeline")
         said = [c["message"] for c in r["checks"] if c["id"] == "still-named"]
         self.assertEqual(len(said), 1)
