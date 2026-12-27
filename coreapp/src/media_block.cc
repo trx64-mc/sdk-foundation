@@ -84,6 +84,7 @@ static const MediaApi g_media = {
     action_job_loading,
     action_job_dropped,
     action_job_end,
+    mounts_keep,
 };
 
 const void *media_table(void)

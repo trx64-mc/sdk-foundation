@@ -481,6 +481,24 @@ bool menu_fixed_stands(const MenuMerge *mm, int kind)
     return true;
 }
 
+// T366 D1, D2: `Reset` and `Restart Core` are the base's rows, the first two of F1 in every core. A description may still hold the rows it had for them: its first task that runs
+// machine.warm_reset or machine.cold_reset says which of the two Reset is, and a task that runs machine.reload_roms is what Restart Core does now. Neither is a row of its own.
+static int reset_task(const CoreDesc *d)
+{
+    for (int i = 0; i < d->ntasks; i++) {
+        const char *op = d->tasks[i].op;
+        if (op && (!strcmp(op, "machine.cold_reset") || !strcmp(op, "machine.warm_reset"))) {
+            return i;
+        }
+    }
+    return -1;
+}
+static bool task_is_base_row(const CoreDesc *d, int i)
+{
+    return i == reset_task(d) || (d->tasks[i].op && !strcmp(d->tasks[i].op, "machine.reload_roms"));
+}
+static bool tab_is_home(const SkelTab &st) { return st.widget == TW_INFO && !st.groups; }
+
 void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerge *mm, MenuVisFn vis, void *vis_user)
 {
     memset(t, 0, sizeof(*t));
@@ -488,6 +506,13 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
     const UiPlace *pl = mm && mm->has_place ? &mm->place_store : &g_base_place;
     int16_t ord[SETTINGS_MAX], ord_tmp[2 * SETTINGS_MAX];                   // D32: the order of the rows the table places
     place_order(pl, d, ord, ord_tmp);
+    bool has_home = false;                                                  // a description of the menu without the base's Home keeps the two rows under F8 Actions
+    for (int ai = 0; ai < sk->nareas; ai++) {
+        for (int ti = 0; ti < sk->areas[ai].ntabs; ti++) {
+            has_home = has_home || tab_is_home(sk->areas[ai].tabs[ti]);
+        }
+    }
+    bool base_rows_done = false;
     for (int ai = 0; ai < sk->nareas; ai++) {
         const SkelArea &sa = sk->areas[ai];
         MenuArea *a = area(t, sa.key, sa.name ? sa.name : (d->short_title ? d->short_title : d->cor_name), sa.shifted);
@@ -562,6 +587,14 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
             auto add_fixed = [&](EntryKind k, const char *label, int index) {
                 if (!core_has_row(mm, sa.key, st.id, pages, label, k == EK_INFO ? LN_STATE : LN_OP)) {
                     add(t, k, label, index);
+                }
+            };
+            auto add_reset_rows = [&]() {
+                if (!base_rows_done) {
+                    base_rows_done = true;
+                    const int rt = reset_task(d);
+                    add_fixed(EK_RESET, "Reset", rt >= 0 && !strcmp(d->tasks[rt].op, "machine.warm_reset") ? 1 : 0);
+                    add_fixed(EK_RESTART_CORE, "Restart Core", 0);
                 }
             };
             // a setting of this tab in the group g (gl characters): not one the route places in a tab of its own
@@ -639,12 +672,13 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
                     }
                     break;
                 }
-                // T212 D1/D5/D7: Home is the session and its quick actions, no information lines. The core's reset tasks (they close the menu) stand on top, then
+                // T212 D1/D5/D7: Home is the session and its quick actions, no information lines. Reset and Restart Core first, then the core's tasks that close the menu, then
                 // the drive rows (RETURN opens the list of that drive), the tasks no drive claims, and the configs.
                 tb->home = true;
+                add_reset_rows();
                 const bool tasks_here = !skel_has_widget(sk, TW_TASKS);        // a description with a tasks tab of its own keeps its tasks there
                 for (int i = 0; tasks_here && i < d->ntasks; i++) {
-                    if ((d->tasks[i].closes_menu || task_in_group(d->tasks[i], "top")) && !menu_task_claimed(d, i) && !task_on_f5(d->tasks[i])) {
+                    if ((d->tasks[i].closes_menu || task_in_group(d->tasks[i], "top")) && !task_is_base_row(d, i) && !menu_task_claimed(d, i) && !task_on_f5(d->tasks[i])) {
                         add(t, EK_TASK, d->tasks[i].label, i);
                     }
                 }
@@ -654,7 +688,7 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
                         drive_page_wanted |= menu_slot_is_drive(d->media[i]);
                     }
                     for (int i = 0; tasks_here && i < d->ntasks; i++) {
-                        if (!d->tasks[i].closes_menu && !task_in_group(d->tasks[i], "top") && !menu_task_claimed(d, i) && !task_on_f5(d->tasks[i])) {
+                        if (!d->tasks[i].closes_menu && !task_in_group(d->tasks[i], "top") && !task_is_base_row(d, i) && !menu_task_claimed(d, i) && !task_on_f5(d->tasks[i])) {
                             add(t, EK_TASK, d->tasks[i].label, i);
                         }
                     }
@@ -835,7 +869,7 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
                         here = st.groups ? (groups_have(st.groups, "input") && task_in_group(d->tasks[i], "input"))
                                          : (st.id && !strcmp(st.id, "settings") && task_in_group(d->tasks[i], "machine"));
                     }
-                    if (here) {
+                    if (here && !task_is_base_row(d, i)) {
                         add(t, EK_TASK, d->tasks[i].label, i);
                         if (t->n > 0 && t->e[t->n - 1].kind == EK_TASK && t->e[t->n - 1].index == i) {
                             t->e[t->n - 1].dialog = true;                    // T216 D11
@@ -852,16 +886,17 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerg
             }
             case TW_TASKS:
                 for (int i = 0; i < d->ntasks; i++) {
-                    if (!task_in_any_settings_tab(sk, d->tasks[i].group) && group_in_tab(sk, TW_TASKS, st, d->tasks[i].group)) {
+                    if (!task_is_base_row(d, i) && !task_in_any_settings_tab(sk, d->tasks[i].group) && group_in_tab(sk, TW_TASKS, st, d->tasks[i].group)) {
                         add(t, EK_TASK, d->tasks[i].label, i);
                     }
                 }
                 break;
             case TW_SYSTEM:
-                // T187 D8: System actions, Network, Support; what the route contributes to the tab; Reset to host defaults is the last row. The first row that takes the focus is
-                // Restart core (a heading is never selected), not the reset.
+                // T187 D8: System actions, Network, Support; what the route contributes to the tab; Reset to host defaults is the last row.
                 add(t, EK_HEADING, "Actions", 0);                      // the tab and the title say System already (gate 1)
-                add_fixed(EK_RESTART_CORE, "Restart core", 0);
+                if (!has_home) {
+                    add_reset_rows();
+                }
                 if (return_host) {
                     add_fixed(EK_RETURN_HOST, "Return to host menu", 0);
                 }
@@ -1031,7 +1066,9 @@ int menu_tab_of_number(const MenuTree *t, int area, int n)
 static const FixedDef g_fixed[] = {
     // kind, variant, op, pre_op, value_state, value_none, value_suffix, sub_state, ok_text, fail_text, closes, confirm, wait
     { EK_RESET_HOST, 0, "settings.reset_to_host", 0, 0, 0, 0, 0, 0, 0, false, "Reset every setting to the host's defaults?" },
-    // a cold boot of the core without the host: every ROM scanned and put, the RAM cleared, every setting written, released
+    { EK_RESET, 0, "machine.cold_reset", 0, 0, 0, 0, 0, 0, "The machine was not reset", true },
+    { EK_RESET, 1, "machine.warm_reset", 0, 0, 0, 0, 0, 0, "The machine was not reset", true },
+    // T366: the host starts this core again (boot_restart); under a host that does not know the request the ROMs are loaded again and the machine is reset, and this text is seen
     { EK_RESTART_CORE, 0, "machine.restart", 0, 0, 0, 0, 0, "Core restarted: ROMs loaded again", "The core did not restart", true },
     { EK_BUG_REPORT, 0, "diag.bug_report", 0, 0, 0, 0, 0, 0, 0, false },
     { EK_WIFI, 0, "wifi.toggle", 0, "wifi.onoff", "No module", 0, "wifi.line", 0, 0, false },
@@ -1048,7 +1085,7 @@ static const FixedDef g_fixed[] = {
 const FixedDef *menu_fixed(EntryKind kind, int variant)
 {
     for (unsigned i = 0; i < sizeof(g_fixed) / sizeof(g_fixed[0]); i++) {
-        if (g_fixed[i].kind == kind && (g_fixed[i].variant == variant || kind != EK_RESTART_CORE)) {
+        if (g_fixed[i].kind == kind && (g_fixed[i].variant == variant || kind != EK_RESET)) {
             return &g_fixed[i];
         }
     }
@@ -1115,6 +1152,7 @@ static const char *kind_name(EntryKind k)
     case EK_INFO: return "info";
     case EK_RESET_HOST: return "fixed";
     case EK_RESTART_CORE: return "fixed";
+    case EK_RESET: return "fixed";
     case EK_RETURN_HOST: return "fixed";
     case EK_BUG_REPORT: return "fixed";
     case EK_WIFI: return "fixed";

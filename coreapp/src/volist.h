@@ -68,6 +68,7 @@ static inline int vollist_build(VolList &l, const char *drive, const VolDrive &d
                 snprintf(v[n].name, sizeof(v[n].name), "%s", drive);
             }
             v[n].serial = sn.vol[i].serial;
+            v[n].fat = sn.vol[i].type != MT_EXFAT;
             v[n].mib = (uint32_t)(((uint64_t)sn.vol[i].len * d.sector_size) >> 20);
             n++;
         }
@@ -75,6 +76,7 @@ static inline int vollist_build(VolList &l, const char *drive, const VolDrive &d
     if (n == 0 && d.mounted && max > 0) {
         snprintf(v[0].name, sizeof(v[0].name), "%s", drive);
         v[0].serial = 0;
+        v[0].fat = false;
         v[0].mib = (uint32_t)(((uint64_t)d.sectors * d.sector_size) >> 20);
         n = 1;
     }

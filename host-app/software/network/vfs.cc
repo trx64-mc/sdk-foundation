@@ -186,7 +186,7 @@ vfs_dir_t *vfs_opendir(vfs_t *fs, const char *name, into_mode_t into_mode)
     dir->into_mode = into_mode;
     dir->do_alternative = false;
 
-    fm->get_directory(temp, *listOfEntries, matchPattern.c_str());
+    dir->cut = fm->get_directory(temp, *listOfEntries, matchPattern.c_str()) != FR_OK;     // what was read is listed, and the server says that it is not all
 
     fm->release_path(temp);
 

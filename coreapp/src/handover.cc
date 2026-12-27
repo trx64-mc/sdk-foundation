@@ -250,6 +250,59 @@ bool handover_restart_take(void *page, char *cor, int corlen, char *name, int na
     return true;
 }
 
+static uint32_t handover_token_sum(const volatile uint8_t *t)
+{
+    uint32_t s = 0x70CE4B1Du;
+    for (int i = 0; i < HANDOVER_TOKEN_LEN; i++) {
+        s = ((s << 5) | (s >> 27)) ^ t[i];
+    }
+    return s;
+}
+
+bool handover_token_text_ok(const char *t, int n)
+{
+    if (n < HANDOVER_TOKEN_LEN) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        const bool hex = (t[i] >= '0' && t[i] <= '9') || (t[i] >= 'a' && t[i] <= 'f');
+        if (i < HANDOVER_TOKEN_LEN ? !hex : t[i] != '\n' && t[i] != '\r') {
+            return false;
+        }
+    }
+    return true;
+}
+
+void handover_token_put(void *page, const char *token)
+{
+    volatile uint8_t *p = (volatile uint8_t *)page + HANDOVER_TOKEN_OFFSET;
+    for (int i = 0; i < HANDOVER_TOKEN_LEN; i++) {
+        p[8 + i] = (uint8_t)token[i];
+    }
+    ((volatile uint32_t *)p)[1] = handover_token_sum(p + 8);
+    ((volatile uint32_t *)p)[0] = HANDOVER_TOKEN_MAGIC;
+    (void)((volatile uint32_t *)p)[0];                // the stores are done before the caller goes on (DDR2 posts writes)
+}
+
+bool handover_token_take(void *page, char out[HANDOVER_TOKEN_LEN + 1])
+{
+    volatile uint8_t *p = (volatile uint8_t *)page + HANDOVER_TOKEN_OFFSET;
+    bool ok = ((volatile uint32_t *)p)[0] == HANDOVER_TOKEN_MAGIC && ((volatile uint32_t *)p)[1] == handover_token_sum(p + 8);
+    for (int i = 0; i < HANDOVER_TOKEN_LEN; i++) {
+        const char ch = (char)p[8 + i];
+        ok = ok && ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'));
+        out[i] = ch;
+        p[8 + i] = 0;
+    }
+    out[HANDOVER_TOKEN_LEN] = 0;
+    ((volatile uint32_t *)p)[0] = 0;
+    ((volatile uint32_t *)p)[1] = 0;
+    if (!ok) {
+        out[0] = 0;
+    }
+    return ok;
+}
+
 bool startfile_path(const char *cor_path, char *out, int outlen)
 {
     if (!cor_path || cor_path[0] != '/') {
@@ -268,17 +321,23 @@ bool startfile_path(const char *cor_path, char *out, int outlen)
     return true;
 }
 
-int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu, bool restart)
+int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu, bool restart, int again)
 {
     if (!cor_path || !cor_path[0] || strlen(cor_path) >= HANDOVER_PATH_MAX || (config && strlen(config) > HANDOVER_CONFIG_MAX)) {
         return 0;
     }
     int n = snprintf(out, outlen, "TRXSTART1\ncor=%s\nconfig=%s\nsafe=%d\njoymenu=%d\n%s", cor_path, config ? config : "", safe ? 1 : 0, joymenu ? 1 : 0, restart ? "restart=1\n" : "");
+    if (again >= 0 && n > 0 && n < outlen) {
+        n += snprintf(out + n, outlen - n, "again=%d\n", again ? 1 : 0);
+    }
     return n > 0 && n < outlen ? n : 0;
 }
 
-bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu, bool *restart)
+bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu, bool *restart, int *again)
 {
+    if (again) {
+        *again = -1;
+    }
     if (restart) {
         *restart = false;
     }
@@ -319,6 +378,8 @@ bool startfile_parse(const char *text, int len, char *cor, int corlen, char *con
             *joymenu = true;
         } else if (l == 9 && !memcmp(ln, "restart=1", 9) && restart) {
             *restart = true;
+        } else if (l == 7 && !memcmp(ln, "again=", 6) && (ln[6] == '0' || ln[6] == '1') && again) {
+            *again = ln[6] - '0';
         }
         i = j + 1;
     }

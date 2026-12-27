@@ -93,6 +93,12 @@ bool mx_job_dropped(void)
     return a ? a->job_dropped() : false;
 }
 
+bool mx_keep(CoreCtx *c, bool on, char *msg, int msglen)
+{
+    const MediaApi *a = media_api();
+    return !a || a->keep(c, on, msg, msglen);
+}
+
 void mx_job_end(void)
 {
     if (const MediaApi *a = media_api()) {

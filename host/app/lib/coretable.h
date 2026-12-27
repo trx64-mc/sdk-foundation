@@ -35,6 +35,7 @@ public:
     explicit CoreTable(CmFs &in);     // the newest table is the one coretouch.h reaches
     ~CoreTable();
     int list(const char *dir, CmEntry *out, int max);
+    bool list_cut() { return in_.list_cut(); }
     bool dir_exists(const char *dir) { return in_.dir_exists(dir); }     // no listing of its own: a listing of one entry would look like a full buffer to check()
     bool core_name(const char *cor_path, char *name, int n);
     bool core_roms(const char *cor_path, CmRows *out);

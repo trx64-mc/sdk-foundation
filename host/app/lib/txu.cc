@@ -19,6 +19,7 @@ const char *txu_result_str(txu_result_t r)
     case TXU_ERR_FORMAT: return "the update file is damaged or incomplete";
     case TXU_ERR_CRC: return "the header of the update file does not match its checksum";
     case TXU_ERR_ORIGIN: return "the update file does not come from TRX";
+    case TXU_ERR_PART: return "the update file is for the other FPGA part of this board family";
     }
     return "?";
 }
@@ -140,6 +141,18 @@ txu_result_t txu_probe(CorSource &src, TxuInfo *ci)
         memcpy(t.sha, p + 16, 32);
         uint32_t slot = t.kind == TXU_KIND_HOST ? FW_BIT_SLOT : FW_APP_SLOT;
         uint32_t addr = t.kind == TXU_KIND_HOST ? FW_BIT_ADDR : FW_APP_ADDR;
+        // T53 8.4 P2: a package made for the other part says so (the packer writes that part's application address, and a 100T bitstream is larger than the 50T slot)
+        const bool known = fw_reg().type != 0;                    // no supported part: the probe reads the file by the largest slots, txu_stage says "not a supported part", nothing can be sealed
+        if (known && t.kind == TXU_KIND_APP && t.addr != addr && (t.addr == 0x220000u || t.addr == 0x3C0000u)) {
+            return TXU_ERR_PART;
+        }
+        if (known && t.kind == TXU_KIND_HOST && t.size > slot && t.size <= 0x380000u && fw_reg().type == FWR_TYPE_50T) {
+            return TXU_ERR_PART;
+        }
+        if (!known) {
+            slot = t.kind == TXU_KIND_HOST ? FWR_BIT_SLOT_FULL_MAX : FWR_APP_SLOT_MAX;
+            addr = t.addr;
+        }
         if ((t.kind != TXU_KIND_HOST && t.kind != TXU_KIND_APP) || t.addr != addr || t.size == 0 || t.size > slot || (t.off & 3) || t.off < end ||
             t.off > ci->file_size || ci->file_size - t.off < t.size) {
             return TXU_ERR_FORMAT;

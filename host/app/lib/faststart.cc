@@ -1,4 +1,5 @@
 #include "faststart.h"
+#include "flashregion.h"
 #include <string.h>
 
 static uint32_t le32(const uint8_t *p) { return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -55,10 +56,10 @@ FsResult faststart_check(const FastStart &f)
     if ((f.app_dest & 3) || f.app_dest < FSR_APP_DEST_MIN || f.app_dest > FSR_DDR_APP_END - f.app_len) {
         return FS_RANGE;
     }
-    if (f.app_addr < FSR_FLASH_MIN || f.app_addr > FSR_FLASH_END || f.app_len > FSR_FLASH_END - f.app_addr || (f.app_addr & 3)) {
+    if (f.app_addr < fw_reg().drive_addr || f.app_addr > FSR_FLASH_END || f.app_len > FSR_FLASH_END - f.app_addr || (f.app_addr & 3)) {
         return FS_RANGE;
     }
-    if (f.bit_addr < FSR_FLASH_MIN || f.bit_addr >= FSR_FLASH_END || (f.bit_addr & 3)) {
+    if (f.bit_addr < fw_reg().drive_addr || f.bit_addr >= FSR_FLASH_END || (f.bit_addr & 3)) {
         return FS_RANGE;
     }
     return FS_OK;

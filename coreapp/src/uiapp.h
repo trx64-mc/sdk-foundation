@@ -47,6 +47,9 @@ struct UiAppPlatform {
     void (*shell)(MenuCtl *m, UiShell *out);      // the screen's own top bar (ui.cc); null in a bench: the snapshot leaves the bar out
     // Starts `body` as a task of its own, at the UI task's priority; false: none started. Null in a bench: the UI task reads the token file itself.
     bool (*background)(const char *name, void (*body)(void));
+    // #519: the board's token file (setloc.h SETF_API_TOKEN), private to the host's and the base's own code: its length, -1 no file, UIC_FILE_BAD there but not readable now. Null in a bench: CoreCtx::fs.
+    int (*token_load)(const char *path, char *buf, int cap);
+    bool (*token_save)(const char *path, const char *dir, const char *buf, int n);
 };
 const UiAppPlatform *uiapp_board_platform();     // uiapp_board.cc: FreeRTOS
 
@@ -66,6 +69,12 @@ bool uiapp_pass(bool changed);
 void uiapp_changed();
 // The board's own key goes through the key intent (T192.1-S7): same dispatcher as a remote `key`.
 void uiapp_local_key(int key);
+// #519: a browser asks for the board's token and there is none, or it is a new browser: the board asks (the menu opens when it is closed). The run loop calls uiapp_grant_pass once per pass:
+// GRANT_SHOW with the question's text when it has to be drawn, GRANT_OVER when it is answered or gone (*close: the menu was opened for the question and closes again).
+// While it is up every key of the board is its answer (uiapp_local_key and the two calls below), no remote intent is taken and the menu is not drawn.
+enum { GRANT_NONE = 0, GRANT_SHOW, GRANT_OVER };
+int uiapp_grant_pass(char *text, int n, bool *close);
+bool uiapp_grant_up();
 // The menu hotkey and the menu button are local producers too: `open` is the open intent (a core without the service opens the menu through the loop's own hook), `leave` the intent
 // that leaves the menu at once (it does not ask whether the core can run without it; the loop closes the menu after it).
 void uiapp_local_open();

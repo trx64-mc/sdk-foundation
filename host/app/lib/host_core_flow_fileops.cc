@@ -5,6 +5,7 @@
 #include "mediaui.h"
 #include "hostfs.h"
 #include "bootcfg.h"
+#include "hostown.h"
 #include "host_core.h"
 #include "host_core_txp.h"
 #include "host_core_cfgov.h"
@@ -41,6 +42,7 @@ struct Pick {
     FoPlan rp;                                  // a copy or move that waits for the answer "replace the file that is there?"
     bool rp_pending;
     bool reg;                                   // T271: the copy that waits is the registering of a .txp (its note says which cores offer the patch)
+    bool roms, mc;                           // T373: the pick is the folder of the ROM import
 };
 Pick pk;
 
@@ -206,7 +208,7 @@ bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char 
         note(e, t, HCT_BAD);
         return false;
     }
-    if (hc_cfg().n >= BOOT_MAX) {                              // T223 P4: the full menu says so, and how many entries it holds
+    if (hc_cfg().n >= BOOT_MAX && hc_in_menu(path) < 0) {                              // T223 P4: the full menu says so, and how many entries it holds
         char t[120];
         snprintf(t, sizeof(t), "Menu full (%d/%d): remove one in F7 first.", hc_cfg().n, BOOT_MAX);
         note(e, t, HCT_BAD);
@@ -250,11 +252,16 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
         note(e, "menu.cfg is the boot menu's list and is not copied or moved here", HCT_WARN);
         return false;
     }
+    if (move && hostown(sel_path, true)) {
+        note(e, HOSTOWN_WHY, HCT_WARN);
+        return false;
+    }
     snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
     pk.move = move;
     pk.reg = false;
+    pk.roms = pk.mc = false;
     return true;
 }
 
@@ -266,6 +273,12 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
         return;
     }
     FoPlan plan;
+    char dst[260];
+    join_path(dst, sizeof(dst), bpath, base_of(pk.src));
+    if (hostown(dst, false)) {                                  // nor does a copy or a move put another file in the place of one of the host's own
+        note(e, HOSTOWN_WHY, HCT_WARN);
+        return;
+    }
     FoResult r = fo_plan(*hostfs_fo(), pk.src, bpath, pk.move, &plan);
     if (r == FO_EXISTS) {
         pk.rp = plan;
@@ -285,6 +298,25 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
     fo_run(e, plan, pk.move, false);
 }
 
+void hc_fo_pick_roms_start(const char *bpath, int bsel)
+{
+    pk.src[0] = 0;
+    snprintf(pk.back, sizeof(pk.back), "%s", bpath);
+    pk.bsel = bsel;
+    pk.move = pk.reg = false;
+    pk.roms = true;
+    pk.mc = false;
+}
+
+void hc_fo_pick_mc_start(const char *bpath, int bsel)
+{
+    hc_fo_pick_roms_start(bpath, bsel);
+    pk.roms = false;
+    pk.mc = true;
+}
+
+bool hc_fo_pick_roms(void) { return pk.roms; }
+bool hc_fo_pick_mc(void) { return pk.mc; }
 bool hc_fo_pick_move(void) { return pk.move; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }
@@ -392,6 +424,10 @@ int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **war
         *warn = "menu.cfg is the boot menu's list and is not deleted here";
         return 2;
     }
+    if (hostown(path, true)) {
+        *warn = HOSTOWN_WHY;
+        return 2;
+    }
     if (row.is_dir && hostfs_fo()->dir_entries(path) > 0) {
         *warn = "The folder is not empty: only empty folders are deleted";
         return 2;
@@ -470,6 +506,14 @@ void hc_fo_refuse_full(cfw_result_t r, char *out, int cap, int *tone)
 
 // A firmware image goes into the menu after the same read that starts it; it has no part hashes to check (D2: the
 // bitstream is compared with the flash file at every start).
+static cor_progress_t g_verify_cb;
+static void *g_verify_ctx;
+void hc_fo_set_verify_progress(cor_progress_t cb, void *ctx)
+{
+    g_verify_cb = cb;
+    g_verify_ctx = ctx;
+}
+
 bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32_t size, const char *old_name)
 {
     if (!cfw_is_name(path)) {
@@ -478,7 +522,7 @@ bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32
         FileSource ls(path);
         const char *why = "cannot read the package";
         e.busy(e.ctx, "checking the package (SHA-256)...");
-        if (!ls.ok() || cor_probe(ls, lci) != COR_ERR_LARGE || !cor_large_verify(ls, lci, &why)) {
+        if (!ls.ok() || cor_probe(ls, lci) != COR_ERR_LARGE || !cor_large_verify(ls, lci, &why, g_verify_cb, g_verify_ctx)) {
             char t[120];
             snprintf(t, sizeof(t), "refused: %s", why);
             note(e, t, HCT_BAD);

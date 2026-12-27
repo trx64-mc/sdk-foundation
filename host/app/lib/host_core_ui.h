@@ -17,7 +17,7 @@
 #include "host_core_job.h"
 #include "lineedit.h"
 
-enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
+enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
 enum HcUiColors { HUC_REPORT = 1, HUC_SINGLE, HUC_MULTI };                                              // the colour test's buffer actions
 
 struct HcUiEnv {
@@ -72,6 +72,14 @@ HcJob *hc_rename_job(const HcFlowEnv &flow, const HcRenameEnv &re, int entry);
 
 // The argument of the old web page's picture command (web.video): set just before the intent is queued.
 void hc_ui_web_arg(int a);
+void hc_ui_web_config_none(const char *path);               // T360: the web start of the entry at `path` takes no config at all, not even its auto config (once; nothing is written)
+// T360 D13: the page's rename of a file (kind 0, path = the file) and new folder (kind 1, path = the folder it goes into) open the board's own text entry, the one F7's rename uses. `commit`
+// takes what was typed (0 done, else a status and a sentence for the entry's message line); the entry stays open on a refusal.
+void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why));
+void hc_ui_web_name(int kind, const char *path);
+void hc_ui_set_revoke(bool (*fn)(void));                 // T360: what F8 > Remove all web access calls after its question (null: no service)
+void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // T360: the hash of the added core in slices
+bool hc_ui_web_add(const char *path, char *msg, int cap);   // T360: the page adds the file at `path` to the boot menu as F3's A does; false with the sentence in msg
 void hc_ui_web_config(const char *path, const char *name);   // T198 S13: the config a web start hands the entry at `path` (consumed by HCA_WEB_START, "" = the entry's auto config)
 bool hc_ui_remote_ask(void);                      // true while a remote client's command (web.start) runs: the question it raises times out (D19a)
 
@@ -94,6 +102,7 @@ void hc_ui_input(int k, HcUiResult *r);
 void hc_ui_set_tab_enter(void);                    // T327 S7, T328 D14: the tab of F8 that is up reads what it shows (tab 3 the drive, tab 4 the sources)
 void hc_ui_set_tab(int tab);                        // T328 D4: F8's tab changes, the one path for every caller; the tab that comes up reads (at once, or when F8 opens)
 void hc_ui_reg_add_open(int open_key);             // T328 D14: the entry field for a registry's URL (A on tab 4)
+void hc_ui_list_changed(void);                    // the entries' names, order or configs changed (a save of the list, an op of the web page): the fingerprint moves, so the web page's snapshot is made again
 unsigned hc_ui_fingerprint(void);                 // what a key may change; a key that leaves it as it was does not rebuild the view (the service's snapshot follows it too)
 int hc_ui_ctx(void);                              // the context the key map is read in now
 int hc_ui_view_ctx(void);                         // T299: the context of the view under the wizard (a coach step resolves a key there)
@@ -112,6 +121,8 @@ void hc_ui_pick_end(void);                        // the browser comes back from
 void hc_ui_pick_confirm(void);                    // RETURN in the target pick
 void hc_ui_browse_add(void);                      // A on the selected bundle
 void hc_ui_inspect_pick_start(void);
+void hc_ui_cores_reopen(void);
+void hc_ui_mc_pick_start(void);                    // T358 D9 (#423)                    // T373: F8, Cores and ROMs, read again (after an import, or when the folder pick was cancelled)
 const PicPage &hc_ui_pm(void);             // T187 D5: the Picture page's rows and cursor (hc_nav().pm_mode)
 void hc_ui_pm_refresh(bool keep);                 // the rows are read again (a change, a hot-plug); keep: the cursor keeps its mode
 void hc_ui_pm_open(void);                         // the Picture page opens over the settings rows (F8 > Picture, RETURN)

@@ -1,4 +1,6 @@
 #include "hostfs.h"
+#include "cfgswap.h"
+#include "hostpage.h"
 #include "setloc.h"
 #include "discover.h"
 #include "filemanager.h"
@@ -23,13 +25,18 @@ static bool name_ends(const char *name, const char *end)
     size_t n = strlen(name), e = strlen(end);
     return n >= e && !strcasecmp(name + n - e, end);
 }
-static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx, const char *files_end = 0)
+// *cut: the folder could not be read to its end and what is put is what was read before (nothing read at all: -1). A caller that decides something by an entry that is missing has to ask for it.
+static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx, const char *files_end = 0, bool *cut = 0)
 {
     Path p;
     p.cd(path);
     IndexedList<FileInfo *> infos(16, NULL);
     FileManager *fm = FileManager :: getFileManager();
-    if (fm->get_directory(&p, infos, NULL) != FR_OK) {
+    const bool part = fm->get_directory(&p, infos, NULL) != FR_OK;
+    if (cut) {
+        *cut = part;
+    }
+    if (part && !infos.get_elements()) {
         return -1;
     }
     int n = 0, all = 0;
@@ -61,6 +68,37 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
         *total = all;
     }
     return n;
+}
+
+namespace {
+void page_visit(void *c, FileInfo &f) { hostpage_add((HostPage *)c, f.lfname, (f.attrib & AM_DIR) != 0, f.size); }
+}
+
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    Path p;
+    p.cd(path);
+    HostPage x = { after ? after : "", after_dir, out, n, 0, 0 };
+    const bool part = FileManager::getFileManager()->walk_directory(&p, page_visit, &x) != FR_OK;
+    if (total) {
+        *total = x.total;
+    }
+    return part ? -1 - x.got : x.got;
+}
+
+bool hostfs_hold(const char *const *paths, int n)
+{
+    FileManager *fm = FileManager::getFileManager();
+    bool ok = fm->hold_paths(paths, n);                       // first the hold, then the look: nobody opens a file for writing in between
+    for (int i = 0; ok && i < n; i++) {
+        char p[SETLOC_PATH_MAX + 2];
+        snprintf(p, sizeof(p), "%s/", paths[i]);
+        ok = fm->count_open_writes(p) == 0;
+    }
+    if (!ok) {
+        fm->hold_paths(0, 0);
+    }
+    return ok;
 }
 
 static HostfsWhy g_why;
@@ -122,9 +160,9 @@ int hostfs_media(HostDirEntry *out, int max)
 
 int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list_n(path, out, max, only_bundles, NULL); }
 
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total)
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total, bool *cut)
 {
-    return list_infos(path, max, only_bundles, total, put_host, out);
+    return list_infos(path, max, only_bundles, total, put_host, out, 0, cut);
 }
 
 int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)
@@ -149,6 +187,12 @@ int hostfs_load(const char *path, char *buf, int max)
     FRESULT r = f->read(buf, max, &got);
     fm->fclose(f);
     return (r == FR_OK) ? (int)got : -1;
+}
+
+int hostfs_load_sure(const char *path, char *buf, int max)
+{
+    const int n = hostfs_load(path, buf, max);
+    return n >= 0 ? n : cfgswap_absent(hostfs_fo(), path) ? -1 : -2;
 }
 
 // T327 review 2, finding 2: a save to /Flash takes the drive's lock first (flashgate.h); refused while another task holds it, the caller's failure path says so
@@ -248,11 +292,16 @@ public:
 };
 }
 
+SetIo &hostfs_setio(void)
+{
+    static HostPtrIo io;
+    return io;
+}
+
 // T358 review F5: `text` is the pointer's lines (setloc_format_pointer); the block adds its check line and writes it new, reads it back and renames it
 bool hostfs_pointer_save(const char *text, int n)
 {
-    static HostPtrIo io;
-    return setloc_write_pointer(io, text, n);
+    return setloc_write_pointer(hostfs_setio(), text, n);
 }
 
 void hostcfg_set_write_gate(bool (*take)(void), void (*give)(void));   // coreapp/src/hostcfg.h (not included: it pulls the whole config component)
@@ -356,12 +405,15 @@ public:
         }
         st->dir = (info.attrib & AM_DIR) != 0;
         st->size = info.size;
+        st->mtime = ((uint32_t)info.date << 16) | info.time;
         return true;
     }
     int dir_entries(const char *path)
     {
         HostDirEntry e[2];
-        return hostfs_list(path, e, 2, false);
+        bool cut = false;
+        const int n = hostfs_list_n(path, e, 2, false, NULL, &cut);
+        return cut ? -1 : n;                                    // a folder read in part says nothing about what is not in it (cfgswap_absent, a delete, a move)
     }
     bool free_bytes(const char *path, uint64_t *bytes)
     {
@@ -374,11 +426,21 @@ public:
         *bytes = (uint64_t)clusters * cs;
         return true;
     }
+    uint64_t max_file(const char *path)
+    {
+        SetVolume v[SETLOC_VOLS_MAX];
+        const int n = setloc_volumes_fn() ? setloc_volumes_fn()(v, SETLOC_VOLS_MAX) : 0, l = setloc_volume_len(path + 1);
+        for (int i = 0; i < n; i++) {
+            if ((int)strlen(v[i].name) == l && !strncasecmp(v[i].name, path + 1, (size_t)l) && v[i].fat) {
+                return 0xFFFFFFFFu;
+            }
+        }
+        return ~(uint64_t)0;
+    }
     bool same_volume(const char *a, const char *b)
     {
-        const char *ea = strchr(a + 1, '/'), *eb = strchr(b + 1, '/');
-        size_t la = ea ? (size_t)(ea - a) : strlen(a), lb = eb ? (size_t)(eb - b) : strlen(b);
-        return la == lb && !strncasecmp(a, b, la);                   // the first path component is the medium
+        const int la = setloc_volume_len(a + 1), lb = setloc_volume_len(b + 1);
+        return la == lb && !strncasecmp(a, b, (size_t)la + 1);       // the volume: "SD", or "SD/Part2" on a card with several (T358 D15): a rename does not go from one partition to another
     }
     void *handle(File *f, bool w, const char *path)
     {
@@ -404,7 +466,8 @@ public:
     void *open_write(const char *path)
     {
         File *f = NULL;
-        if (open_any(fm(), path, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+        const uint8_t fl = FA_WRITE | FA_CREATE_ALWAYS;     // T360: one writer per file: refused while something else on the machine writes it
+        if ((fm()->is_private_path(path) ? fm()->fopen_private(path, fl, &f) : fm()->fopen_sole(path, fl, &f)) != FR_OK || !f) {
             failed(path, true);
             return 0;
         }
@@ -480,9 +543,11 @@ class HostCm : public CmFs {
 public:
     int list(const char *dir, CmEntry *out, int max)
     {
-        const int n = list_infos(dir, max, false, NULL, put_cm, out);
+        const int n = list_infos(dir, max, false, NULL, put_cm, out, 0, &cut_);
         return n > 0 && !strcmp(dir, "/") ? expand_media(out, n, max) : n;       // the media of the root: volumes (T358 D15)
     }
+    bool list_cut() { return cut_; }
+    bool cut_ = false;
     bool core_name(const char *cor_path, char *name, int n)
     {
         FileSource src(cor_path);

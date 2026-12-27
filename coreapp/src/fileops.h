@@ -14,6 +14,7 @@
 struct FoStat {
     bool dir;
     uint64_t size;
+    uint32_t mtime;                                               // FAT date and time, 0: the layer does not give one
 };
 
 struct FoFs {
@@ -34,6 +35,7 @@ struct FoFs {
     virtual void *open_slot(const char *path, uint32_t len, uint32_t at) { (void)path; (void)len; (void)at; return 0; }
     virtual const char *busy_why() { return 0; }                         // T327 review 2: why the last open, remove, rename or make_dir was refused because the flash drive is busy (who holds it); null: not that
     virtual const char *refuse_why() { return 0; }                       // T352: why the last open, read, write, remove or rename failed on a network drive (read only, server gone); null: no word of its own
+    virtual uint64_t max_file(const char *path) { (void)path; return ~(uint64_t)0; }      // the largest file the volume of `path` can hold (FAT32: 4 GiB - 1)
     virtual bool make_dir(const char *path) { (void)path; return false; }   // one folder; true when it is there afterwards (T137 D9: <medium>/cores)
 };
 

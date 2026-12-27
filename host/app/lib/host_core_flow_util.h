@@ -77,12 +77,13 @@ private:
 };
 // A written firmware or update starts with the next power-up (T152 D11): the page counts down, then the board is asked to power-cycle itself.
 struct RestartSub {
-    void begin(const HcFlowEnv &e, const HcPage &p, int ln, const char *w)
+    void begin(const HcFlowEnv &e, const HcPage &p, int ln, const char *w, const char *after = "any key returns to the File Browser")     // after: the keys when the restart did not happen
     {
         env = &e;
         pg = p;
         line = ln;
         what = w;
+        then = after;
         pc = 0;
     }
     bool step(HcJob &j);                      // true when the page was left
@@ -90,7 +91,7 @@ private:
     const HcFlowEnv *env;
     HcPage pg;
     int line;
-    const char *what;
+    const char *what, *then;
     int pc;
     uint32_t t0, t1;
     int shown;

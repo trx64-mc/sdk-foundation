@@ -16,6 +16,7 @@ T="$(mktemp -d)"
 source "$ROOT/tests/parallel.sh"
 source "$ROOT/tests/hostgen.sh"     # T239.3 V-3b: the I/O bases and the table of the base blocks from the TOML A of the host, on CPATH (no default in iomap.h, u2p.h, descrec.cc)
 source "$ROOT/tests/ctlcache.sh"   # T100 D13, D14: every test program and control is a unit, served from the cache when what it reads is unchanged
+source "$ROOT/tests/keepgoing.sh"; kg_wrap cc_block   # run is wrapped where it is defined
 CC_SUITE=coreapp
 # T174 D3: groups. CA_GROUP=all (default) runs every unit; CA_GROUP=<core>|cross|shared runs only the units of that group (ci/apptests.sh suites
 # coreapp:<core>, coreapp:cross, coreapp). A unit is in the group of the one core whose files (tests/coreapp/cores.txt) its sources name, `cross` when it
@@ -115,6 +116,7 @@ run() {   # run NAME TEST.cc SRC...
   cc_store "$name" "$key" "$T/rl_$name" test
   PASS=$((PASS + 1))
 }
+kg_wrap run
 # control NAME FILE 'sed-expr' TEST.cc SRC... : breaks FILE, builds the test against the copy, expects a failing run.
 # T100 D12: controls run JOBS at a time (tests/parallel.sh); each in its own $JOBDIR, nothing shared between them.
 control_job() {
@@ -704,6 +706,7 @@ CARGS="" RARGS=""
 # units, sourced here, after every variable of the shared units is set
 for f in "$ROOT"/cores/*/app/tests/units.sh; do if [ -f "$f" ]; then source "$f"; fi; done
 pjob_drain
+kg_end
 [ ! -e "$T/ca_bad" ] || { echo "tests/coreapp: a unit lists a file of a core outside its group (above)" >&2; exit 1; }
 for u in $CA_UNITS; do
   grep -qx "$u" "$T/ca_units_done" 2>/dev/null || { echo "tests/coreapp: $u (CA_UNITS) is no unit of this harness in the group $CA_GROUP" >&2; exit 1; }

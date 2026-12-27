@@ -36,6 +36,7 @@ struct FwPkg {
     uint32_t app_flash_len;           // bytes written at FW_APP_ADDR: record (12) + data padded to 4
     int origin;                       // a .cor: COR_ORIGIN_*
     char flash_id[40];                // a backup .cor: the chip it was read from
+    uint32_t flash_app;               // a backup .cor: where its application lay (0x220000 on a 50T, 0x3C0000 on a 100T); a restore needs this board's own
     char id[33];
     char name[48];
     char version[24];

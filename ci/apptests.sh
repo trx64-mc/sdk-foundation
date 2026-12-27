@@ -44,8 +44,8 @@ ok_dir="${CI_APPTESTS_OK:-/cache/multicore/apptests-ok}"
 # What each suite reads. Shared by all: the application trees, our copy of Gideon's software (hostapp's FatFS bench), the python
 # tools the run.sh files call (and what those import), the parallel helper. A pathspec that matches nothing makes files_key fail.
 common=(coreapp uicore app host/app/lib host-app/software/io host-app/software/lvgl_port host-app/software/filesystem host-app/software/filemanager
-        host-app/software/components host-app/software/infra host-app/software/system host-app/software/api host-app/software/network host-app/patches vendor/gideon/software tests/parallel.sh tests/hostgen.sh tests/ctlcache_selftest.sh tests/ccwrap.sh tests/ccwrap_selftest.sh
-        tools/64tass.sh tools/check_app_size.py tools/u2a_pack.py
+        host-app/software/components host-app/software/infra host-app/software/system host-app/software/api host-app/software/network host-app/patches vendor/gideon/software tests/parallel.sh tests/keepgoing.sh tests/hostgen.sh tests/ctlcache_selftest.sh tests/ccwrap.sh tests/ccwrap_selftest.sh
+        tools/64tass.sh tools/check_app_size.py tools/hostpack.py tools/u2a_pack.py
         tools/cor_pack.py tools/descrec.py tools/libtab.py tests/lvgl_objs.sh tools/core_toml.py ci/version.sh)
 # T174 D3: the core application tests are one suite per group (tests/coreapp/cores.txt, tests/coreapp/run.sh CA_GROUP): `coreapp` = the units that name no
 # core's files (shared), coreapp:<core> = the units of one core, coreapp:cross = the units that link several cores or read them at run time. A group is keyed

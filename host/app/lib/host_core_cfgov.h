@@ -1,7 +1,7 @@
 // The config overlay of the host (T198 D2/D9/D11/D13/D14, S2-S6, S9, S12, S15): RIGHT on a core row of the boot menu or on a .cor in the File Browser opens a modal list
 // "<core> - start with": "No config" first, then the core's configs (<core folder>/configs/*.cfg, and media/*.mnt of before T198 through configlist.h). The state is here;
 // the screen draws it as the pick list it already has (hc_cfgov_pick) and the keys come through the key map (context HCX_CFG). No LVGL, no FreeRTOS. The host lists,
-// starts, renames, deletes and marks the default; it never creates a config (spec section 4).
+// starts, renames, deletes and marks the default; it creates a config only for the page (T360 D13, hc_cfgov_created), never with a key of the board.
 #ifndef HOST_HOSTCORE_CFGOV_H
 #define HOST_HOSTCORE_CFGOV_H
 
@@ -70,6 +70,8 @@ int hc_cfgov_delete(void);
 // The rename of the config under the cursor; false and msg when it cannot be done.
 bool hc_cfgov_rename(const char *to);
 void hc_cfgov_disarm(void);
+// T360 D13: a config was just written (by the page's "New config"): the list is read again and the cursor stands on it; the message line says so.
+void hc_cfgov_created(const char *name);
 
 // The overlay as the screen's pick list (the rows, the window, the keys line).
 struct HcWifiPick;
@@ -77,6 +79,8 @@ void hc_cfgov_pick(HcWifiPick *p);
 
 // F5 (D13): the entry's default config stepped through [none, config 1..n] (dir -1/+1, wrapping); `cur` is the present value. Writes the step to `out` ("" = none).
 // False when the core has no configs.
+// T360: the page's list of the configs of a core, stateless (the overlay's own state is not touched): false when the path has no core folder. `dir` is the core folder.
+bool hc_cfgov_names(const char *cor_path, ConfigList *l, char *dir, int dcap);
 bool hc_cfgov_exists(const char *cor_path, const char *name);   // T198 S13: the core has a config of that name (configs/ or the legacy media/)
 bool hc_cfgov_cycle(const char *cor_path, const char *cur, int dir, char *out, int cap);
 

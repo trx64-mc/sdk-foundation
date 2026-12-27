@@ -23,6 +23,7 @@ struct WinSlot {
     uint32_t size;
     char name[48];                        // the file's name, for the status line
     char spec[200];                       // what the .cfg and a media set say about it: the file's path (T180 D2, D5); empty: nothing stored for it
+    bool own;                             // win_mount_ro: a disk of the core itself, empty after a restart (mounts_keep)
 };
 
 struct WinState {

@@ -41,6 +41,10 @@ struct HcFoRow {
 // ---- the target pick (copy / move) ----
 bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel);   // false: refused, the note says why
 void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath);       // RETURN on the folder the browser shows
+void hc_fo_pick_roms_start(const char *bpath, int bsel);                             // T373: the browser picks the folder of the ROM import
+bool hc_fo_pick_roms(void);
+void hc_fo_pick_mc_start(const char *bpath, int bsel);                               // T358 D9 (#423): the browser picks the folder MultiCore moves to
+bool hc_fo_pick_mc(void);
 bool hc_fo_pick_move(void);                                                         // the pick copies or moves
 const char *hc_fo_pick_back(void);                                                  // the folder the browser comes back to
 int hc_fo_pick_bsel(void);                                                          // ... and the row
@@ -61,6 +65,8 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path);  
 // ---- add and recheck an entry of the boot menu ----
 void hc_fo_refuse(cor_result_t r, const CorInfo &ci, char *out, int cap, int *tone);
 void hc_fo_refuse_full(cfw_result_t r, char *out, int cap, int *tone);
+// T360: the SHA-256 of a large core runs part by part; this is called per chunk (the page's job and the board's screen go on in it). Null: none (F3's own add).
+void hc_fo_set_verify_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);
 bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32_t size, const char *old_name = nullptr);   // old_name: T254 D7
 void hc_fo_browse_add(const HcFoEnv &e, const char *path, bool full, cfw_result_t bcw_res, const CfwInfo &bcw, cor_result_t bci_res, const CorInfo &bci);
 void hc_fo_recheck(const HcFoEnv &e, int sel);                                      // R in the menu: the entry again, in full

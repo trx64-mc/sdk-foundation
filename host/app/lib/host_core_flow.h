@@ -26,6 +26,8 @@ struct HcPage {
     char hint[124];                  // the page's keys: the footer says them while the page is up
     char pct[16];                    // "37 %", right-aligned on the last line (the one progress number, beside what is being done)
     bool hint_foot;                  // the keys are in the footer only, not again at the end of the page (a page with many lines on a small screen)
+    bool scroll;                     // the lines are a window of a longer list: UP / DOWN and a page key move it (the web page offers them, too)
+    char yes[16];                    // what RETURN does, for the web page's button ("Copy", "Close"); empty: it says Yes
 };
 
 void hp_page(HcPage *pg, int border, const char *title);                 // a page with a frame colour and a title, no bar

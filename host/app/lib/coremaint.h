@@ -32,6 +32,7 @@ struct CmCoreRead;
 struct CmFs {
     virtual ~CmFs() { }
     virtual int list(const char *dir, CmEntry *out, int max) = 0;                    // "/" lists the media; -1 if it cannot be read
+    virtual bool list_cut() { return false; }                                        // the last list() gave only the entries before a damaged one: what is not in it may be there. A layer in front passes it on
     virtual bool core_name(const char *cor_path, char *name, int n) = 0;             // the manifest's name of a .cor; false if it cannot be read
     // T358 D12: is this folder there (a listing of it is no error). A layer in front of a real CmFs passes it on without making a listing of its own.
     virtual bool dir_exists(const char *dir) { CmEntry one[1]; return list(dir, one, 1) >= 0; }
@@ -66,7 +67,7 @@ struct CmReq {
     const char *role;
     const char *names;        // "a.rom|b.rom"; for a ROM set the extension
     uint32_t sizes[3];
-    int flags;                // 1 required, 2 shared device ROM, 4 one file of the extension out of a set, 8 a part of another ROM's image (bits 4 and up: that ROM's number in the core's rows, from 1)
+    int flags;                // 1 required, 2 shared device ROM, 4 one file of the extension out of a set, 8 a part of another ROM's image (bits 4 and up: that ROM's number in the core's rows, from 1); with 4, bits 4 and up: the version the core's Auto takes first, 0 when the set states no version
     int set;                  // bit mask of the variants that need it (0: not in a set)
 };
 
@@ -86,6 +87,14 @@ struct CmRows {
 // Reads the ROM needs out of a description record (coreapp/src/descrec.h parses it: section 3, the ROMs, then section 14, the ROM set as one row of a set of files of
 // an extension). True when the record has the core's data sections (then *out is its answer, possibly with no rows), false for a record without them or one the reader refuses.
 bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out);
+
+// T373: the rows of the .cor at `path`: its record's, else the table's for its name. False when neither states anything (the core's needs are not known).
+bool cm_rows_of_core(CmFs &list, const char *cor_path, CmRows *out);
+// T373: the row has its file among `e` (an accepted name with an allowed size, or a file of the set); the file name `name` of `size` bytes is one the row takes: its place
+// in the row's names (0 for a set), -1 when it is none.
+bool cm_row_present(const CmReq &r, const CmEntry *e, int n);
+int cm_row_takes(const CmReq &r, const char *name, uint64_t size);
+bool cm_row_parts_present(const CmRows &rows, int image, const CmEntry *e, int n);      // every part of the image `image` (a row's number from 1) is there
 
 // T294 D2: the core setting `key` of a description record (section 4, the core's own settings) is a choice whose values hold `value`: true, the store of the record's
 // core section in `store` and the default's label in `def`. False for a record without the core's data sections or without such a setting.
@@ -214,6 +223,9 @@ void cm_rom_status(const char *core_name, const CmEntry *entries, int n, int *ne
 
 // The same over the rows of a record core.
 void cm_rom_status_rows(const CmRows &rows, const CmEntry *entries, int n, int *need, int *have, char *missing, int missing_len);
+
+// T373: the same with `missing` in the form of CmRomCore::missing (role, names), for cm_miss_text.
+void cm_rom_missing_rows(const CmRows &rows, const CmEntry *entries, int n, int *need, int *have, char *missing, int missing_len);
 
 // True when `path` may be removed by "delete files that belong to no core": never a .cor or .cfw, never anything inside the folder of a .cor
 // that is there (checked against the card now, not against the report).

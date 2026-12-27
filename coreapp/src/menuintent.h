@@ -65,7 +65,7 @@ enum MenuIntentId {
     MI_APP_TERMKEY,     // a key of an application's terminal goes to the operation the tab names
     MI_BUSY_CANCEL,     // ESC while a job runs
     MI_RAW,             // the stage's raw handler takes the key (text field, picker, address prompt): not in the table
-    MI_CTRL,            // T228 R21: C= + letter (arg) runs the node whose ui `ctrl` is that letter; Z is the fixed Restart core; declines where there is none
+    MI_CTRL,            // T228 R21: C= + letter (arg) runs the node whose ui `ctrl` is that letter; Z is the fixed Restart Core; declines where there is none
     MI_FIND_OPEN,       // T192.4: C= SPACE opens the search overlay; declines where a text field, a job, a picker or an application's screens hold the keys
     MI_FIND_KEY,        // T192.4: a key of the open overlay (find.h find_key)
     MI_TOUR_NEXT, MI_TOUR_BACK, MI_TOUR_END,   // T299 D6: RETURN next (never the view's RETURN), LEFT back, ESC / RUN/STOP ends

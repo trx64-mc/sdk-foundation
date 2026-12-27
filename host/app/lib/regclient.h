@@ -9,6 +9,7 @@
 //   <medium>/cores/<id>/<id>.source              the source record: "url=<source url>\nname=<owner/name>\n"
 //   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry; a body that breaks off keeps it for the next try (D13)
 //   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
+//   <medium>/cores/<id>.fwz, <id>.fwb            T374: a maker's firmware on its way to <id>.cor: the zip as downloaded, the file for this machine out of it; both go at the end
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
 //   RcEnv::keep_file()                           D10: the index of every source as last read, with the time it was read
 //   RcEnv::sessions_file()                       D11: the kept TLS sessions (https.h); it holds keys: the settings block's class SECRET, in no report or backup
@@ -40,6 +41,9 @@
 #define RC_FILE_MAX    56          // a file name RcEnv::files hands over (hostfs.h HostDirEntry::name)
 #define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
 #define RC_LINK_SLICE  16384       // T347 D9: bytes of a file one link_step reads
+#define RC_OLDER       8           // T512 D2: earlier files of one entry kept (size and SHA-256 of each, from the entry's "older" list; more are ignored)
+#define RC_SITE_MAX    32          // T374: the maker's site a firmware comes from ("commodore.net")
+#define RC_FW_MAX      (32u * 1024 * 1024)   // T374: the biggest firmware file unpacked
 #define RC_TRIES       4           // T239.4.2 D13: a download that breaks off is resumed at most 3 times after the first try
 
 #define RC_KEEP_MAX      (128 * 1024)                // the biggest kept file read back
@@ -73,12 +77,15 @@ struct RcEnv {
     virtual int media(char out[][RC_MEDIUM_MAX], int max) = 0;     // the media a core can be installed on, in the order they are searched: "SD", "Usb0", ... never Flash
     virtual const BootCfg &boot() = 0;                             // the host's boot menu as it is now
     virtual int boot_add(const char *path, char *why, int whylen) = 0;   // the .cor's header checks (its parts are not hashed again: the caller checked the whole file's SHA-256, T331 P2), then the menu line (added, or refreshed when there is one); 0 = done
+    // T374: makes the .cor `cor` (a new one is written beside it, read back and only then takes the name) of the firmware file `fw`, by P's converter. prog: the bytes done of all the work, non-zero cancels.
+    // RcResult: RCR_OK, RCR_NOT_COR (not a firmware for this machine), RCR_NO_ROOM, RCR_DOWNLOAD with why "cancelled", RCR_WRITE.
+    virtual int fw_make(const char *fw, const char *cor, int (*prog)(void *ctx, uint32_t done, uint32_t total), void *ctx, char *why, int whylen) { (void)fw; (void)cor; (void)prog; (void)ctx; snprintf(why, (size_t)whylen, "this host makes no .cor of a firmware"); return 5; }
     virtual int boot_remove(int index) = 0;                        // drops entry `index` and saves boot.cfg; 0 = done
     virtual bool cor_info(const char *path, char *version, int vcap, int *hooks) = 0;   // probes a .cor (cor_probe: well formed, large or not); its manifest version; the number of hook records it carries (0, 1 or 2); false: not a usable .cor
     virtual const char *host_version() = 0;                        // the running host's bundle version (txu_running_version)
     virtual bool show_test() = 0;                                  // S30: "Show test entries", the stored setting, off in a new installation
     virtual bool set_show_test(bool on) = 0;                       // stores it; false when it did not land
-    virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none
+    virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none, -2 when it cannot be read (then it is not written)
     virtual bool sources_save(const char *text, int n) = 0;
     // T358 review F1, D5: where the kept index (T239.4.2 D10) and the kept TLS sessions (D11, "stored for 7 days") lie, as the host's settings block resolves them now; null: the settings medium is not there (nothing is
     // read or written). The default is the flash drive's own place, which a bench without a block uses.
@@ -98,6 +105,11 @@ struct RcEnv {
     virtual void link_remember(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; }              // ... kept by the host while it runs: the client lives only while F5 is up
 };
 
+struct RcOlder {                   // T512 D2: an earlier file of an entry (the index lists it as "older": version, size, sha256)
+    uint32_t size;
+    uint8_t sha[32];               // the SHA-256 as bytes
+};
+
 struct RcEntry {
     char id[RC_ID_MAX];
     char name[RC_NAME_MAX];
@@ -109,6 +121,10 @@ struct RcEntry {
     char sha256[65];               // lower case hex
     uint32_t idcode;               // 0 when the entry has none
     int src;                       // index into the source list
+    bool fw;                       // T374: a maker's firmware (the index's list "firmware"): kind core, its file is a zip, the host makes the .cor of it
+    char site[RC_SITE_MAX];        // T374: the maker's site
+    uint32_t offset, packed, unpacked;   // T374: where in the zip the file for this machine lies (deflate), its packed and its real size
+    int nolder;                    // T512 D2: how many earlier files the entry names (RegClient::older, 0 to RC_OLDER)
 };
 
 struct RcRow {
@@ -188,7 +204,7 @@ struct RcAllOutcome {
 // T239.4.2 D10: what a read of the indexes or a download is doing now, for the screen's overlay. The screen owns it (RegClient::set_watch); the task that runs
 // the transfer writes it: `seq` is odd while it writes, so the screen copies it when `seq` is even and the same before and after. `cancel` is the screen's: the
 // transfer ends at its next read or write ("Cancelled"), and a read keeps the list that was shown.
-enum RcStep { RCS_NONE = 0, RCS_CHECKS, RCS_CONNECT, RCS_INDEX, RCS_FILE };
+enum RcStep { RCS_NONE = 0, RCS_CHECKS, RCS_CONNECT, RCS_INDEX, RCS_FILE, RCS_UNPACK, RCS_MAKE };   // T374: the last two: a firmware's file out of its zip, and the .cor of it
 struct RcWatch {
     volatile uint32_t seq;
     int step;                      // RcStep: the four checks (network, clock, TLS, random generator), a connection, the index of a source, the bytes of a file
@@ -198,6 +214,7 @@ struct RcWatch {
     uint32_t done, total;          // RCS_INDEX, RCS_FILE: bytes so far; total 0 while the size is not known
     int attempt, attempts;         // D13, a download: its try k (from 1) of RC_TRIES; a try after the first resumes
     uint32_t from;                 // D13: the byte that try asks from (0: the whole file)
+    uint32_t base, all;            // T374: a firmware: what the steps before this one and all three steps together count (one bar over the three); all 0: any other download
     volatile bool cancel;          // set by the screen
     volatile bool over;            // the read is over (index_read returned): the screen calls index_take on its own task
 };
@@ -259,6 +276,7 @@ public:
     int count() const { return nrows_; }
     const RcRow &row(int i) const { return rows_[i]; }
     const RcEntry &entry(int e) const { return ent_[e]; }
+    const RcOlder &older(int e, int k) const { return old_[e * RC_OLDER + k]; }   // k < entry(e).nolder
     const RcEntry &entry_of(int row) const { return ent_[rows_[row].entry]; }          // only for a row with an entry (has_entry)
     bool has_entry(int row) const { return rows_[row].entry >= 0; }                       // false: an installed core no index lists (T328 D19)
     const RcLoose &loose_of(int row) const { return loose_[rows_[row].loose]; }           // only for a row without an entry
@@ -275,8 +293,8 @@ public:
     RcResult install_host(int row, RcOutcome *o);                           // a host entry: downloaded to <home>/txu/, checked, o->path is the .txu for the existing update flow (S24)
     void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk with the bytes so far and the entry's size (S33); non-zero cancels the download and leaves no .part
 
-    // ---- T347 D9: a core that came by ZIP, package or FTP has no source record; one whose id is in an index with that entry's size and version is compared with it ------------------
-    // One slice (RC_LINK_SLICE bytes) of the SHA-256 of the next such core per call, the screen calls it when no key is near. When the file is the entry's the record is written (as install writes
+    // ---- T347 D9, T512 D3: a core that came by ZIP, package, FTP or by hand has no source record; one whose id is in an index and whose size is the entry's, or one of the earlier files it names, is compared with it ----
+    // One slice (RC_LINK_SLICE bytes) of the SHA-256 of the next such core per call, the screen calls it when no key is near. When the file is the entry's, or one of its earlier files (same size and SHA-256), the record is written (as install writes
     // it) and the rows are made again: RCLK_LINKED. A file that is not the entry's is remembered by its size and date (RcEnv::link_seen) and not read again. RCLK_WORK: more to do, RCLK_IDLE: nothing.
     // Any action, refresh() and the destructor end the comparison in flight; nothing is written for a file that changed meanwhile.
     int link_step();
@@ -313,12 +331,16 @@ private:
     void clean_cut();
     static int watch_cb(void *ctx, int what, const char *host, int64_t n);
     struct RcLink *link_;          // T347 D9: the comparison in flight (heap, made at the first step)
+    RcOlder *old_;                 // T512 D2: RC_OLDER rows per entry, heap, made when an index names an earlier file
+    bool size_known(int ent, uint64_t size) const;
+    bool known_file(int ent, uint64_t size, const char *hex, const uint8_t dig[32]) const;
     void link_stop();
     void load_sources();
     bool save_sources();
     int parse_index(int src, const char *text, int n, const char *part);
     void skipped(int src, const char *id, const char *why);
     RcResult act(int row, bool menu, RcOutcome *o);
+    RcResult fetch_fw(const RcEntry &e, const char *dir, const char *cor, RcOutcome *o);   // T374
     RcResult fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor);
     int find_cor(const char *id, char *medium);
     void cores_dir(const char *medium, const char *id, char *dir, int cap);   // T358: the cores folder of `medium` that holds <id>.cor, else the one a new file goes to

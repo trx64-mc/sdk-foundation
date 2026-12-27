@@ -458,7 +458,7 @@ ram_only = true
 
 
 class Restart(unittest.TestCase):
-    """T228 R17: a core declares what F8 "Restart core" clears (record version 5, the two words behind the pad's)."""
+    """T228 R17: a core declares what "Restart Core" clears (record version 5, the two words behind the pad's)."""
 
     def test_a_restart_makes_version_5_without_a_pad_and_reads_back(self):
         b = D.compile_text(MIN + RESTART)

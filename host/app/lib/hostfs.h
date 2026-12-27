@@ -27,7 +27,7 @@ int hostfs_media(HostDirEntry *out, int max);
 void hostfs_why(const char *path, char *out, int n);
 typedef const char *(*HostfsWhy)(const char *drive);      // the words of a drive that knows its trouble, "" when it does not
 void hostfs_set_why(HostfsWhy f);
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total);
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total, bool *cut = 0);      // *cut: read in part (a damaged entry): the answer is what was read before it
 
 // Only the files of `path` whose names end in `suffix` (case ignored; null or "" = every file), no folders, at most max: a folder of many folders hides none
 // of them (T239.4.2 review A3, A5). Returns the number of entries, -1 if the path cannot be read.
@@ -35,11 +35,15 @@ int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *
 
 // Whole file into buf (max bytes); returns the length, -1 if it cannot be read.
 int hostfs_load(const char *path, char *buf, int max);
+// The same for a file that is written again as a whole: -1 only when it is certainly not there, -2 when it is there or may be and cannot be read now (nothing may be written over it then).
+int hostfs_load_sure(const char *path, char *buf, int max);
 
 // Replaces dir/name with buf; false on any error.
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len);
 // T358 D13: the settings pointer, always in the flash (HcPlatform::pointer_save)
 bool hostfs_pointer_save(const char *text, int n);
+struct SetIo;
+SetIo &hostfs_setio(void);                 // the settings block's file access over the host's own writers (the pointer, the journal of a move: mcmove.h)
 
 // T327 review 2: put the flash drive's lock round the write of host.cfg (hostcfg.h's gate); the host calls it once at start, after hostcfg_install_board.
 void hostfs_install_flash_gate(void);
@@ -48,6 +52,24 @@ bool hostfs_exists(const char *path);
 
 // The directory entry of one file: size (saturated) and mtime = FAT date << 16 | time, never 0. One stat, no file opened, no listing.
 bool hostfs_stat(const char *path, uint32_t *size, uint32_t *mtime);
+
+// T360: one page of a folder in constant memory, in the order of the host's own listings (folders first, then by name, case ignored). The page starts after the entry (after, after_dir) -
+// "" starts at the top - and holds at most n entries; a folder of any size is read once per page and nothing else is kept. *total = the entries of the folder. -1: it cannot be read.
+struct HostPageEntry {
+    char name[256];
+    bool dir;
+    uint64_t size;
+};
+// The folders only the calling task may change from now on (FileManager::hold_paths: FTP, REST and the page are refused); n 0: none. False: a file in one of them is being written, or no room; then none is held.
+bool hostfs_hold(const char *const *paths, int n);
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);
+// A folder that cannot be read to its end answers below 0, also here: -1 nothing was read, -1 - k: k entries were read and are in `out`. So a caller that must know everything
+// (a move, a delete) sees an error, and one that shows a list takes it through this: the entries, and *cut.
+static inline int hostpage_part(int r, bool *cut)
+{
+    *cut = r < 0;
+    return r < -1 ? -1 - r : r;
+}
 
 // T139: the file layer fileops.cc works on, over the FileManager (delete, copy and move in the File Browser).
 FoFs *hostfs_fo(void);

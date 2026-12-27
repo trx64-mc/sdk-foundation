@@ -9,18 +9,25 @@
 #include "cor.h"
 #include "sha256.h"
 #include "faststart_rec.h"
+#include "flashregion.h"
 
 class Flash;
 
-// ---- the flash layout of the 50T board (flash.h flash_addresses_u64ii_50t, T49)
+// ---- the flash layout, by the running FPGA part (flashregion.h: the 50T table and the 100T table; T49, T53 8.4 P2)
+// Every region below is a read of that table, so the numbers follow the part the host runs on. A part that is none of the two gives zeros, nothing fits them and
+// fw_flash_check() refuses every write. Use FWR_BIT_SLOT_FULL_MAX / FWR_APP_SLOT_MAX for a buffer that has to hold either part's image.
 #define FW_BIT_ADDR        0x000000u
-#define FW_BIT_SLOT        0x1E0000u      // the bitstream slot (T265 D2); the recovery slot starts right behind it
-#define FW_BIT_SLOT_FULL   0x220000u      // a whole firmware of Gideon or Commodore (a restore, T137): its bitstream may run over the recovery slot and the record, a clean install of that firmware (T265 D2)
-#define FW_RECOVERY_ADDR   0x1E0000u      // T265 D2: the recovery program, 0x1E0000-0x21EFFF (the boot ROM starts it when the application is not the host's own)
-#define FW_RECOVERY_SLOT   0x3F000u
-#define FW_RECORD_ADDR     0x21F000u      // T265 D2: the guard's record, the one 4 KiB sector behind the recovery slot
-#define FW_APP_ADDR        0x220000u
-#define FW_APP_SLOT        0x1E0000u      // the application slot, 12-byte record included
+#define FW_BIT_SLOT        (fw_reg().bit_slot)           // the bitstream slot (T265 D2); the recovery slot starts right behind it
+#define FW_BIT_SLOT_FULL   (fw_reg().bit_slot_full)      // a whole firmware of Gideon or Commodore (a restore, T137): its bitstream may run over the recovery slot and the record, a clean install of that firmware (T265 D2)
+#define FW_RECOVERY_ADDR   (fw_reg().recovery_addr)      // T265 D2: the recovery program (the boot ROM starts it when the application is not the host's own)
+#define FW_RECOVERY_SLOT   FWR_RECOVERY_SLOT
+#define FW_RECORD_ADDR     (fw_reg().record_addr)        // T265 D2: the guard's record, the one 4 KiB sector behind the recovery slot
+#define FW_APP_ADDR        (fw_reg().app_addr)
+#define FW_APP_SLOT        (fw_reg().app_slot)           // the application slot, 12-byte record included
+// the fast-start record's places (faststart_rec.h gives the offset and the end of the drive; the boot ROM computes the same from the application's address)
+#define FSR_SECTOR         (fw_reg().record_addr)                       // the guard's sector the record shares
+#define FSR_ADDR           (fw_reg().record_addr + FSR_REC_OFF)         // the record: its second half
+#define FSR_FLASH_MIN      (fw_reg().drive_addr)                        // the flash drive starts here
 #define FW_REC_HDR         12u
 #define FW_SECTOR          4096u
 #define FW_PAGE            256u
@@ -118,7 +125,7 @@ bool fw_write_record(Flash *fl, uint32_t len, uint32_t crc, FwWriteResult *res);
 bool fw_recovery_equals(Flash *fl, const uint8_t *img, uint32_t len);
 // Writes it at FW_RECOVERY_ADDR: header sector last, every page read back, the rest of the slot erased. len at most FW_RECOVERY_SLOT.
 bool fw_write_recovery(Flash *fl, const uint8_t *img, uint32_t len, FwWriteResult *res);
-// ---- T290: the fast-start record (faststart_rec.h) in the second half of the guard record's sector, FSR_ADDR..FSR_ADDR+0x7FF.
+// ---- T290: the fast-start record (faststart_rec.h) in the second half of the guard record's sector, FSR_ADDR..FSR_ADDR+0x7FF (0x21F800 on a 50T, 0x3BF800 on a 100T).
 // Nothing but this code writes it (and the boot ROM, which programs the used word of a one-shot: bits only go to 0). The guard's 16 bytes
 // at FW_RECORD_ADDR share the sector, so every erase here writes the first half back (whatever it holds, only pages that are not blank).
 // Reads FSR_MAX bytes of the record place into buf (cap at least FSR_MAX).
@@ -130,7 +137,7 @@ bool fw_write_faststart(Flash *fl, const uint8_t *rec, uint32_t len, FwWriteResu
 bool fw_clear_faststart(Flash *fl, FwWriteResult *res);
 
 // ---- T304: the config sectors of a stock firmware (Gideon's, Commodore's), FW_CONFIG_ADDR..0xFFFFFF behind the flash drive (flash.h FLASH_ID_CONFIG of the
-// 50T and the 100T board: 0xFE8000, 0x18000). Every stock firmware keeps its settings there; the host keeps them per core (cfgseesaw.h).
+// 50T and the 100T board: 0xFE8000, 0x18000, the same on both). Every stock firmware keeps its settings there; the host keeps them per core (cfgseesaw.h).
 #define FW_CONFIG_ADDR     FSR_FLASH_END
 #define FW_CONFIG_LEN      0x18000u      // 24 sectors of 4 KiB, 98,304 bytes
 // The FW_CONFIG_LEN bytes as the flash holds them into buf. false: a page could not be read.

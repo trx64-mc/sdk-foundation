@@ -66,7 +66,7 @@ int hc_nav_cores_rows(void);
 
 // What the core cannot do alone: the board's side.
 struct HcNavPlatform {
-    int (*list)(const char *path, HostDirEntry *out, int max, int *total);   // the folder's entries, folders first (hostfs_list without the bundle filter), at most max; *total = all of them; -1 when it cannot be read
+    int (*list)(const char *path, HostDirEntry *out, int max, int *total);   // the folder's entries, folders first (hostfs_list without the bundle filter), at most max; *total = all of them; below 0 when it cannot be read or only in part (hostpage_part)
     bool (*exists)(const char *path);
     void (*arm_end)(uint32_t token, int how);                    // an arm ended on the screen's own account (HArmEnd): the service learns how (hostapi_arm_end)
     bool (*key_local)(void);                                     // the key being handled is the board's own (not a queued remote one)
@@ -140,7 +140,9 @@ void hc_nav_colors_pattern(char c);
 void hc_nav_set_sel(int i);
 void hc_nav_set_ssel(int i);
 void hc_nav_set_nsel(int i);
-void hc_nav_sel_default(void);                                   // the cursor stands on the default entry (the start, a late boot.cfg)
+void hc_nav_sel_default(void);                                   // T372: the cursor stands on hc_nav_sel_home's row and the window shows it (the start, a late boot.cfg)
+int hc_nav_sel_home(void);                                       // the core started last; the first entry when that one is gone; the default entry while no core was started yet
+bool hc_nav_at_home(void);                                       // the cursor and the window are where hc_nav_sel_default puts them
 void hc_nav_sel_clamp(int total);                                // the list shrank (or the cursor stands outside it)
 void hc_nav_sel_step(int d);                                     // an entry moved one row: the cursor goes with it
 void hc_nav_sel_after_remove(void);                              // an entry was removed: the cursor stays inside the list

@@ -97,12 +97,12 @@ static void every_item_once(const CoreDesc *d0)
             in_tabs += tb.drive_page ? DRIVE_PAGE_ROWS : tb.count;      // T212 D5: the drive list's reserved rows
             for (int i = tb.first; i < tb.first + tb.count; i++) {
                 switch (t.e[i].kind) {
-                case EK_TASK: seen_task++; break;
+                case EK_TASK: seen_task++; CHECK(strcmp(d->tasks[t.e[i].index].op, "machine.reload_roms") != 0); break;
                 case EK_MEDIA: seen_media++; break;
                 case EK_SETTING: seen_set++; break;
                 case EK_INFO: seen_info++; break;
                 case EK_BROWSER: seen_browser++; break;
-                case EK_RESET_HOST: case EK_RESTART_CORE: case EK_RETURN_HOST: case EK_BUG_REPORT: case EK_WIFI: case EK_KEYS_HELP: case EK_POWER_CYCLE: case EK_POWER_OFF: seen_fixed++; break;
+                case EK_RESET_HOST: case EK_RESET: case EK_RESTART_CORE: case EK_RETURN_HOST: case EK_BUG_REPORT: case EK_WIFI: case EK_KEYS_HELP: case EK_POWER_CYCLE: case EK_POWER_OFF: seen_fixed++; break;
                 case EK_SAVE_SET: case EK_LOAD_SET: seen_mset++; break;
                 case EK_HEADING: case EK_OPENS: case EK_NODE: break;
                 }
@@ -110,9 +110,14 @@ static void every_item_once(const CoreDesc *d0)
         }
     }
     CHECK_EQ(in_tabs, t.n);                            // no entry is left out of every tab
+    bool base_reset = false;
     int claimed = 0;                                   // T212 D5: a task that a drive's list reaches is not a row of any tab
     for (int i = 0; i < d->ntasks; i++) {
-        claimed += menu_task_claimed(d, i) ? 1 : 0;
+        const char *op = d->tasks[i].op;               // T366: the rows of the base in place of the core's reset task and its reload tasks
+        const bool rs = op && (!strcmp(op, "machine.cold_reset") || !strcmp(op, "machine.warm_reset"));
+        const bool base = (rs && !base_reset) || (op && !strcmp(op, "machine.reload_roms"));
+        base_reset = base_reset || rs;
+        claimed += base || menu_task_claimed(d, i) ? 1 : 0;
     }
     CHECK_EQ(seen_task + claimed, d->ntasks);
     CHECK_EQ(seen_media, d->nmedia);
@@ -122,7 +127,7 @@ static void every_item_once(const CoreDesc *d0)
     }
     CHECK_EQ(seen_set + hidden, d->nsettings);
     CHECK(seen_browser >= 1);
-    CHECK_EQ(seen_fixed, 8);                           // Reset to host defaults, Restart core, Bug report, Keys and help (T228 D12), WiFi, Return to host menu, Power cycle, Power off (T305)
+    CHECK_EQ(seen_fixed, 9);                           // Reset, Restart Core (T366), Reset to host defaults, Bug report, Keys and help (T228 D12), WiFi, Return to host menu, Power cycle, Power off (T305)
     CHECK_EQ(seen_mset, mounts_have_slots(d) ? 2 : 0);   // T180 D5: the media tab of a core with media slots has the two config rows, no other tab does
     CHECK_EQ(seen_info, 3);                            // T212 D7: Build, ROMs, Libraries stand in F8 (Core, Network and Media are dropped)
 }
@@ -316,7 +321,7 @@ int main(int, char **argv)
                     poff += e.kind == EK_POWER_OFF;
                 }
             }
-            CHECK(act == 1 && ret == 1 && wifi == 1 && bug == 1 && rst == 1 && keys == 1);
+            CHECK(act == 0 && ret == 1 && wifi == 1 && bug == 1 && rst == 1 && keys == 1);
             CHECK(pcy == 1 && poff == 1);                                // T305 D1: Power cycle and Power off in every core's F8
             // T212 D7: Home has no information lines: the media slots of the core, then the configs when the core has slots
             const MenuTab &h = t.a[f1].tabs[0];
@@ -625,7 +630,8 @@ int main(int, char **argv)
             case EK_INFO: own = e.label == menu_info_labels[e.index] || !strcmp(e.label, "Build") || !strcmp(e.label, "ROMs") || !strcmp(e.label, "Libraries"); break;
             case EK_BROWSER: own = !strcmp(e.label, "Browse"); break;
             case EK_RESET_HOST: own = !strcmp(e.label, "Reset to host defaults"); break;
-            case EK_RESTART_CORE: own = !strcmp(e.label, "Restart core"); break;
+            case EK_RESTART_CORE: own = !strcmp(e.label, "Restart Core"); break;
+            case EK_RESET: own = !strcmp(e.label, "Reset"); break;
             case EK_RETURN_HOST: own = !strcmp(e.label, "Return to host menu"); break;
             case EK_BUG_REPORT: own = !strcmp(e.label, "Bug report"); break;
             case EK_WIFI: own = !strcmp(e.label, "WiFi"); break;

@@ -39,8 +39,11 @@ class MemDir : public Directory {
 public:
     MemDir(FileSystem *fs, Mem *m) { for (auto &p : m->files) e.push_back({p.first, p.second.size()}); (void)fs; }
     FileSystem *fs = 0;
+    int left = -1;                               // so many entries, then the medium does not answer
     FRESULT get_entry(FileInfo &info)
     {
+        if (left == 0) return FR_DISK_ERR;
+        left--;
         if (i >= e.size()) return FR_NO_FILE;
         snprintf(info.lfname, info.lfsize, "%s", e[i].first.c_str());
         info.size = e[i].second; info.attrib = 0; info.fs = fs; info.extension[0] = 0;
@@ -55,6 +58,7 @@ public:
     bool remote;
     std::atomic<int> refs{0}, in_call{0}, max_in_call{0};
     std::atomic<int> delay_ms{0};
+    int breaks_after = -1;
     std::atomic<bool> dir_fails{false};          // dir_open answers FR_NOT_READY (a server that is gone)
     MemFs(bool r) : FileSystem(0), remote(r) { }
     bool is_remote() { return remote; }
@@ -62,7 +66,7 @@ public:
     void release() { refs--; }
     bool is_writable() { return true; }
     void slow() { int c = ++in_call; int m = max_in_call; while (c > m && !max_in_call.compare_exchange_weak(m, c)) { } if (delay_ms) usleep(delay_ms * 1000); in_call--; }
-    FRESULT dir_open(const char *, Directory **d) { slow(); if (dir_fails) return FR_NOT_READY; MemDir *md = new MemDir(this, &mem); md->fs = this; *d = md; return FR_OK; }
+    FRESULT dir_open(const char *, Directory **d) { slow(); if (dir_fails) return FR_NOT_READY; MemDir *md = new MemDir(this, &mem); md->fs = this; md->left = breaks_after; *d = md; return FR_OK; }
     FRESULT file_open(const char *p, uint8_t flags, File **f)
     {
         slow();
@@ -292,13 +296,66 @@ int main()
         fm->set_private_file(0);
         setloc_set_pointer(SETM_FLASH, false, 0);
     }
-    // 6. a folder that cannot be listed: an error for a remote drive (the browser says why), the old answer (an empty folder) for any other
+    // 6. a folder that cannot be listed: an error on every drive (T358 review: a local one was an empty folder)
     {
         Path p; IndexedList<FileInfo *> l(8, NULL);
         rem.dir_fails = true; loc.dir_fails = true;
         p.cd("/rem"); CHECK(fm->get_directory(&p, l, NULL) == FR_NOT_READY);
-        Path q; q.cd("/loc"); CHECK(fm->get_directory(&q, l, NULL) == FR_OK && l.get_elements() == 0);
+        Path q; q.cd("/loc"); CHECK(fm->get_directory(&q, l, NULL) == FR_NOT_READY && l.get_elements() == 0);
         rem.dir_fails = false; loc.dir_fails = false;
+    }
+    // 6b. T358 review: a folder that breaks in the middle: the error, and what was read before it; the last entry is no error
+    for (MemFs *f : { &loc, &rem }) {
+        f->mem.files["b.txt"] = "b"; f->mem.files["c.txt"] = "c";
+        const char *path = f == &loc ? "/loc" : "/rem";
+        const auto count = [](void *n, FileInfo &) { ++*(int *)n; };
+        for (int k : { -1, 0, 2 }) {
+            f->breaks_after = k;
+            Path p; p.cd(path);
+            IndexedList<FileInfo *> l(8, NULL);
+            int seen = 0;
+            const FRESULT want = k < 0 ? FR_OK : FR_DISK_ERR;
+            const int all = (int)f->mem.files.size();
+            CHECK(fm->get_directory(&p, l, NULL) == want && l.get_elements() == (k < 0 ? all : k));
+            CHECK(fm->walk_directory(&p, count, &seen) == want && seen == (k < 0 ? all : k));
+            for (int i = 0; i < l.get_elements(); i++) delete l[i];
+        }
+        f->breaks_after = -1;
+    }
+    // 6c. T358 finding 3: the folders a move holds: every other task is refused at them, below and above, the holder is not, reads go on, and it ends at once
+    {
+        const char *h[] = { "/loc/a.txt", "/loc/cores" };
+        std::atomic<bool> held{false}, done{false}, freed{false};
+        std::thread mover([&] {
+            const bool ok = fm->hold_paths(h, 2);
+            CHECK(ok);
+            File *f = 0;
+            CHECK(fm->fopen("/loc/a.txt", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK && f); if (f) fm->fclose(f);      // the holder itself
+            CHECK(!fm->is_open_for_writing("/loc/a.txt"));
+            held = true;
+            while (!done) usleep(1000);
+            fm->hold_paths(0, 0);
+            freed = true;
+        });
+        while (!held) usleep(1000);
+        File *f = 0;
+        CHECK(fm->fopen("/loc/A.txt", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_LOCKED && !f && fm->fopen_sole("/loc/a.txt", FA_WRITE, &f) == FR_LOCKED && !f);
+        CHECK(fm->fopen("/loc/cores", FA_WRITE | FA_CREATE_NEW, &f) == FR_LOCKED && !f && fm->create_dir("/loc/cores") == FR_LOCKED);
+        CHECK(fm->delete_file("/loc/a.txt") == FR_LOCKED && fm->rename("/loc/a.txt", "/loc/z") == FR_LOCKED && fm->rename("/loc/b.txt", "/loc/cores") == FR_LOCKED);
+        CHECK(fm->is_open_for_writing("/loc/a.txt") && !fm->is_open_for_writing("/loc/b.txt") && !fm->is_open_for_writing("/loc/cores2"));
+        CHECK(slurp(fm, "/loc/a.txt") == "");                                        // read, not refused
+        CHECK(fm->fopen("/loc/b.txt", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK && f); if (f) fm->fclose(f);
+        done = true;
+        mover.join();
+        CHECK(freed && fm->rename("/loc/a.txt", "/loc/z") == FR_OK && fm->rename("/loc/z", "/loc/a.txt") == FR_OK);
+        const char *deep[] = { "/loc/b.txt/cores" };                                 // a folder above a held one: neither renamed nor deleted
+        std::thread([&] { fm->hold_paths(deep, 1); }).join();
+        CHECK(fm->delete_file("/loc/b.txt") == FR_LOCKED && fm->rename("/loc/b.txt", "/loc/y") == FR_LOCKED);
+        fm->hold_paths(0, 0);
+        const std::string lng(FM_PRIVATE_PATH, 'x');
+        const char *bad[] = { "/loc/c.txt", lng.c_str() };                           // one that does not fit: nothing is held
+        std::thread([&] { CHECK(!fm->hold_paths(bad, 2)); }).join();
+        CHECK(fm->delete_file("/loc/c.txt") == FR_OK);
     }
     // 7. T352 F4: the result of the close comes back to the caller
     {

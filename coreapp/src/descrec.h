@@ -19,7 +19,7 @@
 //       u32 kind (bits 7:0 the output, PAD_OUT_REGS / PAD_OUT_JOY, bit 8 by_id; none = no pad), u32 reg 0, u32 reg 1 (registers, or the ports 0 / 1), u32 the
 //       first of its button names in the value table, u32 how many (1..16), u32 its default map (string offset: two hex digits per button, a source 00-23, a
 //       role 40-47, FF none)
-//   200 version 5 only: the restart (T228 R17, CoreDesc::cold_ram_bytes): u32 the machine RAM F8 "Restart core" clears, in bytes from address 0 (0 = the
+//   200 version 5 only: the restart (T228 R17, CoreDesc::cold_ram_bytes): u32 the machine RAM "Restart Core" clears, in bytes from address 0 (0 = the
 //       core's own value; else a multiple of 256, at most 16 MiB), u32 flags (bit 0: the RAM window in its memory-only mode while it clears)
 //
 //   208 version 6 only (T239.3 D17: a record with the core's data sections; the writer keeps version 5 or 4 for one without): u32 offset and u32 size of the sections. They lie
@@ -318,7 +318,7 @@ struct DescRecord {
     bool has_pad;                                 // version 5 (T228 R10): the record declares the core's pad; descrec_apply makes `pad` the descriptor's
     PadSpec pad;                                  // its names point into `values`, its def_map into pad_def
     uint8_t pad_def[PAD_BUTTONS_MAX];
-    uint32_t restart_clear;                       // version 5 (T228 R17): the bytes "Restart core" clears (CoreDesc::cold_ram_bytes), 0: the core's own value
+    uint32_t restart_clear;                       // version 5 (T228 R17): the bytes "Restart Core" clears (CoreDesc::cold_ram_bytes), 0: the core's own value
     bool restart_ram_only;                        // ... through the RAM window in its memory-only mode (CoreDesc::cold_ram_only)
     bool has_own;
     Task tasks[DR_TASKS]; int ntasks;

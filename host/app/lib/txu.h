@@ -62,7 +62,8 @@ typedef enum {
     TXU_ERR_NOT_TXU,       // the magic is not TXU1
     TXU_ERR_FORMAT,        // truncated, header and parts disagree, a field out of range
     TXU_ERR_CRC,           // the header does not match its CRC-32
-    TXU_ERR_ORIGIN         // the origin is not "trx"
+    TXU_ERR_ORIGIN,        // the origin is not "trx"
+    TXU_ERR_PART           // a part is made for the other FPGA (the application at the other part's address, a bitstream beyond this part's slot): nothing is written
 } txu_result_t;
 
 const char *txu_result_str(txu_result_t r);

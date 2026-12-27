@@ -299,7 +299,7 @@ int main(int argc, char **argv)
         }
         CHECK_EQ(grouped, 0);
         descrec_apply(*o, &base, &out);
-        CHECK(o->restart_clear == 65536 && o->restart_ram_only);  // T228 R17: [restart] - "Restart core" clears the 64 KiB, memory-only
+        CHECK(o->restart_clear == 65536 && o->restart_ram_only);  // T228 R17: [restart] - "Restart Core" clears the 64 KiB, memory-only
         CHECK(out.cold_ram_bytes == 65536 && out.cold_ram_only);
         CHECK(out.tasks == o->tasks && out.ntasks == 17 && out.nmedia == 3 && out.nfiletypes == 20 && out.nsettings == 4 && !strcmp(out.machine_info, "Sound,Speed"));
         {   // T228 D10: the base's settings stand behind the record's, in the base's order, and a second call gives the same table

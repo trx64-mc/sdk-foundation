@@ -1,0 +1,79 @@
+// T373 (#516): the ROM files of one folder and its subfolders, sorted to the installed cores: what each core takes, what it still misses, and the copy into <core>/roms/.
+// What a core needs comes from its .cor (coremaint.h CmRows). A file is taken by its name and size, a Kickstart by its size and the version in its first bytes, as the Amiga
+// cores take it. Nothing that is there is overwritten; the originals stay. Pure code over CmFs, FoFs and a page reader: tests/hostapp/test_romimport.cc runs it on a RAM disk.
+#ifndef HOST_ROMIMPORT_H
+#define HOST_ROMIMPORT_H
+
+#include "coremaint.h"
+#include "hostfs.h"
+
+struct HostPageEntry;
+typedef int (*RiPage)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page
+
+#define RI_FILES 256         // files that some core takes
+#define RI_COPIES 512
+#define RI_DEPTH 8           // folders below the one that was picked
+#define RI_SET_MAX 8         // files of a ROM set a core reads (romsetspec.h ROMSET_MAX)
+
+struct RiFile {
+    char path[CM_PATH];
+    uint8_t name_at;         // the file name inside path
+    bool head, hashed;       // a Kickstart's version is in ver / rev; the SHA-256 was read
+    uint16_t ver, rev;
+    uint32_t size;
+    uint8_t sha[32];
+    const char *name(void) const { return path + name_at; }
+};
+
+struct RiCopy {
+    short file, core;
+    bool done;
+    char as[48];             // the name it gets
+    const char *why;         // after the copy: null = copied and checked, else what went wrong
+};
+
+struct RiCore {
+    char label[56];          // "SD vic20": the medium and the .cor without its extension
+    char dir[CM_PATH];       // the core's folder "/SD/cores/vic20"
+    bool known;              // it states its ROM needs
+    int need, have, after;   // ROM files it must have, there now, there after the copy
+    int ncopy;
+    char missing[CM_MISS];   // what is still missing after it (cm_miss_text's form)
+    char unsure[56];         // a name the folder holds more than once with different contents, "" none
+    CmRows *rows;
+};
+
+struct RiPlan {
+    char root[CM_PATH];
+    int ncores, nfiles, ncopies, seen;
+    bool full;               // more files or copies than the plan holds
+    bool unread;             // a folder could not be read
+    RiCore core[CM_CORES];
+    RiFile file[RI_FILES];
+    RiCopy copy[RI_COPIES];
+    RiPlan() : ncores(0), nfiles(0), ncopies(0), seen(0), full(false), unread(false) { root[0] = 0; }
+    ~RiPlan();
+    RiPlan(const RiPlan &) = delete;
+    RiPlan &operator=(const RiPlan &) = delete;
+};
+
+typedef bool (*RiTick)(void *ctx, const char *what, int files);       // called per folder and per core; true stops
+
+// 1. the installed cores and their needs. 2. the files of `root`. 3. which core gets what. Each false when `tick` stopped it (or no memory for the rows).
+bool ri_cores(CmFs &list, RiPlan *p, RiTick tick, void *ctx);
+bool ri_walk(RiPage page, FoFs &fs, const char *root, RiPlan *p, RiTick tick, void *ctx);
+bool ri_sort(CmFs &list, FoFs &fs, RiPlan *p, RiTick tick, void *ctx);
+// One copy: makes <core>/ and <core>/roms/ when they are not there, copies and reads back (fileops.cc). The result is in the entry's `why`; false: the person stopped it.
+bool ri_copy(FoFs &fs, RiPlan *p, int i, uint8_t *buf, uint32_t cap, FoProgress cb, void *ctx);
+
+// ---- the folder the web page puts dropped files into ----
+#define HC_ROMS_DROP "trx64-rom-drop"    // the folder on a medium the web page puts dropped files into; it goes when the import ends
+#define HC_ROMS_MARK "trx64-rom-drop.id" // the file in it that says this host made the folder; a folder without it (a person's) is neither used nor emptied
+#define HC_ROMS_MARK_TEXT "TRX64 MultiCore made this folder for ROM files sent by the web page. It is emptied and deleted after the import.\n"
+// The page's side: makes <medium>/trx64-rom-drop, empty but for its mark. `medium` is the root of a volume, no folder. False with the reason: no such medium, the flash, not writable, a folder of that name that is not ours.
+bool hc_roms_drop_root(const char *path);                       // "/SD", "/USB0", "/SD/Part2": the root of a volume that is there, and nothing else
+bool hc_roms_drop_ours(FoFs &fs, const char *folder);          // it is there and has the mark
+bool hc_roms_drop_open(FoFs &fs, CmFs &cm, const char *medium, char *folder, int cap, const char **why);
+void hc_roms_drop_clear(FoFs &fs, CmFs &cm, const char *folder, bool whole);      // its files, and with `whole` the folder itself; a folder that is not ours: nothing
+
+#endif

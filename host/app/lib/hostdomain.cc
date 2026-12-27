@@ -1,8 +1,20 @@
 #include "hostdomain.h"
+#include "host_core_webcfg.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "webui.h"
+#include "webapi.h"
+#include "host_core_ui.h"
+#include "host_core_cfgov.h"
 #include "keyboard.h"
+#include "webfsops.h"
+#include "host_core_flow_roms.h"
+#include "webfile.h"
+#include "svcjson.h"
+#include "coretouch.h"
+#include "host_core_txp.h"
+
+FoFs *hostfs_fo(void);          // hostfs.h (not included: it pulls the file layer); tests/hostapp/hostcore_stubs.cc stands in
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +39,11 @@ struct Dlg {
     char entry_title[96], entry_sub[140], entry_typed[96], entry_hint[124];
     char pick_title[96], pick_hint[124];
     char pick_label[PICK_MAX][60];
+    char pick_badge[PICK_MAX][40];
+    char pick_msg[96];
+    int pick_tone;                      // HcTone of pick_msg: the page takes the colour the board has
+    bool pick_cfg, pick_armed;
+    bool entry_secret;
     int pick_n, pick_sel;
 };
 
@@ -55,6 +72,8 @@ Dlg g_dlg;
 bool g_waiting;
 bool g_in_pump;
 char g_ask_text[120];
+bool g_grant_open;                          // T360 A: the service waits for the board to answer a grant question
+char g_grant_code[5], g_grant_from[16];
 int g_ask_yes, g_ask_no;
 bool g_ask_remote;
 char g_arm_text[96];
@@ -74,6 +93,20 @@ struct Pend {
     char ask[120];                         // what UicQuestion::text holds
 };
 Pend g_pend;
+char g_version[24];
+// T360: a job the page asked for that outlives its intent, run by the UI loop after the reply (hostapi_pass) as a job of the service: the add of a core file to the menu (the SHA-256 of
+// a large one takes seconds), or the host update of an uploaded .txu (reg 5, addpath)
+struct WebJob {
+    bool pending;
+    int reg;
+    bool add;
+    char addpath[220];
+};
+WebJob g_wjob;
+char g_hold[8];                            // what the board holds for the browser now: "upload" or ""; the snapshot names it so the page does not draw the board's page too
+const HostWebModel *g_wm;                  // T360: the page's reads and actions on the host's models (hostdomain.h), set by the app
+uint32_t g_reg_last;                       // when the page last asked for the registry (hostapi_pass lets the client go after a quiet time)
+bool (*g_job_tick)(const char *);          // the screen's line between the chunks of a job (hostapi_set_job_tick)
 bool g_key_local = true;                   // the key the screen handles now came from the board
 
 const HostDecl &D() { return host_decl(); }
@@ -152,7 +185,7 @@ int key_code(const char *name)
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
         { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_DELETE }, { "bksp", KEY_BACK }, { "runstop", KEY_BREAK },
         { "space", KEY_SPACE }, { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
-        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END },
+        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END }, { "find", KEY_CBM_SPACE },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
     for (unsigned i = 0; i < sizeof(K) / sizeof(K[0]); i++) {
@@ -176,6 +209,7 @@ void key_name(int k, char *out)
     if (k == KEY_RETURN) strcpy(out, "ret");
     else if (k == KEY_ESCAPE) strcpy(out, "esc");
     else if (k == KEY_LEFT) strcpy(out, "left");
+    else if (k == KEY_DELETE) strcpy(out, "del");
     else if (k >= 0x20 && k < 0x7F) { out[0] = (char)k; }
     else snprintf(out, 8, "#%d", k);
 }
@@ -291,6 +325,32 @@ const HItem *find_item_any(const char *name)
     return shorts == 1 ? short_hit : 0;
 }
 
+// T360 D13: a row of a list by position ("#12", with the row's identity in `val` as a check) or by what it is ("=", the identity in `val`): the page holds the whole list and the
+// snapshot only a window of it. -1: no such row (the list moved: the page reads again).
+int row_by_ref(const char *src, const char *item, const char *val)
+{
+    if (!src) {
+        return -1;
+    }
+    const int n = g_m->rows(src);
+    char want[96];
+    snprintf(want, sizeof(want), "%s", val);                   // HRow::ident is cut at this length too
+    HRow r;
+    if (item[0] == '#') {
+        const int i = atoi(item + 1);
+        if (i < 0 || i >= n || (val[0] && (!g_m->row(src, i, &r) || strcmp(r.ident, want)))) {
+            return -1;
+        }
+        return i;
+    }
+    for (int i = 0; val[0] && i < n; i++) {
+        if (g_m->row(src, i, &r) && !strcmp(r.ident, want)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 const char *kind_name(int k)
 {
     switch (k) {
@@ -304,19 +364,45 @@ const char *kind_name(int k)
 }
 
 // ---- the owner of the keys --------------------------------------------------------------------------------------------------------------
+// The text field the board has open for a client's text: a typed entry, a page with an input, or the search overlay's query (cleared with its own BACKSPACE keys: the board's key path only)
+bool text_field_open(bool *overlay = 0)
+{
+    if (overlay) *overlay = false;
+    if (g_dlg.kind == DK_ENTRY || (g_dlg.kind == DK_PAGE && g_dlg.page.input)) return true;
+    static HostOverlay o;
+    if (g_dlg.kind == DK_NONE && g_m->overlay(&o) && o.text) {
+        if (overlay) *overlay = true;
+        return true;
+    }
+    return false;
+}
+
+// The field is emptied (a client sends the whole text, not a keystroke)
+void text_field_clear(bool overlay)
+{
+    if (!overlay) {
+        q_push(KEY_CLEAR);
+        return;
+    }
+    static HostOverlay o;
+    if (g_m->overlay(&o)) {
+        for (int i = (int)strlen(o.typed) + 8; i > 0 && g_qn < QMAX - 2; i--) q_push(KEY_BACK);   // the typed text as it was on the last pass, plus keys still waiting
+    }
+}
+
 const char *owner()
 {
     if (g_m->picture_pending()) {
         return "picture";
     }
-    if (g_m->find_open()) {
-        return "search";                           // T192.4: the overlay owns every key; an intent of a remote client is refused with the reason (do_op, do_open, do_key)
+    if (g_m->overlay_open()) {
+        return g_m->find_open() ? "search" : "overlay";                           // T192.4: the overlay owns every key; an intent of a remote client is refused with the reason (do_op, do_open, do_key)
     }
     if (g_waiting && (g_dlg.kind == DK_PAGE || g_dlg.kind == DK_ENTRY)) {
         return "dialog";                           // a pick list is rows to select and activate: the menu's own kind of screen
     }
-    if (g_ask_text[0]) {
-        return "dialog";
+    if (g_ask_text[0] || g_grant_open) {
+        return "dialog";                           // the question for a new browser takes the board's own keys only: what a page that is in already sends waits
     }
     if (g_flow_on) {
         return "job";
@@ -477,9 +563,45 @@ void ops_json(UicW &w, HostModel &m)
     w.close(']');
 }
 
+// F8: a number that changes when what the page's settings list shows changes (the board's rows of every tab, their values, switches and the state of the registries and drives), so
+// the page reads the list again when the board changed it by its own keys. The cursor is not part of it.
+static uint32_t web_settings_sig()
+{
+    uint32_t h = 2166136261u;
+    auto mix = [&h](const char *t) {
+        for (; *t; t++) {
+            h = (h ^ (uint8_t)*t) * 16777619u;
+        }
+        h = (h ^ 0xffu) * 16777619u;
+    };
+    const HostDecl &d = D();
+    for (int i = 0; i < d.nitems; i++) {
+        HField f;
+        memset(&f, 0, sizeof(f));
+        g_m->field(d.items[i].field, &f);
+        mix(f.value);
+        mix(f.on ? "1" : "0");
+        mix(f.enabled ? "1" : "0");
+    }
+    static char ob[6144];
+    const int n = g_wm && g_wm->set_order ? g_wm->set_order(ob, (int)sizeof(ob) - 1) : -1;
+    if (n > 0) {
+        ob[n] = 0;
+        mix(ob);
+    }
+    static char db[2048];
+    const int dn = g_wm && g_wm->set_data && hd_current_page(d, *g_m).view == HVW_SET ? g_wm->set_data(g_m->set_tab(), db, (int)sizeof(db) - 1) : 0;
+    if (dn > 0) {
+        db[dn] = 0;
+        mix(db);                                                       // the boxes above the rows follow the board too
+    }
+    return h;
+}
+
 class HostDomain : public UicDomain {
 public:
     const char *app() override { return "host"; }
+    const char *version() override { return g_version; }
     const char *keys_owner() override { return owner(); }
 
     void snapshot(UicW &w) override
@@ -489,6 +611,19 @@ public:
         char tmp[200];
         w.ks("screen", pg.id);
         w.ks("title", pg.title);
+        w.ku("mrev", web_menu_rev());                                      // the boot menu's revision: the page reads the list again when it changes (no polling)
+        if (pg.view == HVW_SET) {
+            w.ki("tab", g_m->set_tab());                                   // T360 D13: F8's tab, so the page shows the board's
+        }
+        if (pg.view == HVW_DOWNLOAD && g_wm && g_wm->reg_live) {           // F5: the board's own row, question, note and bar
+            char lv[1024];
+            const int ln = g_wm->reg_live(lv, sizeof(lv));
+            if (ln > 0) {
+                w.sep();
+                w.key("dl");
+                w.raw(lv);
+            }
+        }
         if (g_m->text("crumb", tmp, sizeof(tmp))) {
             w.ks("crumb", tmp);
         }
@@ -526,6 +661,7 @@ public:
                 w.ks("id", id);
                 w.ks("kind", "choice");
                 w.ks("title", g_dlg.pick_label[i]);
+                if (g_dlg.pick_badge[i][0]) w.ks("badge", g_dlg.pick_badge[i]);
                 w.kb("enabled", true);
                 if (i == g_dlg.pick_sel) {
                     w.kb("focused", true);
@@ -605,10 +741,33 @@ public:
         }
         w.close(']');
         w.ks("focus", focused ? focus : "");
+        if (pg.view == HVW_SET) {
+            w.ku("srev", web_settings_sig());                              // F8: the page reads its list again when this changes
+        }
+        if (pg.view == HVW_SET && cursor[0]) {
+            w.ks("sel", cursor);                                           // F8: the key of the board's selected row, with its place for a registry or a drive ("settings.source#1")
+            HField hf;
+            memset(&hf, 0, sizeof(hf));
+            if (g_m->field(cursor, &hf) && hf.help[0]) {
+                w.ks("shelp", hf.help);                                    // the info line under the board's rows: the selected row's help
+            }
+        }
         w.kopen("rows", '{');
         w.ki("first", rows_first);
         w.ki("total", g_dlg.kind == DK_PICK ? g_dlg.pick_n : rows_total);
         w.close('}');
+        if (!strcmp(pg.id, "settings/cores")) {                              // the lines of the Cores and ROMs page (what the board lists under its head)
+            w.kopen("lines", '[');
+            const int nl = g_m->rows("cmline");
+            for (int i = 0; i < nl && i < 60 && w.cap - w.p > 400; i++) {
+                HRow r;
+                if (g_m->row("cmline", i, &r)) {
+                    w.sep();
+                    w.str(r.title);
+                }
+            }
+            w.close(']');
+        }
         if (g_m->text("path", tmp, sizeof(tmp))) {
             w.ks("path", tmp);
         }
@@ -639,7 +798,52 @@ public:
         }
         w.close('}');
         // the modal the app waits in
-        if (g_dlg.kind == DK_PAGE) {
+        static HostOverlay ovl;
+        enum { HOST_OVL_LINES = sizeof(ovl.lines) };            // a line of the board's text is shown whole (it was cut at 95 characters)
+        if (g_dlg.kind == DK_NONE && !g_ask_text[0] && g_m->overlay(&ovl)) {      // the board's overlays that are no page of the declaration: ONE generic form
+            w.kopen("modal", '{');
+            w.ks("kind", "overlay");
+            w.ks("ov", ovl.kind);
+            w.ks("title", ovl.title);
+            if (ovl.sub[0]) w.ks("sub", ovl.sub);
+            if (ovl.text) w.ks("typed", ovl.masked ? "" : ovl.typed);                 // a password field: never a character, only their number
+            if (ovl.masked) w.ki("masked", ovl.masked);
+            w.kopen("lines", '[');
+            for (const char *c = ovl.lines; *c;) {
+                const char *e = strchr(c, '\n');
+                char one[HOST_OVL_LINES];
+                int n = e ? (int)(e - c) : (int)strlen(c);
+                if (n > (int)sizeof(one) - 1) n = (int)sizeof(one) - 1;
+                memcpy(one, c, n);
+                one[n] = 0;
+                w.sep();
+                w.str(one);
+                c = e ? e + 1 : c + strlen(c);
+            }
+            w.close(']');
+            w.kopen("rows", '[');
+            for (int i = 0; i < ovl.nrows; i++) {
+                w.sep();
+                w.open('{');
+                w.ks("name", ovl.row[i].name);
+                w.ks("value", ovl.row[i].value);
+                w.kb("focused", ovl.row[i].focused);
+                w.kb("enabled", ovl.row[i].enabled);
+                if (ovl.row[i].heading) w.kb("heading", true);
+                if (ovl.row[i].tag[0]) w.ks("tag", ovl.row[i].tag);
+                if (ovl.row[i].act) w.ki("act", ovl.row[i].act);
+                w.close('}');
+            }
+            w.close(']');
+            w.ki("first", ovl.first);
+            w.ki("total", ovl.total);
+            if (ovl.msg[0]) {
+                w.ks("msg", ovl.msg);
+                w.ki("tone", ovl.tone);
+            }
+            w.ks("footer", ovl.footer);
+            w.close('}');
+        } else if (g_dlg.kind == DK_PAGE) {
             w.kopen("modal", '{');
             w.ks("kind", g_dlg.page.bar >= 0 ? "progress" : "page");
             w.ks("title", g_dlg.page.title);
@@ -654,13 +858,21 @@ public:
             if (g_dlg.page.input) w.ks("typed", g_dlg.page.typed);
             if (g_dlg.page.bar >= 0) w.ki("bar", g_dlg.page.bar);
             if (g_dlg.page.pct[0]) w.ks("pct", g_dlg.page.pct);
+            if (g_dlg.page.scroll) w.kb("scroll", true);
+            if (g_dlg.page.yes[0]) w.ks("yes", g_dlg.page.yes);
             w.close('}');
         } else if (g_dlg.kind == DK_ENTRY) {
             w.kopen("modal", '{');
             w.ks("kind", "entry");
             w.ks("title", g_dlg.entry_title);
             w.ks("sub", g_dlg.entry_sub);
-            w.ks("typed", g_dlg.entry_typed);
+            if (g_dlg.entry_secret) {                         // a password: the board's state holds the number of characters, never the characters
+                w.kb("secret", true);
+                w.ki("masked", (int)strlen(g_dlg.entry_typed));
+                w.ks("typed", "");
+            } else {
+                w.ks("typed", g_dlg.entry_typed);
+            }
             w.ks("hint", g_dlg.entry_hint);
             w.close('}');
         } else if (g_dlg.kind == DK_PICK) {
@@ -668,12 +880,21 @@ public:
             w.ks("kind", "pick");
             w.ks("title", g_dlg.pick_title);
             if (g_dlg.pick_hint[0]) w.ks("hint", g_dlg.pick_hint);
+            if (g_dlg.pick_msg[0]) {
+                w.ks("msg", g_dlg.pick_msg);
+                w.ki("tone", g_dlg.pick_tone);
+            }
+            if (g_dlg.pick_cfg) w.kb("cfg", true);
+            if (g_dlg.pick_armed) w.kb("armed", true);
             w.close('}');
         } else if (g_ask_text[0]) {
             w.kopen("modal", '{');
             w.ks("kind", "page");
             w.ks("title", g_ask_text);
             w.close('}');
+        }
+        if (g_hold[0]) {
+            w.ks("hold", g_hold);
         }
         ops_json(w, *g_m);
     }
@@ -696,19 +917,20 @@ public:
             do_key(in, r);
             return;
         case UD_TEXT: {                                   // T192 D21: the open text field gets the text (and RETURN with `submit`)
-            if (g_dlg.kind != DK_ENTRY && !(g_dlg.kind == DK_PAGE && g_dlg.page.input)) {
+            bool ovl = false;
+            if (!text_field_open(&ovl)) {
                 r->r = UR_BLOCKED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
                 return;
             }
             int n = (int)strlen(in.value);
-            if (n + 2 + g_qn > QMAX) {
+            if (n + 2 + g_qn + (ovl ? 40 : 0) > QMAX) {
                 r->r = UR_BUSY;
                 snprintf(r->why, sizeof(r->why), "too much text at once");
                 return;
             }
-            if (g_dlg.kind == DK_ENTRY) {
-                q_push(KEY_CLEAR);
+            if (g_dlg.kind == DK_ENTRY || ovl) {
+                text_field_clear(ovl);
             }
             for (int i = 0; i < n; i++) {
                 q_push((unsigned char)in.value[i]);
@@ -772,28 +994,33 @@ public:
             snprintf(r->why, sizeof(r->why), "no choice with that id");
             return;
         }
-        if (const HItem *it = find_item_on(pg, in.item)) {
+        char base[UIC_ID_MAX + 1], fkey[UIC_ID_MAX + 8];                    // F8's rows of a field that stands for several (a registry, a network drive): "settings.source#2"
+        const char *place = !strncmp(in.item, "settings.", 9) ? strchr(in.item, '#') : 0;
+        base[0] = 0;                                                        // by hand: the firmware's printf has no %.*s
+        if (place) {
+            const size_t bl = (size_t)(place - in.item) < sizeof(base) - 1 ? (size_t)(place - in.item) : sizeof(base) - 1;
+            memcpy(base, in.item, bl);
+            base[bl] = 0;
+        }
+        if (const HItem *it = find_item_on(pg, place ? base : in.item)) {
+            snprintf(fkey, sizeof(fkey), "%s%s", it->field, place ? place : "");
             HField f;
             memset(&f, 0, sizeof(f));
-            g_m->field(it->field, &f);
-            if (!f.visible && f.value[0] == 0 && f.help[0] == 0 && false) {
-                r->r = UR_GONE;
-                return;
-            }
-            if (it->kind == HI_INFO && !it->activate) {
+            g_m->field(fkey, &f);
+            if (it->kind == HI_INFO && !it->activate && !place) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "that line only shows a state");
                 return;
             }
             if (in.kind == UD_SELECT) {
-                g_m->field_focus(it->field);
+                g_m->field_focus(fkey);
                 r->r = UR_TAKEN;
                 return;
             }
             if (!it->activate) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "set it with a value (a typed address)");
-                g_m->field_focus(it->field);
+                g_m->field_focus(fkey);
                 return;
             }
             if (!f.enabled) {
@@ -805,7 +1032,19 @@ public:
             run_action_named(it->activate, -1, "", r);
             return;
         }
-        int idx = find_row(pg, in.item);
+        if (!strncmp(in.item, "reg:", 4)) {                   // T360 D13: F5's rows are the registry client's: the board's own cursor goes there; an activate is the board's RETURN
+            if (pg.view != HVW_DOWNLOAD || !g_wm || !g_wm->reg_select || !g_wm->reg_select(in.item + 4)) {
+                r->r = UR_GONE;
+                snprintf(r->why, sizeof(r->why), "no row with that id (the list is read again)");
+                return;
+            }
+            if (in.kind == UD_ACTIVATE) {
+                q_push(KEY_RETURN);
+            }
+            r->r = UR_TAKEN;
+            return;
+        }
+        int idx = (in.item[0] == '#' || in.item[0] == '=') ? row_by_ref(pg.list, in.item, in.value) : find_row(pg, in.item);
         if (idx < 0) {
             r->r = UR_GONE;
             snprintf(r->why, sizeof(r->why), "no row or item with that id on this screen");
@@ -960,8 +1199,233 @@ public:
         r->r = UR_ASKED;
     }
 
+    // ---- T360: the web page's ops, screen-free. They run here, on the UI task (the one writer), whatever the board shows; a dialog, a flow or a typed entry at the board refuses
+    // them (the person there is in the middle of something). The page names the entry by id and the list by revision: a list that changed since the page read it is refused
+    // (`refused`, why "The list changed ..."), never applied to another entry.
+    static bool jget(const UicIntent &in, const char *key, char *out, int cap) { return uic_json_get(in.args, (int)strlen(in.args), key, out, cap) != 0; }
+
+    // The two file operations that the board's file browser has no row for: web.fs.rename {path} and web.fs.mkdir {path = the folder it goes into}. The board opens its own text
+    // entry (the one F7's rename uses, hostui.cc); what is typed shows on the board and in the page, either side answers, and the name is committed by hostapi_name_commit.
+    // Copy, move and delete are the board's own (browse.copy, browse.move, browse.delete).
+    bool web_fs_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 7;
+        if (busy_reading(r)) {
+            return true;
+        }
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || hc_cfgov_is_open() || hc_setov_is_open()) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        char path[220], np[220];
+        const char *why = "";
+        const int kind = !strcmp(op, "rename") ? 0 : !strcmp(op, "mkdir") ? 1 : -1;
+        if (kind < 0) {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+            return true;
+        }
+        char probe[240];
+        probe[0] = 0;
+        if (jget(in, "path", path, sizeof(path))) {
+            snprintf(probe, sizeof(probe), kind == 0 ? "%s" : "%s/x", path);
+        }
+        int st = probe[0] ? webfile_check(probe, np, sizeof(np), &why, kind == 0 ? WFU_AWAY : WFU_READ) : 400;
+        if (kind == 1 && !st) {
+            *strrchr(np, '/') = 0;                                  // the folder the new one goes into
+        }
+        FoStat fst;
+        if (!st && kind == 0 && !hostfs_fo()->stat(np, &fst)) {
+            st = 404;
+            why = "That is not there any more.";
+        }
+        if (st) {
+            r->r = st == 404 ? UR_GONE : UR_BAD;
+            snprintf(r->why, sizeof(r->why), "%s", why[0] ? why : "A path is needed.");
+            return true;
+        }
+        hc_ui_web_name(kind, np);
+        r->r = UR_TAKEN;
+        return true;
+    }
+
+    // web.sys.update {path}: the host update of a .txu the page uploaded (F8's power and revoke rows are the board's own).
+    bool web_sys_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 8;
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        if (!strcmp(op, "update")) {
+            char p[220], np[220];
+            const char *why = "";
+            int st = jget(in, "path", p, sizeof(p)) ? webfile_check(p, np, sizeof(np), &why) : 400;
+            FoStat fst;
+            const size_t l = st ? 0 : strlen(np);
+            if (!st && (l < 5 || strcasecmp(np + l - 4, ".txu"))) {
+                st = 400;
+                why = "That is not an update file (.txu).";
+            } else if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
+                st = 404;
+                why = "That file is not there.";
+            }
+            if (st || !g_wm || !g_wm->update_run) {
+                r->r = st == 404 ? UR_GONE : UR_BAD;
+                snprintf(r->why, sizeof(r->why), "%s", st ? why : "This host does not offer that.");
+                return true;
+            }
+            g_wjob.reg = 5;
+            g_wjob.add = false;
+            snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
+            g_wjob.pending = true;
+            r->r = UR_TAKEN;
+            return true;
+        }
+        if (!strcmp(op, "romdrop") || !strcmp(op, "roms")) {      // T373: files dropped on Cores and ROMs. romdrop {path: the drive}: an empty folder for them; roms {path: the drive}: the import of it
+            char p[220], dir[220];
+            const char *why = "Which drive?";
+            bool okv = g_wm && g_wm->roms_run && jget(in, "path", p, sizeof(p)) && strlen(p) < 100;
+            if (okv && op[3] == 'd') {
+                okv = g_wm->roms_drop(p, &why);
+            } else if (okv) {
+                snprintf(dir, sizeof(dir), "%s/%s", p, HC_ROMS_DROP);
+                okv = hc_roms_drop_root(p) && hc_roms_drop_ours(*hostfs_fo(), dir);
+                why = "The files are not there any more. Drop them again.";
+                if (okv) {
+                    g_wjob.reg = 6;
+                    g_wjob.add = false;
+                    snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", dir);
+                    g_wjob.pending = true;
+                }
+            }
+            r->r = okv ? UR_TAKEN : UR_REFUSED;
+            if (!okv) {
+                snprintf(r->why, sizeof(r->why), "%s", why);
+            }
+            return true;
+        }
+        r->r = UR_GONE;
+        snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+        return true;
+    }
+
+    // The settings of a core: web.cfg.edit {id, config} opens the settings overlay of the board (host_core_webcfg.h: one state, both displays; every key and every change is the board's own, the
+    // page sends keys). It opens only from the page; "New config" opens the board's text entry under the config overlay. The configs themselves are the board's overlay.
+    bool web_cfg_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 8;
+        if (busy_reading(r)) {
+            return true;
+        }
+        if (!strcmp(op, "create")) {                              // "New config" of the open overlay (D6): the board's text entry opens for the name, both displays show it
+            const HcCfgOv &o = hc_cfgov();
+            if (!hc_cfgov_is_open() || g_flow_on || g_wjob.pending) {
+                r->r = UR_BLOCKED;
+                snprintf(r->why, sizeof(r->why), "Open the config list of a core first.");
+            } else if (o.fw || o.l.n >= CONFIGS_MAX || o.l.more) {
+                r->r = UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), o.fw ? "This core file has no configs." : "A core has at most 64 configs. Delete one first.");
+            } else {
+                hc_ui_web_name(2, o.path);
+                r->r = UR_TAKEN;
+            }
+            return true;
+        }
+        char id[16], c[CONFIG_NAME_MAX + 8];
+        c[0] = 0;
+        const int i = jget(in, "id", id, sizeof(id)) ? webapi_find(&hc_cfg(), id) : -1;
+        if (i < 0 || !g_wm || !g_wm->cfg_op) {
+            r->r = i < 0 ? UR_GONE : UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), i < 0 ? "That entry is not in the list any more. It is read again." : "This host does not offer that.");
+            return true;
+        }
+        if (strcmp(op, "edit")) {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+            return true;
+        }
+        const bool inov = hc_cfgov_is_open();                      // the config overlay it is opened from may be up; any other page of the board is not to be covered
+        if (g_flow_on || g_wjob.pending || g_ask_text[0] || (!inov && (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE))) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        jget(in, "config", c, sizeof(c));
+        const char *why = "";
+        const int st = g_wm->cfg_op(HWC_EDIT, hc_cfg().e[i].path, i, hc_cfg().e[i].name, "", c, &why);
+        r->r = !st ? UR_TAKEN : UR_REFUSED;
+        snprintf(r->why, sizeof(r->why), "%s", why);
+        return true;
+    }
+
+    bool web_op(const UicIntent &in, UicReply *r)
+    {
+        if (!strncmp(in.item, "web.cfg.", 8)) {
+            return web_cfg_op(in, r);
+        }
+        if (!strncmp(in.item, "web.fs.", 7)) {
+            return web_fs_op(in, r);
+        }
+        if (!strncmp(in.item, "web.sys.", 8)) {
+            return web_sys_op(in, r);
+        }
+        if (strncmp(in.item, "web.menu.", 9)) {
+            return false;
+        }
+        const char *op = in.item + 9;
+        if (busy_reading(r)) {
+            return true;
+        }
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        const BootCfg &c = hc_cfg();
+        if (!strcmp(op, "add")) {                                 // T360: add a core file to the boot menu (F3's A for a path of the page)
+            char p[220], np[220];
+            const char *why = "";
+            if (g_wjob.pending || g_flow_on) {
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "Another job is running.");
+                return true;
+            }
+            int st = jget(in, "path", p, sizeof(p)) ? webfile_check(p, np, sizeof(np), &why) : 400;
+            FoStat fst;
+            if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
+                st = 404;
+                why = "That file is not there.";
+            } else if (!st && hc_in_menu(np) >= 0) {
+                st = 409;
+                why = "That file is in the boot menu already.";
+            } else if (!st && c.n >= BOOT_MAX) {
+                st = 409;
+                why = "The boot menu is full: remove an entry first.";
+            }
+            if (st) {
+                r->r = st == 404 ? UR_GONE : st == 400 ? UR_BAD : st == 403 ? UR_REFUSED : UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), "%s", why[0] ? why : "A path is needed.");
+                return true;
+            }
+            g_wjob.add = true;
+            snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
+            g_wjob.pending = true;                              // runs after this reply, in hostapi_pass
+            r->r = UR_TAKEN;
+            return true;
+        }
+        r->r = UR_GONE;
+        snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+        return true;
+    }
+
     void do_op(const UicIntent &in, UicReply *r)
     {
+        if (web_op(in, r)) {
+            return;
+        }
         const HAction *a = hd_action(D(), in.item);
         if (!a) {
             r->r = UR_GONE;
@@ -979,7 +1443,17 @@ public:
             return;
         }
         int row = -1;
-        if (in.target[0] == '#') {                            // a row by its index (the T106 page knows no ids)
+        char ident[96];
+        if (jget(in, "ident", ident, sizeof(ident))) {        // T360 D13: the row by what it is (its name; with `row`, its place too), whatever the window of the snapshot
+            char at[12], ref[16];
+            snprintf(ref, sizeof(ref), "%s%s", jget(in, "row", at, sizeof(at)) ? "#" : "=", jget(in, "row", at, sizeof(at)) ? at : "");
+            row = row_by_ref(a->src, ref, ident);
+            if (row < 0) {
+                r->r = UR_GONE;
+                snprintf(r->why, sizeof(r->why), "no row with that name");
+                return;
+            }
+        } else if (in.target[0] == '#') {                     // a row by its index (the T106 page knows no ids)
             row = atoi(in.target + 1);
             const HostDecl &d = D();
             (void)d;
@@ -1022,7 +1496,8 @@ public:
     void do_key(const UicIntent &in, UicReply *r)
     {
         if (!strcmp(in.key, "text") || (!in.key[0] && in.value[0])) {
-            if (g_dlg.kind != DK_ENTRY && !(g_dlg.kind == DK_PAGE && g_dlg.page.input)) {
+            bool ovl = false;
+            if (!text_field_open(&ovl)) {
                 r->r = UR_BLOCKED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
                 return;
@@ -1120,6 +1595,16 @@ public:
             q->timeout_ms = 60000;
             return true;
         }
+        {
+            int act = 0;                                        // the board's own first DEL / F: the same question on the page; yes is the board's second key, no drops the arm
+            if (!g_dlg.kind && !g_ask_text[0] && g_m->arm_open(q->text, sizeof(q->text), &act)) {
+                q->destructive = true;
+                snprintf(q->def, sizeof(q->def), "no");
+                key_name(act == HARM_WIFI_FORGET ? 'F' : KEY_DELETE, q->yes_key);
+                key_name(KEY_ESCAPE, q->no_key);
+                return true;
+            }
+        }
         if (g_waiting && g_dlg.kind == DK_PAGE && g_dlg.page.bar < 0 && g_dlg.yes_key) {
             int o = snprintf(q->text, sizeof(q->text), "%s", g_dlg.page.title);
             for (int i = 0; i < g_dlg.page.nlines && o < (int)sizeof(q->text) - 2; i++) {
@@ -1171,10 +1656,33 @@ public:
             q_push(yes ? g_dlg.yes_key : g_dlg.no_key);
             return;
         }
+        if (!g_dlg.kind && !g_ask_text[0]) {
+            int act = 0;
+            if (uint32_t tok = g_m->arm_open(0, 0, &act)) {
+                if (yes) {
+                    q_push(act == HARM_WIFI_FORGET ? 'F' : KEY_DELETE, true);   // the board's own confirming key
+                } else {
+                    g_m->disarm(tok);
+                    hostapi_note("Cancelled. Nothing was changed.", false);
+                }
+                return;
+            }
+        }
         if (g_ask_text[0]) {
             q_push(yes ? g_ask_yes : g_ask_no);
         }
     }
+
+    // T360 A: a client asks for the token: the UI loop shows the question with the code (hostapi_grant_pending) and reports the answer (hostapi_grant_answer)
+    bool grant_asks() override { return true; }
+    bool grant_begin(const char *code, const char *from) override
+    {
+        snprintf(g_grant_code, sizeof(g_grant_code), "%s", code);
+        snprintf(g_grant_from, sizeof(g_grant_from), "%s", from);
+        g_grant_open = true;
+        return true;
+    }
+    void grant_end() override { g_grant_open = false; }
 
     bool cancel_job(const char *) override { return false; }
     void set_text(const char *text) override
@@ -1259,10 +1767,258 @@ void hostapi_bind_model(HostModel *model)
     }
 }
 
+// The screen's own line between the slices of a job the page asked for (the add of a core to the menu).
+void hostapi_set_job_tick(bool (*tick)(const char *text)) { g_job_tick = tick; }
+static uint32_t g_add_last;                                    // the total of the part being hashed: another total means the next part (application, icon, bitstream ...) began
+static int g_add_part;
+static void web_add_slice(uint32_t done, uint32_t total, void *)
+{
+    if (total != g_add_last) {
+        g_add_last = total;
+        g_add_part++;
+    }
+    const int pct = total ? (int)((uint64_t)done * 100 / total) : 0;
+    char step[64];
+    snprintf(step, sizeof(step), "Checking the package (SHA-256), part %d", g_add_part);
+    hostapi_flow_progress(pct, 100, step);
+    char t[96];
+    snprintf(t, sizeof(t), "Checking the package, part %d: %d %s", g_add_part, pct, "%");
+    if (g_job_tick && g_job_tick(t)) {
+        hostapi_pump();
+    }
+}
+
+static void web_add_run(const char *path)
+{
+    g_add_part = 0;
+    const char *nm = strrchr(path, '/');
+    char title[120];
+    snprintf(title, sizeof(title), "Adding %s", nm ? nm + 1 : path);
+    if (!hostapi_flow_begin("add", title, false)) {
+        hostapi_note("Not started: another job is running.", true);
+        return;
+    }
+    char msg[160];
+    msg[0] = 0;
+    g_add_last = 0;
+    if (g_wm && g_wm->add_progress) {
+        g_wm->add_progress(web_add_slice, 0);                  // the SHA-256 of a large core takes seconds: it runs in chunks, and between them the job, the screen and a cancel go on
+    }
+    const bool ok = hc_ui_web_add(path, msg, sizeof(msg));
+    if (g_wm && g_wm->add_progress) {
+        g_wm->add_progress(0, 0);
+    }
+    hostapi_flow_end(ok, ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."));
+    hostapi_note(ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."), !ok);
+}
+
+static void web_reg_run(const WebJob &j);
+static void web_job_run()
+{
+    WebJob j = g_wjob;
+    g_wjob.pending = false;
+    g_wjob.add = false;
+    g_wjob.reg = 0;
+    if (j.reg) {
+        web_reg_run(j);
+        return;
+    }
+    if (j.add) {
+        web_add_run(j.addpath);
+        return;
+    }
+}
+
+
+// ---- T360: the page's reads of the models (hostdomain.h HostWebModel) ---------------------------------------------------------------------------------------------
+void hostapi_set_web_model(const HostWebModel *m) { g_wm = m; }
+
+static int web_err(char *out, int cap, int *status, int code, const char *why)
+{
+    *status = code;
+    int p = 0;
+    return json_put(out, cap, &p, "{\"error\":%d,\"why\":", code) && json_put_string(out, cap, &p, why) && json_put(out, cap, &p, "}") ? p : -1;
+}
+
+// The settings of the host as its own declaration lists them (hostdecl.h ITEMS) with the model's field values: the page groups them by page id and lists them in declared order.
+static int web_settings_json(char *out, int cap, int *status)
+{
+    const HostDecl &d = D();
+    int p = 0;
+    bool ok = json_put(out, cap, &p, "{\"tabs\":[");
+    for (int t = 0; ok && t < 5; t++) {                                // the board's five tabs of F8, as it titles them
+        ok = json_put(out, cap, &p, "%s", t ? "," : "") && json_put_string(out, cap, &p, g_wm && g_wm->tab_title ? g_wm->tab_title(t) : "");
+    }
+    ok = ok && json_put(out, cap, &p, "],\"items\":[");
+    bool first = true;
+    for (int i = 0; ok && i < d.nitems; i++) {
+        const HItem &it = d.items[i];
+        char id[UIC_ID_MAX + 1];
+        hd_item_id(it, id, sizeof(id));
+        HField f;
+        memset(&f, 0, sizeof(f));
+        g_m->field(it.field, &f);
+        ok = json_put(out, cap, &p, "%s{\"id\":", first ? "" : ",") && json_put_string(out, cap, &p, id) && json_put(out, cap, &p, ",\"page\":") && json_put_string(out, cap, &p, it.page) &&
+             json_put(out, cap, &p, ",\"kind\":%d,\"title\":", it.kind) && json_put_string(out, cap, &p, it.title) && json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, f.value) &&
+             json_put(out, cap, &p, ",\"help\":") && json_put_string(out, cap, &p, f.help) &&
+             json_put(out, cap, &p, ",\"enabled\":%s,\"visible\":%s,\"on\":%s,\"action\":%s", f.enabled ? "true" : "false", f.visible ? "true" : "false", f.on ? "true" : "false", it.activate ? "true" : "false");
+        int tab = -1;
+        if (ok && g_wm && g_wm->set_tab && !g_wm->set_tab(it.field, &tab)) {
+            tab = -1;
+        }
+        ok = ok && json_put(out, cap, &p, ",\"tab\":%d", tab);
+        for (int k = 0; ok && it.activate && k < d.nactions; k++) {         // a choice that the board steps to the left as well names that action
+            const HAction &a = d.actions[k];
+            if (a.kind == HA_FIELD && a.field && !strcmp(a.field, it.field) && a.dir < 0) {
+                ok = json_put(out, cap, &p, ",\"prev\":") && json_put_string(out, cap, &p, a.name);
+            }
+        }
+        ok = ok && json_put(out, cap, &p, "}");
+        first = false;
+    }
+    ok = ok && json_put(out, cap, &p, "]");
+    if (ok && g_wm && g_wm->set_order) {                               // the board's own list of rows, tab by tab (the declaration's order is not the board's)
+        ok = json_put(out, cap, &p, ",");
+        const int m = ok ? g_wm->set_order(out + p, cap - p) : -1;
+        ok = ok && m >= 0;
+        p += ok ? m : 0;
+    }
+    if (ok && g_wm && g_wm->set_data && hd_current_page(d, *g_m).view == HVW_SET) {   // the boxes of the tab the board has up
+        const int m = g_wm->set_data(g_m->set_tab(), out + p, cap - p);
+        ok = m >= 0;
+        p += ok ? m : 0;
+    }
+    ok = ok && json_put(out, cap, &p, "}");
+    *status = 200;
+    return ok ? p : -1;
+}
+
+static int web_read_now(int kind, const char *q, char *out, int cap, int *status)
+{
+    *status = 200;
+    if (kind == HWR_SETTINGS) {
+        return web_settings_json(out, cap, status);
+    }
+    if (!g_wm) {
+        return web_err(out, cap, status, 503, "This host does not offer that.");
+    }
+    if (kind == HWR_ROMS) {
+        return g_wm->roms_json ? g_wm->roms_json(q, out, cap, status) : web_err(out, cap, status, 503, "This host does not offer that.");
+    }
+    if (kind != HWR_REGISTRY || !g_wm->reg_open) {
+        return web_err(out, cap, status, 404, "No such read.");
+    }
+    const bool board_f5 = g_wm->view_busy && g_wm->view_busy();          // the board's own F5 owns the client: the page shows its list
+    if (!board_f5 && !g_wm->reg_is_open()) {
+        g_wm->reg_open();
+    }
+    g_reg_last = g_plat.now_ms ? g_plat.now_ms() : 0;
+    return g_wm->reg_json(out, cap);
+}
+
+struct WebCall {
+    volatile int state;                    // 0 idle, 1 queued, 2 running, 3 done
+    bool used;                             // a network task owns the slot
+    int kind, n, status;
+    char q[300];
+    char *out;
+    int cap;
+};
+static WebCall g_wc;
+
+static void web_call_service()
+{
+    if (g_wc.state != 1) {
+        return;
+    }
+    g_plat.lock();
+    const bool take = g_wc.state == 1;
+    if (take) {
+        g_wc.state = 2;
+    }
+    g_plat.unlock();
+    if (!take) {
+        return;
+    }
+    g_wc.n = web_read_now(g_wc.kind, g_wc.q, g_wc.out, g_wc.cap, &g_wc.status);
+    g_plat.lock();
+    g_wc.state = 3;
+    g_plat.unlock();
+}
+
+bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n)
+{
+    if (!g_up) {
+        *status = 503;
+        return false;
+    }
+    if (g_plat.on_ui && g_plat.on_ui()) {
+        *n = web_read_now(kind, query ? query : "", out, cap, status);
+        return true;
+    }
+    g_plat.lock();
+    if (g_wc.used) {
+        g_plat.unlock();
+        *status = 503;
+        return false;
+    }
+    g_wc.used = true;
+    g_wc.kind = kind;
+    snprintf(g_wc.q, sizeof(g_wc.q), "%s", query ? query : "");
+    g_wc.out = out;
+    g_wc.cap = cap;
+    g_wc.state = 1;
+    g_plat.unlock();
+    const uint32_t t0 = g_plat.now_ms();
+    for (;;) {
+        g_plat.sleep_ms(5);
+        g_plat.lock();
+        const int st = g_wc.state;
+        if (st == 3) {
+            *n = g_wc.n;
+            *status = g_wc.status;
+            g_wc.state = 0;
+            g_wc.used = false;
+            g_plat.unlock();
+            return true;
+        }
+        if (st == 1 && g_plat.now_ms() - t0 > 6000) {          // the UI task has not started it (a long job): the call is withdrawn
+            g_wc.state = 0;
+            g_wc.used = false;
+            g_plat.unlock();
+            *status = 503;
+            return false;
+        }
+        g_plat.unlock();
+    }
+}
+
+static void web_reg_run(const WebJob &j)
+{
+    if (j.reg == 5 && g_wm && g_wm->update_run) {          // the host update of an uploaded .txu: its own flow runs on this task and asks at the board
+        g_wm->update_run(j.addpath);
+    }
+    if (j.reg == 6 && g_wm && g_wm->roms_run) {
+        g_wm->roms_run(j.addpath);
+    }
+}
+
+static void web_call_idle()
+{
+    if (g_wm && g_wm->reg_is_open && g_wm->reg_is_open() && g_plat.now_ms && g_plat.now_ms() - g_reg_last > 180000 && !g_wjob.pending && !g_flow_on && g_m && g_m->view() != HVW_DOWNLOAD) {      // never the board's own F5: its list, its install and its read hold the client
+        g_wm->reg_close();                                    // the page left F5 or F1 without a word: the client goes back to the heap
+    }
+}
+
 bool hostapi_pass(bool changed)
 {
     if (!g_up) {
         return false;
+    }
+    web_call_service();
+    web_call_idle();
+    if (g_wjob.pending && !g_flow_on && !g_in_pump) {
+        web_job_run();
     }
     g_waiting = false;
     if (g_arm_text_set && g_qn == 0 && g_dlg.kind != DK_ENTRY && !g_flow_on) {
@@ -1280,8 +2036,17 @@ void hostapi_pump()
         return;
     }
     g_in_pump = true;
+    web_call_service();
     uic_service(&g_svc);
     g_in_pump = false;
+}
+
+void hostapi_progress()
+{
+    if (g_up && !g_in_pump) {
+        uic_note(&g_svc);                                     // a step of a long job changed what the board shows: the snapshot is built again
+    }
+    hostapi_pump();
 }
 
 void hostapi_waiting()
@@ -1395,8 +2160,9 @@ void hostapi_page_end()
     }
 }
 
-void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint)
+void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint, bool secret)
 {
+    g_dlg.entry_secret = secret;
     bool fresh = g_dlg.kind != DK_ENTRY;
     g_dlg.kind = DK_ENTRY;
     snprintf(g_dlg.entry_title, sizeof(g_dlg.entry_title), "%s", title ? title : "");
@@ -1432,6 +2198,26 @@ void hostapi_pick(const char *title, const char *const *labels, int n, int sel, 
         snprintf(g_dlg.pick_label[i], sizeof(g_dlg.pick_label[i]), "%s", labels[i]);
     }
     g_dlg.pick_sel = sel;
+    g_dlg.pick_cfg = false;
+    g_dlg.pick_armed = false;
+    g_dlg.pick_msg[0] = 0;
+    g_dlg.pick_tone = 0;
+    memset(g_dlg.pick_badge, 0, sizeof(g_dlg.pick_badge));
+    if (g_up) uic_note(&g_svc);
+}
+
+void hostapi_pick_cfg(const char *const *badges, const char *msg, int tone, bool armed)
+{
+    if (g_dlg.kind != DK_PICK) {
+        return;
+    }
+    g_dlg.pick_cfg = true;
+    g_dlg.pick_armed = armed;
+    snprintf(g_dlg.pick_msg, sizeof(g_dlg.pick_msg), "%s", msg ? msg : "");
+    g_dlg.pick_tone = tone;
+    for (int i = 0; i < g_dlg.pick_n; i++) {
+        snprintf(g_dlg.pick_badge[i], sizeof(g_dlg.pick_badge[i]), "%s", badges && badges[i] ? badges[i] : "");
+    }
     if (g_up) uic_note(&g_svc);
 }
 
@@ -1441,6 +2227,104 @@ void hostapi_pick_end()
         g_dlg.kind = DK_NONE;
         if (g_up) uic_note(&g_svc);
     }
+}
+
+void hostapi_set_version(const char *v) { snprintf(g_version, sizeof(g_version), "%s", v ? v : ""); }
+
+bool hostapi_grant_pending(char code[5])
+{
+    if (!g_up || !g_grant_open) {
+        return false;
+    }
+    snprintf(code, 5, "%s", g_grant_code);
+    return true;
+}
+
+void hostapi_grant_from(char from[16]) { snprintf(from, 16, "%s", g_grant_from); }
+
+void hostapi_grant_answer(const char *code, bool yes)
+{
+    if (!g_grant_open || strcmp(code, g_grant_code)) {
+        return;
+    }
+    g_grant_open = false;
+    if (g_up) {
+        uic_grant_result(&g_svc, code, yes);
+        uic_note(&g_svc);
+    }
+}
+
+static volatile uint32_t g_fs_gen;
+void hostapi_fs_touched() { g_fs_gen = g_fs_gen + 1; }
+bool hostapi_fs_changed()
+{
+    static uint32_t seen;
+    const uint32_t g = g_fs_gen;
+    const bool c = g != seen;
+    seen = g;
+    return c;
+}
+
+bool hostapi_revoke_web_access()
+{
+    return g_up && uic_revoke(&g_svc);
+}
+
+void hostapi_hold(const char *kind)
+{
+    const char *k = kind ? kind : "";
+    if (strcmp(g_hold, k)) {
+        snprintf(g_hold, sizeof(g_hold), "%s", k);
+        if (g_up) {
+            uic_note(&g_svc);
+        }
+    }
+}
+
+// The name the person typed in the board's text entry for a rename or a new folder of the page (hostui.cc): done here, with the page's rules. 0, or the status with a sentence.
+int hostapi_name_commit(int kind, const char *path, const char *name, const char **why)
+{
+    FoFs &fs = *hostfs_fo();
+    int st;
+    if (kind == 2) {                                           // a config of the open overlay, made from the core's saved settings (hc_web_cfg_op); the overlay shows it
+        *why = "";
+        st = !g_wm || !g_wm->cfg_op || !hc_cfgov_is_open() ? 404 : g_wm->cfg_op(HWC_CREATE, hc_cfgov().path, hc_cfgov().entry, name, "", "", why);
+        if (!st) {
+            hc_cfgov_created(name);
+        } else if (!(*why)[0]) {
+            *why = "That config could not be made.";
+        }
+        return st;
+    }
+    if (kind == 3) {                                           // the text of the row the settings overlay is on (hc_setov_text_commit); a refusal stays in the entry
+        *why = "";
+        st = !g_wm || !g_wm->cfg_op ? 404 : g_wm->cfg_op(HWC_EDITTEXT, "", 0, name, "", "", why);
+        if (st && !(*why)[0]) {
+            *why = "That value was not saved.";
+        }
+        return st;
+    }
+    if (kind == 0) {
+        char np[260];
+        int idx[BOOT_MAX];
+        const int nref = fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
+        st = webfs_rename(fs, path, name, np, sizeof(np), why);
+        if (!st) {
+            core_touched(path);
+            core_touched(np);
+            for (int k = 0; k < nref; k++) {
+                hc_lazy_mark(idx[k]);
+            }
+        }
+    } else {
+        char p[260];
+        snprintf(p, sizeof(p), "%s%s%s", path, !strcmp(path, "/") || !path[0] || path[strlen(path) - 1] == '/' ? "" : "/", name);
+        st = webfs_mkdir(fs, p, why);
+    }
+    if (!st) {
+        hostapi_fs_touched();
+    }
+    return st;
 }
 
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote)

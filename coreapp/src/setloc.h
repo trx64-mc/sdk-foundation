@@ -372,7 +372,7 @@ static inline bool setloc_is(SetFile f, const char *path)
 #define SETLOC_DRIVE_COUNT_ SETLOC_DRIVE_COUNT
 static const char *const SETLOC_DRIVE_NAMES_[SETLOC_DRIVE_COUNT] = { "SD", "USB0", "USB1", "USB2", "USB3" };
 // ---- the access: five calls the application gives ----
-struct SetVolume { char name[SETLOC_VOL_MAX]; uint32_t serial; uint32_t mib; };
+struct SetVolume { char name[SETLOC_VOL_MAX]; uint32_t serial; uint32_t mib; bool fat; };      // fat: FAT12/16/32, a file ends at 4 GiB - 1
 struct SetIo {
     virtual ~SetIo() { }
     virtual int read(const char *path, char *buf, int max) = 0;                 // the file's length; -1 it is not there; -2 it cannot be read (a medium that is not mounted: do not take over, do not write)
@@ -402,6 +402,7 @@ static inline int setloc_default_volumes(SetIo &io, SetVolume *v, int max)
             snprintf(v[n].name, sizeof(v[n].name), "%s", d);
             v[n].serial = ser;
             v[n].mib = io.drive_mib(d);
+            v[n].fat = false;
             n++;
         }
     }

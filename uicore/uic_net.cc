@@ -190,7 +190,7 @@ static int err_body(char *out, int cap, int *status, int st, const char *msg)
     return w.length();
 }
 
-int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status)
+int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status, const char *from)
 {
     const bool get = !strcmp(method, "GET"), post = !strcmp(method, "POST");
     if (!strcmp(path, "/v1/ui/hello")) {
@@ -200,10 +200,12 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         w.ki("ui", UIC_CONTRACT);
         w.ki("ui_min", UIC_CONTRACT_MIN);
         w.ks("app", s->dom->app());
+        if (s->dom->version()[0]) w.ks("version", s->dom->version());
         uic_lock(s);
         bool have = s->tok_have;
         uic_unlock(s);
-        w.kb("grant", s->port.file_save && !have);
+        w.kb("grant", s->port.file_save && (!have || s->dom->grant_asks()));          // a board that asks grants a second browser too
+        w.kb("asks", s->dom->grant_asks());
         w.close('}');
         *status = 200;
         return w.length();
@@ -213,8 +215,23 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         UicIntent in;
         memset(&in, 0, sizeof(in));
         in.kind = UD_GRANT;
+        snprintf(in.target, sizeof(in.target), "%s", from ? from : "");
+        char sec[40];
+        if (body_n > 0 && uic_json_get(body, body_n, "secret", sec, sizeof(sec)) == 1) {
+            snprintf(in.key, sizeof(in.key), "%s", sec);                  // an asker with a word of its own: the board is asked (T200 P2)
+        }
         UicReply r;
         uic_submit(s, in, &r);
+        if (r.r == UR_ASKED) {
+            UicW w(out, cap);
+            w.open('{');
+            w.kb("asked", true);
+            w.ks("code", r.why);
+            w.ki("expires_s", UIC_GRANT_MS / 1000);
+            w.close('}');
+            *status = 202;
+            return w.length();
+        }
         if (r.r == UR_TAKEN) {
             UicW w(out, cap);
             w.open('{');
@@ -223,7 +240,7 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
             *status = 200;
             return w.length();
         }
-        return err_body(out, cap, status, r.r == UR_BUSY ? 503 : 403, r.why[0] ? r.why : "no grant");
+        return err_body(out, cap, status, r.r == UR_BUSY ? 503 : r.r == UR_BAD ? 400 : 403, r.why[0] ? r.why : "no grant");
     }
     if (!strcmp(path, "/v1/ui/state")) {
         if (!get) return err_body(out, cap, status, 405, "GET only");

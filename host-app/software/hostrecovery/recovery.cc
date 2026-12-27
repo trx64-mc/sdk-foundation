@@ -34,7 +34,7 @@ void initialize_usb_hub();                         // usb_hwinit.cc: the hub ove
 // the recovery block the host application reads (guard.h GUARD_BLK_ADDR; the numbers are repeated in guardimg.h and checked against guard.h by guard.cc)
 #define REC_BLK        ((volatile uint32_t *)GUARDIMG_BLK_ADDR)
 #define STAGE_ADDR     0x03000000u
-#define STAGE_MAX      0x001E0000u                    // the application slot: the staging area has room for a good deal more, the boot ROM takes no more
+#define STAGE_MAX      FWR_APP_SLOT_MAX               // the largest application slot of either part: the staging area has room for a good deal more; guardimg_ok() holds the part's own slot
 #define SEARCH_MS      500
 
 enum { M_FLASH_COPY = 1, M_FLASH_NEW, M_SD, M_USB };
@@ -94,14 +94,14 @@ static bool record_matches(uint32_t len, uint32_t crc)
 {
     Flash *fl = get_flash();
     uint8_t pg[256] __attribute__((aligned(4)));
-    if (!fl || !fl->read_page((int)(GUARDIMG_RECORD_ADDR / 256), pg)) {
+    if (!fl || !fl->read_page((int)(guardimg_record_addr() / 256), pg)) {
         return false;
     }
     uint32_t m = guardimg_le32(pg), l = guardimg_le32(pg + 4), c = guardimg_le32(pg + 8), k = guardimg_le32(pg + 12);
     return m == GUARDIMG_RECORD_MAGIC && k == ~(m ^ l ^ c) && l == len && c == crc;
 }
 
-static void start_stage(int medium, uint32_t total)
+static void start_stage(int medium, uint32_t total, uint32_t usb = 0)      // usb: guardimg_usb_number of the stick
 {
     uint8_t *stage = (uint8_t *)STAGE_ADDR;
     uint32_t dest = guardimg_le32(stage), len = guardimg_le32(stage + 4), run = guardimg_le32(stage + 8);
@@ -109,7 +109,7 @@ static void start_stage(int medium, uint32_t total)
     bool same = record_matches(total, crc);
     printf("recovery: starting the application from %s: %u bytes, crc %08x, record %s\n", medium == M_FLASH_COPY ? "the flash drive" : medium == M_FLASH_NEW ? "the flash drive (new)" : medium == M_SD ? "the SD card" : "a USB stick",
            (unsigned)total, (unsigned)crc, same ? "equal" : "differs");
-    const uint32_t w[7] = { GUARDIMG_RECOVERY_MAGIC, (uint32_t)medium, STAGE_ADDR, total, crc, same ? 1u : 0u, 0u };
+    const uint32_t w[7] = { GUARDIMG_RECOVERY_MAGIC, (uint32_t)medium, STAGE_ADDR, total, crc, same ? 1u : 0u, usb };
     for (int i = 1; i < 7; i++) {
         REC_BLK[i] = w[i];
     }
@@ -138,14 +138,15 @@ static bool try_flash_file(const char *path, int medium)
     return false;
 }
 
-static void search(void)
+// first: the media before this one hold an image that did not unpack; usb_after: neither did the one of this stick and of those before it
+static void search(int first, uint32_t usb_after, uint32_t waited)
 {
     FileManager *fm = FileManager::getFileManager();
     uint32_t total;
-    if (try_flash_file("/Flash/trx/hostrecovery.app", M_FLASH_COPY) || try_flash_file("/Flash/trx/hostrecovery.new", M_FLASH_NEW)) {
+    if ((first <= M_FLASH_COPY && try_flash_file("/Flash/trx/hostrecovery.app", M_FLASH_COPY)) || (first <= M_FLASH_NEW && try_flash_file("/Flash/trx/hostrecovery.new", M_FLASH_NEW))) {
         return;
     }
-    if (stage_file("/SD/hostrecovery.bin", &total)) {
+    if (first <= M_SD && stage_file("/SD/hostrecovery.bin", &total)) {
         start_stage(M_SD, total);
         return;
     }
@@ -153,17 +154,19 @@ static void search(void)
     Path p;
     p.cd("/");
     IndexedList<FileInfo *> infos(16, NULL);
-    if (fm->get_directory(&p, infos, NULL) == FR_OK) {
+    fm->get_directory(&p, infos, NULL);
+    {
         for (int i = 0; i < infos.get_elements(); i++) {
             const char *n = infos[i]->lfname;
-            if (n && !strncasecmp(n, "Usb", 3)) {
+            const uint32_t num = guardimg_usb_number(n);
+            if (guardimg_usb_try(num, usb_after, waited)) {
                 char path[64];
                 snprintf(path, sizeof(path), "/%s/hostrecovery.bin", n);
                 if (stage_file(path, &total)) {
                     for (int k = 0; k < infos.get_elements(); k++) {
                         delete infos[k];
                     }
-                    start_stage(M_USB, total);
+                    start_stage(M_USB, total, num);
                     return;
                 }
             }
@@ -176,8 +179,14 @@ static void search(void)
 
 extern "C" void ultimate_main(void *)
 {
+    fw_caps_source_ref() = getFpgaCapabilities;       // the slot and the record's place are the running part's (flashregion.h)
     puts("\n*** TRX64 host recovery program ***");
     puts("The application in the flash is not the host's own. Looking for it: the copy in the flash, then hostrecovery.bin on the SD card and the USB sticks.");
+    const int first = guardimg_first_medium(REC_BLK[0], REC_BLK[1]);
+    const uint32_t usb_after = guardimg_usb_after(REC_BLK[0], REC_BLK[1], REC_BLK[6]);
+    if (first > M_FLASH_COPY) {
+        printf("recovery: the image of medium %u did not unpack; going on with the next medium\n", (unsigned)REC_BLK[1]);
+    }
     Flash *fl = get_flash();
     if (fl) {
         BlockDevice *blk = new FlashRo(fl);
@@ -192,7 +201,7 @@ extern "C" void ultimate_main(void *)
     usb2.initHardware();                                  // the USB task enumerates in the background; the SD card has its own poll task (sdcard_manager.cc)
     uint32_t waited = 0;
     for (;;) {
-        search();
+        search(first, usb_after, waited);
         vTaskDelay(pdMS_TO_TICKS(SEARCH_MS));
         waited += SEARCH_MS;
         if (waited % 5000 == 0) {
