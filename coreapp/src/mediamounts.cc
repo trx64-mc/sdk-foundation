@@ -411,6 +411,10 @@ static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char
     return rc;
 }
 
+enum { SLOTS_ALL = WIN_SLOTS_MAX + SEC_UNITS_MAX + MOUNT_SLOTS_MAX };
+// the mounts a file names: a config that is loaded, the media kept over Restart Core
+static char s_val[SLOTS_ALL][Settings::MOUNT_VAL_LEN];
+static bool s_has[SLOTS_ALL];
 static bool kept_take(CoreCtx *c);
 static const char *kept_spec(int i);
 void mounts_restore(CoreCtx *c, BootUi *ui)
@@ -491,7 +495,6 @@ static int op_persist_apply(CoreCtx *c, const OpArgs &, OpOut &)
 
 
 
-enum { SLOTS_ALL = WIN_SLOTS_MAX + SEC_UNITS_MAX + MOUNT_SLOTS_MAX };
 
 
 
@@ -675,8 +678,6 @@ bool mounts_keep(CoreCtx *c, bool on, char *msg, int msglen)
 // Between two calls of the job the load waits at the slot whose mount answered SLOT_MORE. From the first call to the last c->mounts_ready stays false (no slot is stored:
 // the config's file is what it is, D12) and c->media_restoring true (a mount does not reset, the after-operation program_sync waits), as in one call; the slots, the notes
 // and the count of what went in are kept here.
-static char s_val[SLOTS_ALL][Settings::MOUNT_VAL_LEN];
-static bool s_has[SLOTS_ALL];
 static struct {
     bool on;                                  // a stepped load waits for its next call
     bool cancel;                              // <- was asked: every later call carries it to the mount (ctx.job_cancelled() clears the flag)
