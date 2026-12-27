@@ -26,7 +26,8 @@ parts = ["t50", "t100"]
 - **The bitstream of the XC7A50T is not built again.** `python3 ci/keys.py <id>` prints the same entry before and after. The scripts that decide it are a component of their own, `repo/stage`,
   which no other update touches; update it by its name when you want what it brings, and Vivado builds your cores again.
 - A repository that builds on TRX64U MultiCore's builder needs the update on `main` before the `parts` line: the builder takes the names it allows from there.
-- A core with a `cores/<id>/blocks.lock` does one step more, first and per core: `trx64mc-cli adopt --core <id> --store FOLDER`. The command says so when it applies.
+- An older repository needs a step before `adopt` (a core with `blocks.lock`, a core without `stage.toml`, two source files for the same files). `adopt` then writes nothing and prints the command.
+  Where the build scripts change with it, take `repo/stage` too: the bitstream key is a new one, and Vivado builds your cores once.
 
 ## What a run costs
 

@@ -105,6 +105,7 @@ def register(sub):
     p.add_argument("--non-interactive", action="store_true", help="never prompt")
     p.add_argument("--map", action="append", default=[], metavar="STAGE_PATH=DEST",
                    help="put a staged file at DEST instead of its stage path (a collision); repeatable")
+    p.add_argument("--stage-map", metavar="ID", help="write cores/ID/stage.toml from the stage your present scripts made (build/ID/stage)")
     p.add_argument("--allow-unmanaged", action="store_true", help="accept files only the legacy cache holds, unmanaged (no history)")
 
 
@@ -737,6 +738,9 @@ class Plan:
             dest = _root_place(comp, nf.path) or _place(pairs, nf.path)
             if dest is None:
                 self.block("place", "%s: the new upstream file %s has no unique destination; add it by hand" % (src.id, nf.path))
+                continue
+            if _root_place(comp, nf.path) and self.owners.get(dest, owner) != owner:       # a kit block brought it (tools/vivado_lib.tcl of vivado-build-lib): it stays that one's
+                self.notice(src.id, "%s stays with %s, which brought it" % (dest, self.owners[dest][1]), dest)
                 continue
             self.change(dest, src.id, None, None, inc[nf.path], nf.mode, notice=nf.path in notices, owner=owner)
             new.files.append(SourceFile(nf.path, dest, nf.sha256, nf.mode))
@@ -1735,8 +1739,9 @@ def _adopt_repo(args, root, rel):
         r.step("then `trx64mc-cli adopt` again. FOLDER holds a kit release: gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D FOLDER")
     elif ids:
         r.check("no-stage-map", FAILED, "cores %s have no cores/<id>/%s: today's scripts build from that list" % (", ".join(ids), STAGE_MAP))
-        r.step("cores/<id>/%s, schema = 1 and a table [files], names for each path of the stage the file of this repository: \"host/top.v\" = \"host/top.v\". Write one row per "
-               "file your tools/build_core.sh copies into build/<id>/stage from outside cores/<id>/, commit, then `trx64mc-cli adopt` again" % STAGE_MAP)
+        for c in ids:
+            r.step("tools/build_core.sh %s --stage-only && trx64mc-cli adopt --stage-map %s   (writes cores/%s/%s from the stage of your present scripts)" % (c, c, c, STAGE_MAP))
+        r.step("commit, then `trx64mc-cli adopt` again, then `trx64mc-cli update repo/stage repo/tools repo/pipeline`")
         r.step("a core that only came with the example (cores/example) and that you do not build: take it out of trx64.toml [fork] cores")
     scope = os.path.join(root, sources.NAME)
     s = sources.load(scope) or Sources()
@@ -1806,8 +1811,62 @@ def _adopt_repo(args, root, rel):
     return r
 
 
+def _adopt_stage_map(args, root):
+    """cores/<id>/stage.toml from build/<id>/stage, the stage the repository's present scripts made: each staged file and the tracked file with its bytes."""
+    r, cid = Report("adopt"), args.stage_map
+    check_rel(cid, "core")
+    core, rel_ = "cores/%s/" % cid, "cores/%s/%s" % (cid, STAGE_MAP)
+    tracked, top = _tracked(root), os.path.join(root, "build", cid, "stage")
+    if "/" in cid or not os.path.isfile(os.path.join(root, core + "core.toml")):
+        raise InputError("%s is not a core of this repository" % cid, field="stage-map")
+    if tracked is None:
+        raise InputError("not a git repository", field="root")
+    if os.path.exists(os.path.join(root, rel_)):
+        r.check("stage-map", NOTICE, "it is there already: nothing to do", path=rel_)
+        return r
+    if not os.path.isdir(top):
+        r.check("stage", FAILED, "no build/%s/stage: make it with your present scripts first" % cid)
+        r.step("tools/build_core.sh %s --stage-only && trx64mc-cli adopt --stage-map %s" % (cid, cid))
+        return r
+    data = {"host/" + os.path.basename(str(f)) for f in tomlio.load(os.path.join(root, core + "core.toml")).get("data_files", [])}
+    by = {}
+    for p in tracked:
+        full = os.path.join(root, *p.split("/"))
+        if os.path.isfile(full) and not os.path.islink(full):
+            by.setdefault(sha256_file(full), []).append(p)
+
+    def near(a, b):
+        a, b = a.split("/")[::-1], b.split("/")[::-1]
+        return next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    files, lost = {}, []
+    for dp, dns, fns in os.walk(top):
+        dns.sort()
+        for fn in sorted(fns):
+            st = _rel(top, os.path.join(dp, fn))
+            if st in tracked and st.startswith(core) or st in data or st == "tools/build_core.tcl":
+                continue                     # the core's own files, core.toml data_files and the script's own Tcl come without a row
+            have = by.get(sha256_file(os.path.join(dp, fn)))
+            if have:
+                files[st] = min(have, key=lambda p: (-near(st, p), len(p), p))
+            else:
+                lost.append(st)
+    for st in lost[:20]:
+        r.check("made", FAILED, "no file of the repository has these bytes: your scripts make or change it. Commit it as a file, or take it out of the stage, then again", path=st)
+    if lost or not files:
+        return r
+    if not args.dry_run:
+        tomlio.write(contained(root, rel_), {"schema": 1, "files": dict(sorted(files.items()))})
+    r.data.update(files=files, written=[] if args.dry_run else [rel_])
+    r.check("stage-map", OK, "%d rows%s" % (len(files), " (--dry-run: not written)" if args.dry_run else " written"), path=rel_)
+    r.step("commit it, then `trx64mc-cli adopt`. Your scripts do not read it; today's do. The bitstream key is a new one with them, so Vivado builds this core once")
+    return r
+
+
 def _adopt(args):
-    root, rel = _args_root(args), _args_store(args)
+    root = _args_root(args)
+    if args.stage_map:
+        return _adopt_stage_map(args, root)
+    rel = _args_store(args)
     if not args.core:
         return _adopt_repo(args, root, rel)
     core = args.core

@@ -15,7 +15,7 @@ import zipfile
 
 import support
 from trx64mc import VERSION, bootstrap, updates
-from trx64mc.delivery import REPO
+from trx64mc.delivery import REPO as SCRIPTS
 
 REPO = "trx64-mc/sdk-foundation"
 TEMPLATES = os.path.join(support.PLATFORM, "trx64mc", "templates")
@@ -235,7 +235,7 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(any(w.startswith("cpus/cpu-x: verify wiring") for w in wiring))
         self.assertTrue(any(w.startswith("cpus/cpu-x: 1 of its files have no stage path") for w in wiring))
         self.assertTrue(any(w.startswith("no app:") for w in wiring))
-        self.assertEqual(sorted(c["id"] for c in plan["data"]["components"]), sorted(["buses/bus-z", "cpus/cpu-x", *REPO]))
+        self.assertEqual(sorted(c["id"] for c in plan["data"]["components"]), sorted(["buses/bus-z", "cpus/cpu-x", *SCRIPTS]))
         res = self.init(d, a, "p", store)
         self.assertEqual(res["data"]["wiring"], wiring)
         proj = os.path.join(d, "p")
@@ -249,7 +249,7 @@ class Bootstrap(unittest.TestCase):
         with open(os.path.join(proj, "cores/mycore/wiring.toml"), "rb") as f:
             self.assertEqual(tomllib.load(f)["open"], wiring)
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
-            self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), sorted(["buses/bus-z", "cpus/cpu-x", *REPO]))
+            self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), sorted(["buses/bus-z", "cpus/cpu-x", *SCRIPTS]))
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj])
         doc = json.loads(out)
         self.assertEqual([c["message"] for c in checks(doc, "unresolved")], wiring)
@@ -555,13 +555,13 @@ class Bootstrap(unittest.TestCase):
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
             got = {s["id"]: s["release"] for s in tomllib.load(f)["source"]}
         carried = updates.Releases().newest_components()
-        self.assertEqual({c: got[c] for c in REPO}, {c: carried[c][0].release for c in REPO})
+        self.assertEqual({c: got[c] for c in SCRIPTS}, {c: carried[c][0].release for c in SCRIPTS})
         with open(os.path.join(proj, "cores/mycore/core.toml"), "rb") as f:
             self.assertEqual(tomllib.load(f)["parts"], ["t50", "t100"])
         support.git(proj, "init", "-q")
         support.git(proj, "add", "-A")
         support.git(proj, "commit", "-q", "-m", "x")
-        rc, out, _ = support.run_cli(["update", *REPO, "--non-interactive", "--json"], cwd=proj)
+        rc, out, _ = support.run_cli(["update", *SCRIPTS, "--non-interactive", "--json"], cwd=proj)
         self.assertEqual((rc, support.git(proj, "status", "--porcelain")), (0, ""), out)
 
     def test_build_flow_of_a_partly_adopted_project(self):

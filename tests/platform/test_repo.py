@@ -8,6 +8,10 @@
   R5  repo/tools and repo/pipeline go together: one alone is refused and names the other; repo/stage is never part of it
   R6  what adopt refuses: a pin-model core, a core without stage.toml, a dirty tree; a second adopt has nothing to do
   R7  a file that is mostly different stays without history
+  R9  Windows line endings are no change: recognised, merged and written back with them; a second update writes nothing; uncommitted changes stop both commands
+  R10 two scope files that record the same file: the message names the one that can go, and that settles it
+  R11 adopt --stage-map writes cores/<id>/stage.toml from the stage of the present scripts; a made file is named
+  R12 the script set of an older init: adopt says what goes and how today's come, and that works; a kit block's tools/ file stays the block's
   R8  the carried releases on a repository in the shape of the maintained cores: BUILD_FILES, CORE_KEYS and an own lint step survive, the files in the
       bitstream key keep their bytes, the 100T's files come
 """
@@ -22,7 +26,7 @@ from pathlib import Path
 from unittest import mock
 
 import support
-from trx64mc import cli, kitindex, repo_release, sources, updates
+from trx64mc import cli, delivery, kitindex, repo_release, sources, updates
 from trx64mc.paths import sha256_bytes, sha256_file
 
 TOML = 'id = "repo/%s"\nproduct = "%s"\nsummary = "s"\nlicence = "GPL-3.0-or-later"\nrequires = [%s]\noptional = [%s]\nhistory = [%s]\nnotes = ["do this next"]\n'
@@ -170,6 +174,68 @@ class Made(unittest.TestCase):
         self.assertNotIn("tools/a.sh", [f.to for x in sources.load(d + "/trx64.sources.toml").sources for f in x.files])
         rc, r = self.update(d)                     # the new release has a file there: occupied, never overwritten
         self.assertEqual((rc, r["data"]["plan"]["unresolved"]), (1, ["tools/a.sh"]))
+
+    def test_r9_windows_lines_dirty_twice(self):
+        d = self.core()
+        for n in ("tools/a.sh", "ci/lane.sh"):
+            Path(d, n).write_bytes(Path(d, n).read_bytes().replace(b"\n", b"\r\n"))
+        rc, r = cli_json("adopt", "--root", d)
+        self.assertEqual((rc, [c["id"] for c in r["checks"] if c["status"] == "failed"]), (1, ["git"]))       # not committed: nothing written
+        commit(d)
+        rc, r = cli_json("adopt", "--root", d)
+        rows = {f["path"]: f["own_lines"] for f in r["data"]["files"]}
+        self.assertEqual((rc, rows["ci/lane.sh"], rows["tools/a.sh"]), (0, 0, 1))
+        self.assertIn("line-endings", [c["id"] for c in r["checks"]])
+        self.assertEqual([c["id"] for c in self.update(d)[1]["checks"] if c["status"] == "failed"], ["git"])    # trx64.sources.toml not committed yet
+        commit(d)
+        self.assertEqual(self.update(d)[0], 0)
+        self.assertEqual(Path(d, "tools/a.sh").read_bytes(), self.new.replace("line 1\n", "line 1\nmine\n").replace("\n", "\r\n").encode())
+        self.assertEqual(Path(d, "ci/lane.sh").read_bytes(), b"lane 3\r\n")
+        commit(d)
+        self.assertEqual((self.update(d)[0], support.git(d, "status", "--porcelain")), (0, ""))
+
+    def test_r10_one_file_two_scopes(self):
+        d, _ = self.adopted()
+        write(d, {"cores/c/trx64.sources.toml": Path(d, "trx64.sources.toml").read_text()})
+        commit(d)
+        rc, r = cli_json("adopt", "--root", d)
+        self.assertEqual(rc, 2)
+        self.assertIn("git rm ", json.dumps(r))
+        self.assertNotIn(d, json.dumps(r["checks"]))
+        support.git(d, "rm", "-q", "cores/c/trx64.sources.toml")
+        commit(d)
+        self.assertEqual(self.update(d)[0], 0)
+
+    def test_r11_stage_map(self):
+        d = self.core(**{"cores/c/stage.toml": None, "blocks/x/host/top.v": "module top;\n", "blocks/y/other/top.v": "module top;\n", ".gitignore": "/build/\n",
+                         "cores/c/core.toml": 'id = "c"\ndata_files = ["rtl/a.mem"]\n', "cores/c/rtl/a.mem": "00\n"})
+        self.assertIn("--stage-map c", json.dumps(cli_json("adopt", "--root", d)[1]["next_steps"]))
+        self.assertEqual(cli_json("adopt", "--root", d, "--stage-map", "c")[0], 1)                       # no stage yet
+        write(d, {"build/c/stage/host/top.v": "module top;\n", "build/c/stage/host/a.mem": "00\n", "build/c/stage/cores/c/rtl/a.mem": "00\n", "build/c/stage/host/made.v": "made\n"})
+        rc, r = cli_json("adopt", "--root", d, "--stage-map", "c")
+        self.assertEqual((rc, [c["path"] for c in r["checks"]], os.path.exists(d + "/cores/c/stage.toml")), (1, ["host/made.v"], False))
+        os.unlink(d + "/build/c/stage/host/made.v")
+        rc, r = cli_json("adopt", "--root", d, "--stage-map", "c")
+        self.assertEqual((rc, r["data"]["files"]), (0, {"host/top.v": "blocks/x/host/top.v"}))
+        commit(d)
+        self.assertEqual(cli_json("adopt", "--root", d)[0], 0)
+
+    def test_r12_the_older_scripts(self):
+        old = {"tools/%s" % n: "old\n" for n in delivery.OLD_SET}
+        d = self.core(**dict(old, **{"tools/a.sh": None, "tools/old.py": None, "tools/build_core.sh": None, "ci/lane.sh": None}))
+        rc, r = cli_json("adopt", "--root", d)
+        self.assertEqual((rc, [c["id"] for c in r["checks"]]), (1, ["old-scripts"]))
+        self.assertIn("old-scripts", [c["id"] for c in cli_json("outdated", "--root", d)[1]["checks"]])
+        support.git(d, "rm", "-q", *old)
+        commit(d)
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(d)
+        for c in delivery.REPO:
+            self.assertEqual(cli_json("add", c)[0], 0, c)
+        self.assertEqual(Path(d, "tools/a.sh").read_text(), self.new)
+        commit(d)
+        self.assertEqual((self.update(d)[0], support.git(d, "status", "--porcelain")), (0, ""))
 
     def test_a_release_is_made_once(self):
         with self.assertRaises(repo_release.InputError):

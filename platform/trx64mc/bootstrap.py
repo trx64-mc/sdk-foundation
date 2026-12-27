@@ -508,6 +508,9 @@ def build_flow(root, cid):
                 return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
             return None, ("no build flow for %s: cores/%s/%s is there, but tools/stage_core.py, which stages it, is missing: trx64mc-cli add "
                           "repo/stage" % (cid, cid, STAGE))
+        if _exists(root, "tools/build_core.sh") and _exists(root, "tools/stage_core.py"):       # repo/stage builds from the stage map alone
+            return None, ("no build flow for %s: write cores/%s/%s, the list of the files outside cores/%s/ your design is built from (schema = 1, [files]: "
+                          "stage path = file of the project)" % (cid, cid, STAGE, cid))
         if _exists(root, "tools/build_core.sh"):
             return "tools/build_core.sh", None
         if _exists(root, "cores/%s/build.tcl" % cid):
