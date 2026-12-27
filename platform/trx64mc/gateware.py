@@ -93,7 +93,10 @@ def resolve(index, ids, bindings=None, scope=""):
             visit(selected or next(iter(candidates)))
         stack.pop()
         done.add(cid)
-        files = [plans.PlannedFile(f.path, prefix + f.path, f.sha256, f.mode) for f in c.files]
+        at_root = c.extra.get("install") == "root"       # a repository component (repo_release.py): its files have fixed places in the project
+        if at_root and scope:
+            raise InputError(cid + " belongs to the repository, not to one core", field="core")
+        files = [plans.PlannedFile(f.path, f.path.removeprefix("blocks/" + cid + "/") if at_root else prefix + f.path, f.sha256, f.mode) for f in c.files]
         plan.components.append(plans.PlannedComponent(cid, index.release, index.repository, index.commit,
                                                      index.archive, index.archive_sha256, scope, files, cid in requested))
         plan.notes.append(cid + ": verify wiring and add HDL sources to the project build list")
@@ -104,11 +107,18 @@ def resolve(index, ids, bindings=None, scope=""):
 
 def _index(path):
     try:
+        path = _where(path)
         index = kitindex.load(path)
     except OSError as e:
         raise InputError(str(e), path=path) from e
     _validate(index)
     return index
+
+
+def _where(path):
+    """--index: a file, or the name of a release the CLI carries (tools-1.0.0)."""
+    carried = Path(updates.BUNDLE) / (path + "." + kitindex.NAME)
+    return str(carried) if not Path(path).exists() and carried.is_file() else path
 
 
 def _catalog(args):
@@ -160,7 +170,7 @@ def _catalog(args):
     if args.dry_run or r.exit_code():
         return r
     try:
-        applied = updates.apply_import(".", plan, LocalStore(Path(args.index).parent))
+        applied = updates.apply_import(".", plan, LocalStore(Path(_where(args.index)).parent))
     except (NotImplementedError, StoreError) as e:
         r.check("import", report.FAILED, str(e))
         return r

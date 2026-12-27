@@ -1,0 +1,48 @@
+{
+  "archive": "trx64-stage-1.0.0.tar.gz",
+  "archive_sha256": "322f9fa52a3158d50d0f9c6c13653738c8e035ce9de092aabad818c487027733",
+  "commit": "488af4b1846805d5a0ec0b1dcd20de8b4308e592",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/tools/build_core.sh",
+          "sha256": "330b2fcdc35817e48d09981a44d116c0a8750d169e1439992486917a67f6fd85"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/build_core.tcl",
+          "sha256": "c75d851026f23c1a9e18d4beef449ec965c30988c04f2d053929f1ffc4cca69e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/stage_core.py",
+          "sha256": "adf2524034a018a3f2c0b4162b1eb71df09583f653ff84e17a59664f8f049018"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/vivado_lib.tcl",
+          "sha256": "c263cc324a490d5a09269064db2c88344a1a56dce2ec063293158f97eae7a555"
+        }
+      ],
+      "id": "repo/stage",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [],
+      "needs": [],
+      "notes": [
+        "repo/stage is in the bitstream key: `python3 ci/keys.py --all` now prints other entries when code of it changed, and Vivado builds those cores again"
+      ],
+      "optional": [
+        "tools/build_core.tcl"
+      ],
+      "provides": [],
+      "requires": [],
+      "summary": "The stage and the 50T's Vivado run: build_core.sh, build_core.tcl, stage_core.py, vivado_lib.tcl (in the bitstream key)"
+    }
+  ],
+  "release": "stage-1.0.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}

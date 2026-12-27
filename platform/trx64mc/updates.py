@@ -5,12 +5,18 @@
                                          (--advisories: also the advisories of the release channel that concern the installed SDK and kit)
     trx64mc-cli diff ID                  the plan of one selection with its previews; writes nothing, exit 0
     trx64mc-cli update [ID ...]          plan, then apply from a clean git checkout (--dry-run: plan only); never stages or commits
+    trx64mc-cli adopt                    take the build scripts and the release pipeline of an existing core repository under source history
     trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history;
                                          --map STAGE_PATH=DEST settles a collision, --allow-unmanaged accepts cache-only files
 
 A selection is a catalog id (group/name) or sdk. Releases come from one store
 folder (--store DIR or $TRX64MC_STORE): <release>.kit-index.json beside trx64-<release>.tar.gz (kit releases), <release>.sdk.pin (the exact pin of an SDK release) and, when published,
 <release>.requirements.toml (its service requirements, read by sdk.requirements; missing = compatibility unknown, a notice).
+
+The releases of the repository components (repo/stage, repo/tools, repo/pipeline; repo_release.py) come with the CLI (BUNDLE), so they need no
+store folder. `adopt` without --core finds for each of their files the version it came from: the same bytes in <product>-0.0.0 (every version
+core-example had) or, for a file with changes of its own, the version with the fewest different lines. That version is the pristine base of
+the next update; the working files are not touched.
 
 Per path the plan compares the pristine base (provenance), the committed local file and the incoming file, absence included; divergent
 text goes through `git merge-file -p LOCAL BASE INCOMING` on temporary copies. Any unresolved path blocks the whole selection before one
@@ -45,14 +51,16 @@ import sys
 import tarfile
 import tempfile
 
-from . import command, delivery, kitindex, sources, tomlio
+from . import command, delivery, kitindex, repo_release, sources, tomlio
 from .paths import COMMIT, check_rel, contained, git_mode, sha256_bytes, sha256_file
 from .report import FAILED, NOTICE, OK, InputError, Report, say
 from .sources import Source, SourceFile, Sources
-from .store import LocalStore, StoreError
+from .store import LocalStore, StoreError, Stores
 
 PACKAGE, OWNER = "04", "Claude"
 PIN = "sdk.pin"
+BUNDLE = str(repo_release.BUNDLE)      # the releases the CLI carries: the repository components
+PAST = re.compile(r"^(blocks/[^/]+/[^/]+/)history/[0-9a-f]{12}/")
 UNRESOLVED_OPS = (("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert"),
                   ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase or am"), ("BISECT_LOG", "a bisect"),
                   ("sequencer", "a cherry-pick or revert sequence"))
@@ -90,8 +98,8 @@ def register(sub):
     _common(p)
     p.add_argument("--dry-run", action="store_true", help="show the plan, write nothing (no git precondition)")
     p.add_argument("--non-interactive", action="store_true", help="never prompt; the named selection is the acceptance")
-    p = command.add(sub, "adopt", "take an existing pin-model repository under source history", _adopt)
-    p.add_argument("--core", required=True, help="the core id (cores/<id>/blocks.lock)")
+    p = command.add(sub, "adopt", "take an existing repository under source history: its scripts and pipeline, or with --core a pin-model core", _adopt)
+    p.add_argument("--core", help="a pin-model core id (cores/<id>/blocks.lock); without it: the repository's build scripts and release pipeline")
     _common(p)
     p.add_argument("--dry-run", action="store_true", help="show what adoption would do, write nothing")
     p.add_argument("--non-interactive", action="store_true", help="never prompt")
@@ -116,23 +124,37 @@ def _vkey(release):
     return (m.group(1), tuple(int(x) for x in m.group(2).split(".")))
 
 
-class Releases:
-    """Release discovery (T342.04; an interface question for T342.03, coordination §6): what one store folder holds."""
+def _current(path):
+    """The archive path a file of a history release has in the later releases of its component (blocks/<id>/history/<sha>/<place>)."""
+    return PAST.sub(r"\1", path)
 
-    def __init__(self, directory):
-        if not directory or not os.path.isdir(directory):
+
+def _root_place(comp, path):
+    """The place of a repository component's file in the project, None for a component of another kind."""
+    head = "blocks/" + comp.id + "/"
+    return _current(path)[len(head):] if comp.extra.get("install") == "root" and path.startswith(head) else None
+
+
+class Releases:
+    """Release discovery (T342.04; an interface question for T342.03, coordination §6): what one store folder and the CLI's own BUNDLE hold.
+    Without a folder: the BUNDLE alone."""
+
+    def __init__(self, directory=None):
+        if directory and not os.path.isdir(directory):
             raise InputError("no release store folder: give --store DIR or set TRX64MC_STORE", field="store", path=directory)
-        self.directory = directory
-        self.store = LocalStore(directory)
+        self.directory = directory or None
+        folders = [d for d in (self.directory, BUNDLE) if d and os.path.isdir(d)]
+        self.store = Stores([LocalStore(d) for d in folders or [BUNDLE]])
         self.kits, self.sdks = [], {}
-        for n in sorted(os.listdir(directory)):
-            p = os.path.join(directory, n)
+        for folder, n in [(d, n) for d in folders for n in sorted(os.listdir(d))]:
+            p = os.path.join(folder, n)
             if n.endswith(".kit-index.json"):
                 k = kitindex.load(p)
                 if n != k.release + ".kit-index.json":
                     raise InputError("%s names the release %s" % (n, k.release), path=p)
-                self.kits.append(k)
-            elif n.endswith(".sdk.pin"):
+                if not self.find(k.release, k.repository, k.archive_sha256):
+                    self.kits.append(k)
+            elif n.endswith(".sdk.pin") and folder == self.directory:
                 with open(p, "rb") as f:
                     self.sdks[n[:-len(".sdk.pin")]] = f.read()
 
@@ -228,8 +250,8 @@ def _requirements(rel, release):
     """03's requirements of an SDK release, from <release>.requirements.toml in the store folder; None when the file is missing (a legacy
     release, compatibility unknown). A present file that sdk.requirements refuses raises its InputError (exit 2)."""
     from . import sdk
-    p = os.path.join(rel.directory, release + ".requirements.toml")
-    if not os.path.exists(p):
+    p = os.path.join(rel.directory or "", release + ".requirements.toml")
+    if not rel.directory or not os.path.exists(p):
         return None
     return sdk.requirements(p)
 
@@ -593,6 +615,7 @@ class Plan:
         self.changes, self.blocks, self.notices, self.selections, self.required, self.notes = [], [], [], [], [], []
         self.pin = self.pin_from = self.pin_to = None
         self.ids = []
+        self.steps = []         # what the new releases tell the developer to do after the update
         self.sdk_unknown = False
         self.sdk_requirements = None
         self._dest = {}
@@ -686,21 +709,23 @@ class Plan:
         new_by_from = {f.path: f for f in comp.files}
         notices = set(comp.licence_files)
         base_comp = base_idx.get(src.id) if base_idx else None
-        base_from = {f.path for f in base_comp.files} if base_comp else {f.from_ for f in src.files}
+        base_from = {_current(f.path) for f in base_comp.files} if base_comp else {f.from_ for f in src.files}
+        if base_comp and base_comp.extra.get("versions"):       # adopted from the history: what the repository lacks was never left out on purpose, but for these
+            base_from = {p for p in base_from if _root_place(comp, p) in comp.extra.get("optional", [])}
         owner = (scope_p, src.id)
         new = Source(src.id, idx.release, idx.repository, idx.commit, idx.archive_sha256, [])
         for f in src.files:
-            nf = new_by_from.get(f.from_)
+            nf = new_by_from.get(_current(f.from_))
             self.change(f.to, src.id, base[f.from_], f.mode, inc[nf.path] if nf else None, nf.mode if nf else None,
                         notice=f.from_ in notices, owner=owner)
             if nf:
-                new.files.append(SourceFile(f.from_, f.to, nf.sha256, nf.mode))
-        tracked_from = {f.from_ for f in src.files}
+                new.files.append(SourceFile(nf.path, f.to, nf.sha256, nf.mode))
+        tracked_from = {_current(f.from_) for f in src.files}
         pairs = _prefix_pairs(src.files)
         for nf in comp.files:
             if nf.path in tracked_from or nf.path in base_from:       # tracked, or not imported on purpose: stays as it is
                 continue
-            dest = _place(pairs, nf.path)
+            dest = _root_place(comp, nf.path) or _place(pairs, nf.path)
             if dest is None:
                 self.block("place", "%s: the new upstream file %s has no unique destination; add it by hand" % (src.id, nf.path))
                 continue
@@ -709,6 +734,25 @@ class Plan:
         self.new_scopes[scope_p].sources[i] = new
         self.changed_scopes.add(scope_p)
         sel["provenance"] = sources.to_dict(Sources([new]))["source"][0]
+        self.steps += [n for n in comp.extra.get("notes", []) if n not in self.steps]
+
+    def check_together(self):
+        """Repository components that need each other's new release (index field requires = ["id@M.m"]): one the project tracks at an older release
+        blocks and is offered, like an SDK's provider."""
+        now = {src.id: src for s in self.new_scopes.values() for src in s.sources}
+        for sel in self.selections:
+            idx = self.rel.find(sel["to"], now[sel["id"]].repository, now[sel["id"]].archive_sha256) if sel["id"] in now else None
+            comp = idx.get(sel["id"]) if idx and sel["from"] != sel["to"] else None
+            for need in comp.extra.get("requires", []) if comp else []:
+                cid, _, least = need.partition("@")
+                least = tuple(int(x) for x in least.split("."))
+                have = _vkey(now[cid].release)[1] if cid in now else ()
+                if have[:1] == least[:1] and have >= least:
+                    continue
+                self.required.append({"id": cid, "release": "%s or later" % ".".join(map(str, least)), "requirement": None, "gap": None,
+                                      "reason": "%s %s needs it" % (sel["id"], sel["to"])})
+                self.block("requires", "%s %s needs %s %s or later; the project %s: name both in the selection" % (
+                    sel["id"], sel["to"], cid, ".".join(map(str, least)), "has " + now[cid].release if cid in now else "does not track it"))
 
     # -- the SDK
     def plan_sdk(self):
@@ -956,6 +1000,7 @@ def make_plan(root, rel, ids):
     accepted, used = p.check_requirements(named)
     for (idx, comp), req in accepted:
         used |= p.plan_addition(idx, comp.id, "provides %s for %s" % (_req_text(req), p.pin_to), named)
+    p.check_together()
     stray = sorted(named - used)
     if stray:
         raise InputError("%s: not tracked by this project and not needed by the plan (import it with `trx64mc-cli add`)" % ", ".join(stray),
@@ -996,6 +1041,8 @@ def _render(plan, r, full=False):
     for n in plan.notes:
         r.check("integration", NOTICE, n)
     r.data["plan"] = plan.to_dict(full)
+    for s in plan.steps:
+        r.step(s)
     if plan.unresolved:
         r.step("reconcile the conflicting hunks yourself in a normal commit (data.plan.paths[] holds base, local and incoming), then rerun "
                "the update; or detach the component (trx64mc-cli detach ID). Nothing was written")
@@ -1142,11 +1189,13 @@ def _outdated(args):
             if found:
                 idx, comp = found
                 new = {f.path: (f.sha256, f.mode) for f in comp.files}
+                past = bool(PAST.match(src.files[0].from_)) if src.files else False
                 base = rel.find(src.release, src.repository, src.archive_sha256)
                 known = base.get(src.id) if base else None       # files of the current release the project left out are not new
                 item["latest"] = idx.release
-                item["changed"] = [f.to for f in src.files if new.get(f.from_) != (f.sha256, f.mode or "100644")]
-                item["added"] = sorted(set(new) - {f.from_ for f in src.files} - {f.path for f in (known.files if known else ())})
+                item["changed"] = [f.to for f in src.files if new.get(_current(f.from_)) != (f.sha256, f.mode or "100644")]
+                item["added"] = sorted(set(new) - {_current(f.from_) for f in src.files} - (
+                    {f.path for f in (known.files if known else ())} if not past else {p for p in new if _root_place(comp, p) in comp.extra.get("optional", [])}))
             items.append(item)
     pin = os.path.join(root, PIN)
     if os.path.isfile(pin):
@@ -1167,7 +1216,10 @@ def _outdated(args):
                 "%s -> %s: %d changed upstream, %d new upstream, %d locally diverged" % (it["current"], it["latest"], len(it["changed"]),
                                                                                      len(it["added"]), len(it["diverged"]))
                 if newer else "%s is the newest (%d locally diverged)" % (it["current"], len(it["diverged"])), path=it["scope"] or None)
-    delivery.check_tools(root, r)        # informational: the local tools version against the installed CLI's bundled one, offline
+    if not any(it["id"] == "repo/tools" for it in items):
+        delivery.check_tools(root, r)    # informational: the local tools version against the installed CLI's bundled one, offline
+    if not rel.directory:
+        r.check("no-store", NOTICE, "no release store (--store DIR or $TRX64MC_STORE): only the releases this CLI carries were compared, no newer SDK or kit")
     if not items:
         r.check("nothing-tracked", NOTICE, "the project tracks no source history and no sdk.pin: nothing can be updated")
     r.data = {"store": rel.directory, "items": items}
@@ -1623,8 +1675,111 @@ def _maps(items):
     return out
 
 
+def _lines(b):
+    return b.decode("utf-8", "replace").splitlines()
+
+
+def _own_lines(base, local):
+    """The lines of a diff between a pristine version and the local file (added plus removed)."""
+    m = difflib.SequenceMatcher(None, base, local, autojunk=False)
+    return sum((i2 - i1) + (j2 - j1) for tag, i1, i2, j1, j2 in m.get_opcodes() if tag != "equal")
+
+
+def recognise(versions, data, local):
+    """(version, own changed lines) of a local file among the versions of its place, oldest first: the same bytes (0 lines), else the version with the
+    fewest different lines, the newest of equals. (None, lines) when more than half of the file is different: not one of ours."""
+    for v in reversed(versions):
+        if data[v["from"]] == local:
+            return v, 0
+    if _binary(local):
+        return None, 0
+    mine = _lines(local)
+    best, n = min(((v, _own_lines(_lines(data[v["from"]]), mine)) for v in reversed(versions)), key=lambda x: x[1])
+    return (best, n) if n <= len(mine) else (None, n)
+
+
+def _adopt_repo(args, root, rel):
+    """The repository components (install = "root") under source history; writes the root's trx64.sources.toml and nothing else."""
+    r = Report("adopt")
+    if not args.dry_run:
+        probs = precondition(root)
+        if probs:
+            _precondition_report(r, probs)
+            return r
+    if args.map or args.allow_unmanaged:
+        raise InputError("--map and --allow-unmanaged belong to adopt --core ID", field="core")
+    tracked = _tracked(root)
+    locked = _locked_cores(root)
+    cfg = os.path.join(root, "trx64.toml")
+    built = tomlio.load(cfg).get("fork", {}).get("cores") if os.path.isfile(cfg) else None      # the cores the pipeline builds
+    ids = [c for c in built or _consumers(root) if not os.path.isfile(os.path.join(root, "cores", str(c), STAGE_MAP))]
+    if locked:
+        r.check("pin-model", FAILED, "cores %s still build from blocks.pin: their gateware goes under source history first" % ", ".join(locked))
+        r.step("trx64mc-cli adopt --core ID   (each of them, one commit each), then `trx64mc-cli adopt` again")
+    elif ids:
+        r.check("no-stage-map", FAILED, "cores %s have no cores/<id>/%s: the scripts of today build from that list" % (", ".join(ids), STAGE_MAP))
+        r.step("an older repository with a blocks/ folder: docs/upstream/updates.md of core-example says how it moves")
+    scope = os.path.join(root, sources.NAME)
+    s = sources.load(scope) or Sources()
+    owners = {f.to: src.id for x in sources.load_all(root).values() for src in x.sources for f in src.files}
+    r.data.update(components=[], files=[])
+    for k in rel.kits:
+        comp = k.components[0] if len(k.components) == 1 else None
+        if not comp or not comp.extra.get("versions"):
+            continue
+        if any(src.id == comp.id for src in s.sources):
+            r.check("tracked", NOTICE, "%s is under source history already" % comp.id)
+            continue
+        places = {}
+        for v in comp.extra["versions"]:
+            places.setdefault(v["to"], []).append(v)
+        here = [p for p in sorted(places) if (tracked is None or p in tracked) and p not in owners and os.path.isfile(os.path.join(root, p))
+                and not _link_on_path(root, p)]
+        data = _read_archive(rel.store, k.archive, k.archive_sha256, [v["from"] for p in here for v in places[p]])
+        src, same, own = Source(comp.id, k.release, k.repository, k.commit, k.archive_sha256, []), 0, []
+        by = {f.path: f for f in comp.files}
+        for p in here:
+            local, _, _ = _local(root, p)
+            v, n = recognise(places[p], data, local)
+            row = {"component": comp.id, "path": p, "own_lines": n, "version": {x: v[x] for x in ("repository", "commit", "date")} if v else None}
+            r.data["files"].append(row)
+            if not v:
+                r.check("not-ours", NOTICE, "more than half of it is different from every version we know: it stays yours, without history", path=p)
+                continue
+            f = by[v["from"]]
+            src.files.append(SourceFile(f.path, p, f.sha256, f.mode))
+            same += n == 0
+            if n:
+                own.append(p)
+                r.check("own-changes", OK, "%d lines of your own on top of the version of %s (%s %s): they stay, an update merges" % (
+                    n, v["date"], v["repository"].split("/")[1], v["commit"][:8]), path=p)
+        if src.files:
+            s.sources.append(src)
+            r.data["components"].append({"id": comp.id, "files": len(src.files), "as_delivered": same, "own_changes": own})
+            r.check(comp.id, OK, "%d files recognised, %d as delivered, %d with changes of your own" % (len(src.files), same, len(own)))
+    new = [c["id"] for c in r.data["components"]]
+    if not new and r.status != FAILED:
+        r.check("nothing", NOTICE, "no file of the build scripts or the pipeline left to adopt")
+        return r
+    if r.status == FAILED or args.dry_run:
+        r.check("dry-run", NOTICE, "nothing written")
+        return r
+    existed = os.path.exists(scope)
+    if existed and tracked is not None and sources.NAME not in tracked:
+        r.check("untracked", FAILED, "%s is not tracked by git" % sources.NAME, path=sources.NAME)
+        return r
+    sources.write(scope, s)
+    r.data["written"] = [sources.NAME]
+    r.check("adopted", OK, "%s written; no other file changed" % sources.NAME, path=sources.NAME)
+    r.step("commit it: git add %s && git commit" % sources.NAME)
+    r.step("trx64mc-cli update repo/tools repo/pipeline   (repo/stage is in the bitstream key: update it only when you want the core built again)")
+    return r
+
+
 def _adopt(args):
     root, rel = _args_root(args), _args_store(args)
+    if not args.core:
+        return _adopt_repo(args, root, rel)
     core = args.core
     check_rel(core, "core")
     if "/" in core:

@@ -37,13 +37,51 @@ Only the downloads and `restore` need the network. `trx64mc-cli doctor` says wha
 | `list`, `show`, `add`, `detach`, `remove` | the building blocks of a kit |
 | `restore` | the SDK that `sdk.pin` names |
 | `outdated`, `diff`, `update` | newer blocks and SDKs: look, then merge them into your files. Nothing is updated without you, and your own changes stay |
-| `adopt` | turn an older core-example repository (`blocks.pin`, `blocks.lock`) into one that holds its files |
+| `adopt` | take the build scripts and the release pipeline of an existing core repository under source history, so that `update` can renew them |
+| `adopt --core ID` | turn a core of an older core-example repository (`blocks.pin`, `blocks.lock`) into one that holds its files |
 | `lint`, `test`, `build`, `package` | run the project's own scripts in `tools/` |
 | `setup vivado` | show how to set up Vivado locally, on your own runner or on a rented server |
 | `register`, `setup-publish`, `publish`, `advisories` | the [registry](https://github.com/trx64-mc/registry): register your account, set up a repository to publish by tag, submit a release by hand, read the advisories |
 
 `trx64mc-cli <command> --help` explains each one. The scripts and the workflow that `init` writes into your project are yours from then on; newer
 versions are in `platform/trx64mc/templates/` here, and `outdated` says when there is one.
+
+## Build scripts and release pipeline, for both FPGA parts
+
+A core repository of the core-example pattern takes its scripts and its pipeline from the CLI, not by copying. They are three components, each with its own version:
+
+| Component | What it holds | An update |
+|---|---|---|
+| `repo/tools` | `tools/` and `vivado/`: local build, the XC7A100T's build, app and `.cor`, SDK pin, configuration | together with `repo/pipeline` |
+| `repo/pipeline` | `.github/workflows/`, `ci/` (dispatcher, keys, bitstream entries, rented servers, lint), `runners/`, the tests of both | together with `repo/tools` |
+| `repo/stage` | `tools/build_core.sh`, `build_core.tcl`, `stage_core.py`, `vivado_lib.tcl` | is in the bitstream key: a change of code in it builds the core again. So it is never part of another update |
+
+In a clean checkout:
+
+```
+trx64mc-cli adopt                               # once; writes trx64.sources.toml only. Commit it
+trx64mc-cli update repo/tools repo/pipeline     # shows the plan, asks, writes. Review with git diff, commit
+```
+
+`adopt` finds for each file the version it came from: every version core-example ever had is in the CLI. A file with changes of your own gets the nearest version and the number of
+your lines. `update` merges three ways against that version: your lines stay, new lines come, and when both changed the same line it stops before it writes anything and shows the place. No store and no
+network are needed for these three. `--dry-run` works for both. `trx64mc-cli outdated` says when there is something newer.
+
+**Both parts.** The board exists with an XC7A50T and an XC7A100T. A repository builds the first one until its core says otherwise. Add one line to `cores/<id>/core.toml`, in a commit
+after the update is on your `main` (a repository on a builder takes the allowed entry names from `main`):
+
+```
+parts = ["t50", "t100"]
+```
+
+Then every run builds both bitstreams and a release holds `<id>.cor` and `<id>_100T.cor`. `python3 ci/keys.py <id>` prints the same entry before and after the update and after the
+line, so the 50T bitstream is not built again. `python3 tools/build_part.py <id>_100t --stage-only` shows without Vivado whether the 100T's build finds its two lines
+(`set part xc7a50tfgg484-1`, `set fpga_type 2`) in your Tcl files. Whether the core meets its timing on the 100T only Vivado says.
+
+What `adopt` does not take: a core that still builds from `blocks.pin` (first `adopt --core ID`), a core without `cores/<id>/stage.toml`, your `trx64.toml`, your documents, and the files of a
+project that `init` made (`init` has its own small set of scripts).
+
+An update deletes a file we dropped, when you never changed it: `tools/register.py` and its workflow and test go, `trx64mc-cli setup-publish` does that job.
 
 ## The SD card block: `sd-slow` or `sd-fast`
 
@@ -92,6 +130,9 @@ By hand, from a clean checkout of `main`. A release is never changed afterwards.
 
 - Kit: `PYTHONPATH=platform python3 -m trx64mc.kit_release kit-X.Y.Z OUT` makes `<release>.kit-index.json` and `trx64-<release>.tar.gz` from the committed
   `blocks/`; publish both as `kit-X.Y.Z`.
+- Build scripts and pipeline: change `platform/repo/<stage|tools|pipeline>/files/`, commit, then `PYTHONPATH=platform python3 -m trx64mc.repo_release tools-X.Y.Z` writes the release into
+  `platform/trx64mc/releases/`; commit that too. It goes out with the next CLI. A test is red while a component's newest release is not its files. Keep the old releases: they are the base
+  of the merges. Leave the lines alone that repositories change (`BUILD_FILES`, `CORE_KEYS` in `ci/keys.py`): then their updates merge without a stop.
 - CLI: raise the version in `platform/pyproject.toml` and `platform/trx64mc/__init__.py`, build the wheel (`python3 -m pip wheel --no-deps ./platform`), publish it as
   `cli-X.Y.Z`.
 - With an SDK release: add its `sdk.pin` (as core-example's pin push writes it) as `sdk-X.Y.Z.sdk.pin`, so that `init` and `update` find it.

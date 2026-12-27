@@ -19,4 +19,4 @@ trx64mc-cli = "trx64mc.cli:main"
 include = ["trx64mc*"]
 
 [tool.setuptools.package-data]
-trx64mc = ["templates/**/*"]
+trx64mc = ["templates/**/*", "releases/*"]

@@ -1,0 +1,191 @@
+{
+  "archive": "trx64-stage-0.0.0.tar.gz",
+  "archive_sha256": "5065b0d4137fcee8792e42dbea682943c4eb95861def48fe578fc2e1a7076ec5",
+  "commit": "4dd31ce28e40d8aa57f7cad945b35f0060382070",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/1d075969509b/tools/build_core.tcl",
+          "sha256": "1d075969509b8900adac7b5817a03dfbfbb921223d3139697ef5c22706001fdb"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/205f2cc75675/tools/build_core.tcl",
+          "sha256": "205f2cc75675f4e3d965c302534de21d9265badb97c186bb625d385e10cf4b82"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/history/27225e38f620/tools/build_core.sh",
+          "sha256": "27225e38f6203a23b0385f25684076d11aef01dc53cfa78b2f35855246d2a287"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/history/330b2fcdc358/tools/build_core.sh",
+          "sha256": "330b2fcdc35817e48d09981a44d116c0a8750d169e1439992486917a67f6fd85"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/4aa99eaa6928/tools/build_core.tcl",
+          "sha256": "4aa99eaa6928829c64f2805febe756b700cb9eaf243c321c54da1e690f02d082"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/history/627d2a620035/tools/build_core.sh",
+          "sha256": "627d2a620035c73e40cb466e9b866d0ecdf6e7691bbdda09ea0e3103db523ea5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/history/7947e70481f1/tools/build_core.sh",
+          "sha256": "7947e70481f18d2365531c148a5975fc0ac88c642d9eec44252b2bb3538ddab4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/adf2524034a0/tools/stage_core.py",
+          "sha256": "adf2524034a018a3f2c0b4162b1eb71df09583f653ff84e17a59664f8f049018"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/c263cc324a49/tools/vivado_lib.tcl",
+          "sha256": "c263cc324a490d5a09269064db2c88344a1a56dce2ec063293158f97eae7a555"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/c27af235ecc1/tools/build_core.tcl",
+          "sha256": "c27af235ecc1b4fdd6145b9c95a26f9279cfdce115976dbf71074e8cca1cfa4c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/c75d851026f2/tools/build_core.tcl",
+          "sha256": "c75d851026f23c1a9e18d4beef449ec965c30988c04f2d053929f1ffc4cca69e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/history/c80e5cf05bcc/tools/build_core.sh",
+          "sha256": "c80e5cf05bcc7b203f03167236f94deec07d04cc2dfb6529d2a1132bf20a4ea7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/history/ddff4c240423/tools/build_core.tcl",
+          "sha256": "ddff4c240423920661b761f8252d6df205da9801a6b9319dc24a7f47e66b93d4"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/history/e21abc2c1364/tools/build_core.sh",
+          "sha256": "e21abc2c1364f9269c05e6d058b30d47cfb5ce6c56b8ddab6dc1526fed7ca52f"
+        }
+      ],
+      "id": "repo/stage",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [],
+      "needs": [],
+      "provides": [],
+      "summary": "The stage and the 50T's Vivado run: build_core.sh, build_core.tcl, stage_core.py, vivado_lib.tcl (in the bitstream key)",
+      "versions": [
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/stage/history/627d2a620035/tools/build_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.sh"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/stage/history/ddff4c240423/tools/build_core.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.tcl"
+        },
+        {
+          "commit": "5dd7ad5d1207f8bb552a2eac1a6b63a30140c181",
+          "date": "2026-12-11",
+          "from": "blocks/repo/stage/history/c27af235ecc1/tools/build_core.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.tcl"
+        },
+        {
+          "commit": "d8fd1fe8c87a02989ae880ccce4da16763e6b532",
+          "date": "2026-12-13",
+          "from": "blocks/repo/stage/history/e21abc2c1364/tools/build_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.sh"
+        },
+        {
+          "commit": "f4c6bf909d05c65c2e3465dd011259c3da3c095a",
+          "date": "2026-12-19",
+          "from": "blocks/repo/stage/history/27225e38f620/tools/build_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.sh"
+        },
+        {
+          "commit": "f4c6bf909d05c65c2e3465dd011259c3da3c095a",
+          "date": "2026-12-19",
+          "from": "blocks/repo/stage/history/205f2cc75675/tools/build_core.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.tcl"
+        },
+        {
+          "commit": "85ed677d0af7fa81935127dd66ef1bbee58fac29",
+          "date": "2026-12-19",
+          "from": "blocks/repo/stage/history/c80e5cf05bcc/tools/build_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.sh"
+        },
+        {
+          "commit": "85ed677d0af7fa81935127dd66ef1bbee58fac29",
+          "date": "2026-12-19",
+          "from": "blocks/repo/stage/history/4aa99eaa6928/tools/build_core.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.tcl"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/stage/history/7947e70481f1/tools/build_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.sh"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/stage/history/1d075969509b/tools/build_core.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.tcl"
+        },
+        {
+          "commit": "973a51b749663b4ce4596ce91ba5a094e3686093",
+          "date": "2026-12-21",
+          "from": "blocks/repo/stage/history/c263cc324a49/tools/vivado_lib.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/vivado_lib.tcl"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/stage/history/330b2fcdc358/tools/build_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.sh"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/stage/history/c75d851026f2/tools/build_core.tcl",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_core.tcl"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/stage/history/adf2524034a0/tools/stage_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/stage_core.py"
+        }
+      ]
+    }
+  ],
+  "release": "stage-0.0.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}

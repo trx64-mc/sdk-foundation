@@ -1,0 +1,1367 @@
+{
+  "archive": "trx64-tools-0.0.0.tar.gz",
+  "archive_sha256": "5b00aff34705e9c29e8c146cdb92da76386eb8f403fb94be7d181bee0b2c5bf4",
+  "commit": "4dd31ce28e40d8aa57f7cad945b35f0060382070",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/03848cb8b9d8/vivado/install_config_2024.1.txt",
+          "sha256": "03848cb8b9d82d303d100e2c0b2868dbf48890e3a4cbc7c12719c28729622ae7"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/039242a6b247/tools/build_local.sh",
+          "sha256": "039242a6b247b7acd5f6dc4077d77a2272ed167f324cd6baa7937349ed1658fd"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/082bbbce0b17/tools/registry_register.py",
+          "sha256": "082bbbce0b175a8b15a00cce7483c97f82e3a669ec34986c7c7218202d2f2057"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/088996bd563f/vivado/build_image.sh",
+          "sha256": "088996bd563f9b7ce034848ad1415ee5ad3b7547aa892511b8af11f95e12fbcf"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/12139f235bbb/tools/register.py",
+          "sha256": "12139f235bbb7993b40f24bc00b5caf25e3f71599f6c25c93ac815649232234f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/15ecebb68d82/vivado/Dockerfile",
+          "sha256": "15ecebb68d821246bc1d5c92532157274d18e1f01cd11e2746468b4404b51c23"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/169a8995a5ec/tools/FROM",
+          "sha256": "169a8995a5ec0818c0e23997a923a637bc8b6c0c8650f3cbcb53d94cadce1244"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/1b19a41becb4/tools/FROM",
+          "sha256": "1b19a41becb4c6c7694e6e11d4a3d9e4218aebd5f0cf5ae8b2435461357bc6fb"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/1de9149dd7bb/tools/FROM",
+          "sha256": "1de9149dd7bb37c18936277d5c07f6cc29d9253cc3caeb40b739d06aac27208a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/1e87d40f0631/tools/sync_manifest.toml",
+          "sha256": "1e87d40f063194a7f68d3159fe133641fb252da53d494aa6e93ada8bd5ba5014"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/1f1fc619ee8f/tools/register.py",
+          "sha256": "1f1fc619ee8f5c56d516c3ee1aa000e7d2544db1bda0cd3a511bdd54039ad0f2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/1f2ef53cd97a/tools/sync_manifest.toml",
+          "sha256": "1f2ef53cd97a293eab11e7eeeff9e5969bee535479a39ebba88ffdf97fe4f145"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/1f53b19795be/tools/check_no_copies.py",
+          "sha256": "1f53b19795bed1b56ede5bcde86bb1e0a6f90fe439d6dbe0ba33e10e821869a1"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/22d3d9bea1af/tools/trx64cfg.py",
+          "sha256": "22d3d9bea1af7b5463e891dde45c2ab4a0bc9333b281ae2ed0ebe1f3369aa24c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/2355d4121ef4/tools/harness.py",
+          "sha256": "2355d4121ef491b76d4db6899888f05a8f839bb3970701aa8f5e920068f14f16"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/29457fb46179/tools/new_core.py",
+          "sha256": "29457fb46179265173c3c3d8d08a767dd1d96f46a5341d1e54fca20830c969a8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/2cb93efad86f/vivado/Dockerfile.dockerignore",
+          "sha256": "2cb93efad86fe3f2fe7838b0140ed0e2452727db59ea77059ab0bb16a7c0772f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/2ed7fcf1d913/tools/build_local.sh",
+          "sha256": "2ed7fcf1d9138e9f83e0b81a500b937c232b535c139056b52687070b2ed4fac5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/2edcf2a3e9cd/tools/register.py",
+          "sha256": "2edcf2a3e9cd7aad07b56727bc18557acb8a8f749bf22caa120efdacaa1f6f31"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/323a4cf8453f/tools/new_core.py",
+          "sha256": "323a4cf8453f1cdbd3e8303be8a96a6952e02010f4025c62363a9874e1e3d8fa"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/374257454406/tools/layer2_ports.py",
+          "sha256": "3742574544067e14f832ed23e1155afe8865e2fed747c1ac1cc3629bf7a5d0be"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/379b25d70b31/tools/build_local.sh",
+          "sha256": "379b25d70b315ec1c7328961e41d86855892c5f2c1425922d6bc621c50d68749"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/3882705e46cc/tools/sync_from_multicore.py",
+          "sha256": "3882705e46cc9508e8adc2f9e9abe484b1d7cdd48c10789682309cb29384db13"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/3d2d4966140c/tools/registry_register.py",
+          "sha256": "3d2d4966140c04658872bf5435a9b193ec38d2f92773f6ba87eb913c7d2cb854"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/419c892467dc/tools/FROM",
+          "sha256": "419c892467dcb2234b3e73c773b60a728fde4d8a2a5a8375e54f189a7db75f6a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/44a55a8e10ba/tools/trx64cfg.py",
+          "sha256": "44a55a8e10ba8e7744b10e295d21571b82afccb6606f2685e24377bbfb2f7626"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/49da505064e8/tools/sync_from_multicore.py",
+          "sha256": "49da505064e811cd0e15e893d81d61fa3ddda2f9fbd239205a049086d0a27288"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/4c85aaa6f658/tools/sync_manifest.toml",
+          "sha256": "4c85aaa6f65825a7ba9a4df99bf339c493dd5c739fb2aee8575fe0cd2d11922b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/4f81235c41ab/tools/ue2emu_core.py",
+          "sha256": "4f81235c41ab290273215ff68266bd85ffaa564f4805e3327e3044a23383aafd"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/5406581a2f86/tools/FROM",
+          "sha256": "5406581a2f86b0d51106550f6629302c699c19409c54c8416556c67e10fb5145"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/568d5e9cb66f/tools/sync_manifest.toml",
+          "sha256": "568d5e9cb66f9429e4aef72ab8326e5434e7dcf3f732e97b2cf396d808b86e1d"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/56ab03b40b72/tools/new_core.py",
+          "sha256": "56ab03b40b7239cda227f0b19289f9a358161dc4bed603ffdfe56c8d90d4a942"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/571b0de84818/tools/check_ownership.py",
+          "sha256": "571b0de848183b7e66e46a609a8c691a1c1cef5a538c1378ef41a097936a80db"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/57a3297775e2/tools/new_core.py",
+          "sha256": "57a3297775e2023143b3d6cf1f7cd248517d00b37c684d375798bbd4846dc986"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/5be1ac26fefe/tools/build_local.sh",
+          "sha256": "5be1ac26fefe704aac640b454c5c1c9095fa1217dea98ab84618c7b069d090a2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/5c906d0fb22a/tools/sync_manifest.toml",
+          "sha256": "5c906d0fb22afce38680168b84a8a826365167e9d899cd5eba42551649b93cec"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/5eb0a20233dd/tools/registry_register.py",
+          "sha256": "5eb0a20233dda5ba9f8084a1d836fa62bbc80e9f904bc958e482f5ed5494ea86"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/616b60bb4ea7/tools/new_core.py",
+          "sha256": "616b60bb4ea702e135d3b52e044f206592c2f65f63e6cdef714c9f5df9cc37b0"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/6227a5611a78/tools/check_no_copies.py",
+          "sha256": "6227a5611a7882901562124db19f51010de1f8c068140399c2e7dec1d82ce91c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/650d5d279984/tools/trx64cfg.py",
+          "sha256": "650d5d27998455770db16578ee42e4312390b251397f62eccfa7ffca562fa3c3"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/66620c1a183b/tools/trx64cfg.py",
+          "sha256": "66620c1a183b19c1cee82845b9d96ba6f5dc7931b533485843dedcc6964c98c2"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/6668aee691c6/tools/sync_from_multicore.py",
+          "sha256": "6668aee691c6df2c53def80c7799d28d20676b4701a655b1e9d4cf2d6279e104"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/67dd6fbf53fd/tools/tools.toml",
+          "sha256": "67dd6fbf53fd0dca2ec5ad7fc2fa74133360c350101eb9b0817dc49395993823"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/6a32f934f2f7/tools/registry_register.py",
+          "sha256": "6a32f934f2f71d446554251312885fc2e741376e271e12913994f7ff230767e4"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/6ac824def7dd/tools/check_ownership.py",
+          "sha256": "6ac824def7dd5114800aeb39b4832d79d091aa7274d44fc9571f7f358c9ac669"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/6d72773f8b23/tools/sync_manifest.toml",
+          "sha256": "6d72773f8b234a28d9b16cdec5c349d6c4958106c62acf8485ffcebd03c2aae3"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/6dd2de36b552/tools/registry_register.py",
+          "sha256": "6dd2de36b552cd1ced840c076a81b4822fd33b724dbb9df3fe742c5de938f5e9"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/6ef0ffdc0fdf/vivado/FROM",
+          "sha256": "6ef0ffdc0fdfcfc04df4a137893013b8df0ded52e228aabafccac1a00acb2092"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/6fee5b00ecf8/tools/trx64cfg.py",
+          "sha256": "6fee5b00ecf82b177afc5610a914597a4dfd719efe6ac70744124d26d2a5aae5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/730ae9f611e6/tools/new_core.py",
+          "sha256": "730ae9f611e6e0bf7ea2750ade34ecf324a5d6a24af4a1ea3eba2717bf91a5cc"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/7795b4d368f3/tools/layer2_ports.py",
+          "sha256": "7795b4d368f3dfda18040b924eb7422f3d85042c4b6073919373d4f6c8e0eebf"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/77b2085bfcc5/tools/trx64cfg.py",
+          "sha256": "77b2085bfcc5008701326933fc31f14d1071047c89112f7a6b8d3e8a88b6e359"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/7c0f4f52902c/tools/harness.py",
+          "sha256": "7c0f4f52902c3a05bc2a8dbeb7456526b8705e160b52d968ce81c7f68060005a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/7df9475a5e23/tools/trx64cfg.py",
+          "sha256": "7df9475a5e238566f3733c60b5685a51382f74c2558f176e0ac616485b481433"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/8353b090954a/tools/harness.py",
+          "sha256": "8353b090954a8526475671e818ff6a717a01bc497fa259e12c48e2a82c07eb30"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/8639e5b9f873/tools/build_local.sh",
+          "sha256": "8639e5b9f873353d136a850337377ce902f7a8dcd83f88483274ed658d1d6955"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/8845d0af65ea/tools/new_core.py",
+          "sha256": "8845d0af65eae669da45da00cb5e04c813bea5eefef99b0ed60098c7c456ca98"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/8b061157a683/tools/trx64cfg.py",
+          "sha256": "8b061157a6835a8d7cc3bf04174e7434575f5f9d8417fb44133595fb9dbb28d2"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/8ecbea9d6f1e/tools/new_core.py",
+          "sha256": "8ecbea9d6f1e91824e2b84d3ed8c1aee42443f441676c745c4e3dec5f7af0bfc"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/915cf4ac87fb/tools/registry_publish.py",
+          "sha256": "915cf4ac87fb596e5efb82e1f95eeed88cf17136949e66ebc5b598f327b1fdc7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/9165c6278e4a/tools/sync_manifest.toml",
+          "sha256": "9165c6278e4a4ae83e43b51f0f1e1963622a3ecd8069d4b164a1f31216fc844a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/921cee3f83cf/tools/sync_manifest.toml",
+          "sha256": "921cee3f83cfdf138b16e2c05bb393f3656f0efbb97818c880c5f0c015e203c5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/97921a420626/tools/trx64cfg.py",
+          "sha256": "97921a42062670296d2de17a5642badd51e29ab702210bc434cacaac0ea286e5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/986f79285e4e/tools/new_core.py",
+          "sha256": "986f79285e4ed6d0b12bdf450150c185cd1619ce7b897152570bda90f8528465"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/9aed628ebc62/tools/registry_entry.py",
+          "sha256": "9aed628ebc62ff2d37e0f57082a8c8127b84f18777c4cd4ff2dc4a3f731c7192"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/9fd32d7e5224/tools/build_local.sh",
+          "sha256": "9fd32d7e5224a61a152297273238d943493717f4fcfa6aa4921c4810c23e9806"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/a09c180e5926/tools/new_core.py",
+          "sha256": "a09c180e5926c6325ae752c5dc337986b2acb5391c83599e7b46acdc975f5fa1"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/a259e13b137d/tools/pack_core.sh",
+          "sha256": "a259e13b137dd4533733dcb975e525781ddba86da97dfe9686cf95689035a7f9"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/a6b26f7f44af/tools/sync_manifest.toml",
+          "sha256": "a6b26f7f44af954b483772774229dd98c8e1abb8935c4eb858132833852f3ae1"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/b016717a3793/tools/blocks_pin.py",
+          "sha256": "b016717a379358132b9bc02f24a3fc80efa44124c5d11e6f046585199145498a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/b22e04e9b8b2/tools/FROM",
+          "sha256": "b22e04e9b8b24f64fb8ead3a1e725962cd8c65c5a680d1a9bcae8f0b2abcec68"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/b3346e81a54f/tools/check_ownership.py",
+          "sha256": "b3346e81a54f0ad06dae064705aa0206dfa695e0edf932b0b7566e7e77fa688e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/b34af66fe566/tools/pack_core.sh",
+          "sha256": "b34af66fe5663c484b1fd7c5c0c67683c95b075a9c2c09d5bec3f481a040a219"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/b3514ddba7cd/tools/sync_manifest.toml",
+          "sha256": "b3514ddba7cd09d4e882d8ddc49e3661b34a35abad44cff793a9ad0d1cafa50c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/b5f73198f458/tools/harness.py",
+          "sha256": "b5f73198f4583dbf948950c9c2e4e7353d3522079e7b3e73c5970e8dfe586304"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/bdf0920a0ad7/tools/registry_entry.py",
+          "sha256": "bdf0920a0ad7cf60bf47e78d687b5df12ec4b05edd1fa4d6ea344f341094bff9"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/bf13b111504a/tools/sdk_pin.py",
+          "sha256": "bf13b111504aefa813f9c061537983295ce2aedee0d55b293c6edb477a9a3f0f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/bf7c31364bd9/tools/registry_publish.py",
+          "sha256": "bf7c31364bd983be428dd20dde0ce8f51bc2923d5cb13afe6c510f500d68cc8a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/c367ded1e07c/tools/sdk_pin.py",
+          "sha256": "c367ded1e07cc18d88112606fbf6e2abb8fee0b20eba4cf76d8f325d49532341"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/c73b7dcbfb62/tools/tools_version.py",
+          "sha256": "c73b7dcbfb627b1213eb27e45125b30f1361c96f2167cd9b91839a1faba0d540"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/ca29dff4f88a/tools/sdk_pin.py",
+          "sha256": "ca29dff4f88ad212d5a611d13658e5b62e57e6bd54bf1dc6bfba7e723f28a1cf"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/cbc37b2dee73/tools/ue2emu_core.py",
+          "sha256": "cbc37b2dee73a6d6da8dd7f89ff7f60589661a9afe1ab77d7aa1842b060224b9"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/d1089663a13f/tools/sync_manifest.toml",
+          "sha256": "d1089663a13fae178c6374d0168bd4ca39146e911bd68a15914ecbeb4f306a49"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/d1578feec883/tools/new_core.py",
+          "sha256": "d1578feec8831361732d1c8c64df46e2201086fb103ab1c5bd69102a5007c88e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/d314a542b185/tools/check_ownership.py",
+          "sha256": "d314a542b1850b8d110666fba0594b3c6c72754f01b46d5393221eded007acd0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/d38208b52493/tools/sync_manifest.toml",
+          "sha256": "d38208b5249330264def2d194d7b28178fd9fdb0108acb6d24891fbb730eb953"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/d5d5fa50bbbf/tools/check_ownership.py",
+          "sha256": "d5d5fa50bbbf7a016f14710691b6517ae5f30e1c85a5a06e9c134fab1c31f435"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/d676016944ec/tools/check_ownership.py",
+          "sha256": "d676016944ec3af9f4bcd48a0d8814176b31633b1bdc76dd235128eaf192521b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/d879aeac6a0d/tools/sync_from_multicore.py",
+          "sha256": "d879aeac6a0d581e92799e9ea7d39cb5391af5a3bdee64471363502a4df485ad"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/d88e88f05693/tools/pack_core.sh",
+          "sha256": "d88e88f056934e5ae8e069aa9f28325cef8e820737a62cac2550be9f04ebc49b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/d8f39f3db462/tools/layer2_ports.py",
+          "sha256": "d8f39f3db46213925e3a13e62bec2e50eb3595bf57c47b6f1a904e15d2aa7a0d"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/dba7529ce436/tools/sdk_pin.py",
+          "sha256": "dba7529ce4368db5fc14369abfec8e55c1040c131300b3d4000862f2f405be19"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/dd83c19e09f5/tools/new_core.py",
+          "sha256": "dd83c19e09f516c3cdffbfdeaa79c12e1c80ab4534a0e642a61271c7cf3564ed"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/ddc60b2f14ad/tools/trx64cfg.py",
+          "sha256": "ddc60b2f14adac0f452e22d17e73a9718250e88156cc8b9ff0bcaf2207020073"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/e0f81e09e228/tools/sync_from_multicore.py",
+          "sha256": "e0f81e09e228f6b0f4c9bc6f45bcaacf8bcdde19c25955af425c9c78b25ec061"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/e3fde094058b/tools/blocks_pin.py",
+          "sha256": "e3fde094058bfeaf47db40a9da3a121ee385d27f7a49e84253444bcb19ac37e8"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/e40aa572279b/tools/check_ownership.py",
+          "sha256": "e40aa572279bd760c7ba743e9ba0cea91bf1a8082348c16598ea6c9a537560d0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/e5fd2f8afe85/tools/tools.toml",
+          "sha256": "e5fd2f8afe85ce595ec51aa005aa53a541150949c95373d26659ebe7f083e241"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/ea3a3e48881b/tools/layer2_ports.py",
+          "sha256": "ea3a3e48881b302643446e3da2f3860066b497e4942a82242eba7e65053ff0d8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/ecb29f115163/tools/FROM",
+          "sha256": "ecb29f115163e4863509a05b20eb613f5191c184af6d05ead1bc72f8c6b5278c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/f023f5456b38/tools/pack_core.sh",
+          "sha256": "f023f5456b38b5c4b89cc326e78906a010c91ca183c23f912ba88e62211d4649"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/history/f0a343ca0f04/tools/FROM",
+          "sha256": "f0a343ca0f04184cd63992f0af3a83de9ce6a506970eda25b7271230a712583b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/f123abdced8f/tools/trx64cfg.py",
+          "sha256": "f123abdced8ffec5cb48624bf7865cd6714d256a71425c6e4555c78aa2444c19"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/f8f9e8751a7b/tools/pack_core.sh",
+          "sha256": "f8f9e8751a7b0e3564599abe93999f00c8a4ffbf3ecc10059e65041c77b55d4f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/f9884108a806/tools/trx64cfg.py",
+          "sha256": "f9884108a8063c95d6e8913405de67044fc6d7cd5d5524135259be1a98b9e64c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/fbb4e7bc89d5/tools/register.py",
+          "sha256": "fbb4e7bc89d5c1a9b96d37d35afb4901b5320af364a1ac9feb45baff890290d3"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/fcfc14ac3d32/tools/register.py",
+          "sha256": "fcfc14ac3d328c7fafaf89c814efc435bf1bc4a4589f0cf49ec82af8bac0ac2f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/fe852f3159bc/tools/new_core.py",
+          "sha256": "fe852f3159bc4ba1a0ea5cffa19d1c30621670835bb89d831cbac783f6f5ff38"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/ff84fdef6cf6/tools/pack_core.sh",
+          "sha256": "ff84fdef6cf6121853708d140a8347d4a4b3e1aa531861085897980448ace975"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/ff9b6b8391fe/tools/register.py",
+          "sha256": "ff9b6b8391fea3b791beee66863af4049ecc468ba965749f46f44f3308556f4c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/ffc1bdb53246/tools/check_ownership.py",
+          "sha256": "ffc1bdb53246e424095a3e64e61274f9d3ea2884df2e620a11f855489e1406d3"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/history/ffee2977a80a/tools/trx64cfg.py",
+          "sha256": "ffee2977a80a5328de3628bc2b56cfb6ad5fb17b193f592a62cf7295e0485cf0"
+        }
+      ],
+      "id": "repo/tools",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [],
+      "needs": [],
+      "provides": [],
+      "summary": "The tools of a core repository for both FPGA parts: local build, the 100T's build, app and .cor, SDK pin, configuration, Vivado image",
+      "versions": [
+        {
+          "commit": "5e793caee7e5d29c808d281d21fd557eac6f7bae",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/d676016944ec/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "5e793caee7e5d29c808d281d21fd557eac6f7bae",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/7df9475a5e23/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/5406581a2f86/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/3882705e46cc/tools/sync_from_multicore.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_from_multicore.py"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/5c906d0fb22a/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/4f81235c41ab/tools/ue2emu_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/ue2emu_core.py"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/2ed7fcf1d913/tools/build_local.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_local.sh"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/ea3a3e48881b/tools/layer2_ports.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/layer2_ports.py"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/8ecbea9d6f1e/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/a259e13b137d/tools/pack_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/pack_core.sh"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/ca29dff4f88a/tools/sdk_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sdk_pin.py"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/9fd32d7e5224/tools/build_local.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_local.sh"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/ff84fdef6cf6/tools/pack_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/pack_core.sh"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/1f2ef53cd97a/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/bdf0920a0ad7/tools/registry_entry.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_entry.py"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/bf7c31364bd9/tools/registry_publish.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_publish.py"
+        },
+        {
+          "commit": "4f5f97dde5e61fa8dd88c3b5dd6e329e6b819750",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/15ecebb68d82/vivado/Dockerfile",
+          "repository": "trx64-mc/core-example",
+          "to": "vivado/Dockerfile"
+        },
+        {
+          "commit": "4f5f97dde5e61fa8dd88c3b5dd6e329e6b819750",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/2cb93efad86f/vivado/Dockerfile.dockerignore",
+          "repository": "trx64-mc/core-example",
+          "to": "vivado/Dockerfile.dockerignore"
+        },
+        {
+          "commit": "4f5f97dde5e61fa8dd88c3b5dd6e329e6b819750",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/6ef0ffdc0fdf/vivado/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "vivado/FROM"
+        },
+        {
+          "commit": "4f5f97dde5e61fa8dd88c3b5dd6e329e6b819750",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/088996bd563f/vivado/build_image.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "vivado/build_image.sh"
+        },
+        {
+          "commit": "4f5f97dde5e61fa8dd88c3b5dd6e329e6b819750",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/03848cb8b9d8/vivado/install_config_2024.1.txt",
+          "repository": "trx64-mc/core-example",
+          "to": "vivado/install_config_2024.1.txt"
+        },
+        {
+          "commit": "169ccb0830ee234bf85964dd71052734f440fde4",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/49da505064e8/tools/sync_from_multicore.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_from_multicore.py"
+        },
+        {
+          "commit": "169ccb0830ee234bf85964dd71052734f440fde4",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/4c85aaa6f658/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "a3f3a3c9d3f567d59502f4fac88af3dc2af676a0",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/039242a6b247/tools/build_local.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_local.sh"
+        },
+        {
+          "commit": "7f5a08234e20acd224ee9d1b637443002be465b4",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/1e87d40f0631/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "0e5701ce21be1801c8b671f7916de712817fad26",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/571b0de84818/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "ba7af86b21878b3ae78bf32a4ba5e10b0fd155a8",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/57a3297775e2/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "25462842e03ce0af603329d4ea9ce95778d93440",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/ffc1bdb53246/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "25462842e03ce0af603329d4ea9ce95778d93440",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/616b60bb4ea7/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "2d0f732166606fde8b7afb8b05d8428e80241522",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/a6b26f7f44af/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "7553e413282c6698642a2eff6ded46a577d9df48",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/323a4cf8453f/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/tools/history/ddc60b2f14ad/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "5dd7ad5d1207f8bb552a2eac1a6b63a30140c181",
+          "date": "2026-12-11",
+          "from": "blocks/repo/tools/history/d38208b52493/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "efa28cbbda50df45d200eb78f712722de065cca4",
+          "date": "2026-12-11",
+          "from": "blocks/repo/tools/history/730ae9f611e6/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "0f37e1e25af92a514683dd2491e6e87aad80772d",
+          "date": "2026-12-11",
+          "from": "blocks/repo/tools/history/921cee3f83cf/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "f36363fd6e261f61649ebf8d53430449945c3604",
+          "date": "2026-12-11",
+          "from": "blocks/repo/tools/history/fe852f3159bc/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "f36363fd6e261f61649ebf8d53430449945c3604",
+          "date": "2026-12-11",
+          "from": "blocks/repo/tools/history/6d72773f8b23/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "fc1ab77ea7777a8ff91b5420a45e1e8ec61cd84c",
+          "date": "2026-12-13",
+          "from": "blocks/repo/tools/history/5be1ac26fefe/tools/build_local.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_local.sh"
+        },
+        {
+          "commit": "064a5ed5cc3c55f343ead49dea4b00ad424f6fac",
+          "date": "2026-12-13",
+          "from": "blocks/repo/tools/history/b34af66fe566/tools/pack_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/pack_core.sh"
+        },
+        {
+          "commit": "2096ec45d9049a0242f75f0937a08f55c5559573",
+          "date": "2026-12-13",
+          "from": "blocks/repo/tools/history/379b25d70b31/tools/build_local.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_local.sh"
+        },
+        {
+          "commit": "2096ec45d9049a0242f75f0937a08f55c5559573",
+          "date": "2026-12-13",
+          "from": "blocks/repo/tools/history/d88e88f05693/tools/pack_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/pack_core.sh"
+        },
+        {
+          "commit": "5704f49fd6153adab9056ce1044ebd53d6f72a17",
+          "date": "2026-12-14",
+          "from": "blocks/repo/tools/history/169a8995a5ec/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "38c921e61e93d2b6a62dd13fabde3834f132586d",
+          "date": "2026-12-14",
+          "from": "blocks/repo/tools/history/bf13b111504a/tools/sdk_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sdk_pin.py"
+        },
+        {
+          "commit": "0f4ae23c78cd6a001e4309779975bcef2f67425e",
+          "date": "2026-12-14",
+          "from": "blocks/repo/tools/history/9aed628ebc62/tools/registry_entry.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_entry.py"
+        },
+        {
+          "commit": "0f4ae23c78cd6a001e4309779975bcef2f67425e",
+          "date": "2026-12-14",
+          "from": "blocks/repo/tools/history/dba7529ce436/tools/sdk_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sdk_pin.py"
+        },
+        {
+          "commit": "08b61e6ef95322df1d5a329a9e7f173f46642290",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/f0a343ca0f04/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "5dfa9b05db12d2b66dc535a70f52e306c81d01b1",
+          "date": "2026-12-14",
+          "from": "blocks/repo/tools/history/dd83c19e09f5/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "a75ed2fba4b6081a953b143110c7ef8dfe6a08a0",
+          "date": "2026-12-14",
+          "from": "blocks/repo/tools/history/29457fb46179/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "3047e726597602784d49dc938c25d1effed14a33",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/915cf4ac87fb/tools/registry_publish.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_publish.py"
+        },
+        {
+          "commit": "3047e726597602784d49dc938c25d1effed14a33",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/97921a420626/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "1b5ad2cf4a732da9cb8b28adff5a15e1b623db7e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/2edcf2a3e9cd/tools/register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/register.py"
+        },
+        {
+          "commit": "1b5ad2cf4a732da9cb8b28adff5a15e1b623db7e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/6a32f934f2f7/tools/registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_register.py"
+        },
+        {
+          "commit": "a00ecb647fcadfc2bc26daeb2165dbf9a4e762d4",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/ff9b6b8391fe/tools/register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/register.py"
+        },
+        {
+          "commit": "a00ecb647fcadfc2bc26daeb2165dbf9a4e762d4",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/082bbbce0b17/tools/registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_register.py"
+        },
+        {
+          "commit": "5263733df588f6c0f59e86068778051aa615571e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/d1578feec883/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/6dd2de36b552/tools/registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_register.py"
+        },
+        {
+          "commit": "a3c6e5027191842ab076bb518866a06746e6b06c",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/f9884108a806/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "44ccb10e917edd0ebd6c8629d97dd53f590e770a",
+          "date": "2026-12-15",
+          "from": "blocks/repo/tools/history/56ab03b40b72/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "f2074fcb8cca5a9c2424730e3b6b6de8ce340765",
+          "date": "2026-12-16",
+          "from": "blocks/repo/tools/history/1de9149dd7bb/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "e6d295c847961f12fc3f6b4638a925ff31652225",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/1b19a41becb4/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/6ac824def7dd/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/8845d0af65ea/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/f8f9e8751a7b/tools/pack_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/pack_core.sh"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/77b2085bfcc5/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/e40aa572279b/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/986f79285e4e/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/d1089663a13f/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "52b5c2f1e44ef8ba19ecec1e188442cd07e4ae85",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/d5d5fa50bbbf/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "6810664b31cd92aae5c4ad903ba8bb01c21d9a41",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/b3346e81a54f/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "6960dbf144f07ece8a557efd1f4c1bfa17fac4cb",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/ecb29f115163/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "497a65b9398bcbab28575b7d728919b8a07cad78",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/8639e5b9f873/tools/build_local.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/build_local.sh"
+        },
+        {
+          "commit": "c1e2ec04d62dc9ecdaf62cfe5b781388e3e8046f",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/e0f81e09e228/tools/sync_from_multicore.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_from_multicore.py"
+        },
+        {
+          "commit": "c1e2ec04d62dc9ecdaf62cfe5b781388e3e8046f",
+          "date": "2026-12-17",
+          "from": "blocks/repo/tools/history/b3514ddba7cd/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/a09c180e5926/tools/new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/new_core.py"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/1f1fc619ee8f/tools/register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/register.py"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/3d2d4966140c/tools/registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_register.py"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/44a55a8e10ba/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "7e3895acaf164cab36c23fa6f9cc6809478bf14a",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/fcfc14ac3d32/tools/register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/register.py"
+        },
+        {
+          "commit": "7e3895acaf164cab36c23fa6f9cc6809478bf14a",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/5eb0a20233dd/tools/registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/registry_register.py"
+        },
+        {
+          "commit": "2d18336819bcccfffd9d4a6444a4d68d030513c3",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/419c892467dc/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "dce2e09c24578960f63704569df570b7a2d9c00c",
+          "date": "2026-12-18",
+          "from": "blocks/repo/tools/history/f123abdced8f/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "f4c6bf909d05c65c2e3465dd011259c3da3c095a",
+          "date": "2026-12-19",
+          "from": "blocks/repo/tools/history/6fee5b00ecf8/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "85ed677d0af7fa81935127dd66ef1bbee58fac29",
+          "date": "2026-12-19",
+          "from": "blocks/repo/tools/history/8b061157a683/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "4ce477c5cf7a3cda0746e0a87c67a7dc934ca51d",
+          "date": "2026-12-19",
+          "from": "blocks/repo/tools/history/f023f5456b38/tools/pack_core.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/pack_core.sh"
+        },
+        {
+          "commit": "4ce477c5cf7a3cda0746e0a87c67a7dc934ca51d",
+          "date": "2026-12-19",
+          "from": "blocks/repo/tools/history/22d3d9bea1af/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/tools/history/b22e04e9b8b2/tools/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/FROM"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/tools/history/6668aee691c6/tools/sync_from_multicore.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_from_multicore.py"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/tools/history/9165c6278e4a/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/tools/history/cbc37b2dee73/tools/ue2emu_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/ue2emu_core.py"
+        },
+        {
+          "commit": "d151ab2b85f16dbe1d5adecd97bad056141f95b2",
+          "date": "2026-12-20",
+          "from": "blocks/repo/tools/history/c367ded1e07c/tools/sdk_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sdk_pin.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/b016717a3793/tools/blocks_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/blocks_pin.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/1f53b19795be/tools/check_no_copies.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_no_copies.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/d314a542b185/tools/check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_ownership.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/d8f39f3db462/tools/layer2_ports.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/layer2_ports.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/d879aeac6a0d/tools/sync_from_multicore.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_from_multicore.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/ffee2977a80a/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "e7b5a69ab1bb9a987918e7fe98171ba482f0fdad",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/568d5e9cb66f/tools/sync_manifest.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/sync_manifest.toml"
+        },
+        {
+          "commit": "dee0d93271a956f4a2c1295794e5010db174459d",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/e3fde094058b/tools/blocks_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/blocks_pin.py"
+        },
+        {
+          "commit": "dee0d93271a956f4a2c1295794e5010db174459d",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/374257454406/tools/layer2_ports.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/layer2_ports.py"
+        },
+        {
+          "commit": "f1b6a25813a427b4dca7a73b09d5d28a389b293a",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/6227a5611a78/tools/check_no_copies.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/check_no_copies.py"
+        },
+        {
+          "commit": "f1b6a25813a427b4dca7a73b09d5d28a389b293a",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/2355d4121ef4/tools/harness.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/harness.py"
+        },
+        {
+          "commit": "12d44e6f888ecec5620e7faf12ab0e2da8443b9f",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/b5f73198f458/tools/harness.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/harness.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/7c0f4f52902c/tools/harness.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/harness.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/7795b4d368f3/tools/layer2_ports.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/layer2_ports.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/e5fd2f8afe85/tools/tools.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/tools.toml"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/c73b7dcbfb62/tools/tools_version.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/tools_version.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/tools/history/66620c1a183b/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "34efe99ec34f98fbb20000ffe38dfaf68e10577b",
+          "date": "2026-12-22",
+          "from": "blocks/repo/tools/history/fbb4e7bc89d5/tools/register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/register.py"
+        },
+        {
+          "commit": "ae8def9a2c4854513f4da8d49ccb3c8306dfb449",
+          "date": "2026-12-22",
+          "from": "blocks/repo/tools/history/12139f235bbb/tools/register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/register.py"
+        },
+        {
+          "commit": "ee77ae777f7161ff61df15dff5424dea681803c5",
+          "date": "2026-12-22",
+          "from": "blocks/repo/tools/history/650d5d279984/tools/trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tools/trx64cfg.py"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/tools/history/67dd6fbf53fd/tools/tools.toml",
+          "repository": "trx64-mc/c264",
+          "to": "tools/tools.toml"
+        },
+        {
+          "commit": "ae5c8f4d0218cf6f6b2dbfe2d962e03da9e88db7",
+          "date": "2026-12-26",
+          "from": "blocks/repo/tools/history/8353b090954a/tools/harness.py",
+          "repository": "trx64-mc/amiga",
+          "to": "tools/harness.py"
+        }
+      ]
+    }
+  ],
+  "release": "tools-0.0.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}
