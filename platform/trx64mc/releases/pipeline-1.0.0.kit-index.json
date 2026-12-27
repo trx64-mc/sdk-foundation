@@ -1,7 +1,7 @@
 {
   "archive": "trx64-pipeline-1.0.0.tar.gz",
-  "archive_sha256": "a7e9ced4bf6ea512ce59060a52c88ddf109d011a7adbbf2f81f9bbe9e0cc79d9",
-  "commit": "488af4b1846805d5a0ec0b1dcd20de8b4308e592",
+  "archive_sha256": "9597dc38f567401980fdb0d73096ff07d8f09ac4a403967f4ed292d961663b0d",
+  "commit": "9141e470e16860c3c95190e8b67a6d53f9b8ca68",
   "components": [
     {
       "files": [
@@ -148,7 +148,7 @@
         {
           "mode": "100755",
           "path": "blocks/repo/pipeline/ci/lint.sh",
-          "sha256": "690a73a7bc91ee2029ee6ba53b60d2e14b94952ae9d626e89b4c35c26650d6d9"
+          "sha256": "93b01f497102cb00f6c025432da27c124d47c7520619bb70d1c65a2d8a833089"
         },
         {
           "mode": "100755",
@@ -159,6 +159,41 @@
           "mode": "100755",
           "path": "blocks/repo/pipeline/ci/ue2emu.sh",
           "sha256": "fe8ea606ed449367b71ed39e82abbb477ad683ccd2f8aa2b25c834de37b2f9a5"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/both-parts.md",
+          "sha256": "aa6b419ba6ea94c8958de242a9805be90744400f18002917023769e114069be4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/build-local.md",
+          "sha256": "13a3b84c8e5f9fe19a22a3b02f24e12f80f9128713ba7b1deb6a104070f0e71c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/pipeline.md",
+          "sha256": "3e8cdc86d873a769346c74cecf422d7b5571d85911da2115157e0cdbb31aa299"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/registry.md",
+          "sha256": "a8ae7026b64eed147d01c55f257af5a64db511a4ca1810660a371342b1444b4f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/releases.md",
+          "sha256": "f706ab432ddcc5e79b796180f4ed8d77a5e1b6333f60f69c8ef9ad6f07309f04"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/runner-ephemeral.md",
+          "sha256": "9d38479a1e0a7fd459857bbd3fee8fce224e746e3fe9c59652a8da56d577579e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/runner-local.md",
+          "sha256": "ec4faaafe9baf4c62f07c190a119760c0b6e904c30a9bffdfbfd2040ece619a6"
         },
         {
           "mode": "100755",
@@ -193,7 +228,7 @@
         {
           "mode": "100644",
           "path": "blocks/repo/pipeline/tests/tools/test_parts.py",
-          "sha256": "6f82e58cdd9a079786af7b4062d484a3eaa07b27b8b46d1a61a52aceaf651e37"
+          "sha256": "68f5592074e5be0a266073b1ebfd57476b7af64e815b55d24f197453b3fd85b6"
         },
         {
           "mode": "100644",
@@ -229,7 +264,7 @@
       "requires": [
         "repo/tools@1.0"
       ],
-      "summary": "The release pipeline of a core repository for both FPGA parts: workflows, dispatcher, keys, bitstream entries, rented servers, lint and its tests"
+      "summary": "The release pipeline of a core repository for both FPGA parts: workflows, dispatcher, keys, bitstream entries, rented servers, lint, its tests and the pages about them (docs/upstream/)"
     }
   ],
   "release": "pipeline-1.0.0",

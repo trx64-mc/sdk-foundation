@@ -1,7 +1,7 @@
 {
   "archive": "trx64-stage-1.0.0.tar.gz",
-  "archive_sha256": "322f9fa52a3158d50d0f9c6c13653738c8e035ce9de092aabad818c487027733",
-  "commit": "488af4b1846805d5a0ec0b1dcd20de8b4308e592",
+  "archive_sha256": "b7770549378268574dacab48f11d9f7f17038dfe358aad1e59649ee4a5a3eb99",
+  "commit": "9141e470e16860c3c95190e8b67a6d53f9b8ca68",
   "components": [
     {
       "files": [
@@ -13,7 +13,7 @@
         {
           "mode": "100644",
           "path": "blocks/repo/stage/tools/build_core.tcl",
-          "sha256": "c75d851026f23c1a9e18d4beef449ec965c30988c04f2d053929f1ffc4cca69e"
+          "sha256": "b53b8f141195e9f0ff403defa9394261d2a7386155c2495e277415ef78f2c819"
         },
         {
           "mode": "100644",
@@ -32,6 +32,7 @@
       "licence_files": [],
       "needs": [],
       "notes": [
+        "repo/stage 1.0 against what core repositories had: build_core.tcl reads host/sd_pins.xdc when the stage has it (the block sd-fast) and takes .vhdl files as VHDL. You need it for those two only",
         "repo/stage is in the bitstream key: `python3 ci/keys.py --all` now prints other entries when code of it changed, and Vivado builds those cores again"
       ],
       "optional": [
