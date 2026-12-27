@@ -399,7 +399,7 @@ int main()
         CHECK_EQ(n1.cycle_label, 1);                                                  // one row of that label: the core's
         CHECK_EQ(n1.cycle_fixed, 0);
         CHECK_EQ(n1.off_fixed, 1);
-        CHECK_EQ(n1.restart, 1);
+        CHECK_EQ(n1.restart, 0);                 // T366: it stands in F1
         CHECK_EQ(n1.hk_cycle, 0);                                                     // no base hotkey row for it
         CHECK_EQ(n1.hk_off, 1);
         // a key stored for it (a .cfg from before) is not a key: only Power off's counts
@@ -465,7 +465,7 @@ int main()
             }
             CHECK_EQ(fixed[EK_POWER_CYCLE], 1);
             CHECK_EQ(fixed[EK_POWER_OFF], 1);
-            CHECK_EQ(fixed[EK_RESTART_CORE], 1);
+            CHECK_EQ(fixed[EK_RESTART_CORE], 0);      // T366: it stands in F1
             CHECK_EQ(build_info, 0);
             CHECK_EQ(roms_info, 1);
             Counts nc = count(cmerged, mc);

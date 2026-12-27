@@ -132,7 +132,7 @@ static UicReply grant()                                       // a browser asks,
 }
 
 static UicReply g_got;
-static void grant_meanwhile() { g_fs->in_load = 0; g_fs->files.erase(FILE_); g_got = grant(); }   // the UI task's grant while a read is under way
+static void grant_meanwhile() { g_fs->in_load = 0; g_fs->files.erase(lower(FILE_)); g_got = grant(); }   // the UI task's grant while a read is under way
 
 int main()
 {
@@ -181,7 +181,7 @@ int main()
     read_look();
     CHECK(ok(B));
     // S4: the file is gone: two reads in a row
-    fs.files.erase(FILE_);
+    fs.files.erase(lower(FILE_));
     read_look();
     CHECK(ok(B));
     read_look();
@@ -198,7 +198,7 @@ int main()
     read_look(); look(); look();
     CHECK(ok(A));
     // S5: a grant after a long time without a file, then one failed read: the new token stays, and a second grant leaves the file alone
-    fs.files.erase(FILE_);
+    fs.files.erase(lower(FILE_));
     for (int i = 0; i < 5; i++) read_look();
     CHECK(!ok(A));
     g_got = grant();
@@ -210,7 +210,7 @@ int main()
     CHECK_STR(grant().token, g_got.token);
     CHECK_STR(fs.text(FILE_).c_str(), file.c_str());
     // S4: a deleted file ends the token also while someone asks for a grant in every look: the grant is public, and it is refused until the token has ended
-    fs.files.erase(FILE_);
+    fs.files.erase(lower(FILE_));
     const std::string old = g_got.token;
     int asked = 0;
     g_asker++;
@@ -227,13 +227,13 @@ int main()
     CHECK_EQ(ask("abcdefgh2").r, UR_BUSY);                                          // the same device waits now
     // S5: a read that is under way, or done and not looked at yet, when the grant comes: its result is dropped, whatever it found
     for (int i = 0; i < 4; i++) {
-        fs.files.erase(FILE_);
+        fs.files.erase(lower(FILE_));
         read_look(); read_look();
         CHECK(!ok(g_got.token));
         if (i & 1) fs.put_text(FILE_, B);
         if (i & 2) {
             step();
-            fs.files.erase(FILE_);
+            fs.files.erase(lower(FILE_));
             g_got = grant();
         } else {
             fs.in_load = grant_meanwhile;
@@ -269,7 +269,7 @@ int main()
     // S8: the question
     g_tasks = false;
     uiapp_reset_for_test();
-    fs.files.erase(FILE_);
+    fs.files.erase(lower(FILE_));
     fs.put_text(OLD_, B);                                                          // what a core before SDK 0.9.0 left
     uiapp_init(&c, &env, &PLAT);
     look(); look();
@@ -295,7 +295,7 @@ int main()
     g_io.t += UIC_GRANT_MS;
     CHECK_EQ(uiapp_grant_pass(text, sizeof(text), &close), GRANT_OVER);            // nobody answered
     CHECK(!close);                                                                 // the menu was open before the question
-    CHECK(!uiapp_grant_up() && ask("abcdefgh3").r == UR_REFUSED && !fs.files.count(FILE_));
+    CHECK(!uiapp_grant_up() && ask("abcdefgh3").r == UR_REFUSED && !fs.has(FILE_));
     // S9: settings in the flash
     setloc_set_pointer(SETM_FLASH, false, 0);
     uiapp_reset_for_test();
@@ -306,7 +306,7 @@ int main()
     CHECK_EQ(g_got.r, UR_TAKEN);
     CHECK(handover_leave_token() && !strcmp(handover_leave_token(), g_got.token));
     for (int i = 0; i < 4; i++) look();
-    CHECK(ok(g_got.token) && !fs.files.count("/Flash/trx/ui.token"));
+    CHECK(ok(g_got.token) && !fs.has("/Flash/trx/ui.token"));
     fs.put_text("/Flash/trx/ui.token", A);                                         // the board's own file counts, always
     look();
     CHECK(ok(A) && !ok(g_got.token));
