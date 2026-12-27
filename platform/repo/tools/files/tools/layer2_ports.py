@@ -23,14 +23,18 @@ import trx64cfg  # noqa: E402
 PORTS = (("contract", "layer2_ports.txt"), ("blocks", "host-platform", "large-core-host", "contract", "layer2_ports.txt"))
 
 
-def contract():
-    """The host's port list: contract/layer2_ports.txt, or the one of the imported block (a project made with trx64mc-cli init)."""
-    res = {}
+def ports_file():
     places = [os.path.join(ROOT, *p) for p in PORTS]
     path = next((p for p in places if os.path.isfile(p)), None)
     if not path:
         raise SystemExit("no port list: " + " or ".join(os.path.relpath(p, ROOT) for p in places))
-    for line in open(path).read().splitlines():
+    return path
+
+
+def contract():
+    """The host's port list: contract/layer2_ports.txt, or the one of the imported block (a project made with trx64mc-cli init)."""
+    res = {}
+    for line in open(ports_file()).read().splitlines():
         if line.startswith("#") or not line.strip():
             continue
         f = line.split()
@@ -97,7 +101,7 @@ def check(cid):
     for b in bad:
         print("layer2_%s: %s" % (cid, b))
     if not bad:
-        print("layer2_%s: the %d ports of the contract (version %s)%s" % (cid, len(want), open(os.path.join(ROOT, "contract", "VERSION")).read().strip(),
+        print("layer2_%s: the %d ports of the contract (version %s)%s" % (cid, len(want), open(os.path.join(os.path.dirname(ports_file()), "VERSION")).read().strip(),
                                                                        ", plus %s" % ", ".join(sorted(extra)) if extra else ""))
     return 1 if bad else 0
 

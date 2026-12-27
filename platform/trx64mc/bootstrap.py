@@ -430,10 +430,8 @@ class Plan:
             if problem:
                 raise InputError("%s.sdk.pin does not pass sdk.restore's checks: %s" % (a.sdk, problem), field="sdk")
             self._add({"sdk.pin": (pin, "100644")})
-        cfg = ("# Repository settings (the sections and defaults: tools/trx64cfg.py; a missing key takes its default).\n" +
-               tomlio.dumps({"fork": {"name": a.name, "cores": [a.id]}, "vivado": {"host": "none", "image": "vivado-env:2024.1"},
-                             "registry": {"publish": False}}))
-        self._add({"trx64.toml": (cfg.encode(), "100644")})
+        with open(os.path.join(PROJECT_DIR, "trx64.toml"), "rb") as f:
+            self._add({"trx64.toml": (render(f.read(), self.toks), "100644")})
         if self.wiring:
             self._add({"cores/%s/%s" % (a.id, WIRING): (
                 ("# What init could not wire (T342.01 S2). doctor lists each entry as unresolved; delete an entry when it is done.\n" +

@@ -1,0 +1,35 @@
+# The settings of this repository; no script and no workflow holds a value of its own. A key left out takes the default of tools/trx64cfg.py:
+# `python3 tools/trx64cfg.py json` shows the whole configuration, `check` checks it. No update changes this file.
+
+[fork]
+name = "@CORE_NAME@"
+# the cores the pipeline builds, each cores/<id>/core.toml
+cores = ["@CORE_ID@"]
+
+[releases]
+# empty = this repository's own GitHub releases; "owner/name" = another one of yours (the secret BUILDS_TOKEN must reach it)
+repository = ""
+tag_prefix = ""
+keep_prereleases = 10
+# branches whose pushes publish a pre-release; a tag v<x.y.z> always makes a release
+publish_refs = ["main"]
+
+[vivado]
+# where the bitstreams of a pipeline run are built: none = on your machine (tools/build_local.sh --publish), local = your own runner
+# (docs/upstream/runner-local.md), ephemeral = a rented server (docs/upstream/runner-ephemeral.md). README.md, "Set up the pipeline"
+host = "none"
+runner_label = "trx64-vivado"
+image = "vivado-env:2024.1"
+# numeric GitHub user ids whose own pushes start Vivado without the approval of the environment `vivado`
+approvers = []
+
+[sdk]
+# empty = the release sdk.pin names
+release = ""
+
+[registry]
+# `trx64mc-cli setup-publish` sets publish and maintainer
+publish = false
+repository = "trx64-mc/registry"
+maintainer = ""
+state = "experimental"
