@@ -16,7 +16,7 @@ takes a newer version; it builds without this repository.
 You need Python 3.11 or newer, git, a C++ compiler for the app tests and, for the build, Linux on x86-64 with docker and your own `vivado-env:2024.1` image.
 
 ```
-pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.2.1/trx64mc_cli-0.2.1-py3-none-any.whl
+pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.3.0/trx64mc_cli-0.3.0-py3-none-any.whl
 
 mkdir store                                                                                   # your folder of downloaded releases
 gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
@@ -24,12 +24,12 @@ gh release download sdk-0.8.3 -R trx64-mc/sdk-foundation -D store -p '*.sdk.pin'
 
 trx64mc-cli init --store store mycore                                                         # asks, shows the plan, then writes mycore/
 cd mycore
-trx64mc-cli restore                                                                           # the pinned SDK into .sdk/ (downloads it once)
-bash tools/lint.sh && bash tools/test.sh
-bash tools/build.sh                                                                           # Vivado, the app, the .cor
+git add -A && git commit -m "Initial project"
+trx64mc-cli lint && trx64mc-cli test                                                          # fetches the pinned SDK once
+trx64mc-cli build                                                                             # Vivado, the app, the .cor, for both boards
 ```
 
-Only the downloads and `restore` need the network. `trx64mc-cli doctor` says what is missing on your machine.
+The new project has the build scripts and the release pipeline below, for both boards; its README says how to set up releases from GitHub, on your own runner or on a rented server. Only the downloads need the network. `trx64mc-cli doctor` says what is missing on your machine.
 
 | Command | What it does |
 |---|---|
@@ -39,12 +39,16 @@ Only the downloads and `restore` need the network. `trx64mc-cli doctor` says wha
 | `outdated`, `diff`, `update` | newer blocks and SDKs: look, then merge them into your files. Nothing is updated without you, and your own changes stay |
 | `adopt` | take the build scripts and the release pipeline of an existing core repository under source history, so that `update` can renew them |
 | `adopt --core ID` | turn a core of an older core-example repository (`blocks.pin`, `blocks.lock`) into one that holds its files |
-| `lint`, `test`, `build`, `package` | run the project's own scripts in `tools/` |
+| `lint`, `test`, `build`, `package` | run the project's own scripts in `tools/` and `ci/` |
 | `setup vivado` | show how to set up Vivado locally, on your own runner or on a rented server |
 | `register`, `setup-publish`, `publish`, `advisories` | the [registry](https://github.com/trx64-mc/registry): register your account, set up a repository to publish by tag, submit a release by hand, read the advisories |
 
-`trx64mc-cli <command> --help` explains each one. The scripts and the workflow that `init` writes into your project are yours from then on; newer
-versions are in `platform/trx64mc/templates/` here, and `outdated` says when there is one.
+`trx64mc-cli <command> --help` explains each one. What changed from version to version: [platform/CHANGELOG.md](platform/CHANGELOG.md).
+
+## Take your repository to both boards
+
+For the owner of an existing core repository: two commands and one line. What to do, what a run costs and what happens when you do nothing is on one page: **[both-parts.md](platform/repo/pipeline/files/docs/upstream/both-parts.md)**.
+The update brings that page into your repository too (`docs/upstream/both-parts.md`).
 
 ## Build scripts and release pipeline, for both FPGA parts
 
@@ -53,7 +57,7 @@ A core repository of the core-example pattern takes its scripts and its pipeline
 | Component | What it holds | An update |
 |---|---|---|
 | `repo/tools` | `tools/` and `vivado/`: local build, the XC7A100T's build, app and `.cor`, SDK pin, configuration | together with `repo/pipeline` |
-| `repo/pipeline` | `.github/workflows/`, `ci/` (dispatcher, keys, bitstream entries, rented servers, lint), `runners/`, the tests of both | together with `repo/tools` |
+| `repo/pipeline` | `.github/workflows/`, `ci/` (dispatcher, keys, bitstream entries, rented servers, lint), `runners/`, the tests of both, their pages in `docs/upstream/` | together with `repo/tools` |
 | `repo/stage` | `tools/build_core.sh`, `build_core.tcl`, `stage_core.py`, `vivado_lib.tcl` | is in the bitstream key: a change of code in it builds the core again. So it is never part of another update |
 
 In a clean checkout:
@@ -78,8 +82,8 @@ Then every run builds both bitstreams and a release holds `<id>.cor` and `<id>_1
 line, so the 50T bitstream is not built again. `python3 tools/build_part.py <id>_100t --stage-only` shows without Vivado whether the 100T's build finds its two lines
 (`set part xc7a50tfgg484-1`, `set fpga_type 2`) in your Tcl files. Whether the core meets its timing on the 100T only Vivado says.
 
-What `adopt` does not take: a core that still builds from `blocks.pin` (first `adopt --core ID`), a core without `cores/<id>/stage.toml`, your `trx64.toml`, your documents, and the files of a
-project that `init` made (`init` has its own small set of scripts).
+What `adopt` does not take: a core that still builds from `blocks.pin` (first `adopt --core ID`), a core without `cores/<id>/stage.toml`, your `trx64.toml` and your own documents, and a
+project that `init` of 0.2 or older made (its small set of scripts goes first). `adopt` prints the command that comes first in each of these cases.
 
 An update deletes a file we dropped, when you never changed it: `tools/register.py` and its workflow and test go, `trx64mc-cli setup-publish` does that job.
 

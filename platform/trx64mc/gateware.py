@@ -122,6 +122,12 @@ def _where(path):
 
 
 def _catalog(args):
+    cid = getattr(args, "id", "")
+    if cid.startswith("repo/") and args.index == kitindex.NAME and not Path(args.index).exists():     # the CLI carries these releases itself
+        found = updates.Releases().newest_components().get(cid)
+        if not found:
+            raise InputError("unknown component " + cid, field="id")
+        args.index = found[0].release
     index = _index(args.index)
     r = report.Report(args.command)
     if args.command == "list":

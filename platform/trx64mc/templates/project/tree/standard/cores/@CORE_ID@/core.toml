@@ -1,10 +1,11 @@
 # The @CORE_NAME@ core: a test picture on HDMI and the A/V port, its own app, network and USB/SD through the base, no drive.
-# One flat table: the large-core build (tools/build.sh reads features, defs, rtl, vhdl2008, include_dirs, data_files), the pack
+# One flat table: the large-core build (tools/build_core.sh, tools/build_part.py read features, defs, rtl, vhdl2008, include_dirs, data_files), the pack
 # (tools/pack_core.sh reads name, version, short, icon, install_dir, install_stage).
 id           = "@CORE_ID@"
 name         = "@CORE_NAME@"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "@FOUR_CC@"
 version      = "0.1.0"
+parts        = ["t50", "t100"]          # the FPGA parts it is built for: XC7A50T and XC7A100T; without the line the XC7A50T alone
 experimental = true
 # the files the gateware reads besides this core's own: the rows of stage.toml (stage path = file of this repository; the build stages each
 # into build/@CORE_ID@/stage/). Only the files stage.toml and this table name are built.

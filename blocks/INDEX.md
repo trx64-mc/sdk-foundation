@@ -35,7 +35,7 @@ Some blocks give the same entity or interface so that a core takes one of them a
 and `sd-fast` (streaming engine, the second choice for a core that reads large files from the card and has room and timing) both provide `sd-card:spi-port` as the entity `sd_port`, which `ultimate_sys.vhd` instantiates.
 A block lists the capability in `provides`, the block that needs it lists it in `needs`; `trx64mc-cli add` resolves it: the block you ask for (or already hold) wins, else the block that says
 `default_for`, else it stops and asks you to bind (`--bind sd-card:spi-port=host-platform/sd-slow`). To change the choice later `add` the other, bind the needs it lists, `remove` the first and read the files
-the new one lists (the VHDL list `gideon_vhdl.tcl` finds the files by name; the constraint file `sd_pins.xdc` exists for sd-fast only and `tools/large_core.tcl` reads it if it is there).
+the new one lists (the VHDL list `gideon_vhdl.tcl` finds the files by name; the constraint file `sd_pins.xdc` exists for sd-fast only and `tools/build_core.tcl` reads it if it is there).
 
 ## Not in the blocks
 

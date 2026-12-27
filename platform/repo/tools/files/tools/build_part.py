@@ -6,9 +6,11 @@
 
 tools/build_core.sh, tools/build_core.tcl and tools/stage_core.py build the XC7A50T and are in its bitstream key (ci/keys.py). They stay as they are, so no
 50T key moves; this script is in the 100T key only. It stages the same files (stage_core.inputs) into build/<id>_100t/stage and replaces, in the staged
-Tcl files, each line exactly once or it stops (the way of MultiCore's tools/mono_part.py):
+Tcl files, these lines (the way of MultiCore's tools/mono_part.py):
     set part xc7a50tfgg484-1   ->   set part xc7a100tfgg484-1
     set fpga_type 2            ->   set fpga_type 3        (capability bits 29:28: the boot ROM and the host take the flash addresses from them)
+The first may be in several staged Tcl files, once in each (a script that synthesises a block on its own names the part too); the second is in one. A line that is in no
+file, or twice in one, stops the script.
 Another full 50T part name in a staged .tcl, .xdc, .prj or .xci file (a MIG project, say) stops it too: that file needs a 100T version of its own.
 Vivado then runs as in tools/build_core.sh. Output in build/<id>_100t/out: <id>_100t.bit, the reports, vivado.log, wns.txt. Exit 1: no bitstream, no
 WNS or a negative one, a bitstream that is not the XC7A100T's, or a constraint on a site this part does not have (Vivado only warns and places it anywhere).
@@ -28,8 +30,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import stage_core  # noqa: E402
 import trx64cfg  # noqa: E402
 
-LINES = ((r"^set part xc7a50tfgg484-1[ \t]*$", "set part %s" % trx64cfg.PARTS["t100"]["part"], "set part xc7a50tfgg484-1"),
-         (r"^set fpga_type 2[ \t]*$", "set fpga_type %d" % trx64cfg.PARTS["t100"]["type"], "set fpga_type 2"))
+# (the line, its replacement, its name in a message, may several files have it)
+LINES = ((r"^set part xc7a50tfgg484-1[ \t]*$", "set part %s" % trx64cfg.PARTS["t100"]["part"], "set part xc7a50tfgg484-1", True),
+         (r"^set fpga_type 2[ \t]*$", "set fpga_type %d" % trx64cfg.PARTS["t100"]["type"], "set fpga_type 2", False))
 FIXED = re.compile(r"xc7a50t[a-z]*484")
 # Vivado's words for a LOC or a pblock range on a site the part does not have
 NO_SITE = re.compile(r"^(?:CRITICAL WARNING|ERROR): .*(?:not a valid site|invalid site|site .*(?:does not exist|not found)|cannot set LOC)", re.I | re.M)
@@ -46,12 +49,13 @@ def code(text, comment):
 
 
 def exchange(files):
-    """{path: text} of the staged .tcl files -> the changed ones; stops when a line is not there exactly once over all of them."""
+    """{path: text} of the staged .tcl files -> the changed ones; stops when a line is missing or not clear (LINES)."""
     out = dict(files)
-    for pat, new, what in LINES:
+    for pat, new, what, many in LINES:
         n = {p: len(re.findall(pat, t, re.M)) for p, t in out.items()}
-        if sum(n.values()) != 1:
-            die("the line `%s` is in the build's Tcl files %d times, not once (%s)" % (what, sum(n.values()), ", ".join(str(p) for p in n if n[p]) or "nowhere"))
+        if not any(n.values()) or max(n.values()) > 1 or (sum(n.values()) > 1 and not many):
+            die("the line `%s` must be in the build's Tcl files once%s; it is in: %s" % (
+                what, " per file" if many else "", ", ".join("%s (%d)" % (p, n[p]) for p in n if n[p]) or "none"))
         for p in n:
             if n[p]:
                 out[p] = re.sub(pat, new, out[p], flags=re.M)

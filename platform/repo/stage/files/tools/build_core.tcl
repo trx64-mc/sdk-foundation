@@ -83,7 +83,7 @@ if {[info exists ::env(TRX_RTL)]} { foreach f $::env(TRX_RTL) { lappend rtl $cdi
 set v2008 {}
 if {[info exists ::env(TRX_VHDL2008)] && [string tolower $::env(TRX_VHDL2008)] eq "true"} { set v2008 -vhdl2008 }
 foreach f $rtl {
-  if {[string match *.vhd $f]} { read_vhdl {*}$v2008 -library work $f } elseif {[string match *.sv $f]} { read_verilog -sv $f } else { read_verilog $f }
+  if {[string match *.vhd $f] || [string match *.vhdl $f]} { read_vhdl {*}$v2008 -library work $f } elseif {[string match *.sv $f]} { read_verilog -sv $f } else { read_verilog $f }
 }
 read_verilog $bdir/layer2_mono.v
 
@@ -94,6 +94,8 @@ read_xdc ddr2_pins.xdc
 read_xdc pins.xdc
 read_xdc gtp_pins.xdc
 read_xdc usb_pins.xdc
+# the block sd-fast brings the timing of the SD card pins; sd-slow has no such file and needs none
+if {[file exists sd_pins.xdc]} { read_xdc sd_pins.xdc }
 foreach x [lsort [glob -nocomplain $cdir/*.xdc]] { read_xdc $x }
 
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $inc {*}$synth_defs

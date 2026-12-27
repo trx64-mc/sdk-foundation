@@ -12,8 +12,8 @@ layout of T342.04): <kit>.kit-index.json beside its archive, <sdk>.sdk.pin.
 
 init resolves the components with gateware.resolve (root scope: blocks/<group>/<name>/...), stages the whole project in a temporary folder
 beside DIR (the skeleton of templates/project/tree, the components through updates.apply_import with their source
-history, the scripts and the CI workflow of the installed CLI (copied once), sdk.pin, trx64.toml, cores/<id>/stage.toml, the resolved answers), then moves it into place. git = true runs `git init` only: no
-commit, no remote, no push. The skeleton, the scripts and the workflow are the developer's from then on; no update touches them.
+history, the build scripts and the release pipeline the installed CLI carries (repo/stage, repo/tools, repo/pipeline, under source history too), sdk.pin, trx64.toml, cores/<id>/stage.toml, the resolved answers), then moves it into place. git = true runs `git init` only: no
+commit, no remote, no push. Everything is the developer's from then on; `trx64mc-cli update` merges newer scripts, blocks and SDKs when asked.
 
 cores/<id>/stage.toml (coordination §6): `[files]` maps each legacy stage path to the file of the project the large-core build stages
 there. A kit file's stage path comes from the Standard map (templates/project/standard.toml [stage], made from core-example's
@@ -22,10 +22,9 @@ init lists it as wiring to do (cores/<id>/wiring.toml), and doctor lists that fi
 are built: the rest of an imported component (its variants, its other files) is there for reference until a row maps it.
 
 The build flow is tools/build_local.sh (T342.05, coordination §6): it stages the project from cores/<id>/stage.toml with tools/stage_core.py
-(`bash tools/build.sh --stage-only` previews the stage without Vivado), else runs tools/build_core.sh or cores/<id>/build.tcl. The Standard
-starter has it; init then offers `bash tools/build.sh` as a next step. A project with none of them (a Custom core without a stage map) gets
-no next step and doctor reports FAILED. `bash tools/test.sh` runs the starter's C++ app test against the restored SDK (after
-`trx64mc-cli restore`); `--require-sdk` fails without the SDK. doctor checks the pinned
+(`bash tools/build_core.sh <id> --stage-only` previews the stage without Vivado), for each FPGA part core.toml `parts` names. The Standard
+starter has it; init then offers `trx64mc-cli build` as a next step. A project without it (a Custom core without a stage map) gets
+no next step and doctor reports FAILED. `trx64mc-cli test` runs the project's checks and the app's tests against the pinned SDK. doctor checks the pinned
 SDK's service requirements with 04's updates.pinned_requirements (03's sdk.requirements and sdk.check, coordination §3), the check
 `outdated` reports too; without a store it says so (NOTICE). init checks the sdk.pin it copies with updates.pin_problem (03's offline
 restore checks), and each index it reads must name the release it was asked for.
@@ -40,9 +39,9 @@ import tempfile
 from . import VERSION
 from . import answers as answers_mod
 from . import command, gateware, kitindex, paths, plans, sources, tomlio, updates
-from .delivery import TEMPLATES
+from .delivery import REPO
 from .report import FAILED, NOTICE, OK, InputError, Report, say
-from .store import LocalStore
+from .store import LocalStore, Stores
 
 PACKAGE, OWNER = "01", "Claude"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +53,6 @@ WIRING = "wiring.toml"
 STANDARD_ID_MAX = 15            # the SDK's limit for the app's name (descrec.py: [a-z0-9_]{1,15}; cor_pack.py), which the standard app takes from the id
 # the build image tools/pack_core.sh links the app in when there is no riscv32-unknown-elf-g++ (its BUILD_IMAGE default)
 PACK_IMAGE = re.compile(r"BUILD_IMAGE:-([^}\s\"']+)\}")
-TEMPLATE_TOKENS = ("@CORE_ID@", "@CORE_NAME@", "@TARGET@")     # coordination §3: the tokens of the shared template groups
 
 
 def register(sub):
@@ -277,7 +275,6 @@ def ask(base, store, target_of=None):
     sdks = releases_of(store, "sdk")
     out["sdk"] = _prompt("App SDK release (%s; empty: no TRX64 SDK)" % (", ".join(sdks) or "none in the store"),
                          d.get("sdk") or (sdks[0] if sdks and out["app"] == "standard" else ""))
-    out["ci"] = _prompt("CI workflow: none or github (a workflow file only; no repository is created)", d.get("ci", "none"), _one(answers_mod.CIS))
     out["git"] = _prompt("git init the new folder (no commit, no remote)? yes/no", "yes" if d.get("git", True) else "no",
                          _one(("yes", "no"))) == "yes"
     for k in ("hdl", "app_source"):
@@ -302,7 +299,7 @@ class Plan:
         self.toks = tokens(a)
         check_answers(a)
         self._kit(interactive)
-        self._templates()
+        self._repository()
         self._skeleton()
         self._generated()
         self._collisions()
@@ -388,11 +385,11 @@ class Plan:
         if smap:
             self._add({"cores/%s/%s" % (a.id, STAGE): (tomlio.dumps({"schema": 1, "files": dict(sorted(smap.items()))}).encode(), "100644")})
 
-    def _templates(self):
-        toks = {k: self.toks[k] for k in TEMPLATE_TOKENS}
-        for g in ["tools"] + (["ci"] if self.a.ci == "github" else []):
-            self._add({TEMPLATES[g] + rel: v for rel, v in
-                       tree_files(os.path.join(TEMPLATE_DIR, g), toks, lambda p: "100755" if p.endswith(".sh") else None).items()})
+    def _repository(self):
+        """The build scripts and the release pipeline, at the newest release the CLI carries."""
+        carried = updates.Releases().newest_components()
+        for cid in REPO:
+            self.imports.components += gateware.resolve(carried[cid][0], [cid]).components
 
     def _skeleton(self):
         a, t = self.a, self.toks
@@ -433,7 +430,7 @@ class Plan:
             if problem:
                 raise InputError("%s.sdk.pin does not pass sdk.restore's checks: %s" % (a.sdk, problem), field="sdk")
             self._add({"sdk.pin": (pin, "100644")})
-        cfg = ("# Repository settings (the sections core-example's tools/trx64cfg.py knows; a missing key takes its default).\n" +
+        cfg = ("# Repository settings (the sections and defaults: tools/trx64cfg.py; a missing key takes its default).\n" +
                tomlio.dumps({"fork": {"name": a.name, "cores": [a.id]}, "vivado": {"host": "none", "image": "vivado-env:2024.1"},
                              "registry": {"publish": False}}))
         self._add({"trx64.toml": (cfg.encode(), "100644")})
@@ -504,21 +501,21 @@ def _exists(root, rel):
 
 
 def build_flow(root, cid):
-    """(the flow `bash tools/build.sh` runs for the core, None) or (None, why it has none). tools/build_local.sh (05's template) prefers
+    """(the flow `trx64mc-cli build` runs for the core, None) or (None, why it has none). tools/build_local.sh (05's template) prefers
     the stage map: cores/<id>/stage.toml with tools/stage_core.py stages the build (coordination §6); else tools/build_core.sh, else
     cores/<id>/build.tcl."""
     if _exists(root, "tools/build_local.sh"):
         if _exists(root, "cores/%s/%s" % (cid, STAGE)):           # the map wins: build_local.sh takes no other flow beside it
             if _exists(root, "tools/stage_core.py"):
                 return "tools/build_local.sh (stages from cores/%s/%s)" % (cid, STAGE), None
-            return None, ("no build flow for %s: cores/%s/%s is there, but tools/stage_core.py, which stages it, is missing: copy the build "
-                          "scripts from platform/trx64mc/templates/tools/tools/ of the public foundation repository" % (cid, cid, STAGE))
+            return None, ("no build flow for %s: cores/%s/%s is there, but tools/stage_core.py, which stages it, is missing: trx64mc-cli add "
+                          "repo/stage" % (cid, cid, STAGE))
         if _exists(root, "tools/build_core.sh"):
             return "tools/build_core.sh", None
         if _exists(root, "cores/%s/build.tcl" % cid):
             return "cores/%s/build.tcl" % cid, None
     return None, ("no build flow for %s: there is no cores/%s/%s with tools/stage_core.py, and no tools/build_core.sh or "
-                  "cores/%s/build.tcl, so `bash tools/build.sh` stops before Vivado" % (cid, cid, STAGE, cid))
+                  "cores/%s/build.tcl, so the build stops before Vivado" % (cid, cid, STAGE, cid))
 
 
 def _show(plan, target):
@@ -557,7 +554,7 @@ def _init(args):
     if base and base.cli and base.cli != VERSION:
         r.check("answers", NOTICE, "the answers were written by trx64mc-cli %s, this is %s: the project can differ from the one they made"
                 % (base.cli, VERSION), field="cli")
-    a.cli = VERSION
+    a.cli, a.ci = VERSION, "github"            # `ci` of schema 1: the workflows come with repo/pipeline now; GitHub runs them once the project is pushed there
     plan = Plan(a, store, interactive)
     r.data = {"root": target, "answers": answers_mod.to_dict(a), "files": plan.all_paths(), "wiring": list(plan.wiring),
               "components": [{"id": c.id, "release": c.release, "requested": c.requested, "files": len(c.files)}
@@ -571,7 +568,7 @@ def _init(args):
         stage = tempfile.mkdtemp(prefix=".trx64mc-init-", dir=os.path.dirname(target))
         _write(stage, plan.files)
         if plan.imports.components:
-            res = updates.apply_import(stage, plan.imports, LocalStore(store))
+            res = updates.apply_import(stage, plan.imports, Stores([LocalStore(d) for d in (store, updates.BUNDLE) if d]))
             if res.status == FAILED:
                 r.checks += [c for c in res.checks if c["status"] == FAILED]
                 r.step("nothing was created")
@@ -624,14 +621,13 @@ def _init(args):
     r.step("cd %s" % target)
     if a.git:
         r.step("git add -A && git commit -m \"Initial project\"   (managed updates need this first commit; building does not)")
-    if a.sdk:
-        r.step("trx64mc-cli restore")
     if plan.wiring:
         r.step("wire what cores/%s/%s lists, then delete its entries" % (a.id, WIRING))
-    r.step("bash tools/lint.sh && bash tools/test.sh")
+    r.step("trx64mc-cli lint && trx64mc-cli test   (fetches the pinned SDK once)")
     flow, gap = build_flow(target, a.id)
     if flow:
-        r.step("bash tools/build.sh")
+        r.step("trx64mc-cli build")
+        r.step("releases from GitHub: README.md, \"Set up the pipeline\"")
     else:
         r.check("build", NOTICE, gap, path="tools/build_local.sh")
         r.step("no Vivado build yet: add cores/%s/%s (staged by tools/stage_core.py) or your own tools/build_core.sh; "
@@ -740,9 +736,9 @@ def _doctor_paths(r, root, cfg):
         for rel in ("app/sdk.toml", "app/desc.toml"):
             if not _exists(root, core + rel):
                 r.check("app", NOTICE, "%s%s is missing: no .cor without an app" % (core, rel), path=core + rel)
-    for stage in ("build", "lint", "test", "package"):
-        if not _exists(root, "tools/%s.sh" % stage):
-            r.check("path", NOTICE, "tools/%s.sh is missing (trx64mc-cli %s runs it)" % (stage, stage), path="tools/%s.sh" % stage)
+    for stage, script in (("build", "tools/build_local.sh"), ("lint", "ci/lint.sh"), ("test", "ci/lint.sh"), ("package", "tools/pack_core.sh")):
+        if not _exists(root, "tools/%s.sh" % stage) and not _exists(root, script):
+            r.check("path", NOTICE, "neither tools/%s.sh nor %s is there (trx64mc-cli %s runs one of them)" % (stage, script, stage), path=script)
     try:
         with open(os.path.join(root, ".gitignore"), encoding="utf-8") as f:
             ignore = f.read().split()
@@ -766,6 +762,13 @@ def _doctor_pack_image(r, root, cores):
             image = m.group(1) if m else None
         except OSError:
             image = None
+    if not image and _exists(root, "ci/images.env"):             # repo/pipeline's one place for the images
+        try:
+            with open(os.path.join(root, "ci", "images.env"), encoding="utf-8", errors="replace") as f:
+                m = re.search(r"(?m)^BUILD_IMAGE=(\S+)", f.read())
+            image = m.group(1) if m else None
+        except OSError:
+            image = None
     if not image and _exists(root, "tools/pack_core.sh"):       # the project's own script may find its image elsewhere (core-example: ci/images.env)
         r.check("build-image", NOTICE, "no riscv32-unknown-elf-g++, and tools/pack_core.sh names no image doctor can read: check by hand that "
                 "it can link the app", path="tools/pack_core.sh")
@@ -774,6 +777,8 @@ def _doctor_pack_image(r, root, cores):
     elif not shutil.which("docker"):
         r.check("build-image", FAILED, "no riscv32-unknown-elf-g++ and no docker: tools/pack_core.sh cannot link the app (its image is %s)"
                 % image)
+    elif _exists(root, "ci/images.env") and not _docker_has(image):          # docker fetches it at the first link (docker run without --pull=never)
+        r.check("build-image", NOTICE, "%s is not on this machine yet: tools/pack_core.sh fetches it" % image)
     elif _docker_has(image):
         r.check("build-image", OK, "%s is there (tools/pack_core.sh links the app in it)" % image)
     else:
@@ -790,11 +795,11 @@ def _doctor_caches(r, root, store):
         digest, version = pin.get("sdk_tarball_sha256", ""), pin.get("sdk_version", "")
         if not paths.SHA256.match(digest) or not re.match(r"^[0-9]+\.[0-9]+\.[0-9]+$", version):
             r.check("sdk", FAILED, "sdk.pin has no valid sdk_version and sdk_tarball_sha256", path="sdk.pin")
-        elif os.path.isfile(os.path.join(root, ".sdk", digest, "trx64-sdk-" + version, "VERSION")):
+        elif any(os.path.isfile(os.path.join(root, ".sdk", d, "trx64-sdk-" + version, "VERSION")) for d in ("", digest)):
             r.check("sdk", OK, "SDK %s restored in .sdk/" % version)
         else:
             r.check("sdk", NOTICE, "SDK %s is not restored in .sdk/" % version, path=".sdk")
-            r.step("trx64mc-cli restore")
+            r.step("python3 tools/sdk_pin.py --fetch" if _exists(root, "tools/sdk_pin.py") else "trx64mc-cli restore")
     else:
         r.check("sdk", NOTICE, "no sdk.pin: the project uses no TRX64 SDK")
     if store and os.path.isdir(store):

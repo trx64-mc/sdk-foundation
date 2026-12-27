@@ -5,7 +5,7 @@
 #   tree        trx64.toml (tools/trx64cfg.py check) and the tests of the repository's own tools (tests/tools/), no @NAME@ left in the documents, the
 #               workflow rules (ci/check_workflows.py), every FROM names files that exist, the source history (trx64.sources.toml, stage.toml:
 #               tests/tools/test_sources.py), the syntax of every Python and shell file (shellcheck and actionlint too where they are installed)
-#   core:<id>   core.toml, the ports of layer2_<id> against contract/layer2_ports.txt, the stage of tools/build_core.sh, and the app against the
+#   core:<id>   core.toml, the ports of layer2_<id> against the host's port list, the stage of tools/build_core.sh, and the app against the
 #               pinned SDK: the menu record (descrec.py compile) and the TOML A and B (app_build.py build --dry-run), the library with the board's
 #               C++ flags, the app's host tests (cores/<id>/app/tests/test_*.cc; a core with app/tests/units.sh: its units and render build
 #               through the foundation's harness, tools/harness.py), the layer2 bench (cores/<id>/sim/l2/l2.sh) where verilator is installed
@@ -42,7 +42,7 @@ case "$group" in
     python3 -I tests/tools/test_sources.py || bad "tests/tools/test_sources.py"
     step "the documents carry no placeholder"
     for s in README.md BUILD.md CONTRIBUTING.md PROVENANCE.md LICENSING.md; do
-      [ -f "$s" ] || { bad "no $s"; continue; }
+      [ -f "$s" ] || continue                  # a repository made with trx64mc-cli init has README.md and what its owner writes
       ! grep -n -E '@[A-Z][A-Z0-9_]*@' "$s" || bad "$s holds a placeholder"
     done
     step "workflows"

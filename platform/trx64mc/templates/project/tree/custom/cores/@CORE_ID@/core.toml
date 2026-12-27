@@ -3,6 +3,7 @@ id           = "@CORE_ID@"
 name         = "@CORE_NAME@"
 short        = "@FOUR_CC@"
 version      = "0.1.0"
+parts        = ["t50", "t100"]          # the FPGA parts it is built for: XC7A50T and XC7A100T; without the line the XC7A50T alone
 experimental = true
 features     = "jtag"
 defs         = ""

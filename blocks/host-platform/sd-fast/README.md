@@ -51,7 +51,7 @@ From sd-slow to sd-fast, in a project made with `trx64mc-cli`:
 1. `trx64mc-cli add host-platform/sd-fast --bind clock:sys_clk=local --bind pins:SD=local --bind bus:memory-port=local --bind clock:tick_1kHz=local --bind clock:any=local --yes`, then
    `trx64mc-cli remove host-platform/sd-slow --confirm-unreferenced`.
 2. `cores/<id>/stage.toml`: point `host/sd_port.vhd` at `blocks/host-platform/sd-fast/sd_port.vhd` and add rows for `host/sd_stream.vhd`, `host/sd_phy.vhd` and `host/sd_pins.xdc` (same names in `blocks/host-platform/sd-fast/`).
-   `gideon_vhdl.tcl` finds the VHDL files by name and `tools/large_core.tcl` reads `sd_pins.xdc` when it is there; `ultimate_sys.vhd`, the pins and the application stay.
+   `gideon_vhdl.tcl` finds the VHDL files by name and `tools/build_core.tcl` reads `sd_pins.xdc` when it is there; `ultimate_sys.vhd`, the pins and the application stay.
 3. Build and read the SD lines of the timing report (`report_timing -from SD_MISO`, slack must be a number, not `inf`).
 
 If the timing or the area does not work: go back to sd-slow (the same steps the other way round: add sd-slow, remove sd-fast, one stage row, no `sd_pins.xdc`).

@@ -20,3 +20,23 @@ repository = "trx64-mc/amiga"
 commit = "ae5c8f4"
 path = "tools/harness.py"
 why = "the Amiga's repository got its harness.py before the other cores, with two lines fewer in the check of mono/"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/build-local.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/pipeline.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/registry.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/releases.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"

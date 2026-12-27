@@ -399,6 +399,11 @@ def _binary(*blobs):
     return any(b is not None and b"\0" in b[:8000] for b in blobs)
 
 
+def _lf(b):
+    """b with Unix line endings when every line of it ends as on Windows (a checkout with core.autocrlf), else b."""
+    return b.replace(b"\r\n", b"\n") if b is not None and b"\r\n" in b and not _binary(b) and b.count(b"\n") == b.count(b"\r\n") else b
+
+
 def _merge(local, base, incoming):
     """git merge-file -p on temporary copies: (exit code, stdout bytes, stderr text)."""
     with tempfile.TemporaryDirectory(prefix="trx64mc-merge-") as d:
@@ -419,7 +424,7 @@ class Change:
         self.path, self.selection, self.notice = path, selection, notice
         self.base, self.base_mode, self.incoming, self.incoming_mode = base, base_mode, incoming, incoming_mode
         self.local = self.local_mode = None
-        self.untracked = False
+        self.untracked = self.crlf = False
         self.action, self.kind, self.message, self.preview = "keep", "", "", ""
         self.result = self.result_mode = None
 
@@ -528,7 +533,8 @@ def _local(root, path):
     if not os.path.exists(full):
         return None, None, None
     with open(full, "rb") as f:
-        return f.read(), git_mode(full), None
+        data = f.read()
+    return data, git_mode(full), None
 
 
 def _write_file(full, data, mode):
@@ -653,6 +659,9 @@ class Plan:
             c.conflict("link", "%s is a symbolic link: an update never writes through a link" % link)
             return c
         c.local, c.local_mode, problem = _local(self.root, path)
+        for pristine in (base, incoming):           # Windows line endings are no change of the developer's: compared without, written back with them
+            if c.local is not None and pristine is not None and b"\r\n" not in pristine and _lf(c.local) != c.local:
+                c.local, c.crlf = _lf(c.local), True
         if problem:
             c.conflict("occupied", problem)
             return c
@@ -1072,7 +1081,7 @@ def _apply(root, plan, r):
             if c.result is None:
                 os.unlink(full)
             else:
-                _write_file(full, c.result, c.result_mode)
+                _write_file(full, c.result.replace(b"\n", b"\r\n") if c.crlf else c.result, c.result_mode)
             written.append(c.path)
         if plan.pin is not None:
             cur = PIN
@@ -1708,6 +1717,12 @@ def _adopt_repo(args, root, rel):
             return r
     if args.map or args.allow_unmanaged:
         raise InputError("--map and --allow-unmanaged belong to adopt --core ID", field="core")
+    old = delivery.old_set(root)
+    if old:
+        r.check("old-scripts", FAILED, "this project has the scripts trx64mc-cli 0.2 or older copied; they have no history to merge with, today's replace them")
+        for step in delivery.old_set_steps(old):
+            r.step(step)
+        return r
     tracked = _tracked(root)
     locked = _locked_cores(root)
     cfg = os.path.join(root, "trx64.toml")
@@ -1715,14 +1730,19 @@ def _adopt_repo(args, root, rel):
     ids = [c for c in built or _consumers(root) if not os.path.isfile(os.path.join(root, "cores", str(c), STAGE_MAP))]
     if locked:
         r.check("pin-model", FAILED, "cores %s still build from blocks.pin: their gateware goes under source history first" % ", ".join(locked))
-        r.step("trx64mc-cli adopt --core ID   (each of them, one commit each), then `trx64mc-cli adopt` again")
+        for c in locked:
+            r.step("trx64mc-cli adopt --core %s --store FOLDER && git add -A && git commit -m \"%s: gateware under source history\"" % (c, c))
+        r.step("then `trx64mc-cli adopt` again. FOLDER holds a kit release: gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D FOLDER")
     elif ids:
-        r.check("no-stage-map", FAILED, "cores %s have no cores/<id>/%s: the scripts of today build from that list" % (", ".join(ids), STAGE_MAP))
-        r.step("an older repository with a blocks/ folder: docs/upstream/updates.md of core-example says how it moves")
+        r.check("no-stage-map", FAILED, "cores %s have no cores/<id>/%s: today's scripts build from that list" % (", ".join(ids), STAGE_MAP))
+        r.step("cores/<id>/%s, schema = 1 and a table [files], names for each path of the stage the file of this repository: \"host/top.v\" = \"host/top.v\". Write one row per "
+               "file your tools/build_core.sh copies into build/<id>/stage from outside cores/<id>/, commit, then `trx64mc-cli adopt` again" % STAGE_MAP)
+        r.step("a core that only came with the example (cores/example) and that you do not build: take it out of trx64.toml [fork] cores")
     scope = os.path.join(root, sources.NAME)
     s = sources.load(scope) or Sources()
     owners = {f.to: src.id for x in sources.load_all(root).values() for src in x.sources for f in src.files}
     r.data.update(components=[], files=[])
+    crlf, absent = 0, []
     for k in rel.kits:
         comp = k.components[0] if len(k.components) == 1 else None
         if not comp or not comp.extra.get("versions"):
@@ -1739,7 +1759,9 @@ def _adopt_repo(args, root, rel):
         src, same, own = Source(comp.id, k.release, k.repository, k.commit, k.archive_sha256, []), 0, []
         by = {f.path: f for f in comp.files}
         for p in here:
-            local, _, _ = _local(root, p)
+            local = _local(root, p)[0]
+            if _lf(local) != local and all(b"\r\n" not in data[v["from"]] for v in places[p]):
+                local, crlf = _lf(local), crlf + 1
             v, n = recognise(places[p], data, local)
             row = {"component": comp.id, "path": p, "own_lines": n, "version": {x: v[x] for x in ("repository", "commit", "date")} if v else None}
             r.data["files"].append(row)
@@ -1757,7 +1779,15 @@ def _adopt_repo(args, root, rel):
             s.sources.append(src)
             r.data["components"].append({"id": comp.id, "files": len(src.files), "as_delivered": same, "own_changes": own})
             r.check(comp.id, OK, "%d files recognised, %d as delivered, %d with changes of your own" % (len(src.files), same, len(own)))
+        else:
+            absent.append(comp.id)
     new = [c["id"] for c in r.data["components"]]
+    if crlf:
+        r.check("line-endings", NOTICE, "%d files have Windows line endings (git's core.autocrlf, or committed that way): compared without them, and an update writes "
+                "them back. A shell script with them does not run on Linux: a .gitattributes with `*.sh text eol=lf` keeps them out" % crlf)
+    if absent:
+        r.check("absent", NOTICE, "the repository has no file of %s" % ", ".join(absent))
+        r.step(" && ".join("trx64mc-cli add " + c for c in absent) + "   (in a commit of its own)")
     if not new and r.status != FAILED:
         r.check("nothing", NOTICE, "no file of the build scripts or the pipeline left to adopt")
         return r
@@ -1875,11 +1905,7 @@ def _adopt(args):
         if a.others:
             r.step("blocks.pin stays: cores %s still build from it" % ", ".join(a.others))
         if not os.path.isfile(os.path.join(root, "tools", "stage_core.py")):
-            r.step("to build from %s, copy build.sh (put %s in place of @CORE_ID@), build_local.sh, stage_core.py, large_core.tcl, "
-                   "tools_version.py and tools.toml from platform/trx64mc/templates/tools/tools/ of the public foundation repository into "
-                   "tools/: adoption changes no scripts" % (a.stage_path, a.core))
-            r.step("build_local.sh ends with `tools/pack_core.sh ID --bit FILE`: keep yours if it takes that, else copy that one and "
-                   "check_cor.sh too")
+            r.step("the build from %s comes with the scripts: `trx64mc-cli adopt`, then `trx64mc-cli update repo/stage repo/tools repo/pipeline`" % a.stage_path)
         r.step("review with git status and git diff, then commit the adoption as one commit: it is the rollback boundary "
                "(git revert <commit> on a test branch returns to the legacy build)")
     _recovery_steps(r, {"restore": sorted(done), "remove": sorted(created)})

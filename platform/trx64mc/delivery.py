@@ -2,7 +2,6 @@
 """Run developer-owned project commands and preview Vivado setup."""
 from pathlib import Path
 import os
-import re
 import subprocess
 import sys
 
@@ -10,42 +9,34 @@ from . import command, report, tomlio
 from .report import InputError
 
 
-TEMPLATES = {"tools": "", "ci": ".github/workflows/"}
+# the script set of a project made with trx64mc-cli 0.2 or older (init copied it once); today's projects have repo/stage, repo/tools and repo/pipeline
+OLD_SET = ("build.sh", "build_local.sh", "check_cor.sh", "large_core.tcl", "lint.sh", "pack_core.sh", "package.sh", "stage_core.py", "test.sh", "tools.toml",
+           "tools_version.py")
+REPO = ("repo/stage", "repo/tools", "repo/pipeline")
 
 
-def _tools_version(path):
-    data = tomlio.load(path).get("tools")
-    return data.get("version") if isinstance(data, dict) else None
+def old_set(root):
+    """The files of the older script set in a project, [] when it has another one."""
+    tools = Path(root) / "tools"
+    if not (tools / "tools_version.py").is_file() or not (tools / "large_core.tcl").is_file() or (Path(root) / "ci/keys.py").is_file():
+        return []
+    return ["tools/" + n for n in OLD_SET if (tools / n).is_file()] + [n for n in (".github/workflows/checks.yml",) if (Path(root) / n).is_file()]
 
 
-def _version_key(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
-        raise ValueError("expected [tools] version X.Y.Z")
-    return tuple(map(int, value.split(".")))
+def old_set_steps(files):
+    return ["did you change one of them? Keep your copy; a changed tools/large_core.tcl goes on as cores/<id>/build.tcl",
+            "git rm %s && git commit -m \"The scripts of trx64mc-cli 0.2 go\"" % " ".join(files),
+            " && ".join("trx64mc-cli add " + c for c in REPO) + "   (then commit; from there on `trx64mc-cli update` keeps them up to date)"]
 
 
-def check_tools(root, result, public_version=None):
-    """Informational only. The caller may supply a public version after an explicit online check."""
-    rel = "tools/tools.toml"
-    local = Path(root) / rel
-    if not local.is_file():
-        return
-    try:
-        version = _tools_version(local)
-        reference = public_version
-        source = "public Foundation repository"
-        if reference is None:
-            reference = _tools_version(Path(__file__).parent / "templates/tools" / rel)
-            source = "installed CLI templates"
-        newer = _version_key(version) < _version_key(reference)
-    except (OSError, ValueError, InputError) as e:
-        result.check("tools-version", report.NOTICE, f"Cannot compare tools versions: {e}", path=rel)
-        return
-    message = f"Local tools {version}, {source} {reference}."
-    if newer:
-        message += " Review the public scripts and copy any changes you want."
-    result.check("tools-version", report.NOTICE if newer else report.OK, message,
-                 path=rel, installed=version, reference=reference, source=source, newer=newer)
+def check_tools(root, result):
+    """Informational only: a project with the older script set hears how it gets today's."""
+    files = old_set(root)
+    if files:
+        result.check("old-scripts", report.NOTICE, "the scripts of trx64mc-cli 0.2 or older: they go on working, for the XC7A50T only and without updates",
+                     path="tools", files=files)
+        for step in old_set_steps(files):
+            result.step(step)
 
 
 def register(sub):
@@ -68,21 +59,55 @@ def _settings():
         raise InputError(str(e), path="trx64.toml") from e
 
 
+def _cores():
+    fork = _settings().get("fork")
+    cores = fork.get("cores") if isinstance(fork, dict) else None
+    if not isinstance(cores, list) or not cores or not all(isinstance(c, str) for c in cores):
+        raise InputError("expected a list of core ids", field="fork.cores", path="trx64.toml")
+    return cores
+
+
+def _commands(command, check):
+    """The argument lists a command stands for: the project's own tools/<command>.sh, else the scripts of repo/tools and repo/pipeline for every core."""
+    own = "tools/check_cor.sh" if check else "tools/%s.sh" % command
+    if Path(own).is_file():
+        return [["bash", own] + ([check] if check else [])]
+    need = {"build": "tools/build_local.sh", "lint": "ci/lint.sh", "test": "ci/lint.sh", "package": "tools/pack_core.sh"}[command]
+    if not Path(need).is_file():
+        raise InputError("the project has neither %s nor %s: %s" % (own, need, " && ".join("trx64mc-cli add " + c for c in REPO)), path=need)
+    py = os.environ.get("PYTHON") or sys.executable
+    if check:
+        sdk = subprocess.run([py, "-I", "tools/sdk_pin.py", "--path"], capture_output=True, text=True).stdout.strip()
+        if not sdk or not Path(sdk, "tools/cor_pack.py").is_file():
+            raise InputError("the pinned SDK is not unpacked: python3 tools/sdk_pin.py --fetch", path="sdk.pin")
+        pack = str(Path(sdk, "tools/cor_pack.py"))
+        return [[py, "-I"] + (["tools/cor_part.py", pack] if check.endswith("_100T.cor") else [pack]) + ["check", check]]
+    if command == "build":
+        return [["bash", need, c] for c in _cores()]
+    if command == "lint":
+        return [["bash", need, "tree"]]
+    if command == "test":
+        unit = [[py, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]] if list(Path("tests").glob("test_*.py")) else []
+        return unit + [["bash", need, "core:" + c] for c in _cores()]
+    out = [["bash", need, c, "--bit", "build/%s/out/%s.bit" % (t, t)] for c in _cores() for t in (c, c + "_100t") if Path("build", t, "out", t + ".bit").is_file()]
+    if not out:
+        raise InputError("no bitstream in build/<id>/out: trx64mc-cli build, or bash tools/pack_core.sh <id> --bit FILE", path="build")
+    return out
+
+
 def _run(args):
     r = report.Report(args.command)
-    if getattr(args, "check", None):
-        argv = ["bash", "tools/check_cor.sh", args.check]
-    else:
-        argv = ["bash", "tools/" + args.command + ".sh"]
-    try:
-        env = dict(os.environ)
-        env.setdefault("PYTHON", sys.executable)
-        result = subprocess.run(argv, env=env, stdout=sys.stderr if args.json else None)
-    except OSError as e:
-        r.check(args.command, report.FAILED, str(e))
-        return r
-    r.data["exit_code"] = result.returncode
-    r.check(args.command, report.FAILED if result.returncode else report.OK, f"exit {result.returncode}")
+    env = dict(os.environ)
+    env.setdefault("PYTHON", sys.executable)
+    r.data["exit_code"] = 0
+    for argv in _commands(args.command, getattr(args, "check", None)):
+        try:
+            code = subprocess.run(argv, env=env, stdout=sys.stderr if args.json else None).returncode
+        except OSError as e:
+            r.check(args.command, report.FAILED, str(e))
+            return r
+        r.data["exit_code"] = r.data["exit_code"] or code
+        r.check(args.command, report.FAILED if code else report.OK, "%s: exit %d" % (" ".join(argv), code))
     return r
 
 
@@ -99,7 +124,7 @@ def _setup(args):
     r.check("vivado", report.NOTICE, f"{host} plan only. No resources created.")
     r.step("Prepare Linux x86-64, Docker and your Vivado installation. Run vivado/build_image.sh <install-dir>.")
     if host == "none":
-        r.step("Run bash tools/build.sh or bash tools/build_local.sh <core-id> --bit FILE for an existing bitstream.")
+        r.step("Run trx64mc-cli build, or bash tools/build_local.sh <core-id> --bit FILE for an existing bitstream.")
     elif host == "local":
         r.step("Restrict the runner to trusted jobs and follow runners/local/install.sh on your own host.")
     else:

@@ -6,7 +6,7 @@
 
   P1  without `parts` a core has one target; ["t50", "t100"] gives <id> and <id>_100t; another value stops
   P2  the files and build values of the 50T key are the same with and without the line; the 100T's key has tools/build_part.py and its part
-  P3  tools/build_part.py exchanges the part and fpga_type exactly once, in tools/build_core.tcl or in a Tcl file of the core's own
+  P3  tools/build_part.py exchanges the part (in every Tcl file that names it) and fpga_type (in one), in tools/build_core.tcl or in the core's own Tcl files
   P4  a missing or double line and a file for the 50T only (a MIG project) stop
   P5  the verdict of a build: the other part's bitstream, a negative or missing WNS and a site the part does not have are red
   P6  ci/bits.py: an entry takes the bitstream of its part only
@@ -79,7 +79,9 @@ tcl = "# a build script\nset part xc7a50tfgg484-1\nset fpga_type 2\nputs done\n"
 got = build_part.exchange({"a.tcl": tcl, "b.tcl": "source a.tcl\n"})
 check(list(got) == ["a.tcl"] and got["a.tcl"] == tcl.replace("set part xc7a50tfgg484-1", "set part xc7a100tfgg484-1").replace("set fpga_type 2", "set fpga_type 3"), "P3 two lines, nothing else")
 check(stops(lambda: build_part.exchange({"a.tcl": "set part xc7a50tfgg484-1\n"}), "set fpga_type 2"), "P4 no fpga_type line")
-check(stops(lambda: build_part.exchange({"a.tcl": tcl, "b.tcl": tcl}), "2 times"), "P4 a line twice")
+check(sorted(build_part.exchange({"a.tcl": tcl, "ooc.tcl": "set part xc7a50tfgg484-1\nsynth_design\n"})) == ["a.tcl", "ooc.tcl"], "P3 a second script that names the part")
+check(stops(lambda: build_part.exchange({"a.tcl": tcl, "b.tcl": tcl}), "b.tcl (1)"), "P4 fpga_type in two files")
+check(stops(lambda: build_part.exchange({"a.tcl": tcl + "set part xc7a50tfgg484-1\n"}), "a.tcl (2)"), "P4 a line twice in one file")
 with tempfile.TemporaryDirectory() as td:
     for n, t in (("a.xdc", "# xc7a50tfgg484\nset_property LOC X [get_ports a]\n"), ("mig.prj", "<TargetFPGA>xc7a50t-fgg484/-1</TargetFPGA>\n".replace("t-f", "tf")), ("l.tcl", "string match xc7a50t* $part\n")):
         Path(td, n).write_text(t)
@@ -92,7 +94,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     n_files = sum(1 for p in Path(st).rglob("*") if p.is_file())
     os.chdir(here)
 own = os.path.isfile(os.path.join(ROOT, "cores", CID, "build.tcl"))
-check(src == ("../cores/%s/build.tcl" % CID if own else "../tools/build_core.tcl") and text.count("set part xc7a100tfgg484-1") == 1 and "set part xc7a50t" not in text and n_files > 20,
+check(src == ("../cores/%s/build.tcl" % CID if own else "../tools/build_core.tcl") and text.count("set part xc7a100tfgg484-1") >= 1 and "set part xc7a50t" not in text and n_files > 20,
       "P3 the stage of %s for the 100T (%d files)" % (CID, n_files))
 # P5
 with tempfile.TemporaryDirectory() as td:

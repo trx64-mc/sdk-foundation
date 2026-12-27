@@ -7,4 +7,4 @@ licence = "GPL-3.0-or-later"
 requires = []
 optional = ["tools/build_core.tcl"]      # a core with a build.tcl of its own does not have it
 history = ["tools/build_core.sh", "tools/build_core.tcl", "tools/stage_core.py", "tools/vivado_lib.tcl"]
-notes = ["repo/stage is in the bitstream key: `python3 ci/keys.py --all` now prints other entries when code of it changed, and Vivado builds those cores again"]
+notes = ["repo/stage 1.0 against what core repositories had: build_core.tcl reads host/sd_pins.xdc when the stage has it (the block sd-fast) and takes .vhdl files as VHDL. You need it for those two only", "repo/stage is in the bitstream key: `python3 ci/keys.py --all` now prints other entries when code of it changed, and Vivado builds those cores again"]

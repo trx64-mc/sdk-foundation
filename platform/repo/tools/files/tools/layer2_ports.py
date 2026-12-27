@@ -20,10 +20,17 @@ sys.path.insert(0, HERE)
 import trx64cfg  # noqa: E402
 
 
+PORTS = (("contract", "layer2_ports.txt"), ("blocks", "host-platform", "large-core-host", "contract", "layer2_ports.txt"))
+
+
 def contract():
-    """The port list of contract/layer2_ports.txt."""
+    """The host's port list: contract/layer2_ports.txt, or the one of the imported block (a project made with trx64mc-cli init)."""
     res = {}
-    for line in open(os.path.join(ROOT, "contract", "layer2_ports.txt")).read().splitlines():
+    places = [os.path.join(ROOT, *p) for p in PORTS]
+    path = next((p for p in places if os.path.isfile(p)), None)
+    if not path:
+        raise SystemExit("no port list: " + " or ".join(os.path.relpath(p, ROOT) for p in places))
+    for line in open(path).read().splitlines():
         if line.startswith("#") or not line.strip():
             continue
         f = line.split()
