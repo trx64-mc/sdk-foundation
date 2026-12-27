@@ -1279,6 +1279,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             }
             up = false;
             ui_message_clear();
+            confirm_shown = -1;                                  // the picture question that ended this one is drawn again at once
             if (close && menu->closable()) {
                 close_menu();
             } else if (menu_open) {

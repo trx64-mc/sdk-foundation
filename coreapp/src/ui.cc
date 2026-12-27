@@ -973,6 +973,7 @@ static void ui_menu_render_page(MenuCtl &m)
         return;
     }
     msg_up = false;
+    msg_text_s[0] = 0;                                               // no message stands now: the access question sees it and comes back (run.cc grant_tick)
     g_msg_label = g_msg_panel = 0;
     if (g_look_dirty) {                                              // a new transparency or colour scheme: the frame is built again with it
         g_look_dirty = false;
@@ -2130,6 +2131,7 @@ static void still_clear(void)
 static void scr_forget(void)
 {
     msg_up = false;
+    msg_text_s[0] = 0;
     pq_up = false;
     g_msg_label = g_msg_panel = 0;
     trx_shell_forget();
