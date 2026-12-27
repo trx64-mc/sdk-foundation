@@ -1,0 +1,280 @@
+{
+  "archive": "trx64-pipeline-1.1.0.tar.gz",
+  "archive_sha256": "e5f958b8ea7aa23d5049f208376f4627c8609d20551afa7ce22d3a49838c87a9",
+  "commit": "f9c56b742ea44a63f2a5e5a225e1f5e54b007f42",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/.github/workflows/matrix.yml",
+          "sha256": "b2f6fea22bdc5e962547547ab148493a3fe37df626cc287b4e11a98d1efc1bc1"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/.github/workflows/pipeline.yml",
+          "sha256": "6961defabf846b94394c0f92aa982ed071b40c3677b7eb32856762acef7918ad"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/.github/workflows/vivado-sweep.yml",
+          "sha256": "46292e883447eeddebafd2493dc60565a5de7a4d1d4f7d19a6c1a8b91dff896c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/ci/FROM",
+          "sha256": "ab4d38dae69258422c54a7cdb6455b97d05fe8a88ebfa2d13662826296a4ba60"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/ci/LICENSE",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/bits.py",
+          "sha256": "52ffc9698d202540858c9b6ddd17910391d660d07afdf3e1a20b25a7ce375d90"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/builder_bits.sh",
+          "sha256": "c3f15335dd8caf16d967e727bbf42c8be579472963f2e589819297d33fedd433"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/check_workflows.py",
+          "sha256": "db9ceeb4d6f3e239b45d7d1b4b268a2dfac01bf31c7891194c0a4e7b1f9956d4"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/code_hash.py",
+          "sha256": "ab8800f70b72bc62a2b8fdf699978dd097edeba8a76ffa29e057fda206973ae2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/ci/codehash-requirements.txt",
+          "sha256": "403676e9f2b63cc4f4acb1d7fff2ae5040cea67625a623d14a7c87c9fe00d9a9"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/dispatch.py",
+          "sha256": "41892ecdb3939d263d37ab018f5d293107b34d26ea292f10feb06b86f7cdfcf4"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/emu_kit.sh",
+          "sha256": "5c6c064cf714ab6db5457341b338db7c757b22925fac4c809668dbf0cbaeb013"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/ci/ephemeral/FROM",
+          "sha256": "d6c9859b790c1990b36ad490e90baabfd011c214a2a78cdab79ae75754268209"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/apptoken.sh",
+          "sha256": "4ddaa5a78ea2d28923a5f9681137d3d69a0890f76ce29514ff8ef1b8a15e4702"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/common.sh",
+          "sha256": "4a168751c3f7073e65fafbbc10b4b7a07210e0ea2fa4369efb09aad9b9cb5f38"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/ghrunner.sh",
+          "sha256": "6350554fcee4d13b008b3fb3eecfdde681a0a2f26df08f05e9f000a3d158e34c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/hcloud.sh",
+          "sha256": "f85f431805123aa07778547f5bdee2f1f37342669006ced2ceafb29ae300ef40"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/snapshot.sh",
+          "sha256": "906975f6ffe6696bea07c116ccfceec2b1389f53bd2a5e22ed599463c4d2917e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/user-data-runner.sh",
+          "sha256": "2df99ccc0e22a3de7901446c73381a3899ef6703f67fab26586153c0888a767c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/vivado_build.sh",
+          "sha256": "bee87841635c39a989deafd6cdd34860fbcbb5f01d5acabed637e6f3fb7fa53f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/vivado_follow.py",
+          "sha256": "e516a15fa8802ed4e39a2f7c019afa6014a26a1f2aac374fcf9d854a9a7cc4a0"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ephemeral/vivado_server.py",
+          "sha256": "d8b7c00dbc0d0158f1e2821e79f9644991245e60efbb6a7bab845fe2dd8bbc08"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ghrel.py",
+          "sha256": "b78afc6d771ccb4ee74fe80b4e8e38aa12cb9929db14f12feddae86726d312d3"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/ci/images.env",
+          "sha256": "d86ce406b3d20517ac0f8bf7899f04b79de2d0cc0d2b7023f45c159d951d219a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/install_codehash.sh",
+          "sha256": "10b9e2c595b9f0cd6e315faf59aa3efefc7fa24a0076ea7ca09335ef6bfd1035"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/keys.py",
+          "sha256": "b70b3121e27e04baccfa256459fda79efe543a439601e13a6a864de2844a91c7"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/keys.sh",
+          "sha256": "578d0c78f12531fd918710f91be1cdf66077d74355bb6b5696ff0b78e60149ef"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/lane.sh",
+          "sha256": "8b82419a03eb470e53077209e5c457b993f12ea84bbeb240a816ecf3ebdecfd2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/ci/lib.sh",
+          "sha256": "90c46e1bf2fa04827d101407fa21e06b0c2ae802531cf39a144d85e15270a98d"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/lint.sh",
+          "sha256": "93b01f497102cb00f6c025432da27c124d47c7520619bb70d1c65a2d8a833089"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/release.py",
+          "sha256": "e530b0101bcf9373a4ae04dd69645156fd3c4cd1e91608ec0134778be1a583f3"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/ci/ue2emu.sh",
+          "sha256": "760242be42832c03e8d20695c6c76d2851c2a3365b651f996ce3ed16894b7e21"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/both-parts.md",
+          "sha256": "1716ea97a5fc3054dab961f12b490549fd7fc334e40600b4c0af9643850d3152"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/build-local.md",
+          "sha256": "67496e44218b5bd04369cb8688faac8095b20fe3543cfa452140ebf34e04bdf8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/pipeline.md",
+          "sha256": "d0e1ffdd1259ade4cae6cb6c33f0cd6a36a305b019da80a5f9385aa49d909d69"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/registry.md",
+          "sha256": "f574fad903ce9878a5c3501d83fa49d5367755b1a8414e8ecbb467ec953cad7a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/releases.md",
+          "sha256": "5ec1df2f81d89714dc132801e017a7a422160b3c73a49ec79e97465389faf8c3"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/runner-ephemeral.md",
+          "sha256": "314b21047af3b747a23f4f55abad8ae75fbcc13b772459c19ca3eadb8270d2fe"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/docs/upstream/runner-local.md",
+          "sha256": "780d1e493d2247d63a646913e824f5c262a43868e79c44af70918b805f159d70"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/runners/local/install.sh",
+          "sha256": "a47780d57f4b325fd983aadf3b7b83100de0b4d9572456cf3dd18d1aa1b460a9"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/coreapp/emu/FROM",
+          "sha256": "db73ddc5ad71c793b316a0629f476780d4d4e8798dc9b421a215c3a066745f0e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/tests/coreapp/emu/core_round.sh",
+          "sha256": "bee18e38a88e19c8b45793f0444db94b8bbcceec7be53b7ddfc2edf3ed989c17"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_build_keys.py",
+          "sha256": "79d5651b0c2e13050a44f9d5b2528a875affe71f09f3296aaabe5a30bfbf084d"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_harness.py",
+          "sha256": "8597fe40e83ca613c624403ee1ce457ba5d89b4d262a408bb0092b6715a3d99c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/tests/tools/test_install_keys.py",
+          "sha256": "13b348d0b0ed392d01a89129c943821adb29bd0bfbade9da2bb7b51eb3678276"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_parts.py",
+          "sha256": "68f5592074e5be0a266073b1ebfd57476b7af64e815b55d24f197453b3fd85b6"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_release_dirs.py",
+          "sha256": "554140723eee5bee2c9866aabfd94ff0a5409bc0d01b1da59f3ab9cc9d15753e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_sdk_built.py",
+          "sha256": "b9f51728c0fdf44901830e0726bfc032912fdaac469ce581ebc85ec8ca59e4c7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_sources.py",
+          "sha256": "89345f61ef6ee4743558c4f144a8ab649b17e3052de8cb025b12b07ddd162b49"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/tests/tools/test_trx64cfg.py",
+          "sha256": "a53abe4dd07419938456d0223456e45ae54ada2830575d15be69036edf613458"
+        }
+      ],
+      "id": "repo/pipeline",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [
+        "blocks/repo/pipeline/ci/LICENSE"
+      ],
+      "needs": [],
+      "notes": [
+        "the XC7A100T beside the XC7A50T: add the line parts = [\"t50\", \"t100\"] to cores/<id>/core.toml, in a commit of its own after this one is on main (a repository on a builder takes the allowed entry names from main's ci/keys.py)"
+      ],
+      "optional": [],
+      "provides": [],
+      "requires": [
+        "repo/tools@1.1"
+      ],
+      "summary": "The release pipeline of a core repository for both FPGA parts: workflows, dispatcher, keys, bitstream entries, rented servers, lint, its tests and the pages about them (docs/upstream/)"
+    }
+  ],
+  "release": "pipeline-1.1.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}
