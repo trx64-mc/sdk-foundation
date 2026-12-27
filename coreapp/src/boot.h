@@ -46,7 +46,7 @@ void boot_apply_settings(CoreCtx *c, bool all);
 
 // The task hooks every core with ROMs shares. All return 0 or a reason in msg.
 int boot_reload(CoreCtx *c, char *msg, int msglen);       // scan again, hold, put the ROMs, settings, release
-// F8 "Restart core": boot_reload as a cold boot - the machine RAM cleared (desc->cold_ram_bytes), every setting written, not only the reset-time ones;
+// "Restart Core": boot_reload as a cold boot - the machine RAM cleared (desc->cold_ram_bytes), every setting written, not only the reset-time ones;
 // the core runs desc->cold_start when it has one (T284 A1: no partial reload any more). Nothing leaves to the host.
 int boot_restart(CoreCtx *c, char *msg, int msglen);
 int boot_cold_reset(CoreCtx *c, char *msg, int msglen);   // hold, the reset-time settings, wait, release

@@ -113,7 +113,7 @@ int main()
     auto text = [&](int i, int which) { char l[200], r[100], sb[200]; bool act; m->row(i, l, 200, r, 100, &act, sb, 200); return std::string(which == 0 ? l : which == 1 ? r : sb); };
     auto seek = [&](const char *label) { for (int n = 0; n < 30; n++) m->key(KEY_UP); for (int n = 0; n < 60 && text(m->selected(), 0) != label; n++) m->key(KEY_DOWN); CHECK_STR(text(m->selected(), 0).c_str(), label); };
 
-    // ---- S1: the rows of F8 System > Actions, in order: Restart core, Return to host menu, Power cycle, Power off, then Network
+    // ---- S1: the rows of F8 System > Actions, in order (T366: Restart core left it for F1): Return to host menu, Power cycle, Power off, then Network
     int fa = -1, ft = -1;
     for (int a = 0; a < m->tree().nareas; a++) {
         if (!strcmp(m->tree().a[a].key, "F8")) {
@@ -128,10 +128,14 @@ int main()
         for (int i = 0; i < tb.count; i++) {
             if (m->tree().e[tb.first + i].kind == EK_POWER_CYCLE) at = i;
         }
-        CHECK(at >= 3);
+        CHECK_EQ(at, 2);
         CHECK_EQ(m->tree().e[tb.first].kind, EK_HEADING);
         CHECK_STR(m->tree().e[tb.first].label, "Actions");
-        CHECK_EQ(m->tree().e[tb.first + at - 2].kind, EK_RESTART_CORE);
+        const MenuTab &home = m->tree().a[0].tabs[0];             // T366 S1: the first two rows of F1
+        CHECK_EQ(m->tree().e[home.first].kind, EK_RESET);
+        CHECK_STR(m->tree().e[home.first].label, "Reset");
+        CHECK_EQ(m->tree().e[home.first + 1].kind, EK_RESTART_CORE);
+        CHECK_STR(m->tree().e[home.first + 1].label, "Restart Core");
         CHECK_EQ(m->tree().e[tb.first + at - 1].kind, EK_RETURN_HOST);
         CHECK_STR(m->tree().e[tb.first + at].label, "Power cycle");
         CHECK_EQ(m->tree().e[tb.first + at + 1].kind, EK_POWER_OFF);

@@ -261,6 +261,19 @@ int boot_restart(CoreCtx *c, char *msg, int msglen)
     if (flush_first(c, WB_WHY_CORE, msg, msglen)) {
         return 1;
     }
+    // T366 D1, D3, D5: the host starts this core again, bitstream, program, ROMs and settings, with the config of this run; what is in the slots goes in again. It does not come back.
+    if (c->restart_core) {
+        char why[160];
+        why[0] = 0;
+        if (mx_keep(c, true, why, sizeof(why))) {
+            const int rc = c->restart_core(c, c->config, msg, msglen);
+            mx_keep(c, false, why, sizeof(why));       // still here: it did not leave
+            return rc;
+        }
+        printf("[core] restart: %s: the ROMs are loaded again and the machine is reset, the gateware is not\n", why);
+        snprintf(c->notice, sizeof(c->notice), "Restarted without loading the core itself again, so that your media stay in. %s", why);
+        c->notice_pending = true;
+    }
     if (need_program(c, msg, msglen)) {
         return 1;                                 // nothing to restart yet: the machine stays as it is
     }

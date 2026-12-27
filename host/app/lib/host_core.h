@@ -223,6 +223,7 @@ int hc_entry_default(int i);
 int hc_entry_defcfg(int i, const char *name);           // T198 D8: the entry's default config ("" = none); HCR_REFUSED for a name config_name_ok refuses
 void hc_last_follow(const char *from, const char *to);  // T290 D8: the config recorded for the core started last follows a rename (to = the new name) or a delete (""); written only when it was `from`
 void hc_start_safe_set(bool on);                            // T224 D2: the next hc_start_sequence hands over "safe graphics mode" (one-shot)
+void hc_start_again_set(void);              // T366 D5: the next hc_start_sequence starts a core that asked for it (Restart Core, Load config): its start file says again=1. One-shot
 void hc_start_defaults_set(bool on);                        // T304 D3: the next hc_start_sequence starts a stock firmware with its config store erased (one-shot)
 const char *hc_start_config(void);                      // T271: the config the next hc_start_sequence will hand over ("@<file>" = a patch)
 void hc_start_config_set(const char *name);             // T198: the config the next hc_start_sequence hands over (one-shot, "" = plain)

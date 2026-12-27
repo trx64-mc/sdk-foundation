@@ -1,8 +1,10 @@
-// TRX64U-MultiCore #426: the UI service looks at the token file (<core folder>/ui.token) every two seconds, on the UI task. That task also flips the frame buffers of
+// TRX64U-MultiCore #426: the UI service looks at the board's token file (#519: where the host keeps it, setloc.h) every two seconds, on the UI task. That task also flips the frame buffers of
 // a core with a picture in memory, so a look that waits for a USB stick is a picture that stands still. With UiAppPlatform::background the file is read by a task of
 // its own; here a thread that runs one round per step(). S1 no read on the UI task while the service runs. S2 a file put there by someone else is taken over, S3 one
 // failed read keeps the token, S4 two in a row end it. S5 a grant counts at once, also against a read under way and before a failed one, and never replaces a file the
 // service has not seen yet. S6 without a task the UI task reads the file itself, as before. S7 no read is asked for while the service is quiet.
+// #519: S8 the board is asked: RETURN allows, any other key refuses, nothing in the first second, nobody in 60 s refuses, a remote intent is no answer. S9 settings in the flash: the new token stays
+// in memory for the host and no file is written; a ui.token in the core's folder is not read. S10 the medium of the settings is not there: no token is made.
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -18,8 +20,11 @@
 #include "contrib.h"
 #include "uic.h"
 #include "uiapp.h"
+#include "setloc.h"
+#include "handover.h"
 
-static const char *COR = "/usb0/cores/test.cor", *FILE_ = "/usb0/cores/test/ui.token";
+static const char *COR = "/usb0/cores/test.cor", *OLD_ = "/usb0/cores/test/ui.token";
+static char FILE_[SETLOC_PATH_MAX];
 static const char *A = "0123456789abcdef0123456789abcdef", *B = "fedcba9876543210fedcba9876543210";
 
 // ---- the thread: sleep_ms of the token task ends when step() says so
@@ -101,15 +106,29 @@ static LoadFs *g_fs;
 static void look() { g_io.t += 2000; uiapp_pass(false); }     // one two-second look of the service
 static void read_look() { step(); look(); }                     // the read the look before asked for, and the look that takes it
 static bool ok(const char *t) { return uic_token_ok(uiapp_service(), t); }
-static UicReply grant()
+static int g_asker;
+static UicReply ask(const char *secret)                       // each asker has an address of its own: a refusal makes the same one wait
 {
     UicIntent in;
     memset(&in, 0, sizeof(in));
     in.kind = UD_GRANT;
+    snprintf(in.key, sizeof(in.key), "%s", secret);
+    snprintf(in.target, sizeof(in.target), "10.0.%d.%d", g_asker / 250, g_asker % 250);
     UicReply r;
     memset(&r, 0, sizeof(r));
     uic_local(uiapp_service(), in, &r);
     return r;
+}
+static int pass() { char t[240]; bool cl; return uiapp_grant_pass(t, sizeof(t), &cl); }
+static UicReply grant()                                       // a browser asks, the board shows the question, RETURN, the browser picks the token up
+{
+    g_asker++;
+    CHECK_EQ(ask("abcdefgh1").r, UR_ASKED);
+    CHECK_EQ(pass(), GRANT_SHOW);
+    g_io.t += 1100;
+    uiapp_local_key(KEY_RETURN);
+    CHECK_EQ(pass(), GRANT_OVER);
+    return ask("abcdefgh1");
 }
 
 static UicReply g_got;
@@ -117,6 +136,10 @@ static void grant_meanwhile() { g_fs->in_load = 0; g_fs->files.erase(FILE_); g_g
 
 int main()
 {
+    setloc_set_pointer(SETM_SD, true, 0x1234, "");
+    setloc_set_state(SETS_THERE);
+    { const SetPath p(SETF_API_TOKEN); snprintf(FILE_, sizeof(FILE_), "%s", p.path); }
+    CHECK(!strncasecmp(FILE_, "/SD", 3));
     CoreCtx c;
     memset(&c, 0, sizeof(c));
     LoadFs fs;
@@ -167,9 +190,9 @@ int main()
     // S5: a file the service has not seen yet stops a grant: the grant reads the file itself
     for (int i = 0; i < 5; i++) read_look();                                       // no file for a while
     fs.put_text(FILE_, A);
-    CHECK_EQ(grant().r, UR_REFUSED);
+    CHECK_STR(grant().token, A);                                                   // the board's yes hands out the token there is
     CHECK_STR(fs.text(FILE_).c_str(), A);
-    CHECK_EQ(fs.ui_loads, 1);
+    CHECK(fs.ui_loads >= 1);
     CHECK(ok(A));
     fs.fail_loads = 1;                                                             // one failed read after it, also with the misses from before
     read_look(); look(); look();
@@ -184,18 +207,24 @@ int main()
     fs.fail_loads = 1;
     read_look(); look(); look();
     CHECK(ok(g_got.token));
-    CHECK_EQ(grant().r, UR_REFUSED);
+    CHECK_STR(grant().token, g_got.token);
     CHECK_STR(fs.text(FILE_).c_str(), file.c_str());
     // S4: a deleted file ends the token also while someone asks for a grant in every look: the grant is public, and it is refused until the token has ended
     fs.files.erase(FILE_);
     const std::string old = g_got.token;
-    int refused = 0;
-    while (ok(old.c_str()) && refused < 20) {
+    int asked = 0;
+    g_asker++;
+    while (ok(old.c_str()) && asked < 20) {
         step();
-        if (grant().r == UR_REFUSED) refused++;
+        if (ask("abcdefgh2").r == UR_ASKED) asked++;
         look();
     }
-    CHECK(refused <= 3);
+    CHECK(asked <= 3);
+    CHECK_EQ(pass(), GRANT_SHOW);
+    uiapp_local_key(KEY_F1);                                                       // more than a second has gone by: refused
+    CHECK_EQ(pass(), GRANT_OVER);
+    CHECK_EQ(ask("abcdefgh2").r, UR_REFUSED);
+    CHECK_EQ(ask("abcdefgh2").r, UR_BUSY);                                          // the same device waits now
     // S5: a read that is under way, or done and not looked at yet, when the grant comes: its result is dropped, whatever it found
     for (int i = 0; i < 4; i++) {
         fs.files.erase(FILE_);
@@ -237,5 +266,58 @@ int main()
         CHECK(ok(i ? B : A));
         CHECK_EQ(fs.ui_loads, 2);
     }
+    // S8: the question
+    g_tasks = false;
+    uiapp_reset_for_test();
+    fs.files.erase(FILE_);
+    fs.put_text(OLD_, B);                                                          // what a core before SDK 0.9.0 left
+    uiapp_init(&c, &env, &PLAT);
+    look(); look();
+    CHECK(!ok(B));
+    g_asker++;
+    UicReply q = ask("abcdefgh3");
+    CHECK_EQ(q.r, UR_ASKED);
+    char text[240];
+    bool close = true;
+    CHECK_EQ(uiapp_grant_pass(text, sizeof(text), &close), GRANT_SHOW);
+    CHECK(strstr(text, q.why) != 0 && strlen(q.why) == 4 && strstr(text, "10.0.") != 0);
+    uiapp_local_key(KEY_RETURN);                                                   // the RETURN of what was on the screen before
+    CHECK(uiapp_grant_up() && !uic_token_ok(uiapp_service(), A));
+    g_io.t += 1100;
+    UicIntent in;
+    memset(&in, 0, sizeof(in));
+    in.kind = UD_KEY;
+    snprintf(in.key, sizeof(in.key), "return");
+    UicReply rr;
+    uic_local(uiapp_service(), in, &rr);                                           // not through uiapp_local_key: a remote key
+    CHECK_EQ(rr.r, UR_BUSY);
+    CHECK(uiapp_grant_up());
+    g_io.t += UIC_GRANT_MS;
+    CHECK_EQ(uiapp_grant_pass(text, sizeof(text), &close), GRANT_OVER);            // nobody answered
+    CHECK(!close);                                                                 // the menu was open before the question
+    CHECK(!uiapp_grant_up() && ask("abcdefgh3").r == UR_REFUSED && !fs.files.count(FILE_));
+    // S9: settings in the flash
+    setloc_set_pointer(SETM_FLASH, false, 0);
+    uiapp_reset_for_test();
+    CHECK(handover_leave_token == 0);
+    uiapp_init(&c, &env, &PLAT);
+    look();
+    g_got = grant();
+    CHECK_EQ(g_got.r, UR_TAKEN);
+    CHECK(handover_leave_token && !strcmp(handover_leave_token, g_got.token));
+    for (int i = 0; i < 4; i++) look();
+    CHECK(ok(g_got.token) && !fs.files.count("/Flash/trx/ui.token"));
+    fs.put_text("/Flash/trx/ui.token", A);                                         // the board's own file counts, always
+    look();
+    CHECK(ok(A) && !ok(g_got.token));
+    // S10: the card with the settings is out
+    setloc_set_pointer(SETM_SD, true, 0x1234, "");
+    setloc_set_state(SETS_MISSING);
+    uiapp_reset_for_test();
+    uiapp_init(&c, &env, &PLAT);
+    look(); look();
+    g_asker++;
+    CHECK_EQ(ask("abcdefgh4").r, UR_BUSY);
+    CHECK(!uiapp_grant_up());
     DONE("test_tokenfile");
 }

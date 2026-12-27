@@ -20,7 +20,7 @@ enum EntryKind {
     EK_SETTING,         // a descriptor setting
     EK_INFO,            // a read-only line of the system information
     EK_RESET_HOST,      // fixed: Reset to host defaults (D10)
-    EK_RESTART_CORE,    // fixed: Restart core - the start path again without the host (T104 Alex 2026-10-23, 5.14)
+    EK_RESTART_CORE,    // fixed, second row of F1: Restart Core - gateware, program, ROMs and settings again, as a start from the host's menu; the media stay in (T366)
     EK_RETURN_HOST,     // fixed: Return to host menu (D13)
     EK_BUG_REPORT,      // fixed: Bug report - the state dump to /sd/report (T162 P1)
     EK_WIFI,            // fixed, in the system tab (F8) of every core: WiFi On / Off, switched live and not stored; the line under it shows state, network, address (T184 D3)
@@ -34,8 +34,9 @@ enum EntryKind {
     EK_KEYS_HELP,       // T228 D12, fixed, in F8 Support of every core: Keys and help - the viewer on the keys text (diag_text kind 5)
     EK_POWER_CYCLE,     // T305, fixed, in F8 Actions of every core: Power cycle - asks, then the ESP32 control module switches the board off and on (power.h)
     EK_POWER_OFF,       // T305, the same: Power off
-    EK_TOUR             // T299 D12, fixed, in F8 Support of a core that ships a tour (coretour.h): Menu tour - plays it again; MenuCtl inserts it (menu_insert_entry).
-                        // Last: the number of a kind is part of a row's UI service id ("fixed:<kind>:<label>", MenuCtl::item_ident) and of the cores' goldens
+    EK_TOUR,            // T299 D12, fixed, in F8 Support of a core that ships a tour (coretour.h): Menu tour - plays it again; MenuCtl inserts it (menu_insert_entry).
+    EK_RESET            // T366 D1, fixed, first row of F1 of every core: Reset. `index` 0: machine.cold_reset, 1: machine.warm_reset (what the core's own reset task runs)
+                        // A new kind goes last: the number of a kind is part of a row's UI service id ("fixed:<kind>:<label>", MenuCtl::item_ident) and of the cores' goldens
 };
 
 // What a tab shows of the descriptor (T104.1 D8: the description names, for each tab, the widget). Contributed nodes can join a tab of the kinds

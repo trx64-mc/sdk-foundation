@@ -1007,6 +1007,8 @@ const char *hc_start_config(void) { return g_start_cfg; }
 static bool g_start_safe;
 void hc_start_safe_set(bool on) { g_start_safe = on; }
 static bool g_start_defaults;
+static bool g_start_again;                                      // T366 D5: one-shot (hc_start_again_set)
+void hc_start_again_set(void) { g_start_again = true; }
 void hc_start_defaults_set(bool on) { g_start_defaults = on; }
 
 int hc_entry_remove(int i)
@@ -1179,6 +1181,8 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     const bool joymenu = hs_joystick_menu();                    // T287 D3: the F8 setting goes with the start, in the start file
     const bool safe = g_start_safe;                             // T224 D2: the same, for "Boot safe graphics mode"
     g_start_safe = false;
+    const bool again = g_start_again;                           // T366 D5: the same, for a core that asked to be started again: it puts its media back in
+    g_start_again = false;
     const bool defaults = g_start_defaults;                     // T304 D3: the same, for "Start with default settings"
     g_start_defaults = false;
     if (safe || defaults) {                                     // T290 D8: safe mode is a one-off: Last records the core with its auto config, as a start by Auto does (T304 D3 too)
@@ -1270,7 +1274,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
             start_file_done = true;
             char text[STARTFILE_MAX];
-            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe, joymenu, true);      // T366 D4: this host takes a core's request to start it again
+            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe, joymenu, true, again ? 1 : 0);      // T366: this host takes a core's request to start it again; again=1: this start is the answer to one
             bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
             char ln[200];
             snprintf(ln, sizeof(ln), "[host] start file for %s: config \"%s\", safe %d, joymenu %d: %s", e.path, cfgname, safe ? 1 : 0, joymenu ? 1 : 0, ok ? "written" : "not written");

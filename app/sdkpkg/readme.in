@@ -336,6 +336,24 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.9.0 (base API 4.6)
+
+The base API and the public headers of the libraries are the same: a library built for 0.8 loads and runs. The menu and the access to the web interface change for the person at the board.
+
+- **`Reset` and `Restart Core` are the first two rows of F1 in every core** (T366, Jondalar/TRX64U-MultiCore#429). The base makes them. `Restart Core` starts the core completely new, bitstream,
+  application, ROMs and settings, as the host's menu does; disks, tapes and cartridges stay in, pending writes are written first. It needs host 0.4.0; under an older host it loads the ROMs again and
+  resets, as "Reload ROMs, reset" did. The row "Restart core" of F8 is gone (C= Z stays).
+  What to do in `desc.toml`: delete the `[[task]]` that runs `machine.reload_roms` and the one that runs `machine.cold_reset`; keep a reset task only when it runs `machine.warm_reset` (it says that Reset
+  is the warm one). Nothing breaks when they stay: the base does not show them. `[restart]` stays (the older hosts need it). Expected menu lists change: two rows at the top of F1, the old ones gone, one
+  row less in F8; a row's id is `fixed:21:Reset` and `fixed:6:Restart Core`. `api.md` 6.15.1b.
+- **One access for the whole board** (Jondalar/TRX64U-MultiCore#519). Every core takes the token the host keeps (`ui.token` in the host's settings folder, in the flash or the MultiCore folder); a browser
+  or a script let in once is let in everywhere. The `ui.token` files in the core folders are not read any more and can be deleted.
+- **A core asks at the board before it lets a browser in**, as the host does: `POST /v1/ui/grant` with `{"secret":"<8 to 32 letters or digits>"}` answers 202 with a code, the screen shows the question,
+  RETURN allows, and the same request picks the token up. Without a secret the answer is 400. A test script that took the token with an empty POST has to send a secret and press RETURN in the emulator
+  (`tests/ui/emu.py` does it), or put a token file where the host keeps it.
+- The shared code is the one of host 0.4.0: a file that is written has one writer (rename and delete are refused, too), a folder that cannot be read to its end says so (FTP answers 451), a settings file or a
+  password file that cannot be read is never taken for an empty one, the web transport names the reason of a refused upload.
+
 ## What is new in 0.8.3 (base API 4.6)
 
 Three fixes; the public headers of the libraries and the base API are the same, a core of 0.8.2 builds and runs as it is.

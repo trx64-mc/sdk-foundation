@@ -1,13 +1,15 @@
-// T360: the keys of the question "Allow web access?" (hostui.cc confirm_grant). Pure: keys and a clock go in, a verdict comes out (tests/hostapp/test_grantask.cc).
+// T360, #519: the keys of the question "Allow web access?" (the host's hostui.cc confirm_grant, a core's uiapp.cc). Pure: keys and a clock go in, a verdict comes out (tests/hostapp/test_grantask.cc).
 //   - only a key of the board itself is an answer: a key that came over the network (a page that has access already, a script) is dropped, or it could let the next browser in;
-//   - no key counts in the first FMTC_MIN_GAP_MS: it was meant for what was on the screen before;
-//   - a RETURN within FMTC_REPEAT_MS of the one before is the key repeat of a RETURN that is held down, the rule of fmtconfirm.h (T111 D7): it counts as the one before for the next.
-#ifndef HOST_GRANTASK_H
-#define HOST_GRANTASK_H
+//   - no key counts in the first GRANTASK_GAP_MS: it was meant for what was on the screen before;
+//   - a RETURN within GRANTASK_REPEAT_MS of the one before is the key repeat of a RETURN that is held down, the rule of the host's fmtconfirm.h (T111 D7): it counts as the one before for the next.
+#ifndef COREAPP_GRANTASK_H
+#define COREAPP_GRANTASK_H
 
 #include <stdint.h>
-#include "fmtconfirm.h"
 #include "uic.h"
+
+#define GRANTASK_GAP_MS    1000
+#define GRANTASK_REPEAT_MS 150
 
 struct GrantAsk {
     uint32_t t0, t_ret;
@@ -25,12 +27,12 @@ static inline int grantask_key(GrantAsk *g, bool local, bool ret, uint32_t now)
     if (!local) {
         return 0;
     }
-    const bool repeat = ret && g->have_ret && now - g->t_ret < FMTC_REPEAT_MS;
+    const bool repeat = ret && g->have_ret && now - g->t_ret < GRANTASK_REPEAT_MS;
     if (ret) {
         g->t_ret = now;
         g->have_ret = true;
     }
-    if (repeat || now - g->t0 < FMTC_MIN_GAP_MS) {
+    if (repeat || now - g->t0 < GRANTASK_GAP_MS) {
         return 0;
     }
     return ret ? 1 : -1;

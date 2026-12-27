@@ -1,6 +1,8 @@
 core TEST Test Machine
 area F1 Home
   tab 1 Home
+    fixed Reset
+    fixed Restart Core
     task Do it (closes the menu)
     media Slot
 area F3 Library
@@ -14,7 +16,6 @@ area F5 TEST
 area F8 System (shifted)
   tab 1 System
     heading Actions
-    fixed Restart core
     fixed Return to host menu
     fixed Power cycle
     fixed Power off

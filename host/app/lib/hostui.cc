@@ -5483,7 +5483,11 @@ static void direct_restart(const char *cor, const char *name, const char *config
     if (!menukeys_cbm() && !menukeys_fire()) {
         const int ei = hc_in_menu(cor);
         const HcStartEntry entry = { cor, true, NULL, ei < 0 || !hc_entry_hashed(&cfg.e[ei]), config };
-        const char *why = hostfs_exists(cor) ? hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL) : "its file is not there";
+        const bool file = hostfs_exists(cor);
+        if (file) {
+            hc_start_again_set();
+        }
+        const char *why = file ? hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL) : "its file is not there";
         fail = why ? why : "failed";
     }
     char nb[96];
@@ -5523,6 +5527,7 @@ static void direct_phase(void)
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
     in.target = direct_target;
+    hostapi_token_from_core();                                      // #519: the token a core made at the board while the settings lie in the flash
     static char re_cor[HANDOVER_PATH_MAX], re_name[48], re_cfg[48];
     if (handover_restart_take((void *)HANDOVER_ADDR, re_cor, sizeof(re_cor), re_name, sizeof(re_name), re_cfg, sizeof(re_cfg))) {
         menukeys_sample();

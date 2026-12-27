@@ -68,7 +68,7 @@ extern "C" bool rtc_time_valid(void);
 #include <stdio.h>
 #include <string.h>
 
-// T366 D4: ctx.restart_core. What is pending goes to its media as on the way back to the host; no crash is counted for the libraries.
+// T366: ctx.restart_core (Restart Core, Load config). What is pending goes to its media as on the way back to the host; no crash is counted for the libraries.
 static int restart_core(CoreCtx *c, const char *config, char *msg, int msglen)
 {
     if (media_writeback(c, WB_WHY_CORE, msg, msglen)) {
@@ -704,6 +704,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     start_paths(&ctx, h, board);
     char file_config[HANDOVER_CONFIG_MAX + 2] = "";     // T223 D4: a large core's choice comes in a file beside the page
     bool file_safe = false, file_joymenu = false, file_restart = false;
+    ctx.start_again = -1;
     {                                                   // T148 D1, D5, D13: the core's own folder, made at the first start (after its medium is up); an old .cfg beside the .cor moves in
         class BoardMediumEnv : public MediumEnv {
         public:
@@ -721,7 +722,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             lib_board_wait_stick(&ctx);
         }
     }
-    start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe, &file_joymenu, &file_restart);    // after start_core_folder: it waits for the core's medium, the file lives on it
+    start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe, &file_joymenu, &file_restart, &ctx.start_again);    // after start_core_folder: it waits for the core's medium, the file lives on it
     ctx.restart_core = file_restart && ctx.cor_path[0] ? restart_core : 0;            // T366 D4: a host that knows the request started this core
     start_migrate_cfg(&ctx, board);
     // T294 D8: the boot menu's fallback start ("Boot safe graphics mode", the safe flag of the page or the start file): the host's defaults and no medium, no config
@@ -1259,6 +1260,24 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             ui_render_now();
         }
     };
+    // #519: a browser asks for access: the question over the menu, every pass
+    auto grant_tick = [&]() {
+        char t[240];
+        bool close = false;
+        const int g = uiapp_grant_pass(t, sizeof(t), &close);
+        if (g == GRANT_SHOW) {
+            ui_grant_question(t);
+            ui_render_now();
+        } else if (g == GRANT_OVER) {
+            ui_message_clear();
+            if (close && menu->closable()) {
+                close_menu();
+            } else if (menu_open) {
+                ui_menu_render(app_host.session() ? *app_host.session() : *menu);
+                ui_render_now();
+            }
+        }
+    };
     // T181: the hotkeys. hotkey_poll reads the physical keys (CoreIo::keys_read) and the USB keyboard's, and says which actions fired (HkDetect); hotkey_act performs them
     // with the operations the menu uses (volume and picture are settings, reset is machine.cold_reset); nothing is drawn (D4), the console says what happened.
     auto hotkey_poll = [&]() -> uint32_t { return hkx_poll(&ctx); };
@@ -1294,6 +1313,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     };
     for (;;) {
         picture_tick();
+        grant_tick();
         overlay_pass();
         if (!menu_open) {
             video->poll();
@@ -1382,7 +1402,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                 nk++;
             }
             ui_changed = nk > 0;
-            if (nk) {
+            if (nk && !uiapp_grant_up()) {
                 uint32_t t0 = ctx.io->now_ms();
                 ui_menu_render(app_host.session() ? *app_host.session() : *menu);
                 ui_dialog_render(app_host.dialog());
@@ -1394,7 +1414,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                            (unsigned)(t1 - t0), (unsigned)(ctx.io->now_ms() - t1), (unsigned)ui_inplace_moves(), (unsigned)ui_cheap_moves());
                 }
             }
-            if (ui_poll() < 0) {
+            if (ui_poll() < 0 && !uiapp_grant_up()) {
                 ui_menu_render(app_host.session() ? *app_host.session() : *menu);
                 ui_dialog_render(app_host.dialog());
                 ui_toast_render(app_host.session() ? *app_host.session() : *menu);

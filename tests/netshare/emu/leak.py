@@ -17,8 +17,11 @@ def get(p, method="GET", data=None, hdr=None):
     except Exception as e:
         return ("ERR %s" % e).encode()
 tok = b""
-g = get("/v1/ui/grant", "POST", b"")
-print("grant:", g[:120])
+for _ in range(60):                                             # the board asks: RETURN there allows it
+    g = get("/v1/ui/grant", "POST", b'{"secret":"leaktest0001"}')
+    if b'"asked"' not in g: break
+    time.sleep(1)
+print("grant:", "a token" if b'"token"' in g else g[:120])
 try: tok = json.loads(g)["token"].encode()
 except Exception: pass
 q = ("?t=" + tok.decode()) if tok else ""

@@ -569,7 +569,33 @@ static void s8_sets(const Prof &p)
         asked.clear();
         CHECK_EQ(a.op("config.load", &none, 1, msg, sizeof(msg)), OPE_FAILED);          // a config that is not there restarts nothing
         CHECK(asked.empty());
+        // T366 D5: Restart Core with what is in the slots now: the host is asked with the config of the run (none), and the file for the next start names every medium
+        static std::string noted, kept_at;
+        static FakeFs *kfs;
+        kfs = &fs;
+        kept_at = std::string(a.c.cor_path).substr(0, std::string(a.c.cor_path).size() - 4) + "/restart.cfg";
+        a.c.restart_core = [](CoreCtx *, const char *config, char *m, int n) { asked = config; asked += "|"; noted = kfs->text(kept_at); snprintf(m, n, "no loader"); return 1; };
+        CHECK_EQ(a.op("machine.restart", 0, 0, msg, sizeof(msg)), OPE_FAILED);          // a restart that comes back: nothing is left behind
+        CHECK_STR(asked.c_str(), (std::string(a.c.config) + "|").c_str());
+        for (size_t i = 0; i < p.cases.size(); i++) CHECK(has(noted, p.cases[i].key + "=" + a.spec((int)i)));
+        CHECK(!fs.files.count(kept_at));
+        CHECK_EQ(g_releases, releases);
         a.c.restart_core = 0;
+        // the start that answers it: the slots get what the file names (the settings store empty slots by now), and the file is gone; a start that is no answer drops it
+        std::vector<std::string> want;
+        for (size_t i = 0; i < p.cases.size(); i++) want.push_back(a.spec((int)i));
+        const bool ready = a.c.mounts_ready;
+        for (int again = -1; again <= 1; again++) {
+            for (size_t i = 0; i < p.cases.size(); i++) CHECK_EQ(p.cases[i].eject ? p.cases[i].eject(a, msg, sizeof(msg)) : p.base->mount_slots->eject(&a.c, (int)i, msg, sizeof(msg)), 0);
+            fs.put_text(kept_at.c_str(), noted.c_str());
+            a.c.start_again = again;
+            mounts_restore(&a.c, 0);
+            CHECK(!fs.files.count(kept_at));
+            for (size_t i = 0; i < p.cases.size(); i++) CHECK_STR(a.spec((int)i).c_str(), again ? want[i].c_str() : "(empty)");
+        }
+        a.c.mounts_ready = ready;
+        a.c.start_again = 0;
+        releases = g_releases;
     }
     CHECK_EQ(a.op("config.load", &nm, 1, msg, sizeof(msg)), OPE_OK);
     for (size_t i = 0; i < p.cases.size(); i++) {

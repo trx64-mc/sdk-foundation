@@ -88,6 +88,8 @@ void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.
 // remote: the question was raised by a remote client (web.start); like every API question it answers no after 60 s. The board's own RETURN has no time-out.
 // T360 A: a browser asks for access. The UI loop shows the question with the four digit code while pending (code is the text), then reports the board's answer.
+// #519: a core that found no token and was allowed to make one leaves it in the hand-over page (handover_token_put); stored when this board has none. Once, before a core can start.
+void hostapi_token_from_core(void);
 bool hostapi_grant_pending(char code[5]);
 void hostapi_grant_from(char from[16]);                    // the address the question came from, "" unknown
 void hostapi_grant_answer(const char *code, bool yes);     // `code`: the one the person saw; an answer to a question that is gone or was replaced does nothing

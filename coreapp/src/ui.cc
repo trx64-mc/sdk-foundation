@@ -2051,6 +2051,13 @@ void ui_picture_question(int left_s, const char *now, const char *prev, int hint
     pq_up = true;
 }
 
+void ui_grant_question(const char *text)
+{
+    g_msg_foot = "RETURN ALLOWS  ANY OTHER KEY REFUSES";
+    ui_message("Allow web access?", text, false);
+    g_msg_foot = 0;
+}
+
 const char *ui_chip_say_text(void) { return chip_say; }
 const char *ui_message_text(void) { return msg_text_s; }
 

@@ -1,4 +1,5 @@
 #include "mediamounts.h"
+#include "corefolder.h"
 #include "menubuild.h"
 #include "engines.h"
 #include "mediaapi.h"
@@ -410,19 +411,27 @@ static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char
     return rc;
 }
 
+static bool kept_take(CoreCtx *c);
+static const char *kept_spec(int i);
 void mounts_restore(CoreCtx *c, BootUi *ui)
 {
     if (!mounts_have_slots(c->desc)) {
         return;
     }
-    if (c->settings && persist_on(c)) {
+    const bool kept = kept_take(c);               // T366 D5: this start answers Restart Core: what was in the slots goes in again
+    if (kept || (c->settings && persist_on(c))) {
         c->media_restoring = true;                // the machine is held and boot_start releases it: a mount does not reset (desc.h MountSlots)
         char notes[200];
         notes[0] = 0;
         for (int i = 0; i < mounts_slots(c); i++) {
             char key[24], val[Settings::MOUNT_VAL_LEN], name[16], msg[160];
             key_of(c, i, key, sizeof(key));
-            if (!c->settings->mount_get(key, val, sizeof(val)) || !val[0]) {
+            if (kept) {
+                snprintf(val, sizeof(val), "%s", kept_spec(i));
+            } else if (!c->settings->mount_get(key, val, sizeof(val))) {
+                val[0] = 0;
+            }
+            if (!val[0]) {
                 continue;
             }
             mounts_slot_name(c, i, name, sizeof(name));
@@ -444,7 +453,9 @@ void mounts_restore(CoreCtx *c, BootUi *ui)
             }
         }
         if (notes[0]) {
-            if (c->config[0]) {
+            if (kept) {
+                snprintf(c->notice, sizeof(c->notice), "After the restart not mounted again - %s", notes);
+            } else if (c->config[0]) {
                 snprintf(c->notice, sizeof(c->notice), "Config \"%s\": left empty - %s. The config is not changed: put the medium back and load it again", c->config, notes);
             } else {
                 snprintf(c->notice, sizeof(c->notice), "Stored media not mounted - %s", notes);
@@ -587,6 +598,77 @@ static void set_item(void *user, const char *, const char *key, const char *valu
     }
 }
 
+// ---- T366 D5: the media over Restart Core (mediamounts.h mounts_keep)
+static bool kept_path(CoreCtx *c, char *out, int n)
+{
+    char dir[HANDOVER_PATH_MAX];
+    return corefolder_dir(c->cor_path, dir, sizeof(dir)) && snprintf(out, n, "%s/restart.cfg", dir) < n;
+}
+
+static const char *kept_spec(int i) { return s_has[i] ? s_val[i] : ""; }
+
+static bool kept_take(CoreCtx *c)
+{
+    char path[HANDOVER_PATH_MAX + 16];
+    static char buf[SLOTS_ALL * (24 + Settings::MOUNT_VAL_LEN) + 32];
+    if (!c->fs || !kept_path(c, path, sizeof(path))) {
+        return false;
+    }
+    const int got = c->fs->load(path, buf, sizeof(buf));
+    if (got < 0) {
+        return false;
+    }
+    const bool gone = c->fs->remove(path);
+    if (c->start_again == 0) {
+        printf("[core] %s: this start is no restart, dropped\n", path);
+        return false;
+    }
+    memset(s_val, 0, sizeof(s_val));
+    memset(s_has, 0, sizeof(s_has));
+    SetRead r = { c, s_val, s_has };
+    cfgfile_parse(buf, got, set_item, &r);
+    printf("[core] %s: the media of before the restart go in again%s\n", path, gone ? "" : " (the file could not be deleted)");
+    return true;
+}
+
+bool mounts_keep(CoreCtx *c, bool on, char *msg, int msglen)
+{
+    char path[HANDOVER_PATH_MAX + 16];
+    if (!mounts_have_slots(c->desc) || !c->fs || !kept_path(c, path, sizeof(path))) {
+        return true;
+    }
+    if (!on) {
+        c->fs->remove(path);
+        return true;
+    }
+    static char buf[SLOTS_ALL * (24 + Settings::MOUNT_VAL_LEN) + 32];
+    int n = snprintf(buf, sizeof(buf), "[Media]\n"), count = 0;
+    for (int i = 0; i < mounts_slots(c) && i < SLOTS_ALL; i++) {
+        const char *spec = mounts_slot_spec(c, i);
+        char key[24];
+        key_of(c, i, key, sizeof(key));
+        if (spec && spec[0]) {
+            n += snprintf(buf + n, sizeof(buf) - n, "%s=%s\n", key, spec);
+            count++;
+        } else if (slot_mounted(c, i)) {
+            snprintf(msg, msglen, "The path of the medium in %s is too long.", key + 6);
+            c->fs->remove(path);
+            return false;
+        }
+    }
+    if (!count) {                                             // empty slots stay empty; with "Persist medium mounts" the settings say the same
+        c->fs->remove(path);
+        return true;
+    }
+    corefolder_ensure(c->fs, c->cor_path);
+    if (!c->fs->save(path, buf, (uint32_t)n)) {
+        snprintf(msg, msglen, "The folder of the core cannot be written.");
+        c->fs->remove(path);
+        return false;
+    }
+    printf("[core] restart: %d medi%s noted in %s\n", count, count == 1 ? "um" : "a", path);
+    return true;
+}
 
 // T312 S3a, D6: Load config as the menu's job. MenuCtl's JOB_CONFIG calls the operation config.load_job (CONFIG_JOB_OP, config_load_job) and nothing else steps a config:
 // config.load (REST, a key, a library) loads in one call, whatever c->job_step says (review 2c), and op_load_job refuses a call that is not the menu's (second review 1).
@@ -1033,6 +1115,7 @@ static int config_begin(CoreCtx *c, const char *name, char *msg, int msglen, boo
     // T366 D4 (Alex, 2026-12-26: "Load config starts the core completely new"): the core starts again with the config, as the host's menu starts it: nothing of this run stays. No
     // slot has been touched yet; the media are written back (above).
     if (c->restart_core) {
+        mounts_keep(c, false, 0, 0);                          // the config says what is in the slots
         return c->restart_core(c, name, msg, msglen);
     }
     snprintf(s_cl.name, sizeof(s_cl.name), "%s", name);
