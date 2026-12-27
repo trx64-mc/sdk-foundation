@@ -619,6 +619,13 @@ static bool kept_take(CoreCtx *c)
     }
     const int got = c->fs->load(path, buf, sizeof(buf));
     if (got < 0) {
+        uint64_t size;
+        bool dir;
+        if (c->start_again != 0 && c->fs->stat(path, &size, &dir) && !dir) {
+            printf("[core] %s: there, but it cannot be read\n", path);
+            snprintf(c->notice, sizeof(c->notice), "After the restart nothing was mounted again: the list of the media could not be read.");
+            c->notice_pending = true;
+        }
         return false;
     }
     const bool gone = c->fs->remove(path);

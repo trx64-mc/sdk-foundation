@@ -259,6 +259,20 @@ static uint32_t handover_token_sum(const volatile uint8_t *t)
     return s;
 }
 
+bool handover_token_text_ok(const char *t, int n)
+{
+    if (n < HANDOVER_TOKEN_LEN) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        const bool hex = (t[i] >= '0' && t[i] <= '9') || (t[i] >= 'a' && t[i] <= 'f');
+        if (i < HANDOVER_TOKEN_LEN ? !hex : t[i] != '\n' && t[i] != '\r') {
+            return false;
+        }
+    }
+    return true;
+}
+
 void handover_token_put(void *page, const char *token)
 {
     volatile uint8_t *p = (volatile uint8_t *)page + HANDOVER_TOKEN_OFFSET;

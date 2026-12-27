@@ -1262,13 +1262,22 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     };
     // #519: a browser asks for access: the question over the menu, every pass
     auto grant_tick = [&]() {
-        char t[240];
+        static char t[240];
+        static bool up = false;
         bool close = false;
         const int g = uiapp_grant_pass(t, sizeof(t), &close);
-        if (g == GRANT_SHOW) {
+        if (g == GRANT_SHOW || (g == GRANT_NONE && uiapp_grant_up() && strcmp(ui_message_text(), t))) {      // drawn again when another message took its place
             ui_grant_question(t);
             ui_render_now();
+            up = true;
+            if (matrix_kb) {
+                matrix_kb->set_keyboard_only(true);              // the joystick is no answer to this question
+            }
         } else if (g == GRANT_OVER) {
+            if (up && matrix_kb) {
+                matrix_kb->set_keyboard_only(joymenu_keyboard_only(g_joymenu, true));
+            }
+            up = false;
             ui_message_clear();
             if (close && menu->closable()) {
                 close_menu();

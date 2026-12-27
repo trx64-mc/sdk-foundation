@@ -136,6 +136,9 @@ int main()
         CHECK_STR(m->tree().e[home.first].label, "Reset");
         CHECK_EQ(m->tree().e[home.first + 1].kind, EK_RESTART_CORE);
         CHECK_STR(m->tree().e[home.first + 1].label, "Restart Core");
+        m->key(KEY_F1);                                           // RETURN on Reset: the machine is reset and the menu closes, or it would stand behind the open menu
+        CHECK_EQ(m->key(KEY_RETURN), MenuCtl::R_CLOSE);
+        m->key(KEY_F8);
         CHECK_EQ(m->tree().e[tb.first + at - 1].kind, EK_RETURN_HOST);
         CHECK_STR(m->tree().e[tb.first + at].label, "Power cycle");
         CHECK_EQ(m->tree().e[tb.first + at + 1].kind, EK_POWER_OFF);

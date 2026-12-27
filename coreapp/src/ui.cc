@@ -2066,6 +2066,7 @@ void ui_message_clear(void)
     msg_up = false;
     pq_up = false;
     g_msg_label = g_msg_panel = 0;
+    msg_text_s[0] = 0;
     if (have_ui) {
         trx_shell_forget();
         ui_menu_forget_rows();

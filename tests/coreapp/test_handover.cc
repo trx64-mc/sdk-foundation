@@ -271,6 +271,8 @@ int main()
         // #519: the token beside the request, once, whole
         char tk[HANDOVER_TOKEN_LEN + 1];
         CHECK(!handover_token_take(page, tk) && !tk[0]);
+        CHECK(handover_token_text_ok("0123456789abcdef0123456789abcdef\n", 33) && handover_token_text_ok("0123456789abcdef0123456789abcdef", 32));      // what a token file holds
+        CHECK(!handover_token_text_ok("", 0) && !handover_token_text_ok("0123456789abcdef0123456789ABCDEF\n", 33) && !handover_token_text_ok("0123456789abcdef0123456789abcdef0", 33));
         handover_token_put(page, "0123456789abcdef0123456789abcdef");
         handover_restart_request(page, "/SD/cores/x.cor", "X", "x", "");
         CHECK(handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)));

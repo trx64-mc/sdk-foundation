@@ -346,6 +346,8 @@ The base API and the public headers of the libraries are the same: a library bui
   What to do in `desc.toml`: delete the `[[task]]` that runs `machine.reload_roms` and the one that runs `machine.cold_reset`; keep a reset task only when it runs `machine.warm_reset` (it says that Reset
   is the warm one). Nothing breaks when they stay: the base does not show them. `[restart]` stays (the older hosts need it). Expected menu lists change: two rows at the top of F1, the old ones gone, one
   row less in F8; a row's id is `fixed:21:Reset` and `fixed:6:Restart Core`. `api.md` 6.15.1b.
+  A client that calls `machine.restart` as an operation loses its connection under host 0.4.0, because the board starts the core again, and an upload that is running then is cut off.
+  A token that was made in a core lives only until the core is left when the host is older than 0.4.0 and its settings lie in the flash (host 0.4.0 stores it on the way back).
 - **One access for the whole board** (Jondalar/TRX64U-MultiCore#519). Every core takes the token the host keeps (`ui.token` in the host's settings folder, in the flash or the MultiCore folder); a browser
   or a script let in once is let in everywhere. The `ui.token` files in the core folders are not read any more and can be deleted.
 - **A core asks at the board before it lets a browser in**, as the host does: `POST /v1/ui/grant` with `{"secret":"<8 to 32 letters or digits>"}` answers 202 with a code, the screen shows the question,

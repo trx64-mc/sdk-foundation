@@ -605,6 +605,16 @@ static void s8_sets(const Prof &p)
             CHECK(!fs.files.count(kept_at));
             for (size_t i = 0; i < p.cases.size(); i++) CHECK_STR(a.spec((int)i).c_str(), again ? want[i].c_str() : "(empty)");
         }
+        {   // the file is there and cannot be read: nothing is mounted, and it is said
+            fs.put_text(kept_at.c_str(), std::string(200000, 'x').c_str());
+            a.c.start_again = 1;
+            a.c.notice[0] = 0;
+            mounts_restore(&a.c, 0);
+            CHECK(has(a.c.notice, "could not be read"));
+            fs.files.erase(kept_at);
+            a.c.notice[0] = 0;
+            a.c.notice_pending = false;
+        }
         a.c.mounts_ready = ready;
         a.c.start_again = 0;
         releases = g_releases;

@@ -1442,7 +1442,7 @@ bool uiapp_grant_up() { return g_grant.open; }
 int uiapp_grant_pass(char *text, int n, bool *close)
 {
     *close = false;
-    if (g_grant.open && (!is_open() || grantask_over(&g_grant.keys, g_ctx->io->now_ms()))) {
+    if (g_grant.open && (!is_open() || picture_up() || grantask_over(&g_grant.keys, g_ctx->io->now_ms()))) {
         grant_answer(false);                                 // nobody answered, or a library took the menu away under it
     }
     if (g_grant.open == g_grant.drawn) {

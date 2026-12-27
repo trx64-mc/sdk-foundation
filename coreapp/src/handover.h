@@ -76,6 +76,7 @@ bool handover_restart_take(void *page, char *cor, int corlen, char *name, int na
 #define HANDOVER_TOKEN_MAGIC  0x4E4B4F54u    // "TOKN", little endian
 #define HANDOVER_TOKEN_LEN    32
 void handover_token_put(void *page, const char *token);          // token: HANDOVER_TOKEN_LEN characters of lower case hex
+bool handover_token_text_ok(const char *text, int n);             // what a token file holds is a token: 32 characters of lower case hex, then nothing but line ends
 bool handover_token_take(void *page, char out[HANDOVER_TOKEN_LEN + 1]);   // true when a whole one was there; the place is wiped either way
 inline const char *&handover_leave_token(void) { static const char *t = 0; return t; }      // the token to give the host when this application leaves; null: none (one object for the whole app)
 

@@ -59,7 +59,8 @@ void hostapi_token_from_core(void)
     if (!handover_token_take((void *)HANDOVER_ADDR, t)) {
         return;
     }
-    const bool none = (setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE) && b_load(have, sizeof(have)) == -1;
+    const int got = setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE ? b_load(have, sizeof(have)) : 0;
+    const bool none = got == -1 || (got >= 0 && (setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE) && !handover_token_text_ok(have, got) && b_remove());   // a file without a token in it is none
     t[HANDOVER_TOKEN_LEN] = '\n';
     printf("[host] a core made the board's access token: %s\n", !none ? "not needed, there is one" : b_save(t, HANDOVER_TOKEN_LEN + 1) ? "stored" : "could not be stored");
 }

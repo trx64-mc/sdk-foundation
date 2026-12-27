@@ -8,6 +8,7 @@
 #include "ui.h"
 #include "trxview.h"
 #include "filemanager.h"
+#include "handover.h"
 #include "file_info.h"
 
 namespace {
@@ -61,8 +62,16 @@ bool b_token_save(const char *path, const char *dir, const char *buf, int n)
     FileManager *fm = FileManager::getFileManager();
     fm->create_dir(dir);
     File *f = NULL;
-    if (fm->fopen_private(path, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {      // never over a token that is there
-        return false;
+    if (fm->fopen_private(path, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {      // never over a token that is there; a file that reads well and holds none (empty, damaged) goes
+        char have[80];
+        const int got = b_token_load(path, have, sizeof(have));
+        if (got < 0 || handover_token_text_ok(have, got) || fm->delete_private(path) != FR_OK) {
+            return false;
+        }
+        f = NULL;
+        if (fm->fopen_private(path, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {
+            return false;
+        }
     }
     uint32_t wr = 0;
     bool ok = f->write(buf, (uint32_t)n, &wr) == FR_OK && (int)wr == n;

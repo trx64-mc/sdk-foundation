@@ -715,7 +715,7 @@ Since base 4.0. It replaces api->trx->announce.
 
 Since base 4.1 (T268 B8).
 
-4.8.16.1 `bool token_ok(const char *t)` returns true when `t` is the token of the base's UI service: the token every REST request and the UI socket carry (`t=`, `Authorization: Bearer`, `X-Trx-Token`), made by the first login (`POST /v1/ui/grant`). Since SDK 0.9.0 it is the board's token, the one the host keeps, the same for the host and every core.
+4.8.16.1 `bool token_ok(const char *t)` returns true when `t` is the token of the base's UI service: the token every REST request and the UI socket carry (`t=`, `Authorization: Bearer`, `X-Trx-Token`), made when a person allows a browser at the board (`POST /v1/ui/grant`, the question "Allow web access?"). Since SDK 0.9.0 it is the board's token, the one the host keeps, the same for the host and every core. A core that makes it while the settings lie in the flash gives it to the host when it is left; under a host older than 0.4.0 such a token lives only until then.
 4.8.16.2 It returns false for any other text, for null, before the first login made a token, and in a build without the UI service. The comparison takes the same time for every wrong token of the token's length.
 4.8.16.3 It is for a socket of the library's own (the monitor of trx64u, TRX64-Ultimate U24 T2) that checks a client's token: once per connection, the answer kept for the connection. Nothing of it goes on an image's account.
 4.8.16.4 Any task may call it. A library that calls it writes `needs base >= 4.1`.
