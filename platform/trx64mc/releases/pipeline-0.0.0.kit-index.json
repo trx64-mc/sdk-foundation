@@ -1,6 +1,6 @@
 {
   "archive": "trx64-pipeline-0.0.0.tar.gz",
-  "archive_sha256": "e62e290a8e0fb32f4b251e308c94bac3f7f66c51240917cbb2bd233605fef7a5",
+  "archive_sha256": "23d43d054f84c0be2d2726b4af8dd90dda3fbff56281fe5913a7ea5a58460d0b",
   "commit": "4dd31ce28e40d8aa57f7cad945b35f0060382070",
   "components": [
     {
@@ -1129,6 +1129,11 @@
           "mode": "100755",
           "path": "blocks/repo/pipeline/history/fe8ea606ed44/ci/ue2emu.sh",
           "sha256": "fe8ea606ed449367b71ed39e82abbb477ad683ccd2f8aa2b25c834de37b2f9a5"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fffe65965c27/docs/upstream/pipeline.md",
+          "sha256": "fffe65965c275220e67df14407753244f5aa365ae3e2e5a6b9c800ae6c9145b4"
         }
       ],
       "id": "repo/pipeline",
@@ -2713,6 +2718,13 @@
           "from": "blocks/repo/pipeline/history/f5b0f70ce48e/docs/upstream/releases.md",
           "repository": "trx64-mc/c264",
           "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "26f4d5b4a2ce84b6a5e643cf3e3de17a35039a87",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/fffe65965c27/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/amiga",
+          "to": "docs/upstream/pipeline.md"
         }
       ]
     }
