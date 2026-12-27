@@ -1,7 +1,7 @@
 {
   "archive": "trx64-pipeline-1.0.0.tar.gz",
-  "archive_sha256": "9597dc38f567401980fdb0d73096ff07d8f09ac4a403967f4ed292d961663b0d",
-  "commit": "9141e470e16860c3c95190e8b67a6d53f9b8ca68",
+  "archive_sha256": "4f57866bc63a319f2cd90f67fad4b25232dc52e4d9c99d60f2b9ca1798484b6f",
+  "commit": "c94798bd2073142f7a036a0ebca840a13b1566db",
   "components": [
     {
       "files": [
@@ -163,7 +163,7 @@
         {
           "mode": "100644",
           "path": "blocks/repo/pipeline/docs/upstream/both-parts.md",
-          "sha256": "aa6b419ba6ea94c8958de242a9805be90744400f18002917023769e114069be4"
+          "sha256": "81b99ed2431b2bbcbb624d3cd03e72d0130a8c9b4825b774b20e0ac7dc11f62d"
         },
         {
           "mode": "100644",
