@@ -1,7 +1,7 @@
 {
   "archive": "trx64-tools-1.0.0.tar.gz",
-  "archive_sha256": "d7739dac2b7e6e560dffbf8b826e239dea4b0772e7ace7fbe94e3688094f02ea",
-  "commit": "9141e470e16860c3c95190e8b67a6d53f9b8ca68",
+  "archive_sha256": "8912f47b185a570e86d908ceeb1f0513e39550ef1cc0f2f1678f406ea559bc27",
+  "commit": "58344fc477b1a743865c3198953427b7979dad96",
   "components": [
     {
       "files": [
@@ -33,7 +33,7 @@
         {
           "mode": "100644",
           "path": "blocks/repo/tools/tools/layer2_ports.py",
-          "sha256": "28c9d2da166b5fc14cdbbb10e401b8bf60f3adabfa97fdbd7e84d2c76fce0672"
+          "sha256": "ca24967e6db33a83a0cdd4c1ba586ff6269bde6a165815808ac4ad5285a78af0"
         },
         {
           "mode": "100755",
