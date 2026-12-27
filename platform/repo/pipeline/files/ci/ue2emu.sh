@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # T174 D2.8: ONE way to run ue2emu, for every script that needs the emulator: `ci/ue2emu.sh run --board c64u ...` = `ue2emu run --board c64u ...`.
 #   1. UE2EMU_BIN: run it as it is.
 #   2. else `ue2emu` on PATH (the CI job image: ci/emu/Dockerfile on GitHub, u64-build-env:emu-<tag> from ci/emu/build.sh in the Gitea workflows).

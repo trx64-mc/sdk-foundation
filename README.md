@@ -19,8 +19,8 @@ You need Python 3.11 or newer, git, a C++ compiler for the app tests and, for th
 pipx install https://github.com/trx64-mc/sdk-foundation/releases/download/cli-0.3.0/trx64mc_cli-0.3.0-py3-none-any.whl
 
 mkdir store                                                                                   # your folder of downloaded releases
-gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
-gh release download sdk-0.8.3 -R trx64-mc/sdk-foundation -D store -p '*.sdk.pin'
+gh release download kit-0.2.0 -R trx64-mc/sdk-foundation -D store -p '*.json' -p '*.tar.gz'
+gh release download sdk-0.9.0 -R trx64-mc/sdk-foundation -D store -p '*.sdk.pin'
 
 trx64mc-cli init --store store mycore                                                         # asks, shows the plan, then writes mycore/
 cd mycore
@@ -69,7 +69,16 @@ trx64mc-cli update repo/tools repo/pipeline     # shows the plan, asks, writes. 
 
 `adopt` finds for each file the version it came from: every version core-example ever had is in the CLI. A file with changes of your own gets the nearest version and the number of
 your lines. `update` merges three ways against that version: your lines stay, new lines come, and when both changed the same line it stops before it writes anything and shows the place. No store and no
-network are needed for these three. `--dry-run` works for both. `trx64mc-cli outdated` says when there is something newer.
+network are needed for these three. `--dry-run` works for both. `trx64mc-cli outdated` says when there is something newer, and when taking it costs a Vivado build.
+
+When it stops at a file, take over what you want by hand, commit, and go on with the command it prints:
+
+```
+trx64mc-cli update repo/tools repo/pipeline --keep ci/lint.sh
+```
+
+`--keep PATH ...` leaves a file as it is and records the new version as its base, so the next update merges from there. A file we dropped and you changed stays and is yours alone. A file you do not have
+is left out for good. Before the first write `update` reads every planned file and the state of git again: what you changed while it asked is never overwritten, it stops.
 
 **Both parts.** The board exists with an XC7A50T and an XC7A100T. A repository builds the first one until its core says otherwise. Add one line to `cores/<id>/core.toml`, in a commit
 after the update is on your `main` (a repository on a builder takes the allowed entry names from `main`):
@@ -78,7 +87,7 @@ after the update is on your `main` (a repository on a builder takes the allowed 
 parts = ["t50", "t100"]
 ```
 
-Then every run builds both bitstreams and a release holds `<id>.cor` and `<id>_100T.cor`. `python3 ci/keys.py <id>` prints the same entry before and after the update and after the
+Then every run builds both bitstreams and a release holds `<id>.cor` and `<id>_100T.cor`. `bash tools/keys.sh <id>` prints the same entry before and after the
 line, so the 50T bitstream is not built again. `python3 tools/build_part.py <id>_100t --stage-only` shows without Vivado whether the 100T's build finds its two lines
 (`set part xc7a50tfgg484-1`, `set fpga_type 2`) in your Tcl files. Whether the core meets its timing on the 100T only Vivado says.
 
@@ -133,10 +142,12 @@ The tests of the CLI are `tests/platform/` (`python3 -m unittest discover -s tes
 By hand, from a clean checkout of `main`. A release is never changed afterwards.
 
 - Kit: `PYTHONPATH=platform python3 -m trx64mc.kit_release kit-X.Y.Z OUT` makes `<release>.kit-index.json` and `trx64-<release>.tar.gz` from the committed
-  `blocks/`; publish both as `kit-X.Y.Z`.
+  `blocks/`; publish both, with `kit-X.Y.Z.SHA256SUMS`, as `kit-X.Y.Z`. The starter of `init` names blocks, so a CLI whose starter takes a new block goes out
+  together with a kit that has it, the kit first; the check is the quickstart above, run with the published files. Kits stay: projects merge against them.
 - Build scripts and pipeline: change `platform/repo/<stage|tools|pipeline>/files/`, commit, then `PYTHONPATH=platform python3 -m trx64mc.repo_release tools-X.Y.Z` writes the release into
   `platform/trx64mc/releases/`; commit that too. It goes out with the next CLI. A test is red while a component's newest release is not its files. Keep the old releases: they are the base
-  of the merges. Leave the lines alone that repositories change (`BUILD_FILES`, `CORE_KEYS` in `ci/keys.py`): then their updates merge without a stop.
+  of the merges. Leave the lines alone that repositories change (`BUILD_FILES`, `CORE_KEYS` in `ci/keys.py`): then their updates merge without a stop. A component's `licence_files` names its licence text; code gets an SPDX line, but not the files of `repo/stage`,
+  whose bytes projects compare (the text beside them covers them).
 - CLI: raise the version in `platform/pyproject.toml` and `platform/trx64mc/__init__.py`, build the wheel (`python3 -m pip wheel --no-deps ./platform`), publish it as
   `cli-X.Y.Z`.
 - With an SDK release: add its `sdk.pin` (as core-example's pin push writes it) as `sdk-X.Y.Z.sdk.pin`, so that `init` and `update` find it.

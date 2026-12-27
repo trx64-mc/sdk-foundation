@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Releases of a core (D9)
 
 A repository publishes into its own GitHub releases. Nothing goes to a shared repository unless `[releases] repository` names one.

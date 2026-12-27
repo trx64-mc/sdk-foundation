@@ -13,6 +13,14 @@
 - `build`, `lint`, `test` and `package` run the scripts of those components. A project made with 0.2 or older keeps its own `tools/build.sh`, `lint.sh`, `test.sh` and `package.sh`, and they run as before;
   `outdated` and `adopt` say how to change over.
 - Files with Windows line endings are compared without them and written back with them.
+- `update --keep PATH ...` settles a conflict: your file stays, the new version is recorded as its base. For a file we dropped: it stays and is yours alone. For a file you do not have: it is left out for
+  good. A stopped update prints this command with your paths.
+- `update` reads the planned files and the state of git again before its first write and stops when something changed while it asked. Ctrl-C while it writes prints the recovery steps.
+- `outdated` and `update` without a name offer only what changes something for you, and say "changes the bitstream key: costs a Vivado build" where it does.
+- The plan says when a file you do not have comes, when a file that goes is still named by a workflow or script of yours, and when a block needs another one it did not need before.
+- `tools/keys.sh` prints a core's bitstream key on your machine and installs the libraries that takes.
+- The components hold their licence text.
+- `init` needs kit-0.2.0 (the SD card blocks `sd-slow` and `sd-fast`).
 
 ## 0.2.1
 

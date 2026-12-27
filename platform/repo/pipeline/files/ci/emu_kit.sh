@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # T239.1 D23: the kit the emulator suites need, made in the run from public sources and the core's own files (the repository must not hold ROMs). A directory:
 #   KIT/roms             roms/ of GideonZ/1541ultimate at the commit pinned below (git checks every byte through the commit id). Alone (no --firmware, --cor,
 #                        --core) the kit is this folder only: what a core lane's round needs (tests/coreapp/emu/core_round.sh, UE2EMU_ROMS=KIT/roms)

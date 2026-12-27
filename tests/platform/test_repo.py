@@ -12,6 +12,11 @@
   R10 two scope files that record the same file: the message names the one that can go, and that settles it
   R11 adopt --stage-map writes cores/<id>/stage.toml from the stage of the present scripts; a made file is named
   R12 the script set of an older init: adopt says what goes and how today's come, and that works; a kit block's tools/ file stays the block's
+  R13 a stopped update is settled with --keep, by the command it prints: a line both changed, a rewritten file, a dropped file with an own line
+  R14 what changed while the update asked is not overwritten: a planned file, a new file, sdk.pin or scope file, the commit; Ctrl-C while writing: the recovery steps
+  R15 a file the repository does not have: adopt lists it, the plan says it, --keep leaves it out for good
+  R16 outdated: Windows line endings are no difference, a kit block's file is not counted, "changes the bitstream key" where it does, a licence text alone is not offered
+  R17 a dropped file that a script or workflow of the repository still names: the plan says so
   R8  the carried releases on a repository in the shape of the maintained cores: BUILD_FILES, CORE_KEYS and an own lint step survive, the files in the
       bitstream key keep their bytes, the 100T's files come
 """
@@ -29,7 +34,7 @@ import support
 from trx64mc import cli, delivery, kitindex, repo_release, sources, updates
 from trx64mc.paths import sha256_bytes, sha256_file
 
-TOML = 'id = "repo/%s"\nproduct = "%s"\nsummary = "s"\nlicence = "GPL-3.0-or-later"\nrequires = [%s]\noptional = [%s]\nhistory = [%s]\nnotes = ["do this next"]\n'
+TOML = 'id = "repo/%s"\nproduct = "%s"\nsummary = "s"\nlicence = "GPL-3.0-or-later"\nlicence_files = ["%s"]\nrequires = [%s]\noptional = [%s]\nhistory = [%s]\nnotes = ["do this next"]\n'
 BASE = "".join("line %d\n" % i for i in range(12))
 
 
@@ -75,12 +80,13 @@ class Made(unittest.TestCase):
         commit(ce)
         new = BASE.replace("line 11", "line 11 two").replace("line 6", "line 6 new")
         f = repo(t + "/f", {
-            "platform/repo/stage/component.toml": TOML % ("stage", "stage", "", '"tools/build_core.tcl"', '"tools/build_core.sh", "tools/build_core.tcl"'),
+            "platform/repo/stage/component.toml": TOML % ("stage", "stage", "tools/LIC-s", "", '"tools/build_core.tcl"', '"tools/build_core.sh", "tools/build_core.tcl"'),
             "platform/repo/stage/files/tools/build_core.sh": "build 1\n", "platform/repo/stage/files/tools/build_core.tcl": "tcl\n",
-            "platform/repo/tools/component.toml": TOML % ("tools", "tools", '"repo/pipeline@1.0"', "", '"tools/"'),
+            "platform/repo/tools/component.toml": TOML % ("tools", "tools", "tools/LIC-t", '"repo/pipeline@1.0"', "", '"tools/"'),
             "platform/repo/tools/files/tools/a.sh": new, "platform/repo/tools/files/tools/part.py": "the 100T\n",
-            "platform/repo/pipeline/component.toml": TOML % ("pipeline", "pipeline", '"repo/tools@1.0"', "", '"ci/"'),
-            "platform/repo/pipeline/files/ci/lane.sh": "lane 3\n"})
+            "platform/repo/pipeline/component.toml": TOML % ("pipeline", "pipeline", "ci/LIC", '"repo/tools@1.0"', "", '"ci/"'),
+            "platform/repo/pipeline/files/ci/lane.sh": "lane 3\n",
+            "platform/repo/stage/files/tools/LIC-s": "GPL\n", "platform/repo/tools/files/tools/LIC-t": "GPL\n", "platform/repo/pipeline/files/ci/LIC": "GPL\n"})
         self.bundle = t + "/releases"
         repo_release.produce_history(f, ce, {}, self.bundle, rev="main")
         for p in ("stage", "tools", "pipeline"):
@@ -148,8 +154,8 @@ class Made(unittest.TestCase):
         self.assertTrue(any("update repo/tools repo/pipeline" in s for s in r["next_steps"]))
         rc, r = cli_json("outdated", "--root", d)
         got = {i["id"]: (i["latest"], i["changed"], i["added"]) for i in r["data"]["items"]}
-        self.assertEqual(got["repo/stage"], ("stage-1.0.0", [], []))
-        self.assertEqual(got["repo/tools"], ("tools-1.0.0", ["tools/a.sh", "tools/old.py"], ["blocks/repo/tools/tools/part.py"]))
+        self.assertEqual(got["repo/stage"], ("stage-1.0.0", [], ["blocks/repo/stage/tools/LIC-s"]))
+        self.assertEqual(got["repo/tools"], ("tools-1.0.0", ["tools/a.sh", "tools/old.py"], ["blocks/repo/tools/tools/LIC-t", "blocks/repo/tools/tools/part.py"]))
 
     def test_r6_refusals(self):
         d = self.core(**{"cores/c/stage.toml": None})
@@ -237,6 +243,156 @@ class Made(unittest.TestCase):
         commit(d)
         self.assertEqual((self.update(d)[0], support.git(d, "status", "--porcelain")), (0, ""))
 
+    def release(self, name, **files):
+        """One more release of a component: files changed at platform/repo/<component>/files/."""
+        write(self.foundation, {"platform/repo/%s/files/%s" % (name.split("-")[0], p): t for p, t in files.items()})
+        commit(self.foundation)
+        repo_release.produce(self.foundation, name, self.bundle)
+
+    def recorded(self, d, path):
+        return [(x.id, f.sha256) for x in sources.load(d + "/trx64.sources.toml").sources for f in x.files if f.to == path]
+
+    def printed(self, d, r):
+        """The command the stopped update prints, run as it is printed."""
+        cmd = next(s for s in r["next_steps"] if "--keep" in s).partition(": trx64mc-cli ")[2]
+        self.assertTrue(cmd, r["next_steps"])
+        return cli_json(*cmd.split(), "--non-interactive")
+
+    def test_r13_settled_by_hand(self):
+        cases = {"text": ("tools/a.sh", BASE.replace("line 6", "line 6 mine"), "line 6 mine and new"), "occupied": ("tools/a.sh", "something else\nof this repository\n", "line 6 new"),
+                 "edit-delete": ("tools/old.py", "old\nmine\n", "more of mine")}
+        for kind, (path, mine, taken) in cases.items():
+            with self.subTest(kind=kind):
+                self.dir = support.tempdir(self) + "/core"
+                d, _ = self.adopted(**{path: mine})
+                rc, r = self.update(d)
+                self.assertEqual((rc, [(p["path"], p["kind"]) for p in r["data"]["plan"]["paths"] if p["action"] == "conflict"]), (1, [(path, kind)]))
+                self.assertEqual(support.git(d, "status", "--porcelain"), "")
+                write(d, {path: mine + taken + "\n"})
+                commit(d, "settled by hand")
+                self.assertEqual(self.update(d)[0], 1)              # git cannot know it is settled
+                rc, r = self.printed(d, self.update(d)[1])
+                self.assertEqual(rc, 0, r)
+                self.assertEqual(Path(d, path).read_text(), mine + taken + "\n")
+                self.assertEqual(Path(d, "ci/lane.sh").read_text(), "lane 3\n")               # the rest of the update came
+                self.assertEqual(self.recorded(d, path), [] if kind == "edit-delete" else [("repo/tools", sha256_bytes(self.new.encode()))])
+                commit(d)
+                self.assertEqual((self.update(d)[0], support.git(d, "status", "--porcelain")), (0, ""))
+
+    def test_r13_the_next_update_merges_from_there(self):
+        d, _ = self.adopted(**{"tools/a.sh": BASE.replace("line 6", "line 6 mine")})
+        self.assertEqual(cli_json("update", "--root", d, "--non-interactive", "--keep", "tools/a.sh")[0], 0)      # no id: its component and the one that goes with it
+        self.assertEqual({x.id: x.release for x in sources.load(d + "/trx64.sources.toml").sources}["repo/pipeline"], "pipeline-1.0.0")
+        commit(d)
+        self.release("tools-1.1.0", **{"tools/a.sh": self.new.replace("line 9", "line 9 later")})
+        self.assertEqual(self.update(d)[0], 0)
+        self.assertEqual(Path(d, "tools/a.sh").read_text(), BASE.replace("line 6", "line 6 mine").replace("line 9", "line 9 later"))
+        rc, r = cli_json("update", "--root", d, "repo/tools", "--dry-run", "--keep", "nothing/there")
+        self.assertEqual((rc, r["checks"][0]["path"]), (2, "nothing/there"))
+        self.assertEqual(cli_json("update", "--root", d, "--dry-run", "--keep", "../out")[0], 2)
+
+    def asked(self, d, during, *extra):
+        """An update on a terminal: during() runs while "Apply this plan?" is open, then yes."""
+        def yes(question):
+            if question.startswith("Apply"):
+                during()
+            return True
+        with mock.patch.object(updates, "_interactive", return_value=True), mock.patch.object(updates, "_yes", side_effect=yes):
+            return cli_json("update", "--root", d, "repo/tools", "repo/pipeline", *extra)
+
+    def test_r14_changed_while_it_asks(self):
+        cases = {"ci/lane.sh was changed": {"ci/lane.sh": "late\n"}, "tools/part.py was created": {"tools/part.py": "late\n"},
+                 "trx64.sources.toml was changed": {"trx64.sources.toml": "schema = 1\n"}, "not clean": {"notes.txt": "late\n"}}
+        for said, files in cases.items():
+            for committed in (False, True):
+                with self.subTest(said=said, committed=committed):
+                    self.dir = support.tempdir(self) + "/core"
+                    d, _ = self.adopted()
+
+                    def during():
+                        write(d, files)
+                        if committed:
+                            commit(d)
+                    rc, r = self.asked(d, during)
+                    got = [c["message"] for c in r["checks"] if c["status"] == "failed"]
+                    self.assertEqual((rc, {c["id"] for c in r["checks"] if c["status"] == "failed"}), (1, {"changed-meanwhile"}))
+                    self.assertTrue(any(("another commit" if committed and said == "not clean" else said) in m for m in got), got)
+                    for p, t in files.items():
+                        self.assertEqual(Path(d, p).read_text(), t)
+                    self.assertTrue(os.path.exists(d + "/tools/old.py"))                 # nothing of the plan was written
+                    self.assertEqual(len(support.git(d, "status", "--porcelain").split("\n")) - 1, 0 if committed else 1)
+        self.dir = support.tempdir(self) + "/core"
+        d, _ = self.adopted()
+        self.assertEqual(self.asked(d, lambda: None)[0], 0)
+
+    def test_r14_ctrl_c_while_it_writes(self):
+        d, _ = self.adopted()
+        real, n = updates._write_file, []
+
+        def write_file(full, data, mode):
+            n.append(full)
+            if len(n) == 2:
+                raise KeyboardInterrupt
+            return real(full, data, mode)
+        with mock.patch.object(updates, "_write_file", side_effect=write_file):
+            rc, r = self.update(d)
+        self.assertEqual((rc, [c["id"] for c in r["checks"] if c["status"] == "failed"], len(r["data"]["written"])), (1, ["write"], 1))
+        self.assertTrue(any("git restore --source=HEAD" in s for s in r["next_steps"]))
+        self.assertIn("tools/part.py", r["data"]["recovery"]["remove"])
+
+    def test_r15_a_file_you_do_not_have(self):
+        d, r = self.adopted(**{"ci/lane.sh": None, "ci/own.sh": "own\n"})       # nothing of repo/pipeline here
+        self.assertIn("absent", [c["id"] for c in r["checks"]])
+        self.dir = support.tempdir(self) + "/core"
+        d, r = self.adopted(**{"tools/a.sh": None})
+        self.assertEqual([c["absent"] for c in r["data"]["components"] if c["id"] == "repo/tools"], [["tools/a.sh"]])
+        self.assertIn("you do not have tools/a.sh", json.dumps(r["checks"]))
+        rc, r = cli_json("update", "--root", d, "--dry-run", "repo/tools", "repo/pipeline")
+        said = {c["path"]: c["message"] for c in r["checks"] if c["id"] == "add"}
+        self.assertIn("you do not have this file", said["tools/a.sh"])
+        self.assertNotIn("you do not have", said["tools/part.py"])               # a new one
+        self.assertEqual(self.update(d, "repo/tools", "repo/pipeline", "--keep", "tools/a.sh")[0], 0)
+        self.assertFalse(os.path.exists(d + "/tools/a.sh"))
+        commit(d)
+        self.release("tools-1.1.0", **{"tools/a.sh": "later\n", "tools/part.py": "later\n"})
+        self.assertEqual({i["id"]: i["added"] for i in cli_json("outdated", "--root", d)[1]["data"]["items"]}["repo/tools"], [])
+        self.assertEqual(self.update(d)[0], 0)
+        self.assertEqual((os.path.exists(d + "/tools/a.sh"), Path(d, "tools/part.py").read_text()), (False, "later\n"))
+
+    def test_r16_outdated(self):
+        d, _ = self.adopted(**{"tools/build_core.sh": "build 1\n"})
+        self.update(d)
+        for n in ("tools/a.sh", "ci/lane.sh"):
+            Path(d, n).write_bytes(Path(d, n).read_bytes().replace(b"\n", b"\r\n"))
+        commit(d)
+
+        def items():
+            r = cli_json("outdated", "--root", d)[1]
+            return {i["id"]: i for i in r["data"]["items"]}, {c["id"]: c["message"] for c in r["checks"]}, [i["id"] for i in cli_json("update", "--root", d)[1]["data"]["choices"]]
+        got, said, offered = items()
+        self.assertEqual((got["repo/tools"]["diverged"], got["repo/pipeline"]["diverged"]), (["tools/a.sh"], []))       # a.sh has an own line
+        self.assertEqual((got["repo/stage"]["offer"], offered), (False, []))                         # the licence text alone
+        self.release("stage-1.1.0", **{"tools/build_core.sh": "build 2\n"})
+        got, said, offered = items()
+        self.assertIn("changes the bitstream key: costs a Vivado build", said["repo/stage"])
+        self.assertEqual(offered, ["repo/stage"])
+        rc, r = cli_json("update", "--root", d, "--dry-run", "repo/stage")
+        self.assertIn("bitstream-key", [c["id"] for c in r["checks"]])
+        self.assertNotIn("bitstream-key", [c["id"] for c in cli_json("diff", "--root", d, "repo/tools")[1]["checks"]])
+        self.release("stage-1.2.0", **{"tools/lib.tcl": "lib\n", "tools/build_core.sh": "build 1\n"})       # against 0.0.0 only lib.tcl is new, and a kit block brought it
+        s = sources.load(d + "/trx64.sources.toml")
+        s.sources.append(sources.Source("group/block", "kit-1.0.0", "o/r", "0" * 40, "0" * 64, [sources.SourceFile("blocks/group/block/lib.tcl", "tools/lib.tcl", "0" * 64)]))
+        sources.write(d + "/trx64.sources.toml", s)
+        got, said, offered = items()
+        self.assertEqual((got["repo/stage"]["added"], offered), (["blocks/repo/stage/tools/LIC-s"], []))
+
+    def test_r17_still_named(self):
+        d, _ = self.adopted(**{".github/workflows/own.yml": "run: python3 tools/old.py\n", "tools/own.py": "older.py\n", "README.md": "tools/old.py\n"})
+        rc, r = cli_json("update", "--root", d, "--dry-run", "repo/tools", "repo/pipeline")
+        said = [c["message"] for c in r["checks"] if c["id"] == "still-named"]
+        self.assertEqual(len(said), 1)
+        self.assertIn("but .github/workflows/own.yml still names it", said[0])
+
     def test_a_release_is_made_once(self):
         with self.assertRaises(repo_release.InputError):
             repo_release.produce(self.foundation, "tools-1.0.0", self.bundle)
@@ -258,6 +414,16 @@ class Carried(unittest.TestCase):
                              {n: (sha256_bytes(b), m) for n, (b, m) in repo_release.tree(support.ROOT, d).items()},
                              "%s is not platform/repo/%s: make a new release (python3 -m trx64mc.repo_release)" % (k.release, d["id"].split("/")[1]))
             self.assertEqual([c.extra[x] for x in ("requires", "optional", "notes")], [d[x] for x in ("requires", "optional", "notes")])
+            self.assertEqual(c.licence_files, [head + n for n in d["licence_files"]])
+
+    def test_the_licence_of_every_file(self):
+        """Each component holds the licence text, and code says its licence itself; the one file without the line is in the bitstream key and keeps its bytes."""
+        text, bare = Path(support.ROOT, "LICENSE").read_bytes(), []
+        for d in repo_release.manifests(support.ROOT).values():
+            files = repo_release.tree(support.ROOT, d)
+            self.assertEqual([files[n][0] for n in d["licence_files"]], [text])
+            bare += [n for n, (b, _) in files.items() if n not in d["licence_files"] and b"SPDX-License-Identifier: GPL-3.0-or-later" not in b[:400]]
+        self.assertEqual(bare, ["tools/vivado_lib.tcl"])
 
     def test_r8_a_maintained_core(self):
         rel = updates.Releases()

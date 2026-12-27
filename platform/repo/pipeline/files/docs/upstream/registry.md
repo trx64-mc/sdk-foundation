@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # The registry
 
 TRX64U MultiCore lists published cores in a registry: the GitHub repository [`trx64-mc/registry`](https://github.com/trx64-mc/registry)

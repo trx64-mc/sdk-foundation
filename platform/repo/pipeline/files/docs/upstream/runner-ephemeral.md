@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Vivado host `ephemeral`: a rented server per run
 
 With `[vivado] host = "ephemeral"` a run with a missing bitstream key starts a Hetzner Cloud server from your own snapshot, builds there
@@ -25,7 +26,11 @@ month.
    server and the key. `--source host` reads the archive over ssh from another machine; `--cache DIR` adds a Vivado cache; `--replace`
    deletes older snapshots; `--dry-run` shows every step and sends nothing.
 5. **The fork.** `trx64.toml`: `[vivado] host = "ephemeral"`; `[ephemeral]` names the server types, the locations, the power-off cap and
-   the snapshot's selector. Create the environment `vivado` with required reviewers.
+   the snapshot's selector. 
+6. **The question before a paid build.** GitHub makes a missing environment by itself, **without protection: then nobody is asked and the server is paid for**. So make it before the first push: on GitHub open your repository's
+   Settings, Environments, New environment, type `vivado`, Configure environment. Tick **Required reviewers**, enter your own GitHub name, click **Save protection rules**. Leave "Prevent self-review" off, or you
+   cannot approve your own run. A private repository needs GitHub Enterprise for required reviewers: without that box stay with `host = "none"`. Check: the first run waits at "Approve Vivado" until you click
+   Review deployments. A push of a person in `[vivado] approvers` is not asked.
 
 ## What a run does
 

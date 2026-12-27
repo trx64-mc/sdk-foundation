@@ -29,6 +29,9 @@ def main(argv=None):
         r = args.handler(args)
     except report.InputError as e:
         r = report.from_input_error(args.command, e)
+    except KeyboardInterrupt:           # while something is written, the command itself says how to go on (updates._apply)
+        report.say("\ninterrupted")
+        return 130
     report.emit(r, args.json)
     return r.exit_code()
 

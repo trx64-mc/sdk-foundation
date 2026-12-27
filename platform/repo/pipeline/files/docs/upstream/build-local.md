@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Build on your machine
 
 One command builds the bitstream, the app and the `.cor` of a core. It uses no GitHub access (scenario S2).
@@ -57,7 +58,7 @@ Single steps:
 | the app only | `tools/pack_core.sh mycore --app-only` |
 | a published entry by hand, no Vivado | `python3 ci/bits.py fetch mycore --out build/entries` (the release `<prefix>bit-<id>-<key>` of `[releases] repository`), then `tools/pack_core.sh mycore --bit build/entries/<entry>/mycore.bit` |
 | the lint of the pipeline | `ci/lint.sh tree`, `ci/lint.sh core:mycore` |
-| the bitstream key | `python3 ci/keys.py mycore` (needs the code-hash libraries: `ci/install_codehash.sh DIR`, then `CODE_HASH_LIBS=DIR`) |
+| the bitstream key | `bash tools/keys.sh mycore` (`ci/keys.py`; the first run installs the code-hash libraries it needs into `build/`) |
 | the keys as the maintainer's builder computes them (Vivado host `builder`) | `ci/keys.sh --data DIR`: every core of the checkout DIR, one entry per line; equal to `ci/keys.py <id>` there |
 | the entry as the maintainer's builder makes it | `CI_BIT_CACHE=DIR ci/builder_bits.sh mycore` inside your `vivado-env` image: `DIR/mycore-<key>/` with `DONE` ([pipeline.md](pipeline.md#vivado-host-builder)) |
 

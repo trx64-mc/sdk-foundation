@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A core in ue2emu from the core's own files - no script names a core: its app started alone (step 12 of a core lane, tests/coreapp/emu/core_round.sh) or
 under the host app (the host menu lane, tests/hostapp/emu_host.sh).
 

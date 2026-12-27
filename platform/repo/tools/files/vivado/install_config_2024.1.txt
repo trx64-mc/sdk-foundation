@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 #### Vivado ML Standard Install Configuration ####
 # Batch config for the AMD Unified Installer 2024.1 (web installer
 # FPGAs_AdaptiveSoCs_Unified_2024.1_0522_2023_Lin64.bin), used by

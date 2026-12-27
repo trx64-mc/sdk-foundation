@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # The pipeline
 
 The scripts, the workflows and these pages come from `trx64mc-cli` (`repo/stage`, `repo/tools`, `repo/pipeline`, recorded in `trx64.sources.toml`). They are yours: change what you need, `trx64mc-cli update` merges.

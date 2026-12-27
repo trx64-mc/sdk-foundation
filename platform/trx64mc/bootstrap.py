@@ -345,7 +345,9 @@ class Plan:
             try:
                 plan = gateware.resolve(index, comps, bindings, "")
             except InputError as e:
-                raise InputError("%s (kit %s)" % (e, a.kit), field="bindings" if "does not provide" in str(e) else "components")
+                old = std and str(e).startswith("unknown component")         # the starter names a block this kit release does not have yet
+                raise InputError("%s (kit %s)%s" % (e, a.kit, ": this trx64mc-cli's starter needs a newer kit release, see \"Start a core\" in the README of "
+                                                    "trx64-mc/sdk-foundation" if old else ""), field="bindings" if "does not provide" in str(e) else "components")
             if not plan.ambiguities or not interactive:
                 break
             for amb in plan.ambiguities:

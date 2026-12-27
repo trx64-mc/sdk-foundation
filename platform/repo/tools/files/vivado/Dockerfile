@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Vivado 2024.1 (Artix-7 only) for batch builds, tools baked in: the image vivado-env:2024.1 of tools/build_local.sh, the local runner and the
 # rented server. Build context: a finished install tree (the directory that holds Vivado/), see vivado/build_image.sh. Left out by
 # Dockerfile.dockerignore: Vitis HLS, the installer client and Vivado's simulation data (xsim, secureip, simmodels), none of which a

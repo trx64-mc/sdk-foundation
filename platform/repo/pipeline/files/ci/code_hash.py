@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """T215: the one normaliser behind every "did the code change" decision of the CI (Alex 2026-11-12: "The hash should only concern code.
 Always. It simply cannot be that a comment triggers everything."). ci/plan.py (changed or not) and ci/lib.sh (content keys of the cache)
 both call this file, so they cannot drift.

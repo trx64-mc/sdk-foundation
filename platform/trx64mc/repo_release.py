@@ -57,8 +57,8 @@ def owner(products, path):
     return max(hits)[1] if hits else None
 
 
-def pack(d, release, commit, files, out, **extra):
-    """Write one release of component table d. files: {archive path: (bytes, mode)}."""
+def pack(d, release, commit, files, out, notices=(), **extra):
+    """Write one release of component table d. files: {archive path: (bytes, mode)}; notices: those of them that are licence texts."""
     archive = "trx64-%s.tar.gz" % release
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -73,7 +73,7 @@ def pack(d, release, commit, files, out, **extra):
                 info = tarfile.TarInfo(paths.check_rel(name))
                 info.size, info.mode = len(data), int(mode, 8) & 0o777
                 tar.addfile(info, io.BytesIO(data))
-        comp = dict(id=d["id"], summary=d["summary"], licence=d["licence"], licence_files=[], provides=[], needs=[], install="root",
+        comp = dict(id=d["id"], summary=d["summary"], licence=d["licence"], licence_files=list(notices), provides=[], needs=[], install="root",
                     files=[dict(path=n, sha256=paths.sha256_bytes(b), mode=m) for n, (b, m) in sorted(files.items())], **extra)
         index = kitindex.from_dict(dict(schema=1, release=release, repository=REPOSITORY, commit=commit, archive=archive,
                                         archive_sha256=paths.sha256_file(asset), components=[comp]))
@@ -103,7 +103,10 @@ def produce(root, release, out=BUNDLE):
     if git(root, "status", "--porcelain", "--untracked-files=all", "--", "platform/repo").strip():
         raise InputError("commit platform/repo before making a release")
     files = {"blocks/%s/%s" % (d["id"], n): v for n, v in tree(root, d).items()}
-    return pack(d, release, git(root, "rev-parse", "HEAD").strip(), files, out, requires=d["requires"], optional=d["optional"], notes=d["notes"])
+    notices = ["blocks/%s/%s" % (d["id"], n) for n in d["licence_files"]]
+    if not notices or set(notices) - set(files):
+        raise InputError("licence_files: a component names its licence text", field="licence_files", path=release)
+    return pack(d, release, git(root, "rev-parse", "HEAD").strip(), files, out, notices, requires=d["requires"], optional=d["optional"], notes=d["notes"])
 
 
 def history_versions(repo, rev):

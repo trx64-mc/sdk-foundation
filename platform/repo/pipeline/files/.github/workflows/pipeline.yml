@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 name: Pipeline
 
 # The pipeline of this repository (T279.1 D4: the Kawari core's form, thin). Its work is the matrix (matrix.yml). A push to a branch of

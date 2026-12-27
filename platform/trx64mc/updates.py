@@ -5,6 +5,8 @@
                                          (--advisories: also the advisories of the release channel that concern the installed SDK and kit)
     trx64mc-cli diff ID                  the plan of one selection with its previews; writes nothing, exit 0
     trx64mc-cli update [ID ...]          plan, then apply from a clean git checkout (--dry-run: plan only); never stages or commits
+    trx64mc-cli update [ID ...] --keep PATH ...  the same, and these files stay as they are: the new version is recorded as the base of the next update; a
+                                         file upstream dropped is no longer managed; a file the project does not have is left out for good
     trx64mc-cli adopt                    take the build scripts and the release pipeline of an existing core repository under source history
     trx64mc-cli adopt --core ID          take a legacy core (blocks.pin, cores/<id>/blocks.lock, overrides) under source history;
                                          --map STAGE_PATH=DEST settles a collision, --allow-unmanaged accepts cache-only files
@@ -21,7 +23,8 @@ the next update; the working files are not touched.
 Per path the plan compares the pristine base (provenance), the committed local file and the incoming file, absence included; divergent
 text goes through `git merge-file -p LOCAL BASE INCOMING` on temporary copies. Any unresolved path blocks the whole selection before one
 byte is written. Working files are written first, then sdk.pin, then each scope's trx64.sources.toml, which records the pristine incoming
-hashes. No transaction engine: an interrupted write is recovered by hand with git, as the output says.
+hashes. Before the first write every planned path, the scope files, the commit and git status are read again: a change since the plan was
+made stops the update (Plan.changed_since). No transaction engine: an interrupted write is recovered by hand with git, as the output says.
 
 The SDK's requirements are checked per SDK consumer (every cores/<id> with a core.toml): against the services of the components in its
 own scope (cores/<id>/trx64.sources.toml) plus the shared ones (the root scope and the root trx64.toml [[provides]]). A sibling core's
@@ -41,9 +44,11 @@ One row per staged input of blocks.lock and override/ (variants, cache-only and 
 build stages each row's file at its key, the core's own files (cores/<id>/, without app/, sim/, trx64.sources.toml, stage.toml and the
 files a row names) at their paths, and each core.toml data_files entry as host/<basename>.
 """
+import ast
 import copy
 import difflib
 import os
+import posixpath
 import re
 import shlex
 import subprocess
@@ -98,6 +103,8 @@ def register(sub):
     _common(p)
     p.add_argument("--dry-run", action="store_true", help="show the plan, write nothing (no git precondition)")
     p.add_argument("--non-interactive", action="store_true", help="never prompt; the named selection is the acceptance")
+    p.add_argument("--keep", action="extend", nargs="+", default=[], metavar="PATH",
+                   help="leave this file as it is and record the new version as its base (settles a conflict); a file you do not have is left out for good")
     p = command.add(sub, "adopt", "take an existing repository under source history: its scripts and pipeline, or with --core a pin-model core", _adopt)
     p.add_argument("--core", help="a pin-model core id (cores/<id>/blocks.lock); without it: the repository's build scripts and release pipeline")
     _common(p)
@@ -134,6 +141,63 @@ def _root_place(comp, path):
     """The place of a repository component's file in the project, None for a component of another kind."""
     head = "blocks/" + comp.id + "/"
     return _current(path)[len(head):] if comp.extra.get("install") == "root" and path.startswith(head) else None
+
+
+KEY_FILES = ("tools/build_core.sh", "tools/build_core.tcl", "tools/stage_core.py")       # ci/keys.py BUILD_FILES, when the project's own cannot be read
+KEY_COSTS = "changes the bitstream key: costs a Vivado build"
+
+
+class KeyFiles:
+    """Which paths of a project are in the bitstream key of one of its cores (ci/keys.py specs, without its code-hash libraries): BUILD_FILES, every file a
+    cores/<id>/stage.toml names, and the core's folder without app/, sim/, logo/, core.toml and documentation. tools/build_part.py counts for a core with the
+    part t100. Projects without stage.toml: none."""
+
+    def __init__(self, root):
+        self.folders, self.files = [], {}
+        cores = [c for c in _cores(root) if os.path.isfile(os.path.join(root, "cores", c, STAGE_MAP))]
+        if not cores:
+            return
+        build, keys = KEY_FILES, os.path.join(root, "ci", "keys.py")
+        if os.path.isfile(keys):
+            with open(keys, encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^BUILD_FILES = (\[.*?\])", f.read(), re.M | re.S)
+            try:
+                build = [str(x) for x in ast.literal_eval(m.group(1))] if m else build
+            except (ValueError, SyntaxError):
+                pass
+        self.files.update((f, KEY_COSTS) for f in build)
+        for c in cores:
+            try:
+                rows = tomlio.load(os.path.join(root, "cores", c, STAGE_MAP)).get("files", {})
+                parts = tomlio.load(os.path.join(root, "cores", c, "core.toml")).get("parts", [])
+            except (InputError, OSError):       # the project's own checks name a broken file
+                continue
+            self.files.update((f, KEY_COSTS) for f in (rows.values() if isinstance(rows, dict) else ()) if isinstance(f, str))
+            self.folders.append("cores/%s/" % c)
+            if "t100" in parts:
+                self.files.setdefault("tools/build_part.py", "changes the bitstream key of the XC7A100T: costs a Vivado build for that part")
+
+    def __call__(self, path):
+        """What a change of path costs, or None."""
+        base = posixpath.basename(path)
+        if base == "FROM" or base.lower().endswith(".md") or base.startswith(("README", "PROVENANCE", "LICENSE", "LICENCE", "COPYING")):
+            return None
+        for d in self.folders:
+            if path.startswith(d) and not path[len(d):].startswith(("app/", "sim/", "logo/")) and path[len(d):] != "core.toml":
+                return KEY_COSTS
+        return self.files.get(path)
+
+    def cost(self, paths):
+        """The one line for a list of paths, None when none of them is in a key; the 50T's is said before the 100T's."""
+        got = {self(p) for p in paths} - {None}
+        return KEY_COSTS if KEY_COSTS in got else next(iter(got), None)
+
+
+def _code(path, b):
+    """The lines of b without whole-line comments and blank lines: what is equal here moves no key."""
+    marks = {".v": b"//", ".sv": b"//", ".vh": b"//", ".svh": b"//", ".vhd": b"--", ".vhdl": b"--"}
+    mark = marks.get(os.path.splitext(path)[1].lower(), b"#" if path.endswith((".sh", ".tcl", ".py", ".xdc")) else None)
+    return b if b is None or mark is None else [x.rstrip() for x in b.splitlines() if x.strip() and (x.startswith(b"#!") or not x.lstrip().startswith(mark))]
 
 
 class Releases:
@@ -424,8 +488,8 @@ class Change:
     def __init__(self, path, selection, base, base_mode, incoming, incoming_mode, notice=False):
         self.path, self.selection, self.notice = path, selection, notice
         self.base, self.base_mode, self.incoming, self.incoming_mode = base, base_mode, incoming, incoming_mode
-        self.local = self.local_mode = None
-        self.untracked = self.crlf = False
+        self.local = self.local_mode = self.raw = None      # raw: the bytes on the disk; local: the same without Windows line endings
+        self.untracked = self.crlf = self.kept = self.known = False
         self.action, self.kind, self.message, self.preview = "keep", "", "", ""
         self.result = self.result_mode = None
 
@@ -492,13 +556,30 @@ class Change:
             self.conflict("untracked", "a file git does not track (ignored?) is at this path: it is never overwritten")
 
     @property
+    def can_keep(self):
+        """--keep settles it: an ordinary file git tracks, or none (deleted)."""
+        return self.kind in ("text", "binary", "mode", "tool", "delete-edit", "edit-delete") or self.kind == "occupied" and self.local is not None
+
+    def keep(self):
+        """--keep: the local file stays, whatever the merge says."""
+        if self.action == "conflict" and not self.can_keep:
+            return
+        self.action, self.kind, self.message, self.preview, self.kept = "keep", "", "", "", True
+        self.result, self.result_mode = self.local, self.local_mode
+
+    @property
+    def recorded(self):
+        """The new release's file is this path's base from now on."""
+        return self.incoming is not None and not (self.kept and self.local is None)
+
+    @property
     def interesting(self):
         return self.action != "keep" or self.local_state != "unchanged" or self.incoming != self.base
 
     def to_dict(self, full=False):
         d = {"path": self.path, "selection": self.selection, "action": self.action, "local": self.local_state, "notice": self.notice,
              "base_sha256": _h(self.base), "local_sha256": _h(self.local), "incoming_sha256": _h(self.incoming),
-             "mode": self.result_mode if self.action != "conflict" else None}
+             "mode": self.result_mode if self.action != "conflict" else None, "kept": self.kept}
         if self.action == "conflict":
             d.update(kind=self.kind, message=self.message, preview=self.preview)
             if not _binary(self.base, self.local, self.incoming):
@@ -612,8 +693,13 @@ def _place(pairs, frm):
 
 
 class Plan:
-    def __init__(self, root, rel):
+    def __init__(self, root, rel, keep=()):
         self.root, self.rel = root, rel
+        self.keep, self.options = {check_rel(posixpath.normpath(k), "--keep") for k in keep}, ""
+        self.head = _git(root, "rev-parse", "HEAD").stdout.strip()
+        self.seen = {}         # the CLI's own files as the plan read them
+        for p in [os.path.join(root, PIN), os.path.join(root, sources.NAME)] + [_scope_path(root, c) for c in _cores(root)]:
+            self.seen[_rel(root, p)] = _local(root, _rel(root, p))[0]
         self.tracked = _tracked(root)
         self.scopes = sources.load_all(root)
         self.new_scopes = copy.deepcopy(self.scopes)
@@ -625,6 +711,7 @@ class Plan:
         self.steps = []         # what the new releases tell the developer to do after the update
         self.sdk_unknown = False
         self.sdk_requirements = None
+        self.updated = []       # (KitIndex, Component, its present Component or None) of each updated selection
         self._dest = {}
 
     # -- bookkeeping
@@ -660,6 +747,7 @@ class Plan:
             c.conflict("link", "%s is a symbolic link: an update never writes through a link" % link)
             return c
         c.local, c.local_mode, problem = _local(self.root, path)
+        c.raw = c.local
         for pristine in (base, incoming):           # Windows line endings are no change of the developer's: compared without, written back with them
             if c.local is not None and pristine is not None and b"\r\n" not in pristine and _lf(c.local) != c.local:
                 c.local, c.crlf = _lf(c.local), True
@@ -669,7 +757,30 @@ class Plan:
         if c.local is not None and self.tracked is not None and path not in self.tracked:
             c.untracked = True
         c.decide()
+        if path in self.keep:
+            c.keep()
         return c
+
+    def changed_since(self):
+        """What is not as it was when the plan was made: [text]. Read right before the first write."""
+        out = []
+        for c in self.changes:
+            raw, mode, problem = _local(self.root, c.path)
+            link = _link_on_path(self.root, c.path)
+            if problem or link:
+                out.append("%s: %s" % (c.path, "%s is a symbolic link now" % link if link else problem))
+            elif raw != c.raw:
+                out.append("%s was %s" % (c.path, "created" if c.raw is None else "deleted" if raw is None else "changed"))
+            elif mode != c.local_mode:
+                out.append("the mode of %s was changed" % c.path)
+        for p, was in self.seen.items():
+            if _local(self.root, p)[0] != was:
+                out.append("%s was changed" % p)
+        head = _git(self.root, "rev-parse", "HEAD").stdout.strip()
+        if head != self.head:
+            out.append("another commit is checked out: %s, the plan was made on %s" % (head[:8] or "none", self.head[:8]))
+        managed = {p for p, was in self.seen.items() if was is not None} | set(self.owners)
+        return out + precondition(self.root, managed)
 
     @property
     def unresolved(self):
@@ -726,11 +837,12 @@ class Plan:
         new = Source(src.id, idx.release, idx.repository, idx.commit, idx.archive_sha256, [])
         for f in src.files:
             nf = new_by_from.get(_current(f.from_))
-            self.change(f.to, src.id, base[f.from_], f.mode, inc[nf.path] if nf else None, nf.mode if nf else None,
-                        notice=f.from_ in notices, owner=owner)
-            if nf:
+            c = self.change(f.to, src.id, base[f.from_], f.mode, inc[nf.path] if nf else None, nf.mode if nf else None,
+                            notice=f.from_ in notices, owner=owner)
+            if c.recorded:
                 new.files.append(SourceFile(nf.path, f.to, nf.sha256, nf.mode))
         tracked_from = {_current(f.from_) for f in src.files}
+        known = {v["to"] for v in base_comp.extra.get("versions", [])} if base_comp else set()
         pairs = _prefix_pairs(src.files)
         for nf in comp.files:
             if nf.path in tracked_from or nf.path in base_from:       # tracked, or not imported on purpose: stays as it is
@@ -742,12 +854,15 @@ class Plan:
             if _root_place(comp, nf.path) and self.owners.get(dest, owner) != owner:       # a kit block brought it (tools/vivado_lib.tcl of vivado-build-lib): it stays that one's
                 self.notice(src.id, "%s stays with %s, which brought it" % (dest, self.owners[dest][1]), dest)
                 continue
-            self.change(dest, src.id, None, None, inc[nf.path], nf.mode, notice=nf.path in notices, owner=owner)
-            new.files.append(SourceFile(nf.path, dest, nf.sha256, nf.mode))
+            c = self.change(dest, src.id, None, None, inc[nf.path], nf.mode, notice=nf.path in notices, owner=owner)
+            c.known = dest in known
+            if c.recorded:
+                new.files.append(SourceFile(nf.path, dest, nf.sha256, nf.mode))
         self.new_scopes[scope_p].sources[i] = new
         self.changed_scopes.add(scope_p)
         sel["provenance"] = sources.to_dict(Sources([new]))["source"][0]
         self.steps += [n for n in comp.extra.get("notes", []) if n not in self.steps]
+        self.updated.append((idx, comp, base_comp))
 
     def check_together(self):
         """Repository components that need each other's new release (index field requires = ["id@M.m"]): one the project tracks at an older release
@@ -938,7 +1053,9 @@ class Plan:
                          [SourceFile(f.from_, f.to, f.sha256, f.mode) for f in pc.files])
             lic = set(idx.get(pc.id).licence_files) if idx.get(pc.id) else set()
             for f in pc.files:
-                self.change(f.to, pc.id, None, None, data[f.from_], f.mode, notice=f.from_ in lic, owner=None)
+                c = self.change(f.to, pc.id, None, None, data[f.from_], f.mode, notice=f.from_ in lic, owner=None)
+                if not c.recorded:
+                    src.files = [x for x in src.files if x.to != f.to]
             self.new_scopes.setdefault(scope_p, Sources()).sources.append(src)
             self.changed_scopes.add(scope_p)
             self.selections.append({"id": pc.id, "scope": _rel(self.root, scope_p), "from": None, "to": pc.release,
@@ -957,6 +1074,49 @@ class Plan:
         for p in sorted(self.changed_scopes):
             if os.path.exists(p) and self.tracked is not None and _rel(self.root, p) not in self.tracked:
                 self.block("scope", "%s is not tracked by git, so git could not restore it" % _rel(self.root, p), _rel(self.root, p))
+        self.check_named()
+        self.check_needs()
+        self.check_key()
+
+    def check_named(self):
+        """A file that goes, but one of the repository's own files names it (a workflow, a script): git cannot see that, so the plan says it."""
+        results = {c.path: c.result for c in self.changes if c.action not in ("keep", "conflict")}
+        for c in self.changes:
+            if not (c.action == "delete" or c.kind == "edit-delete") or self.tracked is None:
+                continue
+            base = posixpath.basename(c.path)
+            words = [c.path] + ([base] if base.endswith((".sh", ".py", ".tcl", ".yml", ".yaml")) else [])
+            r = _git(self.root, "grep", "-lIFw", "-z", *[x for w in words for x in ("-e", w)], "--", ".", ":(exclude)*.md", ":(exclude,glob)**/" + sources.NAME)
+            by = []
+            for p in (x for x in r.stdout.split("\0") if x and x != c.path):
+                if p in results and (results[p] is None or not any(re.search(rb"(?<!\w)" + re.escape(w.encode()) + rb"(?!\w)", results[p]) for w in words)):
+                    continue                      # it goes too, or its new version does not name the file any more
+                by.append(p)
+            if by:
+                self.notice("still-named", "%s goes, but %s still name%s it: change %s first or in the same commit%s" % (
+                    c.path, ", ".join(sorted(by)), "s" if len(by) == 1 else "", "that" if len(by) == 1 else "them",
+                    "" if c.action == "conflict" else ", or keep the file with --keep " + c.path), c.path)
+
+    def check_needs(self):
+        """A component whose new release needs a capability the old one did not (large-core-host and its SD block): nothing the project tracks provides it."""
+        have = {"block:" + s.id.split("/")[1] for x in self.new_scopes.values() for s in x.sources}
+        for x in self.new_scopes.values():
+            for s in x.sources:
+                idx = self.rel.find(s.release, s.repository, s.archive_sha256)
+                have.update(idx.get(s.id).provides if idx and idx.get(s.id) else ())
+        for idx, comp, old in self.updated:
+            for need in [n for n in comp.needs if old and n not in old.needs and n not in have]:
+                who = [c.id for c in idx.components if need in c.provides or need == "block:" + c.id.split("/")[1]]
+                self.notice("needs", "%s of %s needs %s, its present release did not. Your project tracks nothing that provides it%s" % (
+                    comp.id, idx.release, need, ": " + " or ".join(who) + " does (trx64mc-cli add)" if who else "; wire your own"))
+
+    def check_key(self):
+        """Say it when a selection moves a bitstream key: the next build is Vivado's."""
+        cost = KeyFiles(self.root)
+        for sel in self.selections:
+            hit = [c.path for c in self.writes if c.selection == sel["id"] and cost(c.path) and _code(c.path, c.local) != _code(c.path, c.result)]
+            if hit:
+                self.notice("bitstream-key", "%s %s (%s)" % (sel["id"], cost.cost(hit), ", ".join(hit)))
 
     # -- output
     def scope_files(self):
@@ -997,9 +1157,9 @@ def _req_text(req):
     return "%s %s.%s+" % (req.get("id"), req.get("major"), req.get("min_minor", 0)) if req.get("major") is not None else str(req.get("id"))
 
 
-def make_plan(root, rel, ids):
-    """The complete plan of a selection; writes nothing."""
-    p = Plan(root, rel)
+def make_plan(root, rel, ids, keep=()):
+    """The complete plan of a selection; keep: the paths that stay as they are (--keep). Writes nothing."""
+    p = Plan(root, rel, keep)
     ids, named = list(dict.fromkeys(ids)), set()         # a selection named twice is one selection
     for sel in ids:
         if sel == "sdk":
@@ -1018,9 +1178,30 @@ def make_plan(root, rel, ids):
     if stray:
         raise InputError("%s: not tracked by this project and not needed by the plan (import it with `trx64mc-cli add`)" % ", ".join(stray),
                          field="ID")
+    lost = sorted(p.keep - {c.path for c in p.changes})
+    if lost:
+        raise InputError("--keep %s: the update of %s has no such file%s" % (", ".join(lost), " ".join(ids), "" if len(lost) == 1 else "s"), field="--keep", path=lost[0])
     p.finish()
     p.ids = ids
     return p
+
+
+def _selection_of(root, rel, keep):
+    """The ids `update --keep PATH` without an id means: the components of these paths, and those that go together with them."""
+    srcs = [(src, rel.newest(src)) for s in sources.load_all(root).values() for src in s.sources]
+    ids = []
+    for path in keep:
+        path = check_rel(posixpath.normpath(path), "--keep")
+        own = [src.id for src, _ in srcs if any(f.to == path for f in src.files)]
+        own = own or [src.id for src, new in srcs if new and any(_root_place(new[1], f.path) == path for f in new[1].files)]
+        if not own:
+            raise InputError("--keep %s: no component of this project has this file" % path, field="--keep", path=path)
+        ids += own
+    tracked = {src.id for src, _ in srcs}
+    for src, new in srcs:
+        if src.id in ids and new:
+            ids += [n.partition("@")[0] for n in new[1].extra.get("requires", []) if n.partition("@")[0] in tracked]
+    return [src.id for src, _ in srcs if src.id in ids]
 
 
 def _render(plan, r, full=False):
@@ -1039,11 +1220,16 @@ def _render(plan, r, full=False):
             continue
         what = "%s, local %s%s" % (c.selection, c.local_state, ", notice file" if c.notice else "")
         if c.action == "conflict":
-            r.check("conflict", FAILED, "%s: %s%s" % (what, c.message, "\n" + c.preview if c.preview else ""), path=c.path, kind=c.kind)
+            shown = c.preview or (_udiff(c.local, c.incoming, c.path) if full and c.local is not None and c.incoming is not None else "")
+            r.check("conflict", FAILED, "%s: %s%s" % (what, c.message, "\n" + shown if shown else ""), path=c.path, kind=c.kind)
         elif c.action == "keep":
-            r.check("keep", OK, "%s: kept as it is" % what, path=c.path)
+            r.check("keep", OK, "%s: %s" % (what, "kept as it is" if not c.kept else "left out, no later update brings it" if c.local is None else
+                                            "yours stays and is no longer managed" if c.incoming is None else
+                                            "yours stays, the new version is recorded as its base"), path=c.path)
         else:
             msg = "%s: %s%s" % (what, c.action, " (mode %s)" % c.result_mode if c.action == "mode" else "")
+            if c.known and c.action == "add":
+                msg += " (you do not have this file; --keep %s leaves it out for good)" % c.path
             if full and c.action != "mode":
                 msg += "\n" + _udiff(c.local, c.result, c.path)
             r.check(c.action, OK, msg, path=c.path)
@@ -1057,11 +1243,36 @@ def _render(plan, r, full=False):
     for s in plan.steps:
         r.step(s)
     if plan.unresolved:
-        r.step("reconcile the conflicting hunks yourself in a normal commit (data.plan.paths[] holds base, local and incoming), then rerun "
-               "the update; or detach the component (trx64mc-cli detach ID). Nothing was written")
+        _settle_steps(plan, r)
     if plan.required:
-        r.step("to accept the required additions: trx64mc-cli update %s" % " ".join(
-            plan.ids + [a["id"] for a in plan.required if a["id"] not in plan.ids]))
+        r.step("to accept the required additions: " + _command(plan, plan.ids + [a["id"] for a in plan.required if a["id"] not in plan.ids], plan.keep))
+
+
+def _command(plan, ids, keep=()):
+    """The update command to type, with the options of this one."""
+    return "trx64mc-cli update %s%s%s" % (" ".join(ids), plan.options, " --keep " + " ".join(shlex.quote(k) for k in sorted(keep)) if keep else "")
+
+
+def _settle_steps(plan, r):
+    """What to do about each kind of conflict, and the one command that goes on after it."""
+    def of(*kinds):
+        return ", ".join(c.path for c in plan.unresolved if c.can_keep and c.kind in kinds)
+    r.step("nothing was written")
+    ids = " or ".join(dict.fromkeys(c.selection for c in plan.unresolved))
+    if of("text", "binary", "mode", "tool"):
+        r.step("%s: take what you want of the new version into your file by hand and commit it, or leave it as it is" % of("text", "binary", "mode", "tool"))
+    if of("occupied"):
+        r.step("%s: your file there is not a version of ours. `trx64mc-cli diff %s` shows the difference; take over what you want and commit it, or leave it as it is" % (
+            of("occupied"), ids))
+    if of("edit-delete"):
+        r.step("%s: we dropped it and you changed it. Delete it (git rm, commit) and run the update again, or keep it: then it is yours alone" % of("edit-delete"))
+    if of("delete-edit"):
+        r.step("%s: you deleted it and we changed it. Kept, it stays out for good" % of("delete-edit"))
+    mine, hard = [c.path for c in plan.unresolved if c.can_keep], [c.path for c in plan.unresolved if not c.can_keep]
+    if mine:
+        r.step("then go on, your files stay and the new versions are recorded as their base: " + _command(plan, plan.ids, set(mine) | plan.keep))
+    if hard:
+        r.step("%s: --keep cannot settle this. Change what the message names, commit, and run the update again, or detach the component (trx64mc-cli detach ID)" % ", ".join(hard))
 
 
 def _recovery_steps(r, rec):
@@ -1073,6 +1284,10 @@ def _recovery_steps(r, rec):
     if rec["remove"]:
         r.step("then remove the files the update created, each checked against the plan first: " + " ".join(shlex.quote(p) for p in rec["remove"]))
     r.step("verify that `git status --short` is empty before retrying; preserve later work before restoring anything")
+
+
+def _why(e):
+    return "you interrupted it (Ctrl-C)" if isinstance(e, KeyboardInterrupt) else str(e)
 
 
 def _apply(root, plan, r):
@@ -1096,8 +1311,8 @@ def _apply(root, plan, r):
             contained(root, cur)
             sources.write(p, s)
             written.append(cur)
-    except (OSError, InputError) as e:
-        r.check("write", FAILED, "the update stopped at %s: %s. The plan above is what was meant; follow the recovery steps" % (cur, e), path=cur)
+    except (OSError, InputError, KeyboardInterrupt) as e:
+        r.check("write", FAILED, "the update stopped at %s: %s. The plan above is what was meant; follow the recovery steps" % (cur, _why(e)), path=cur)
     r.data["written"] = written
     if r.status != FAILED:
         r.check("applied", OK, "%d paths written; review, test and commit yourself (nothing is staged or committed)" % len(written))
@@ -1185,20 +1400,25 @@ def _advisories(args, root, items, r):
     r.data["advisories"] = hits
 
 
+def _costs(item):
+    return "; " + item["bitstream_key"] if item["bitstream_key"] else ""
+
+
 def _outdated(args):
     root, rel = _args_root(args), _args_store(args)
     r = Report("outdated")
-    items = []
+    items, cost = [], KeyFiles(root)
+    owners = {f.to: src.id for s in sources.load_all(root).values() for src in s.sources for f in src.files}
     for scope_p, s in sources.load_all(root).items():
         for src in s.sources:
             found = rel.newest(src)
             diverged = []
             for f in src.files:
                 local, _, _ = _local(root, f.to)
-                if local is None or sha256_bytes(local) != f.sha256:
+                if local is None or f.sha256 not in (sha256_bytes(local), sha256_bytes(_lf(local))):       # Windows line endings are no change
                     diverged.append(f.to)
             item = {"id": src.id, "scope": _rel(root, scope_p), "current": src.release, "latest": src.release, "changed": [],
-                    "added": [], "diverged": diverged}
+                    "added": [], "diverged": diverged, "bitstream_key": None, "offer": False}
             if found:
                 idx, comp = found
                 new = {f.path: (f.sha256, f.mode) for f in comp.files}
@@ -1208,7 +1428,13 @@ def _outdated(args):
                 item["latest"] = idx.release
                 item["changed"] = [f.to for f in src.files if new.get(_current(f.from_)) != (f.sha256, f.mode or "100644")]
                 item["added"] = sorted(set(new) - {_current(f.from_) for f in src.files} - (
-                    {f.path for f in (known.files if known else ())} if not past else {p for p in new if _root_place(comp, p) in comp.extra.get("optional", [])}))
+                    {f.path for f in (known.files if known else ())} if not past else {p for p in new if _root_place(comp, p) in comp.extra.get("optional", [])})
+                    - {p for p in new if owners.get(_root_place(comp, p), src.id) != src.id})       # a kit block brought it: the plan leaves it there too
+                pairs = _prefix_pairs(src.files)
+                item["bitstream_key"] = cost.cost([p for p in item["changed"] if os.path.isfile(os.path.join(root, *p.split("/")))] +
+                                                  [p for p in (_root_place(comp, a) or _place(pairs, a) for a in item["added"]) if p])
+                texts = set(comp.licence_files) if comp.extra.get("install") == "root" else set()       # a licence text alone is no reason for an update
+                item["offer"] = bool(item["changed"] or set(item["added"]) - texts)
             items.append(item)
     pin = os.path.join(root, PIN)
     if os.path.isfile(pin):
@@ -1216,18 +1442,18 @@ def _outdated(args):
             cur = _pin_fields(f.read()).get("sdk_release", "")
         new = rel.newer_sdk(cur)
         items.append({"id": "sdk", "scope": "", "current": cur, "latest": new or cur, "changed": [PIN] if new else [], "added": [],
-                      "diverged": [], "consumers": _consumers(root)})
+                      "diverged": [], "bitstream_key": None, "offer": bool(new), "consumers": _consumers(root)})
     for status, message in pinned_requirements(root, rel):        # the installed SDK's own requirements
         r.check("sdk-requirements", status, message, path=PIN)
     for it in items:
         newer = it["latest"] != it["current"]
-        if newer and not it["changed"] and not it["added"]:
+        if newer and not it["offer"]:
             r.check(it["id"], OK, "%s: its files are the same in %s (%d locally diverged)" % (it["current"], it["latest"], len(it["diverged"])),
                     path=it["scope"] or None)
             continue
         r.check(it["id"], NOTICE if newer else OK,
-                "%s -> %s: %d changed upstream, %d new upstream, %d locally diverged" % (it["current"], it["latest"], len(it["changed"]),
-                                                                                     len(it["added"]), len(it["diverged"]))
+                "%s -> %s: %d changed upstream, %d new upstream, %d locally diverged%s" % (it["current"], it["latest"], len(it["changed"]),
+                                                                                       len(it["added"]), len(it["diverged"]), _costs(it))
                 if newer else "%s is the newest (%d locally diverged)" % (it["current"], len(it["diverged"])), path=it["scope"] or None)
     if not any(it["id"] == "repo/tools" for it in items):
         delivery.check_tools(root, r)    # informational: the local tools version against the installed CLI's bundled one, offline
@@ -1238,7 +1464,7 @@ def _outdated(args):
     r.data = {"store": rel.directory, "items": items}
     if getattr(args, "advisories", False):
         _advisories(args, root, items, r)
-    if any(it["changed"] or it["added"] for it in items):
+    if any(it["offer"] for it in items):
         r.step("preview one: trx64mc-cli diff ID; apply: trx64mc-cli update ID ... (from a clean git checkout)")
     return r
 
@@ -1257,21 +1483,22 @@ def _diff(args):
 def _update(args):
     root, rel = _args_root(args), _args_store(args)
     interactive = _interactive(args)
-    ids = list(args.ids)
+    ids = list(args.ids) or (_selection_of(root, rel, args.keep) if args.keep else [])
+    options = "".join(" %s %s" % (o, shlex.quote(v)) for o, v in (("--root", args.root if args.root != "." else None), ("--store", args.store)) if v)
     r = Report("update")
     if not ids:
-        choices = [c for c in _outdated(args).data["items"] if c["changed"] or c["added"]]
+        choices = [c for c in _outdated(args).data["items"] if c["offer"]]
         r.data["choices"] = choices
         if not choices:
             r.check("up-to-date", OK, "nothing newer in the store")
             return r
         if not interactive:
             for c in choices:
-                r.check("choice", NOTICE, "%s: %s -> %s" % (c["id"], c["current"], c["latest"]), path=c["scope"] or None)
+                r.check("choice", NOTICE, "%s: %s -> %s%s" % (c["id"], c["current"], c["latest"], _costs(c)), path=c["scope"] or None)
             r.step("select: trx64mc-cli update ID ... (ids above; also sdk)")
             return r
         for c in choices:
-            say("  %s: %s -> %s" % (c["id"], c["current"], c["latest"]))
+            say("  %s: %s -> %s%s" % (c["id"], c["current"], c["latest"], _costs(c)))
         ids = _ask("Select the updates (ids separated by spaces, empty = none):").split()
         if not ids:
             r.check("nothing-selected", NOTICE, "nothing selected, nothing written")
@@ -1281,11 +1508,12 @@ def _update(args):
         if probs:
             _precondition_report(r, probs)
             return r
-    plan = make_plan(root, rel, ids)
+    plan = make_plan(root, rel, ids, args.keep)
     if interactive and plan.required and not args.dry_run:          # one re-plan with what the developer accepts
         take = [a["id"] for a in plan.required if _yes("%s also needs %s (%s). Take it?" % (" ".join(ids), a["id"], a["reason"]))]
         if take:
-            plan = make_plan(root, rel, ids + take)
+            plan = make_plan(root, rel, ids + take, args.keep)
+    plan.options = options
     _render(plan, r)
     if plan.blocked or args.dry_run:
         if not plan.blocked:
@@ -1303,6 +1531,12 @@ def _update(args):
         if not _yes("Apply this plan?"):
             r.check("declined", NOTICE, "the plan was declined; nothing written")
             return r
+    moved = plan.changed_since()
+    if moved:
+        for m in moved:
+            r.check("changed-meanwhile", FAILED, "since the plan was made: " + m)
+        r.step("nothing was written: commit or undo that change, then run the update again")
+        return r
     _apply(root, plan, r)
     return r
 
@@ -1380,8 +1614,8 @@ def apply_import(root, plan, store):
             cur = _rel(root, p)
             sources.write(p, new_scopes[p])
             r.data["written"].append(cur)
-    except (OSError, InputError) as e:
-        r.check("write", FAILED, "the import stopped at %s: %s" % (cur, e), path=cur)
+    except (OSError, InputError, KeyboardInterrupt) as e:
+        r.check("write", FAILED, "the import stopped at %s: %s" % (cur, _why(e)), path=cur)
         existed = [_rel(root, p) for p in sorted(new_scopes) if p in scopes]
         r.step("remove the files this import created (data.written; each checked first): " + " ".join(
             shlex.quote(w) for w in r.data["written"] if w not in existed))
@@ -1736,7 +1970,7 @@ def _adopt_repo(args, root, rel):
         r.check("pin-model", FAILED, "cores %s still build from blocks.pin: their gateware goes under source history first" % ", ".join(locked))
         for c in locked:
             r.step("trx64mc-cli adopt --core %s --store FOLDER && git add -A && git commit -m \"%s: gateware under source history\"" % (c, c))
-        r.step("then `trx64mc-cli adopt` again. FOLDER holds a kit release: gh release download kit-0.1.0 -R trx64-mc/sdk-foundation -D FOLDER")
+        r.step("then `trx64mc-cli adopt` again. FOLDER holds the kit releases: for k in kit-0.1.0 kit-0.2.0; do gh release download $k -R trx64-mc/sdk-foundation -D FOLDER -p '*.json' -p '*.tar.gz'; done")
     elif ids:
         r.check("no-stage-map", FAILED, "cores %s have no cores/<id>/%s: today's scripts build from that list" % (", ".join(ids), STAGE_MAP))
         for c in ids:
@@ -1784,6 +2018,13 @@ def _adopt_repo(args, root, rel):
             s.sources.append(src)
             r.data["components"].append({"id": comp.id, "files": len(src.files), "as_delivered": same, "own_changes": own})
             r.check(comp.id, OK, "%d files recognised, %d as delivered, %d with changes of your own" % (len(src.files), same, len(own)))
+            new_comp = rel.newest_components()[comp.id][1]
+            lacks = [p for p in sorted(places) if p not in owners and not os.path.lexists(os.path.join(root, p)) and p not in new_comp.extra.get("optional", [])
+                     and any(_root_place(new_comp, f.path) == p for f in new_comp.files)]
+            r.data["components"][-1]["absent"] = lacks
+            if lacks:
+                r.check("not-there", NOTICE, "%s: you do not have %s. An update adds %s; `--keep PATH` in that update leaves a file out for good" % (
+                    comp.id, ", ".join(lacks), "it" if len(lacks) == 1 else "them"))
         else:
             absent.append(comp.id)
     new = [c["id"] for c in r.data["components"]]
@@ -1955,8 +2196,8 @@ def _adopt(args):
             cur = sources.NAME
             sources.write(os.path.join(root, sources.NAME), a.root_sources)
             (done if a.root_existed else created).append(cur)
-    except (OSError, InputError) as e:
-        r.check("write", FAILED, "adoption stopped at %s: %s; follow the recovery steps" % (cur, e), path=cur)
+    except (OSError, InputError, KeyboardInterrupt) as e:
+        r.check("write", FAILED, "adoption stopped at %s: %s; follow the recovery steps" % (cur, _why(e)), path=cur)
     r.data["written"] = created + done
     if r.status != FAILED:
         r.check("adopted", OK, "cores/%s: %d files under source history, %d written, %d unmanaged; removed %s"

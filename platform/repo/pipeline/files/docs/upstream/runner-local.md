@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Vivado host `local`: your self-hosted runner
 
 With `[vivado] host = "local"` the pipeline runs Vivado for a missing bitstream key on your own machine (decision D8, B). The machine
@@ -44,7 +45,10 @@ logged in with admin rights. Remove the runner with `runners/local/install.sh --
 
 1. In `trx64.toml`: `[vivado] host = "local"`. Optional: `approvers = [<your GitHub user id>]` (`gh api user -q .id`), so your own
    pushes need no approval.
-2. Create the environment `vivado` with required reviewers (Settings, Environments).
+2. **The question before a build.** GitHub makes a missing environment by itself, **without protection: then nobody is asked and any push starts Vivado on your machine**. So make it before the first push: on GitHub open your repository's
+   Settings, Environments, New environment, type `vivado`, Configure environment. Tick **Required reviewers**, enter your own GitHub name, click **Save protection rules**. Leave "Prevent self-review" off, or you
+   cannot approve your own run. A private repository needs GitHub Enterprise for required reviewers: without that box stay with `host = "none"`. Check: the first run waits at "Approve Vivado" until you click
+   Review deployments. A push of a person in `[vivado] approvers` is not asked.
 3. Push. The plan says which keys are missing. The job `vivado_local` runs `ci/lane.sh <id> vivado` on your runner, one core at a time.
    `bits_publish` publishes the entries; the core lane fetches them.
 
