@@ -57,8 +57,10 @@ jobs:
           printf 'schema = 1\nid = "standard"\nname = "Standard"\nprofile = "standard"\nkit = "kit-0.0.0"\nsdk = "sdk-0.0.0"\nci = "github"\ngit = false\n' > "$RUNNER_TEMP/answers.toml"
           cd "$RUNNER_TEMP"
           PYTHONPATH="$GITHUB_WORKSPACE/platform" python3 -m trx64mc init --answers answers.toml --non-interactive --store "$store" proj
-      - name: the generated project's tools/lint.sh and tools/test.sh
+      - name: the generated project's own checks (no SDK here - the synthetic pin names none)
         working-directory: ${{ runner.temp }}/proj
         run: |
-          bash tools/lint.sh
-          bash tools/test.sh
+          git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm init
+          bash ci/lint.sh tree
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          for t in standard; do tools/build_core.sh "$t" --stage-only; python3 -I tools/build_part.py "${t}_100t" --stage-only; python3 -I tools/layer2_ports.py check "$t"; done

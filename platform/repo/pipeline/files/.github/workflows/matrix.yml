@@ -1,0 +1,519 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Matrix
+run-name: "matrix @${{ github.event.pull_request.head.sha || github.sha }}"
+
+# The pipeline as a matrix (T279.1 D4: the Kawari core's form). ci/dispatch.py reads trx64.toml and cores/*/core.toml and prints every list
+# the jobs below take with fromJSON: no core, lane or per-fork value is written in this file. A core's lane: lint, its bitstream entry by
+# key (fetched; built first by Vivado where trx64.toml [vivado] host says and only when no release holds the key), the app and the .cor,
+# the emulator round. Called by pipeline.yml, which makes the pre-release.
+#
+# Vivado (D8, trx64.toml [vivado] host): none = never here; local = the job vivado_local on the fork's self-hosted runner (runners/local/);
+# ephemeral = hz_start, hz_vivado on a rented server (ci/ephemeral/); builder (D17) = the maintainer's builder: the dispatch job uploads the
+# work order, the job bitstreams waits at the environment `bitstreams` until the builder has published the entries (docs/upstream/pipeline.md).
+# Each only for a push or a dispatch, after the approval of the environment `vivado` unless the actor is one of [vivado] approvers (builder:
+# a push only); a pull request is always `none` (no foreign code on the fork's machines or the builder). The images are those of
+# ci/images.env, by digest (ci/check_workflows.py compares).
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    secrets:
+      HCLOUD_TOKEN:
+        required: false
+      EPH_APP_KEY:
+        required: false
+      BUILDS_TOKEN:
+        required: false
+    outputs:
+      publish:
+        value: ${{ jobs.dispatch.outputs.publish }}
+      registry:
+        value: ${{ jobs.dispatch.outputs.registry }}
+
+jobs:
+  dispatch:
+    name: Dispatcher (what this run has to do)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 15
+    outputs:
+      lint_groups: ${{ steps.d.outputs.lint_groups }}
+      cores: ${{ steps.d.outputs.cores }}
+      entries: ${{ steps.d.outputs.entries }}
+      missing: ${{ steps.d.outputs.missing }}
+      vivado_host: ${{ steps.d.outputs.vivado_host }}
+      vivado_label: ${{ steps.d.outputs.vivado_label }}
+      vivado_timeout: ${{ steps.d.outputs.vivado_timeout }}
+      hz_timeout: ${{ steps.d.outputs.hz_timeout }}
+      trusted: ${{ steps.d.outputs.trusted }}
+      work_order: ${{ steps.d.outputs.work_order }}
+      publish: ${{ steps.d.outputs.publish }}
+      registry: ${{ steps.d.outputs.registry }}
+      eph_types: ${{ steps.d.outputs.eph_types }}
+      eph_locations: ${{ steps.d.outputs.eph_locations }}
+      eph_cap_minutes: ${{ steps.d.outputs.eph_cap_minutes }}
+      eph_snapshot_selector: ${{ steps.d.outputs.eph_snapshot_selector }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: git trusts the checkout
+        run: git config --system --add safe.directory '*'
+      - name: The plan (ci/dispatch.py)
+        id: d
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          WORK_ORDER_OUT="$RUNNER_TEMP/work-order.json" python3 -I ci/dispatch.py > "$RUNNER_TEMP/dispatch.out"
+          cat "$RUNNER_TEMP/dispatch.out" | tee -a "$GITHUB_OUTPUT"
+      # Vivado host builder (D17): what the maintainer's builder reads (its poll; the format of ci/dispatch.py, the missing keys only)
+      - name: The work order of the builder
+        if: ${{ steps.d.outputs.work_order == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: work-order
+          path: ${{ runner.temp }}/work-order.json
+          retention-days: 3
+          if-no-files-found: error
+
+  approve:
+    name: Approve Vivado (environment vivado)
+    needs: dispatch
+    if: ${{ needs.dispatch.outputs.missing != '[]' && needs.dispatch.outputs.vivado_host != 'none' && needs.dispatch.outputs.trusted != 'true' }}
+    runs-on: ubuntu-latest
+    environment: vivado
+    timeout-minutes: 5
+    env:
+      MISSING: ${{ needs.dispatch.outputs.missing }}
+    steps:
+      - run: echo "approved; Vivado builds $MISSING"
+
+  lint:
+    name: "1 Lint (${{ matrix.group }})"
+    needs: dispatch
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.dispatch.outputs.lint_groups) }}
+    env:
+      GROUP: ${{ matrix.group }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: git trusts the checkout
+        run: git config --system --add safe.directory '*'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: .sdk
+          key: sdk-${{ hashFiles('sdk.pin', 'trx64.toml') }}
+      # the foundation tree of sdk.pin (tools/harness.py: the app tests only) and the unit cache of the harness: a unit
+      # whose reads are unchanged is "cached PASS"; each run saves its own entry, the next one starts from the newest of the same pin (a moved
+      # pin starts cold, so no tree of an old pin is carried along)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: |
+            build/foundation
+            build/harness-cache
+          key: harness-${{ matrix.group }}-${{ hashFiles('sdk.pin') }}-${{ github.run_id }}
+          restore-keys: |
+            harness-${{ matrix.group }}-${{ hashFiles('sdk.pin') }}-
+      - name: Lint
+        run: ci/lint.sh "$GROUP"
+
+  # Vivado on the fork's self-hosted runner (runners/local/: one label, no default labels, a job-started hook that refuses anything but a
+  # push or dispatch run of this repository's pipeline.yml). One core at a time; the entry goes to the artifact vivado-<id>.
+  vivado_local:
+    name: "6 Vivado on the local runner: ${{ matrix.core }}"
+    needs: [dispatch, approve]
+    if: >-
+      ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.vivado_host == 'local'
+      && needs.dispatch.outputs.missing != '[]'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (needs.approve.result == 'success' || needs.dispatch.outputs.trusted == 'true') }}
+    runs-on: ['${{ needs.dispatch.outputs.vivado_label }}']
+    timeout-minutes: ${{ fromJSON(needs.dispatch.outputs.vivado_timeout) }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        core: ${{ fromJSON(needs.dispatch.outputs.missing) }}
+    env:
+      CORE: ${{ matrix.core }}
+      ENTRY: ${{ fromJSON(needs.dispatch.outputs.entries)[matrix.core] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Vivado (ci/lane.sh <id> vivado)
+        run: CI_VIVADO_OUT="$RUNNER_TEMP/vivado" ci/lane.sh "$CORE" vivado
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: vivado-${{ matrix.core }}
+          path: ${{ runner.temp }}/vivado
+          retention-days: 3
+          if-no-files-found: error
+      # Vivado's log and reports, also of a failed, cancelled or timed-out build (A41: a cancel or the job's timeout is not failure(), and the
+      # container's timeout ends build_core.sh before it copies the log to out/, so the stage's log is taken too). Not vivado-*: the publish
+      # job takes every vivado-* artifact as bitstream entries.
+      - name: Vivado's log and reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: logs-vivado-${{ matrix.core }}
+          path: |
+            build/${{ matrix.core }}/out/*.log
+            build/${{ matrix.core }}/out/*.rpt
+            build/${{ matrix.core }}/out/wns.txt
+            build/${{ matrix.core }}/stage/host/build_${{ matrix.core }}/*.log
+            build/${{ matrix.core }}/stage/host/build_${{ matrix.core }}/*.rpt
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The fork's rented server (ci/ephemeral/, docs/upstream/runner-ephemeral.md): taken again when its paid hour has room, else made from the
+  # fork's Vivado snapshot with one runner that carries one random label; pipeline.yml's keeper deletes it, vivado-sweep.yml is the net.
+  hz_start:
+    name: "Vivado on a rented server: start"
+    needs: [dispatch, approve]
+    if: >-
+      ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.vivado_host == 'ephemeral'
+      && needs.dispatch.outputs.missing != '[]'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (needs.approve.result == 'success' || needs.dispatch.outputs.trusted == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      EPH_TYPES: ${{ needs.dispatch.outputs.eph_types }}
+      EPH_LOCATIONS: ${{ needs.dispatch.outputs.eph_locations }}
+      EPH_CAP_MINUTES: ${{ needs.dispatch.outputs.eph_cap_minutes }}
+      EPH_SELECTOR: ${{ needs.dispatch.outputs.eph_snapshot_selector }}
+    outputs:
+      label: ${{ steps.attach.outputs.label }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: App token (runner registrations of this repository)
+        id: app
+        env:
+          EPH_APP_ID: ${{ vars.EPH_APP_ID }}
+          EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}
+        run: ci/ephemeral/apptoken.sh --repo "$GITHUB_REPOSITORY" --permission administration=write --outputs "$GITHUB_OUTPUT"
+      - name: Names
+        id: names
+        run: |
+          run="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          {
+            echo "run=$run"
+            echo "name=gh-vr-$run"
+            echo "label=viv-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+            echo "repo=${GITHUB_REPOSITORY//\//.}"
+          } >> "$GITHUB_OUTPUT"
+      - name: This repository's server, if one can be taken
+        id: lease
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          RUNNER_ADMIN_TOKEN: ${{ steps.app.outputs.token }}
+          RUN: ${{ steps.names.outputs.run }}
+        run: python3 -I ci/ephemeral/vivado_server.py lease --repo "$GITHUB_REPOSITORY" --run "$RUN" --cap-minutes "$EPH_CAP_MINUTES" --outputs "$GITHUB_OUTPUT"
+      - name: The fork's Vivado snapshot
+        id: image
+        if: ${{ steps.lease.outputs.reused != 'true' }}
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+        run: ci/ephemeral/hcloud.sh image --selector "$EPH_SELECTOR" --outputs "$GITHUB_OUTPUT"
+      - name: Registration token and user data
+        if: ${{ steps.lease.outputs.reused != 'true' }}
+        env:
+          RUNNER_ADMIN_TOKEN: ${{ steps.app.outputs.token }}
+          NAME: ${{ steps.names.outputs.name }}
+          LABEL: ${{ steps.names.outputs.label }}
+        run: |
+          mkdir -p -m 700 "$RUNNER_TEMP/eph"
+          ci/ephemeral/ghrunner.sh reg-token --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/eph/reg"
+          ci/ephemeral/ghrunner.sh runner-data --reg-file "$RUNNER_TEMP/eph/reg" --repo "$GITHUB_REPOSITORY" --name "$NAME" --label "$LABEL" \
+            --cap-minutes "$EPH_CAP_MINUTES" --out "$RUNNER_TEMP/eph/user-data"
+      - name: Create the server
+        id: create
+        if: ${{ steps.lease.outputs.reused != 'true' }}
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          NAME: ${{ steps.names.outputs.name }}
+          LABEL: ${{ steps.names.outputs.label }}
+          RUN: ${{ steps.names.outputs.run }}
+          REPO_LABEL: ${{ steps.names.outputs.repo }}
+          IMAGE: ${{ steps.image.outputs.image_id }}
+        run: |
+          ci/ephemeral/hcloud.sh create --name "$NAME" \
+            --label purpose=gh-ephemeral --label role=vivado-runner --label "repo=$REPO_LABEL" --label "lease=$RUN" --label "leased=$(date -u +%s)" \
+            --label "rname=$NAME" --label "rlabel=$LABEL" \
+            --user-data "$RUNNER_TEMP/eph/user-data" --types "$EPH_TYPES" --locations "$EPH_LOCATIONS" --image "$IMAGE" --outputs "$GITHUB_OUTPUT"
+      - name: Drop the registration token from this machine
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/eph"
+      - name: Wait until the server runs
+        if: ${{ steps.lease.outputs.reused != 'true' }}
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          SERVER_ID: ${{ steps.create.outputs.server_id }}
+        run: ci/ephemeral/hcloud.sh wait --id "$SERVER_ID" --timeout 300
+      - name: The runner online, its one label checked
+        id: attach
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          RUNNER_ADMIN_TOKEN: ${{ steps.app.outputs.token }}
+          SERVER_ID: ${{ steps.lease.outputs.server_id || steps.create.outputs.server_id }}
+        run: python3 -I ci/ephemeral/vivado_server.py attach --repo "$GITHUB_REPOSITORY" --server-id "$SERVER_ID" --timeout 600 --outputs "$GITHUB_OUTPUT"
+      - name: Delete the server this job made (the job failed)
+        if: ${{ failure() && steps.create.outputs.server_id != '' }}
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          RUNNER_ADMIN_TOKEN: ${{ steps.app.outputs.token }}
+          SERVER_ID: ${{ steps.create.outputs.server_id }}
+          NAME: ${{ steps.names.outputs.name }}
+        run: |
+          rc=0
+          ci/ephemeral/hcloud.sh delete --repo "$GITHUB_REPOSITORY" --id "$SERVER_ID" || rc=1
+          ci/ephemeral/ghrunner.sh delete --repo "$GITHUB_REPOSITORY" --name "$NAME" || rc=1
+          exit "$rc"
+
+  # On the server's runner: its only label is the random one of hz_start (no self-hosted, OS or architecture label, so a foreign job never
+  # matches it), and its job-started hook refuses any job but a push or dispatch run of pipeline.yml. No secret reaches this job.
+  hz_vivado:
+    name: "6 Vivado on a rented server"
+    needs: [dispatch, hz_start]
+    if: ${{ !cancelled() && needs.hz_start.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ['${{ needs.hz_start.outputs.label }}']
+    timeout-minutes: ${{ fromJSON(needs.dispatch.outputs.hz_timeout) }}
+    env:
+      ENTRIES: ${{ needs.dispatch.outputs.entries }}
+      MISSING: ${{ needs.dispatch.outputs.missing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Vivado (ci/ephemeral/vivado_build.sh)
+        run: |
+          read -ra ids <<< "$(python3 -I -c 'import json, os; print(" ".join(json.loads(os.environ["MISSING"])))')"
+          ci/ephemeral/vivado_build.sh "$RUNNER_TEMP/vivado" "${ids[@]}"
+      # also when one build failed, and when the job ran into its timeout (that cancels it, and !cancelled() would skip this step): the 50T bitstream that was
+      # finished before the 100T one ran out of time is published and not built again. always() steps run for a few minutes after a timeout.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: vivado-ephemeral
+          path: ${{ runner.temp }}/vivado
+          retention-days: 3
+          if-no-files-found: error
+      # as on the local runner: the logs and reports of every core, also of a failed, cancelled or timed-out build (A41)
+      - name: Vivado's logs and reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: logs-vivado-ephemeral
+          path: |
+            build/*/out/*.log
+            build/*/out/*.rpt
+            build/*/out/wns.txt
+            build/*/stage/host/build_*/*.log
+            build/*/stage/host/build_*/*.rpt
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Vivado host builder (D17, docs/upstream/pipeline.md): the maintainer's builder reads this run's work order, builds the missing entries
+  # (ci/builder_bits.sh) and publishes them as the releases bit-<entry> of this repository; its GitHub App then lets this job through the
+  # environment `bitstreams`, or rejects it (a failed build, a key the builder computes otherwise). No code runs here; the core lanes wait for it.
+  bitstreams:
+    name: "6 Vivado on the builder (environment bitstreams)"
+    needs: [dispatch, approve]
+    if: >-
+      ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.vivado_host == 'builder'
+      && needs.dispatch.outputs.missing != '[]'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (needs.approve.result == 'success' || needs.dispatch.outputs.trusted == 'true') }}
+    runs-on: ubuntu-latest
+    environment: bitstreams
+    timeout-minutes: 5
+    env:
+      MISSING: ${{ needs.dispatch.outputs.missing }}
+    steps:
+      - run: echo "the builder published the entries of $MISSING"
+
+  # Also after a red Vivado job: a failed 100T build does not throw a good 50T bitstream away (the core's lane is red at its fetch step, which names the missing one).
+  # The entries Vivado built become the releases <prefix>bit-<entry> (ci/bits.py publish: each one this tree's key, its bitstream there,
+  # timing met); every later run fetches them by key.
+  bits_publish:
+    name: "Publish the bitstream entries"
+    needs: [dispatch, vivado_local, hz_vivado]
+    if: >-
+      ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.missing != '[]'
+      && (contains(fromJSON('["success", "failure"]'), needs.vivado_local.result) || contains(fromJSON('["success", "failure", "cancelled"]'), needs.hz_vivado.result)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: git trusts the checkout
+        run: git config --system --add safe.directory '*'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: vivado-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/vivado
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}
+        run: python3 -I ci/bits.py publish --dir "$RUNNER_TEMP/vivado" --sha "$GITHUB_SHA" --allow-empty
+
+  # A core's lane: 3 the entry by key, 6 the app and 11 the .cor (tools/pack_core.sh: the pinned SDK, the core's TOML A and B, its
+  # library), 13 deliver (the artifact deliver-<id>)
+  core:
+    name: "${{ matrix.core }}: bitstream, app, .cor"
+    needs: [dispatch, lint, bits_publish, bitstreams]
+    if: >-
+      ${{ !cancelled() && needs.dispatch.result == 'success' && needs.lint.result == 'success'
+      && needs.bits_publish.result != 'failure' && needs.bits_publish.result != 'cancelled'
+      && needs.bitstreams.result != 'failure' && needs.bitstreams.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ${{ fromJSON(needs.dispatch.outputs.cores) }}
+    env:
+      CORE: ${{ matrix.core }}
+      CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+      CI_REF_TYPE: ${{ github.ref_type }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: git trusts the checkout; the hand-over folders
+        run: |
+          git config --system --add safe.directory '*'
+          echo "CI_HANDOFF=$RUNNER_TEMP/handoff" >> "$GITHUB_ENV"
+          echo "CI_BIT_CACHE=$RUNNER_TEMP/bit" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: .sdk
+          key: sdk-${{ hashFiles('sdk.pin', 'trx64.toml') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bit
+          # a core for both FPGA parts has a second entry (MultiCore T53); without one the expression is empty
+          key: bit-${{ fromJSON(needs.dispatch.outputs.entries)[matrix.core] }}${{ fromJSON(needs.dispatch.outputs.entries)[format('{0}_100t', matrix.core)] }}
+      - name: 6 The app links (needs no bitstream)
+        run: ci/lane.sh "$CORE" app
+      - name: 3 The bitstream entry by key (red with its message when no release holds the key)
+        run: ci/lane.sh "$CORE" fetch
+      - name: 6, 11 The app and the .cor
+        run: ci/lane.sh "$CORE" package
+      - name: 13 Deliver
+        run: ci/lane.sh "$CORE" deliver
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: deliver-${{ matrix.core }}
+          path: ${{ runner.temp }}/handoff/deliver-${{ matrix.core }}
+          retention-days: 14
+          if-no-files-found: error
+
+  # 12 The .cor's own app in ue2emu (tests/coreapp/emu/core_round.sh: the core identified, started, its menu opened and closed), with
+  # Gideon's public ROM folder at a pinned commit (ci/emu_kit.sh); D15: the sync pull request of a new SDK runs this too
+  emu:
+    name: "12 Emulator: ${{ matrix.core }}"
+    needs: [dispatch, core]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.core.result == 'success' }}
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-emu@sha256:ba18a018b776cb3c96b9a7e62656fe7c2c190bf6b71bf36700c8615277da7984
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ${{ fromJSON(needs.dispatch.outputs.cores) }}
+    env:
+      CORE: ${{ matrix.core }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: git trusts the checkout; the hand-over folders
+        id: env
+        run: |
+          git config --system --add safe.directory '*'
+          echo "CI_HANDOFF=$RUNNER_TEMP/handoff" >> "$GITHUB_ENV"
+          echo "CI_EMU_ROMS_CACHE=$RUNNER_TEMP/gideon-roms" >> "$GITHUB_ENV"
+          echo "commit=$(sed -n 's/^GIDEON_COMMIT="\(.*\)"$/\1/p' ci/emu_kit.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gideon-roms
+          key: gideon-roms-${{ steps.env.outputs.commit }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: .sdk
+          key: sdk-${{ hashFiles('sdk.pin', 'trx64.toml') }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: deliver-${{ matrix.core }}
+          path: ${{ runner.temp }}/handoff/deliver-${{ matrix.core }}
+      - name: 12 The emulator round
+        run: ci/lane.sh "$CORE" emu
+      - name: Emulator output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: emu-${{ matrix.core }}
+          path: ${{ runner.temp }}/handoff/emu-${{ matrix.core }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+  summary:
+    name: Result (the matrix)
+    needs: [dispatch, approve, lint, vivado_local, hz_start, hz_vivado, bitstreams, bits_publish, core, emu]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Table
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          lines = ["| job | result |", "|---|---|"] + ["| %s | %s |" % (k, v.get("result")) for k, v in needs.items()]
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          bad = [k for k, v in needs.items() if v.get("result") in ("failure", "cancelled")]
+          if bad:
+              sys.exit("red: " + ", ".join(bad))
+          PY

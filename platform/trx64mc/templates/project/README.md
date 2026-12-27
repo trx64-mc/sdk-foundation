@@ -1,7 +1,7 @@
 # templates/project — the starter of `trx64mc-cli init` (T342.01)
 
-One-time starter content: `init` renders it into a new project, and from then on it is the developer's. It is not a template group of
-`delivery.TEMPLATES`, has no release and no source history, and `update` never touches it. This README and `standard.toml` are not
+One-time starter content: `init` renders it into a new project, and from then on it is the developer's. It has no release and no
+source history, and `update` never touches it. The scripts and the pipeline are not here: `init` takes them from the releases of `platform/repo/`. This README and `standard.toml` are not
 copied into a project.
 
 | Path | Goes into |
@@ -24,15 +24,14 @@ commit's `tools/new_core.py zzcoreid --name Zzcorename --four-cc ZQXJ` in a disp
 
 - left out: `blocks.lock` (a generated project has `stage.toml`), `rtl/FROM` (this section replaces it), `sim/l2/` (needs Verilator and
   the host's top, which the project does not provide as a bench);
-- `core.toml` rewritten: no `template` hash (core-example's lint), the comments name `stage.toml` and `tools/build.sh` instead of
+- `core.toml` rewritten: no `template` hash (core-example's lint), the comments name `stage.toml` and `tools/build_core.sh` instead of
   core-example's `stage.txt` and `build.tcl`;
 - comments that named core-example tools a generated project lacks now say whose they are (`layer2_@CORE_ID@.v`: the large-core build
   renames the module; `rtl/@CORE_ID@_pixw.v`, `app/tests/test_@CORE_ID@.cc`).
 
 The Standard starter has a build flow: `tools/build_local.sh` stages the project from `cores/<id>/stage.toml` with `tools/stage_core.py`
-(`bash tools/build.sh --stage-only` previews it), so `init` offers `bash tools/build.sh` as a next step and `doctor`'s `build` check is OK
-(the image is its own check). `bash tools/test.sh` runs the starter's C++ app test after `trx64mc-cli restore`; `--require-sdk` fails
-without the SDK.
+(`bash tools/build_core.sh <id> --stage-only` previews it), so `init` offers `trx64mc-cli build` as a next step and `doctor`'s `build` check is OK
+(the image is its own check). `trx64mc-cli test` runs the starter's C++ app test against the pinned SDK.
 
 `standard.toml [stage]` is core-example's `cores/example/blocks.lock` at the same commit: the same 201 stage paths, each from the same
 bytes, and one more for the SD card block (`host/sd_port.vhd` of `host-platform/sd-slow`, T322 D5); two rows take a file of the Standard set instead of a component outside it (`host/hdmi_enc/hdmi.v`: the vc20 variant of
@@ -46,5 +45,5 @@ The Standard set takes `host-platform/sd-slow` (Gideon's byte block behind the e
 and has the room and the timing for it takes `host-platform/sd-fast` (streaming engine, about +600 LUT, `sd_pins.xdc`). To move a project to sd-fast:
 `trx64mc-cli add host-platform/sd-fast --bind clock:sys_clk=local --bind pins:SD=local --bind bus:memory-port=local --bind clock:tick_1kHz=local --bind clock:any=local --yes`, then
 `remove host-platform/sd-slow --confirm-unreferenced`, and in `cores/<id>/stage.toml` point `host/sd_port.vhd` at sd-fast and add the rows `host/sd_stream.vhd`, `host/sd_phy.vhd`, `host/sd_pins.xdc`.
-Nothing else changes: `ultimate_sys.vhd`, `gideon_vhdl.tcl` (it takes the files it finds) and `tools/large_core.tcl` (it reads `sd_pins.xdc` only if there is one) are the same for both.
+Nothing else changes: `ultimate_sys.vhd`, `gideon_vhdl.tcl` (it takes the files it finds) and `tools/build_core.tcl` (it reads `sd_pins.xdc` only if there is one) are the same for both.
 If the timing fails with sd-fast, go back the same way.

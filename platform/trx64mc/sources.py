@@ -156,6 +156,21 @@ def scope_files(root):
     return out
 
 
+def _twice(root, res, a, b, path):
+    """What to say when the scope files a and b both claim path: which one can go without losing history, else the two owners."""
+    def claims(p):
+        return {f.to: (s.id, s.archive_sha256, f.sha256) for s in res[p].sources for f in s.files}
+    ca, cb = claims(a), claims(b)
+    rel = {p: os.path.relpath(p, root).replace(os.sep, "/") for p in (a, b)}
+    for small, big, cs, cbig in ((b, a, cb, ca), (a, b, ca, cb)):
+        if all(cbig.get(k) == v for k, v in cs.items()):
+            return ("%s and %s both record %s; every file of the first is in the second with the same history, so the first is not needed: "
+                    "git rm %s && git commit, then run this again" % (rel[small], rel[big], path, rel[small]))
+    ids = [next(s.id for s in res[p].sources if any(f.to == path for f in s.files)) for p in (a, b)]
+    return ("%s is claimed by %s in %s and %s in %s: one file has one owner. Take the [[source]] table that is not right out of its file, commit, "
+            "then run this again" % (path, ids[0], rel[a], ids[1], rel[b]))
+
+
 def load_all(root):
     """{scope file: Sources} for the project; refused when two scopes claim one destination."""
     res, owner = {}, {}
@@ -165,6 +180,6 @@ def load_all(root):
         for src in s.sources:
             for f in src.files:
                 if f.to in owner:
-                    raise InputError("%s is claimed by %s and %s" % (f.to, owner[f.to], p), field="to", path=f.to)
+                    raise InputError(_twice(root, res, owner[f.to], p, f.to), field="to", path=f.to)
                 owner[f.to] = p
     return res

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The project's own checks (made by trx64mc-cli init; yours to change). Offline, Python 3.11 or newer, no tool besides Python:
 
-    python3 -m unittest discover -s tests -p 'test_*.py'          (tools/test.sh runs it)
+    python3 -m unittest discover -s tests -p 'test_*.py'          (trx64mc-cli test runs it)
 
 Each core of trx64.toml [fork] cores: core.toml names it, its layer2 module, its RTL list, its stage map and its app descriptors agree with
 the files that are there. Every file the source history (trx64.sources.toml) names exists.

@@ -1,0 +1,9 @@
+id = "repo/tools"
+product = "tools"
+summary = "The tools of a core repository for both FPGA parts: local build, the 100T's build, app and .cor, SDK pin, configuration, Vivado image"
+licence = "GPL-3.0-or-later"
+licence_files = ["tools/LICENSE"]
+requires = ["repo/pipeline@1.0"]
+optional = []
+history = ["tools/", "vivado/"]          # minus what repo/stage holds
+notes = []

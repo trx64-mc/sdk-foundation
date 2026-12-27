@@ -1,0 +1,47 @@
+# Versions of these files that core repositories received from us and core-example never held: the releases <product>-0.0.0 carry them beside core-example's
+# history, so `adopt` knows them. One row per file; repository, commit and path name the bytes.
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = ".github/workflows/pipeline.yml"
+why = "every core repository has these bytes since SDK 0.8.1 (the registry's publish workflow of that day)"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "ci/lint.sh"
+why = "the cores that moved out of MultiCore: c264, vc20, pet, c64scpu, cpc, nintendo, sinclair and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "tools/tools.toml"
+why = "the version file of the CLI's first tool templates (0.1.0)"
+[[version]]
+repository = "trx64-mc/amiga"
+commit = "ae5c8f4"
+path = "tools/harness.py"
+why = "the Amiga's repository got its harness.py before the other cores, with two lines fewer in the check of mono/"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/build-local.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/pipeline.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/registry.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/c264"
+commit = "e000dcd"
+path = "docs/upstream/releases.md"
+why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/amiga"
+commit = "26f4d5b"
+path = "docs/upstream/pipeline.md"
+why = "the same page with the name of one more script in the key"

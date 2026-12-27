@@ -1,0 +1,2735 @@
+{
+  "archive": "trx64-pipeline-0.0.0.tar.gz",
+  "archive_sha256": "23d43d054f84c0be2d2726b4af8dd90dda3fbff56281fe5913a7ea5a58460d0b",
+  "commit": "4dd31ce28e40d8aa57f7cad945b35f0060382070",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/01ab1457498c/tests/tools/test_registry_register.py",
+          "sha256": "01ab1457498c0194ba87143a17def40d938e759fba5cdd63ba7f196ef1db2106"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/01b59bbdf90e/ci/upstream.toml",
+          "sha256": "01b59bbdf90ecfafb3b123147878543e5d03e7894fd947c0fa4f547a006c5c84"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/01de1750718b/ci/release.py",
+          "sha256": "01de1750718b263d669119b108dc32ddd0a88f2b2087d3b2560d7b6b2894efa0"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/021e7d101d75/ci/lint.sh",
+          "sha256": "021e7d101d75d49e5bbae7bbc10e11c89042caa949ed820b201c2a8ae9c25bb0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/022331428470/tests/coreapp/emu/FROM",
+          "sha256": "0223314284701f9f885bb44667919f6365a5a3e25a0b7ce344f61a8c8c704ea8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0286f99bef0d/tests/coreapp/emu/FROM",
+          "sha256": "0286f99bef0d26a694b009cdc9ea14549e43fd81a7a1c5d7b5dc00f08cc06b77"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/04136f82cdc5/docs/upstream/pipeline.md",
+          "sha256": "04136f82cdc57197db5c7118a3a91ca22353fa542f74016d2d4a694a18c6b2a7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/055f4ae150ef/tests/tools/test_sdk_built.py",
+          "sha256": "055f4ae150efc94a6fad671a83fcd8e87caa4d4204e30228a30611751cad13dd"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/05dc6dcbe99e/ci/FROM",
+          "sha256": "05dc6dcbe99e99605b8d349840b5569eeef2a1cffa028a6186781a2d52e50d6b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/06eaef493ed6/ci/keys.py",
+          "sha256": "06eaef493ed6c15723c0ebf533c3629aeb10f5574fe6ae7c497b476b490234c2"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/0856ec09a481/ci/lint.sh",
+          "sha256": "0856ec09a4817d3eeb1b2ecccd8265c2cee24e310c066ee98cdafbd3c00909cf"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/08942978844d/docs/upstream/releases.md",
+          "sha256": "08942978844d42b064fcd90f8a1ddfc24632327d3da7f5558b9d7dc03bed1ebb"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/08ad9de5cabf/ci/ephemeral/vivado_build.sh",
+          "sha256": "08ad9de5cabfb5c8914fd2794e5059327fb3afd2221bfa1519dd93b7b21d7a53"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/09c554f33f51/ci/codehash-requirements.txt",
+          "sha256": "09c554f33f510d7bfb7b72fc858f12d15e3aa323272517faa6b4e88fbb786b65"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0a59a59d67d3/.github/workflows/registry-register.yml",
+          "sha256": "0a59a59d67d3824a478e18bf2109a71808ca74c1332675157ae6e5310e02efa9"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/0b641d8ab093/ci/bits.py",
+          "sha256": "0b641d8ab093725da217085d50bb796232d711dedfaead667d48af525df76b25"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/0be9afb34ea8/ci/bits.py",
+          "sha256": "0be9afb34ea858ba21fc9ef792345dd7a72c328a185f51a5adc0c217eaa12a6f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/0bf42499ec20/ci/lint.sh",
+          "sha256": "0bf42499ec205b3530d83a977f9af3a1892e1239910cbf4de79ccc3201c826e6"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0d17a6db51d6/docs/upstream/build-local.md",
+          "sha256": "0d17a6db51d6238ba176b5361b884e0f05e601868e3f0205258efc6cbd8468a4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0e1cc8f0fb8c/ci/FROM",
+          "sha256": "0e1cc8f0fb8cfa723ac1efb989c07931069a0f7f6e03efd448c3752876c67a05"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0ee0cc66c778/.github/workflows/pipeline.yml",
+          "sha256": "0ee0cc66c778cd2874eb1c2a1b17db2d4d144778c5808f05a392388ecf536c08"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0f187548b484/docs/upstream/registry.md",
+          "sha256": "0f187548b48436cb3132b3c842c894826d9197224530449d28d89a428caf1d53"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0fa141913f5e/tests/tools/test_new_core.py",
+          "sha256": "0fa141913f5effee716c66a694aa5549112d188abe93dc8dce215b0c5550b8a8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/0ff06100e268/tests/tools/test_new_core.py",
+          "sha256": "0ff06100e26800b8e3004b82b3b3828192f2a195765726376c9aea2d4aadb899"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/137c49a73684/tests/coreapp/emu/FROM",
+          "sha256": "137c49a7368476557d6346d83867c72fa8816d22305d32022161dd274d2aa242"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/13b348d0b0ed/tests/tools/test_install_keys.py",
+          "sha256": "13b348d0b0ed392d01a89129c943821adb29bd0bfbade9da2bb7b51eb3678276"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/1522826341fd/docs/upstream/pipeline.md",
+          "sha256": "1522826341fdd24e21ddee244b171c14cb45c3a8901bc54be8f2f8f2900d9745"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/15ea94ef98ee/ci/lint.sh",
+          "sha256": "15ea94ef98ee0a5524578449dee1ece33329a0c66d13beb4f4611a8a7dcc0765"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/17093a23a264/.github/workflows/registry-register.yml",
+          "sha256": "17093a23a264e10e4b2c572bc756ff8786f16d3ee62e90e85a55c2a773f3e774"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/17198a19f8a3/ci/lint.sh",
+          "sha256": "17198a19f8a33ec1a0ab984b3a5c67034ef6ee7ee01c7d10568271b02ff2e361"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/1a8b23ea0e3d/ci/lint.sh",
+          "sha256": "1a8b23ea0e3dc34c6ebf33f5b325e9cf980da27191a1d813f6a343d7a5112c13"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/1e3821919396/ci/ephemeral/FROM",
+          "sha256": "1e3821919396311936238424d9947f06c3e67d58aeca45c2604424abeee1c8fc"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/209af2db684d/tests/tools/test_blocks_pin.py",
+          "sha256": "209af2db684dc546cda63849ea07fdfd7f28b19fe6f7db6ff5a808bce56e0afb"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/20ede776fe7c/ci/install_codehash.sh",
+          "sha256": "20ede776fe7c414a5f0141ce18e4ebdc140ec6a7cbd3001725c4dd0d0231b1e2"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/21ee6daf1442/ci/release.py",
+          "sha256": "21ee6daf1442ece63e09dadc366a1402fd695ee323bd8b8dcdd80e4a76a5a00c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/235e4da88769/.github/workflows/matrix.yml",
+          "sha256": "235e4da887698f046873cfde09a62fa7fc467ab064dcaa8e19402d2a2a900c95"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/24fbe7542987/tests/tools/test_blocks_pin.py",
+          "sha256": "24fbe7542987963c4635a33ff38459ff14eb56116bec6d5de0f90c10b70171f4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/2580dbd851a9/tests/tools/test_registry_register.py",
+          "sha256": "2580dbd851a93073718d8e69933d9453ca4a7e69a7a3108d9530ca287aa9006b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/267b2148ee3d/docs/upstream/releases.md",
+          "sha256": "267b2148ee3dbf191af52666166f99f56055c5b1ca85347454baa77ebdbd8c9b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/2684bf52b5bd/docs/upstream/releases.md",
+          "sha256": "2684bf52b5bdf5aa4cacfd48107757a9374480cdc729bba2d49432bb723f1ffa"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/26bf1cb9a90d/tests/tools/test_build_scripts.sh",
+          "sha256": "26bf1cb9a90d453bc5009a4b002a94f543cde6cc924f3d6d5f1d9c659b19206e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/271e847814af/.github/workflows/pipeline.yml",
+          "sha256": "271e847814af2286353aee39296af7b2d7b05a11dff4fae4e24bdb02b86b619a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/271fa23ff973/ci/dispatch.py",
+          "sha256": "271fa23ff97376ce8be8d6fb488867d32c734b8b30595876b3e53e5e0dd0bbb4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/275e431546c0/tests/tools/test_registry_register.py",
+          "sha256": "275e431546c0de83499409651c0d73723f1c96c7697076cb7f5c1f2cecf10897"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/2940d4f11225/docs/upstream/registry.md",
+          "sha256": "2940d4f11225698b84cd70891834c5b5607cf4b486dc274988194ceca3c2d189"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/29dfd31afb8d/.github/workflows/vivado-sweep.yml",
+          "sha256": "29dfd31afb8d575f92872ec940b22b8b73c0a219beeaeb117c2b416f823f846b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/2ae4d41435d8/ci/bits.py",
+          "sha256": "2ae4d41435d8d02bc332ce2f40c6247155c97b6fa928d7d62a894e448a6ed3a5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/2b7476133c85/ci/lane.sh",
+          "sha256": "2b7476133c851645a66dd859d29ae8389b49c75149b42f11444f431cacbff60d"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/2df99ccc0e22/ci/ephemeral/user-data-runner.sh",
+          "sha256": "2df99ccc0e22a3de7901446c73381a3899ef6703f67fab26586153c0888a767c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/2eceb83d426c/tests/tools/test_new_core.py",
+          "sha256": "2eceb83d426c59a03a9ffba9469cd6396c254b99991ac6541fd2b0935c8dac24"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/2ee093f0a67c/docs/upstream/pipeline.md",
+          "sha256": "2ee093f0a67c85f763b472d8ed513646261f7bcef12b4217a1b538c467b2d22e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/2eea19c59a00/tests/tools/test_harness.py",
+          "sha256": "2eea19c59a00472ab88499ae4055a344701cf553b80e6206e182cff3c9c44250"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/32744cd96b55/ci/upstream.toml",
+          "sha256": "32744cd96b55acf5ecd0c44b332932c1f52a06cd464d2498509480d5d96d4fc1"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/3beed9264e15/docs/upstream/registry.md",
+          "sha256": "3beed9264e152aa0f03bd0407ddc5255d7f10fbe04ec7502269e6c8d4baf30a0"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/3e9cb627a473/ci/emu_kit.sh",
+          "sha256": "3e9cb627a47345cb81ba7dae0a4db82e5f9ffba56bdc775ac92aac0beb117e38"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/3fcb01634bb8/.github/workflows/vivado-sweep.yml",
+          "sha256": "3fcb01634bb83c3b97266569096f18940e2a16974995985be27c35dc712d9ae7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/40919efacb39/.github/workflows/matrix.yml",
+          "sha256": "40919efacb39e23be620d3cea224580e25827301fd0bdb1d7a6dc85c19d02052"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/4320fd6f3231/.github/workflows/matrix.yml",
+          "sha256": "4320fd6f3231103470603829163b3f05454cbd99c8a6f242ef86ab8f304ae772"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/432f32f128d6/tests/tools/test_check_ownership.py",
+          "sha256": "432f32f128d677cee76ec8ccad3c469e1e54ee951b44efa78f69f08a1f95d562"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/435c3eeb07c3/ci/keys.py",
+          "sha256": "435c3eeb07c3e952eab4015380f9c335032cda80a28743022b6d260b9101c2bc"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/43e67d8043fb/docs/upstream/pipeline.md",
+          "sha256": "43e67d8043fb5cab385f584c87fa6a222f44b2b7cfc559efbabb7d36698cc81a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/45c53f71c369/.github/workflows/matrix.yml",
+          "sha256": "45c53f71c3697c53d1fbcb4ae98ab2b6763cc01cb278158c3e626c9576b266a3"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/47829d10840b/docs/upstream/pipeline.md",
+          "sha256": "47829d10840b4a87a01675509478a0bf814dcfa19fff27de89d5a522296868e8"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/48756256ced0/tests/tools/test_build_scripts.sh",
+          "sha256": "48756256ced06b835ca0dc5accf2e54fe055f8867bdab0327eaf5daf6c763eca"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/4877ec91b17a/ci/builder_bits.sh",
+          "sha256": "4877ec91b17a71530355d36ab3eb4dbc581d9c979719a75343879cd6dabe2a58"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/48975b4dc28b/docs/upstream/pipeline.md",
+          "sha256": "48975b4dc28b170e35396e3b72016ff09a36437e5a6146047cbd897d8fee3419"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/4a168751c3f7/ci/ephemeral/common.sh",
+          "sha256": "4a168751c3f7073e65fafbbc10b4b7a07210e0ea2fa4369efb09aad9b9cb5f38"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/4a37190b828d/docs/upstream/pipeline.md",
+          "sha256": "4a37190b828d83933201fa20a166d6c291b0800bdfd18c772be45f3262a459ba"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/4aa86d5744d1/.github/workflows/vivado-sweep.yml",
+          "sha256": "4aa86d5744d1248302dc619c6eb3d38f5b8e42da4159d6d741b8ddf85d33f86e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/4b17436a4753/.github/workflows/pipeline.yml",
+          "sha256": "4b17436a47536081811a3bc346e8c2f7448ad5008e18607a278806d9c1a844ce"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/4be97eb08bc9/ci/keys.py",
+          "sha256": "4be97eb08bc977d91b6002f92503b49b2e842715990668a5c1d78c587de9d9b9"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/4ddaa5a78ea2/ci/ephemeral/apptoken.sh",
+          "sha256": "4ddaa5a78ea2d28923a5f9681137d3d69a0890f76ce29514ff8ef1b8a15e4702"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/50faed55bf7f/tests/tools/test_registry_register.py",
+          "sha256": "50faed55bf7f691d6e31a319a9c12a856280dd3e7edaab26e537f54fba1d7857"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/53914bc925b8/tests/tools/test_registry_register.py",
+          "sha256": "53914bc925b8635b34570af17632433bbdee6cf0a103b933376340c633e6ce2e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/542b71fab573/tests/tools/test_build_keys.py",
+          "sha256": "542b71fab5734542beb2905a4f6a9bd371255393d58ae1b354bfa3199322d87f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/5494a7b4b1df/tests/tools/test_build_scripts.sh",
+          "sha256": "5494a7b4b1dff124a51217386aa09abaf02cf2a4f9d26aeb9dc732e400064ecb"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/554140723eee/tests/tools/test_release_dirs.py",
+          "sha256": "554140723eee5bee2c9866aabfd94ff0a5409bc0d01b1da59f3ab9cc9d15753e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/574925dc8b72/ci/lane.sh",
+          "sha256": "574925dc8b72931e98eeb5aa001130dbe3519173664f9e9e3837ef4b42dd367c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/578d0c78f125/ci/keys.sh",
+          "sha256": "578d0c78f12531fd918710f91be1cdf66077d74355bb6b5696ff0b78e60149ef"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/58928b1ddbb8/ci/bits.py",
+          "sha256": "58928b1ddbb8f838d01991f16df81ffb5a0b84e814c80040ca4bd5dfc7076214"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/59fdd3957d2a/ci/FROM",
+          "sha256": "59fdd3957d2a2a7c4b37caaa3516bf444d48acc42009e79a1edbcd9d9c135ecf"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/5b71b393cb20/tests/coreapp/emu/FROM",
+          "sha256": "5b71b393cb201d36e4b8446243ab82ef580cc055ba43ecc5c52bf34e8e55bc9b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/5c16d3580f42/ci/lint.sh",
+          "sha256": "5c16d3580f42c8ba2796caea1a13987573846a10d1c20b40f3b520ade0a6023f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/5d52e4c5430b/.github/workflows/pipeline.yml",
+          "sha256": "5d52e4c5430b57fb4879bc06b0c737cf07ea0540df2ad7cbe2d30c3d5888fade"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/5e8951262291/ci/FROM",
+          "sha256": "5e89512622917e3caf053dbf544d4dd921765ff48e6ba3703c34f155e85c38cf"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/5eaf2ce058cf/ci/lane.sh",
+          "sha256": "5eaf2ce058cf4a24942615238f5e34b1589cf481cdd74c5337270054f70fb3f8"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/60490c75e753/ci/lane.sh",
+          "sha256": "60490c75e753de4004148b4fa7bbdfe09006e9b213c2e41f1d390ea4de99ac12"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/61c2111dac5b/ci/release.py",
+          "sha256": "61c2111dac5b4a51303fc8d081a9ae9bb2419a59213782509a16e68f7d959e7e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/634cd32e1715/tests/tools/test_build_scripts.sh",
+          "sha256": "634cd32e1715574a6fb74e3ff2c65809215c740de20a707c33d890359e819fe8"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/6350554fcee4/ci/ephemeral/ghrunner.sh",
+          "sha256": "6350554fcee4d13b008b3fb3eecfdde681a0a2f26df08f05e9f000a3d158e34c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/65a7882d8a75/docs/upstream/releases.md",
+          "sha256": "65a7882d8a75715e01c80edaeb52f293abe0383755e2fc30e45b65ebb53f0be2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/6abfb7f80aba/docs/upstream/releases.md",
+          "sha256": "6abfb7f80abaa72c65febc235c1826aa52770301cea3d48be41bf2fd355ae150"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/6b0e3d514e77/docs/upstream/build-local.md",
+          "sha256": "6b0e3d514e77f68e7b4f94fb8f0f7950ce51012a23fb23b0f2e1442147dcfe43"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/6ce30152d4ee/docs/upstream/build-local.md",
+          "sha256": "6ce30152d4eec00cd56eb7a1ab108c0c89fa5237145b2b8a23bf8f1116c64c55"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/6d046c9f51ef/ci/release.py",
+          "sha256": "6d046c9f51efe25ec31fedc6839a505e431d3980a1c1fa05b372a30c9afda39e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/6ed1f4170ffc/docs/upstream/registry.md",
+          "sha256": "6ed1f4170ffcc09d5d169ebbe22c7c357e68014aae8bd119618a346da11cfbb2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/73581f58e22b/docs/upstream/registry.md",
+          "sha256": "73581f58e22b89be4ec59dffa86ea4d577c6bfee353df2abccc37b8d83e22084"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7463bdf3bb4d/.github/workflows/pipeline.yml",
+          "sha256": "7463bdf3bb4d7a8d0466b5c11002d7b3f0b6254c899e42cb5fe573766da08c22"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/74728de1e9b6/ci/FROM",
+          "sha256": "74728de1e9b6ccdfb9aa3f77290262780e16270aa13a4f50a2c131b868dc459d"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/74a898c7236b/docs/upstream/registry.md",
+          "sha256": "74a898c7236b31f01e775ebab0b56358c07b38cda852545e62d76baa3932cb92"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/76010994e648/tests/tools/test_sdk_built.py",
+          "sha256": "76010994e64863870cd940393ac4575c0e01dd94bc3467ab5d0273d5b0cc3983"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7736889e8ccc/docs/upstream/registry.md",
+          "sha256": "7736889e8ccca862cd18768a6a4c496e4e6b8a3daf7b1fc409bfd2a85798fa96"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7887211b1cd0/.github/workflows/pipeline.yml",
+          "sha256": "7887211b1cd01045ee8f1b6a688fd44caea1d53dd82c274f2198b07666779418"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/78d865347fb8/.github/workflows/pipeline.yml",
+          "sha256": "78d865347fb8c901aaab838ff7b24ac7ed9926ca04d80d93e2abfb21dabf55dd"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7a39f5d5144b/ci/upstream.toml",
+          "sha256": "7a39f5d5144b7540ebb67f7b177f7f38c714ef493167e433677f653fbbf7c8ab"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7c295c319cd2/ci/upstream.toml",
+          "sha256": "7c295c319cd27765182b110bc379ab766decd6d2c4cf0f310e1b6183f4de7e52"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7cdd57b6721b/docs/upstream/build-local.md",
+          "sha256": "7cdd57b6721b22af1d5b467fae41239cb2ef167da04a2e1afeac7bda577d30cb"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7d5518739e5a/docs/upstream/pipeline.md",
+          "sha256": "7d5518739e5a6ab5c2f0d5b459f4bf1717bf3c53e86456e4f71541028f0622a9"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/7eb48d6da81b/ci/lint.sh",
+          "sha256": "7eb48d6da81b242dc84e80b8c4bacb7030b6ea17de8630b8cad185ce95752691"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/7fa2758ca86d/.github/workflows/matrix.yml",
+          "sha256": "7fa2758ca86d23ae7f856ef226b010c8f2c9f67f647cce0e9ee0e8877d0c5b9b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/80912c4adbfc/ci/keys.sh",
+          "sha256": "80912c4adbfca07f89c1782c95a08c62cf7d32b6abcdb8f1ae0bd2b995200348"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/82c4c32f0215/tests/tools/test_registry_register.py",
+          "sha256": "82c4c32f0215ec9583f183c672ac358512be85902a943e21e61a8d80e266200b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/84f42578c8e8/docs/upstream/registry.md",
+          "sha256": "84f42578c8e82692981a078f6fbb1217bc5208582e0bab2f0b9fb6d6bf7a918b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/856be2dbc16b/tests/tools/test_new_core.py",
+          "sha256": "856be2dbc16bb925a16d42544507911559aa43377a0bd28b35d081bc607fd334"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/8597fe40e83c/tests/tools/test_harness.py",
+          "sha256": "8597fe40e83ca613c624403ee1ce457ba5d89b4d262a408bb0092b6715a3d99c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/88d3816fd9a9/docs/upstream/releases.md",
+          "sha256": "88d3816fd9a93a0a3d1294eecf962c18454ba4735a4600640c9886bc46b1504a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/88dafbb2dd5d/tests/tools/test_build_scripts.sh",
+          "sha256": "88dafbb2dd5d3c0be213b93885d1cf627325dfd30a2f268a2a3ace3a25a013a8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/89345f61ef6e/tests/tools/test_sources.py",
+          "sha256": "89345f61ef6ee4743558c4f144a8ab649b17e3052de8cb025b12b07ddd162b49"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/8a692d2fe3a2/tests/tools/test_trx64cfg.py",
+          "sha256": "8a692d2fe3a2bba82d1ac53d2c740b4861e1d29a874de0136651a2aaf02451eb"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/8b33702afb48/ci/lint.sh",
+          "sha256": "8b33702afb4878d1218d7e70244cfcd466d9d41ea43b16302e6647e2f7e68a8f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/8f62b0de22ea/ci/keys.py",
+          "sha256": "8f62b0de22ea6e862fa419bbff2c858c00fcd3a7c40776952606e39079af44fc"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/906975f6ffe6/ci/ephemeral/snapshot.sh",
+          "sha256": "906975f6ffe6696bea07c116ccfceec2b1389f53bd2a5e22ed599463c4d2917e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/90a3f907a264/docs/upstream/pipeline.md",
+          "sha256": "90a3f907a26460c83292654cc13ede106b1e33b6172887a26a7f54644e8bdecd"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/90c46e1bf2fa/ci/lib.sh",
+          "sha256": "90c46e1bf2fa04827d101407fa21e06b0c2ae802531cf39a144d85e15270a98d"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/90d2dcb3a594/tests/coreapp/emu/FROM",
+          "sha256": "90d2dcb3a594df42113c785f7011b3b9512f0ccb3c4cc9cbe0378ff6933c35fb"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/9173c38ed3fb/docs/upstream/registry.md",
+          "sha256": "9173c38ed3fb286b67779edd9187c2ea69a2be1f7d887e15438b86bae2b384b8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/918060f73442/.github/workflows/matrix.yml",
+          "sha256": "918060f734429fb0acce82073a7f415fd618c00d4cda5228c0be97fe08437999"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/9326ed8cb544/ci/ephemeral/vivado_follow.py",
+          "sha256": "9326ed8cb54446df91df1d3f878ccb393a53fb9b90f066e021fe2301f34cf7d5"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/94acb41b7bca/tests/tools/test_registry_register.py",
+          "sha256": "94acb41b7bcafd5977cccf8ed4f6375daf4714a1735d833f1403c22f2096f598"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/979520bb2335/ci/dispatch.py",
+          "sha256": "979520bb2335f7aef923fbc6eae3fd168d1029e40211e6ceef175738b03d22c5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/97f8787e024f/ci/ghrel.py",
+          "sha256": "97f8787e024f0b17db294d1c35b4e90b3ee5acaec9ba3b17605d7e679f5316a1"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/98cd84a85f99/ci/lint.sh",
+          "sha256": "98cd84a85f99b1a71f1340de34917a543834415603ef59c33dcc612fc43d139b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/9935c53c4b05/docs/upstream/pipeline.md",
+          "sha256": "9935c53c4b05fa20a827ac777e180f33fee0c4bda2c8020e46aef2bec5edb1bd"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/9abfd35d8366/docs/upstream/pipeline.md",
+          "sha256": "9abfd35d836679528d42b5206c268f0304cf3bb04ee721d228c082cfeb2bebbd"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/9d38479a1e0a/docs/upstream/runner-ephemeral.md",
+          "sha256": "9d38479a1e0a7fd459857bbd3fee8fce224e746e3fe9c59652a8da56d577579e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/9dbe4a800179/ci/lint.sh",
+          "sha256": "9dbe4a800179982e2c2659ec8258b10f57bc87f91b5ac2e6fbb0605c3e613691"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/9e4e6f5a9a07/docs/upstream/registry.md",
+          "sha256": "9e4e6f5a9a0747f055734eeacd98da05f1b19dcab59bf0788398a857f0c63af9"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/9ec4ce8a3d4f/docs/upstream/registry.md",
+          "sha256": "9ec4ce8a3d4f90d435b234f829dd91285b9762577d69e44e911a0f29143c1da8"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/9f2912d9e8f4/ci/dispatch.py",
+          "sha256": "9f2912d9e8f4849cc6432a32919e9d1df411e5af27221be03163ae363b3610b2"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/a1177130c5f1/ci/FROM",
+          "sha256": "a1177130c5f1f1a7974328ea882f9e17208c2a2bc502acbadb7d61c4c58ae568"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/a199e4103cf3/ci/images.env",
+          "sha256": "a199e4103cf39f879c0848863a3d47160814d8a269cffe94b3a675a883675de0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/a2ad1304a040/tests/tools/test_build_keys.py",
+          "sha256": "a2ad1304a0402d8f9391ce7784b70fff6c2eea3ee789e545386e157055aaeb41"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/a2b5a77d1618/tests/tools/test_check_ownership.py",
+          "sha256": "a2b5a77d16185956c84b9dad04418242d0ea1432a3876a9f68141157ae210cc4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/a302a81b7269/ci/upstream.toml",
+          "sha256": "a302a81b72691793393388b178d0b6ac7272ebebdf83974f2ac44e514bb9a204"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/a31fab92fddc/ci/lint.sh",
+          "sha256": "a31fab92fddc4fbdf13d0cd422f7c414202486b06235cce98d34e183c7064bd7"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/a462ba9a399d/ci/keys.py",
+          "sha256": "a462ba9a399de678d37039ceec5fdddaea138788d15200cbc614434095bc3a21"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/a47780d57f4b/runners/local/install.sh",
+          "sha256": "a47780d57f4b325fd983aadf3b7b83100de0b4d9572456cf3dd18d1aa1b460a9"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/a4d9c6f28247/ci/ue2emu.sh",
+          "sha256": "a4d9c6f28247a08046bcd25153359e26c59d683d35b893dac82aa58963ecab71"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/a53abe4dd074/tests/tools/test_trx64cfg.py",
+          "sha256": "a53abe4dd07419938456d0223456e45ae54ada2830575d15be69036edf613458"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/a99dba8fc989/ci/emu_kit.sh",
+          "sha256": "a99dba8fc9895ccf04fc5f65ea8c0c1447bbd0dee256879bbac6bb3548e1043c"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/aafea6d5c1ef/docs/upstream/build-local.md",
+          "sha256": "aafea6d5c1ef6bef57e27b5f479ab091fb92d09e86a400a9eba1b774f0a15b10"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/aca9845eb053/ci/lint.sh",
+          "sha256": "aca9845eb053a83c3fce2e9276d306b7ca3f1ac1b753c45dfc60148988b0d2cb"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/acca2caa6449/.github/workflows/registry-register.yml",
+          "sha256": "acca2caa644946d9942b256c3742ea166cd52b0b8458a0cc17d811638557843b"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/ad7b61e08cc4/tests/tools/test_new_core.py",
+          "sha256": "ad7b61e08cc40e64222372676cc3b8dd05e419baee8afafe007c24d0dd708a35"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/af6c75e298f0/ci/keys.py",
+          "sha256": "af6c75e298f07155336fb1659f3cee8703aae5161ed62425438b6be62b676b82"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/b0850214122a/ci/emu_kit.sh",
+          "sha256": "b0850214122a71909af4cff09d55f19d108790a408bf4b3e2e9359d660eeb7ee"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/b3ecfbb6bd5d/tests/coreapp/emu/FROM",
+          "sha256": "b3ecfbb6bd5d62c00518448e18967f6240e5d9744fb5eec06d2cb684f06ab018"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/b479ae9950ce/ci/code_hash.py",
+          "sha256": "b479ae9950ce235eccffdc4d1f2036c7ff2cc354af00205c756b2d92eeeeb0ee"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/b78afc6d771c/ci/ghrel.py",
+          "sha256": "b78afc6d771ccb4ee74fe80b4e8e38aa12cb9929db14f12feddae86726d312d3"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/b841df8657f1/ci/lint.sh",
+          "sha256": "b841df8657f1ac497c2bbdf5c8cdc4d8b096e9ffa12383d99c73e896cef705dc"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/b9a137f46044/ci/keys.py",
+          "sha256": "b9a137f46044621811af15f24332c8c9d087500512794e16a67390fc61f057de"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/bb01d8aa245b/ci/upstream.toml",
+          "sha256": "bb01d8aa245b737ac354364994c447c72efc48758eed3ebf19cc0d624d4ebe34"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/bb0f07a46fa7/ci/lint.sh",
+          "sha256": "bb0f07a46fa7460ad69463f89275f251ca4f5a71a0764eb0d8b4eb55d3896d72"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/bb2368e94578/ci/keys.py",
+          "sha256": "bb2368e94578bc424075844bdb3e91686172ba20211fa0f3de3510bda2b4f54f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/bb40394f3a73/ci/FROM",
+          "sha256": "bb40394f3a73f7f6b31f7daefa82628ed84dce496d2a38afcf20704eaa580392"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/bb983d0a0e78/ci/upstream.toml",
+          "sha256": "bb983d0a0e78dfa4e7b4a46d44e286af9109e505b8a548b752610598fe4d3704"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/bc7600b6f686/tests/tools/test_registry_register.py",
+          "sha256": "bc7600b6f686a487ff71c900ef611aece17c050d71e8fee6f6ab1636b53914f3"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/be24ad7a8c14/tests/tools/test_check_ownership.py",
+          "sha256": "be24ad7a8c14d659c111fdc638b450e892dfc144991e3ad37b65058dae76190b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/be91a06dba5d/tests/tools/test_build_scripts.sh",
+          "sha256": "be91a06dba5d0ef1f350a89575159e236a4dcf3e2b7dbc5c3a4581293fd36e70"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/beee740c1fec/docs/upstream/registry.md",
+          "sha256": "beee740c1feccf6b99fbef7f7dc5cb7d00acb4dc1529f35f68d8c27067306cfb"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/c19c7d6cc872/ci/lint.sh",
+          "sha256": "c19c7d6cc87274e9251be80890f1a1feba98056a7ea87f6f00445bdd059fb4d1"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/c29e93d1e814/docs/upstream/pipeline.md",
+          "sha256": "c29e93d1e81424d2364bae0d2f02f5624815574352936ab017ae32590465c5a7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/c2a35c9800f1/docs/upstream/releases.md",
+          "sha256": "c2a35c9800f14a0a4226639807413c5fe2985c9cbf794f6ca2e9d81d0a80f29d"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/c2f635ad5d15/.github/workflows/pipeline.yml",
+          "sha256": "c2f635ad5d1519419db5bb5357c8bef5310bc80a881ad1542495f1497b8ae9f0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/c564f8847aac/tests/tools/test_sdk_built.py",
+          "sha256": "c564f8847aacd4b5c2442a93acadd0d5b704d9beab332feaa8a9abc043b2311a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/c60b25577c3e/ci/lint.sh",
+          "sha256": "c60b25577c3e6db2e6c9e926dded3cde435273161873f322c996f099761adfb8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/c88436c18b88/docs/upstream/registry.md",
+          "sha256": "c88436c18b88518715e01917896f9056dc0a80dc07ba028096991c449b8102d5"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/c9aa3d8987aa/ci/FROM",
+          "sha256": "c9aa3d8987aa43b49d793fccfdfa4763cb7df6e42b34bb110c48e98b7ec10b7f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/cc305536e3df/.github/workflows/registry-register.yml",
+          "sha256": "cc305536e3df01a71e22c2fe98335325edbb1e0869d79701fd7e5f45e724cc4d"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/cddf8be7c534/tests/tools/test_check_ownership.py",
+          "sha256": "cddf8be7c534b1c646d69996e16fb52945cdc6d2f1da16c2d7c8c34d2abf0baf"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/cf06cea5ac64/ci/lane.sh",
+          "sha256": "cf06cea5ac640d719de56b919e0844cea732d1dd6328d09461088f7610c73a7b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/cf65a217fc3f/ci/keys.py",
+          "sha256": "cf65a217fc3f2552d4c21ff98c8af4911f92ab58057a4184196cfb953a536e5d"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/d1277a968508/ci/lint.sh",
+          "sha256": "d1277a968508fa7e8fed786931f291fae9d6734e44bfa701c46a944b9f7fe31a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/d2c994df8858/ci/FROM",
+          "sha256": "d2c994df88586b53b543471b36bf771618e6316ad2967bb3ac677a702044da4f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/d35c022b2109/tests/tools/test_build_keys.py",
+          "sha256": "d35c022b210985d0e55a0452077d015d390b9aa84c15e2f1985f148ece2d424e"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/d41b6b21d0ee/ci/release.py",
+          "sha256": "d41b6b21d0eee408c96c0703353eb0711fd7ceef93705b1f7160933d59838a3c"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/d444aac2c71d/ci/release.py",
+          "sha256": "d444aac2c71d6d21458cee4e132ed7971cc4dfdb627e39baaeffd1ae65028d18"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/d6a12ab2c447/tests/tools/test_new_core.py",
+          "sha256": "d6a12ab2c447d3d4ec6cbb42f77f2847f988e971090a586ae39ee8e1dfbd88c5"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/d85ba4e6a5c8/ci/ghrel.py",
+          "sha256": "d85ba4e6a5c8b25deb5bee98b1f39bd137b960a68d40de666557a873d47d631a"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/d8b7c00dbc0d/ci/ephemeral/vivado_server.py",
+          "sha256": "d8b7c00dbc0d0158f1e2821e79f9644991245e60efbb6a7bab845fe2dd8bbc08"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/d9d634379b78/tests/coreapp/emu/FROM",
+          "sha256": "d9d634379b78455a60c2bf4782f3ad81ad2ed58d9ed10009cd4f0c29432a9b35"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/da1728a00d18/.github/workflows/pipeline.yml",
+          "sha256": "da1728a00d188b8a0b896f60945225b50638eaec05e122a96fa66d3e92434c9b"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/db9ceeb4d6f3/ci/check_workflows.py",
+          "sha256": "db9ceeb4d6f3e239b45d7d1b4b268a2dfac01bf31c7891194c0a4e7b1f9956d4"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/df219427125d/docs/upstream/build-local.md",
+          "sha256": "df219427125d39f7c3e3c23942077beb02c2d089682ac83dc93159b67a683628"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e2351e077eb5/.github/workflows/pipeline.yml",
+          "sha256": "e2351e077eb5a37a25fd69247494e7435140c8afa154f5590467cd71208f8a9a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e25af614802e/.github/workflows/pipeline.yml",
+          "sha256": "e25af614802e57d794a388cf9e306da7178c5dacde35b310466d0b105df96fd1"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e31b9264d688/tests/tools/test_build_keys.py",
+          "sha256": "e31b9264d688157a0fed32ebaff372fb2f43d2b2df624e9dcc92176f423bc381"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e4287a875200/.github/workflows/matrix.yml",
+          "sha256": "e4287a8752003cb447da29405f78971619b375f551463abc78486fae885946a2"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/e516a15fa880/ci/ephemeral/vivado_follow.py",
+          "sha256": "e516a15fa8802ed4e39a2f7c019afa6014a26a1f2aac374fcf9d854a9a7cc4a0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e70330586624/docs/upstream/releases.md",
+          "sha256": "e70330586624c785e540d105c63ba39a4a085c3e612122a0f0eceb98e6fb13ec"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e86fc2b6d2da/docs/upstream/registry.md",
+          "sha256": "e86fc2b6d2da7c4dcd93b17aa81dc9ba0fc2d19daa34d24789135ca191fc1771"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/e8dfe450faa4/tests/tools/test_install_keys.py",
+          "sha256": "e8dfe450faa458b23d5af3236fe52782eeedce9af99e27cc42291936c562cfda"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e93e19810ad9/tests/coreapp/emu/FROM",
+          "sha256": "e93e19810ad9b08a219598800d8cafc6d147d1788171c4db8ddae64d0ba198c7"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/e9e396d5d8c9/docs/upstream/pipeline.md",
+          "sha256": "e9e396d5d8c971c75c176aedc80efb81201feda7bd5d571a5035f3c8b9521532"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/ec4faaafe9ba/docs/upstream/runner-local.md",
+          "sha256": "ec4faaafe9baf4c62f07c190a119760c0b6e904c30a9bffdfbfd2040ece619a6"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/efb5168f2b0e/ci/lane.sh",
+          "sha256": "efb5168f2b0e69783ea1d9e148982817e49943e29761886b54b6520f41bdd6da"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/efc8c96746e4/tests/tools/test_new_core.py",
+          "sha256": "efc8c96746e47437ca558caed294021b8d9f78d940735a5b8d4dd6c3da23c1ab"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/efdf5925b014/docs/upstream/pipeline.md",
+          "sha256": "efdf5925b0144de237d56fbe2ac479590a793a7c098d391d88522a4fa62ca59e"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/f1b9ed332f21/docs/upstream/build-local.md",
+          "sha256": "f1b9ed332f21cba495bf3de37b35c9d2916bd581efb252a5c6b4d42cd1b6120a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/f2df927651eb/docs/upstream/pipeline.md",
+          "sha256": "f2df927651eb4fbcb5d14d0761c5690a913ffb1975c64ee92b62759aa16c8cb8"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/f344010f5aa6/docs/upstream/registry.md",
+          "sha256": "f344010f5aa6905e034a0f5be204132039869e4be3496e12c3faed0dc01c0192"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/f439a0a44444/ci/lint.sh",
+          "sha256": "f439a0a44444727d93105112670dd67b847a5f239ad9223e3d3772b8e06b460d"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/f5b0f70ce48e/docs/upstream/releases.md",
+          "sha256": "f5b0f70ce48ef45c0801946f51b661259a51c00460df0b4f13b506fd103802cb"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/f7e42623973f/tests/coreapp/emu/core_round.sh",
+          "sha256": "f7e42623973fe70aa2da1e1f017f0d341442f3ed5104d00901b81175f00fb283"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/f85f43180512/ci/ephemeral/hcloud.sh",
+          "sha256": "f85f431805123aa07778547f5bdee2f1f37342669006ced2ceafb29ae300ef40"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/f8ca1fece852/docs/upstream/pipeline.md",
+          "sha256": "f8ca1fece85280d12fd8081db44758f19e3a0bf2f3288ae09f0f3ba289a54b34"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fa4b31ae3cca/tests/tools/test_registry_register.py",
+          "sha256": "fa4b31ae3cca47aca200e52ac65819fcf0c232eb45a30ee1439ef5ee8ea492e0"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fa8ea757d6f9/docs/upstream/registry.md",
+          "sha256": "fa8ea757d6f95f4ebb33f63a59a46c54117b0b9d4ac627e819f7a703571932e5"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fab3a2e72af6/docs/upstream/registry.md",
+          "sha256": "fab3a2e72af69b2dbde1d0cc5bbf2ca0f4add980dfdb6c6fd0562440f8eb0d81"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/fb6fbea90c9a/tests/tools/test_build_scripts.sh",
+          "sha256": "fb6fbea90c9a6dabe4bbf0cfb1cbf94030abd3960f85ea97f61ccba8fe527efc"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fc8e46bb1103/.github/workflows/pipeline.yml",
+          "sha256": "fc8e46bb11038d8dc6d6fbf14719058704a3a359cedc30d7a9ded1d48946123a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fcbfe4b241c7/docs/upstream/build-local.md",
+          "sha256": "fcbfe4b241c7c751fe2a49e75865b385de82d669e2ab4c8de1b3f72d721c5ca3"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fd8018cc572a/tests/tools/test_new_core.py",
+          "sha256": "fd8018cc572ae692379c3cd61a45bd64da917ac77bc241f4b84b83bab1039185"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fd8fa6afff25/tests/tools/test_sdk_built.py",
+          "sha256": "fd8fa6afff25c9f0a9d8bdb1b3f3991209d63b918903204186820995e23601a1"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/pipeline/history/fe8ea606ed44/ci/ue2emu.sh",
+          "sha256": "fe8ea606ed449367b71ed39e82abbb477ad683ccd2f8aa2b25c834de37b2f9a5"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/pipeline/history/fffe65965c27/docs/upstream/pipeline.md",
+          "sha256": "fffe65965c275220e67df14407753244f5aa365ae3e2e5a6b9c800ae6c9145b4"
+        }
+      ],
+      "id": "repo/pipeline",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [],
+      "needs": [],
+      "provides": [],
+      "summary": "The release pipeline of a core repository for both FPGA parts: workflows, dispatcher, keys, bitstream entries, rented servers, lint, its tests and the pages about them (docs/upstream/)",
+      "versions": [
+        {
+          "commit": "5e793caee7e5d29c808d281d21fd557eac6f7bae",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/a302a81b7269/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/59fdd3957d2a/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/b479ae9950ce/ci/code_hash.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/code_hash.py"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/09c554f33f51/ci/codehash-requirements.txt",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/codehash-requirements.txt"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/a99dba8fc989/ci/emu_kit.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/emu_kit.sh"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/20ede776fe7c/ci/install_codehash.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/install_codehash.sh"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/a4d9c6f28247/ci/ue2emu.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ue2emu.sh"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/d9d634379b78/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "6b11a1bc53b3fa03d8424c6f3af8ae40bf85e67c",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/f7e42623973f/tests/coreapp/emu/core_round.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/core_round.sh"
+        },
+        {
+          "commit": "74b75ea0e7730186a2c59d07ffeebd7eec4ffa7d",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/a199e4103cf3/ci/images.env",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/images.env"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/bb40394f3a73/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/0be9afb34ea8/ci/bits.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/bits.py"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/db9ceeb4d6f3/ci/check_workflows.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/check_workflows.py"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/9f2912d9e8f4/ci/dispatch.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/dispatch.py"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/97f8787e024f/ci/ghrel.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ghrel.py"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/bb2368e94578/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/5eaf2ce058cf/ci/lane.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lane.sh"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/90c46e1bf2fa/ci/lib.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lib.sh"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/021e7d101d75/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "e19a715fa0b38166f34c9113f258c13e6da9ffa1",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/fe8ea606ed44/ci/ue2emu.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ue2emu.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/e4287a875200/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/271e847814af/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/29dfd31afb8d/.github/workflows/vivado-sweep.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/vivado-sweep.yml"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/1e3821919396/ci/ephemeral/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/FROM"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/4ddaa5a78ea2/ci/ephemeral/apptoken.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/apptoken.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/4a168751c3f7/ci/ephemeral/common.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/common.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/6350554fcee4/ci/ephemeral/ghrunner.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/ghrunner.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/f85f43180512/ci/ephemeral/hcloud.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/hcloud.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/906975f6ffe6/ci/ephemeral/snapshot.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/snapshot.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/2df99ccc0e22/ci/ephemeral/user-data-runner.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/user-data-runner.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/08ad9de5cabf/ci/ephemeral/vivado_build.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/vivado_build.sh"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/9326ed8cb544/ci/ephemeral/vivado_follow.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/vivado_follow.py"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/d8b7c00dbc0d/ci/ephemeral/vivado_server.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/vivado_server.py"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/d85ba4e6a5c8/ci/ghrel.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ghrel.py"
+        },
+        {
+          "commit": "cfe5e5057b3b8e4379b5bf2032f02f838b5c4bc9",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/61c2111dac5b/ci/release.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/release.py"
+        },
+        {
+          "commit": "4f5f97dde5e61fa8dd88c3b5dd6e329e6b819750",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/a47780d57f4b/runners/local/install.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "runners/local/install.sh"
+        },
+        {
+          "commit": "292efa412dddb86ff7997c2828c6e736f8b1c1e6",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/fcbfe4b241c7/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "292efa412dddb86ff7997c2828c6e736f8b1c1e6",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/f8ca1fece852/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "292efa412dddb86ff7997c2828c6e736f8b1c1e6",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/9173c38ed3fb/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "292efa412dddb86ff7997c2828c6e736f8b1c1e6",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/65a7882d8a75/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "292efa412dddb86ff7997c2828c6e736f8b1c1e6",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/9d38479a1e0a/docs/upstream/runner-ephemeral.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/runner-ephemeral.md"
+        },
+        {
+          "commit": "292efa412dddb86ff7997c2828c6e736f8b1c1e6",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/ec4faaafe9ba/docs/upstream/runner-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/runner-local.md"
+        },
+        {
+          "commit": "e51cf7832c978e4236ec7914bee096dfd3924f10",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/8f62b0de22ea/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "e51cf7832c978e4236ec7914bee096dfd3924f10",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/f2df927651eb/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "a3f3a3c9d3f567d59502f4fac88af3dc2af676a0",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/6ce30152d4ee/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "e0007402945a4c1a0ff9a46feb269183f3916651",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/40919efacb39/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "e0007402945a4c1a0ff9a46feb269183f3916651",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/e2351e077eb5/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "e0007402945a4c1a0ff9a46feb269183f3916651",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/3fcb01634bb8/.github/workflows/vivado-sweep.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/vivado-sweep.yml"
+        },
+        {
+          "commit": "e0007402945a4c1a0ff9a46feb269183f3916651",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/2b7476133c85/ci/lane.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lane.sh"
+        },
+        {
+          "commit": "e0007402945a4c1a0ff9a46feb269183f3916651",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/2ee093f0a67c/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "c44182bc305b8908160bb735068871aa5311be36",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/aafea6d5c1ef/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/918060f73442/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/2ae4d41435d8/ci/bits.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/bits.py"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/4877ec91b17a/ci/builder_bits.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/builder_bits.sh"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/271fa23ff973/ci/dispatch.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/dispatch.py"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/af6c75e298f0/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/80912c4adbfc/ci/keys.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.sh"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/df219427125d/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "9351e707c193728642b335ae9304867f87c067d5",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/e9e396d5d8c9/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "c6ec3a1fc3a768f10c89bef2cdcff8c3a0f03072",
+          "date": "2026-12-10",
+          "from": "blocks/repo/pipeline/history/979520bb2335/ci/dispatch.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/dispatch.py"
+        },
+        {
+          "commit": "efa28cbbda50df45d200eb78f712722de065cca4",
+          "date": "2026-12-11",
+          "from": "blocks/repo/pipeline/history/9dbe4a800179/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "efa28cbbda50df45d200eb78f712722de065cca4",
+          "date": "2026-12-11",
+          "from": "blocks/repo/pipeline/history/0ff06100e268/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "f36363fd6e261f61649ebf8d53430449945c3604",
+          "date": "2026-12-11",
+          "from": "blocks/repo/pipeline/history/fd8018cc572a/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "fc1ab77ea7777a8ff91b5420a45e1e8ec61cd84c",
+          "date": "2026-12-13",
+          "from": "blocks/repo/pipeline/history/574925dc8b72/ci/lane.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lane.sh"
+        },
+        {
+          "commit": "359ef1cd085211f0e420f96df58e2623dbdf9583",
+          "date": "2026-12-13",
+          "from": "blocks/repo/pipeline/history/d1277a968508/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "359ef1cd085211f0e420f96df58e2623dbdf9583",
+          "date": "2026-12-13",
+          "from": "blocks/repo/pipeline/history/48756256ced0/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "2096ec45d9049a0242f75f0937a08f55c5559573",
+          "date": "2026-12-13",
+          "from": "blocks/repo/pipeline/history/60490c75e753/ci/lane.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lane.sh"
+        },
+        {
+          "commit": "2096ec45d9049a0242f75f0937a08f55c5559573",
+          "date": "2026-12-13",
+          "from": "blocks/repo/pipeline/history/b841df8657f1/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "2096ec45d9049a0242f75f0937a08f55c5559573",
+          "date": "2026-12-13",
+          "from": "blocks/repo/pipeline/history/be91a06dba5d/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "5704f49fd6153adab9056ce1044ebd53d6f72a17",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/74728de1e9b6/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "5704f49fd6153adab9056ce1044ebd53d6f72a17",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/b0850214122a/ci/emu_kit.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/emu_kit.sh"
+        },
+        {
+          "commit": "5704f49fd6153adab9056ce1044ebd53d6f72a17",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/137c49a73684/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "38c921e61e93d2b6a62dd13fabde3834f132586d",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/efb5168f2b0e/ci/lane.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lane.sh"
+        },
+        {
+          "commit": "38c921e61e93d2b6a62dd13fabde3834f132586d",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/0856ec09a481/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "38c921e61e93d2b6a62dd13fabde3834f132586d",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/76010994e648/tests/tools/test_sdk_built.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_sdk_built.py"
+        },
+        {
+          "commit": "0f4ae23c78cd6a001e4309779975bcef2f67425e",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/cf06cea5ac64/ci/lane.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lane.sh"
+        },
+        {
+          "commit": "0f4ae23c78cd6a001e4309779975bcef2f67425e",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/88d3816fd9a9/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "0f4ae23c78cd6a001e4309779975bcef2f67425e",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/055f4ae150ef/tests/tools/test_sdk_built.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_sdk_built.py"
+        },
+        {
+          "commit": "08b61e6ef95322df1d5a329a9e7f173f46642290",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/5e8951262291/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "08b61e6ef95322df1d5a329a9e7f173f46642290",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/b3ecfbb6bd5d/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "5dfa9b05db12d2b66dc535a70f52e306c81d01b1",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/d41b6b21d0ee/ci/release.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/release.py"
+        },
+        {
+          "commit": "5dfa9b05db12d2b66dc535a70f52e306c81d01b1",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/08942978844d/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "200ab09485bf87795196b2cc142bf1102ac0146c",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/01de1750718b/ci/release.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/release.py"
+        },
+        {
+          "commit": "200ab09485bf87795196b2cc142bf1102ac0146c",
+          "date": "2026-12-14",
+          "from": "blocks/repo/pipeline/history/267b2148ee3d/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "1b5ad2cf4a732da9cb8b28adff5a15e1b623db7e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/0a59a59d67d3/.github/workflows/registry-register.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/registry-register.yml"
+        },
+        {
+          "commit": "1b5ad2cf4a732da9cb8b28adff5a15e1b623db7e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/f439a0a44444/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "1b5ad2cf4a732da9cb8b28adff5a15e1b623db7e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/94acb41b7bca/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "d4c22158982e8722bca34c356386130c24050b6f",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/78d865347fb8/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "d4c22158982e8722bca34c356386130c24050b6f",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/04136f82cdc5/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "d4c22158982e8722bca34c356386130c24050b6f",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/fa8ea757d6f9/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "a00ecb647fcadfc2bc26daeb2165dbf9a4e762d4",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/acca2caa6449/.github/workflows/registry-register.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/registry-register.yml"
+        },
+        {
+          "commit": "a00ecb647fcadfc2bc26daeb2165dbf9a4e762d4",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/3beed9264e15/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "a00ecb647fcadfc2bc26daeb2165dbf9a4e762d4",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/fa4b31ae3cca/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "5263733df588f6c0f59e86068778051aa615571e",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/7a39f5d5144b/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/7463bdf3bb4d/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/b78afc6d771c/ci/ghrel.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ghrel.py"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/d444aac2c71d/ci/release.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/release.py"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/9abfd35d8366/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/84f42578c8e8/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "d39db8d708ffcf8c395a256616dc1739f17f673d",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/2684bf52b5bd/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "a3c6e5027191842ab076bb518866a06746e6b06c",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/cc305536e3df/.github/workflows/registry-register.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/registry-register.yml"
+        },
+        {
+          "commit": "a3c6e5027191842ab076bb518866a06746e6b06c",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/50faed55bf7f/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "44ccb10e917edd0ebd6c8629d97dd53f590e770a",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/5d52e4c5430b/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "44ccb10e917edd0ebd6c8629d97dd53f590e770a",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/7736889e8ccc/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "44ccb10e917edd0ebd6c8629d97dd53f590e770a",
+          "date": "2026-12-15",
+          "from": "blocks/repo/pipeline/history/856be2dbc16b/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "f2074fcb8cca5a9c2424730e3b6b6de8ce340765",
+          "date": "2026-12-16",
+          "from": "blocks/repo/pipeline/history/05dc6dcbe99e/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "f2074fcb8cca5a9c2424730e3b6b6de8ce340765",
+          "date": "2026-12-16",
+          "from": "blocks/repo/pipeline/history/0286f99bef0d/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "e6d295c847961f12fc3f6b4638a925ff31652225",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/d2c994df8858/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "e6d295c847961f12fc3f6b4638a925ff31652225",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/5b71b393cb20/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/c19c7d6cc872/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/6d046c9f51ef/ci/release.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/release.py"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/c2a35c9800f1/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/88dafbb2dd5d/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/a2b5a77d1618/tests/tools/test_check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_check_ownership.py"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/d6a12ab2c447/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "7fd1936ca4cbc67015b3e15e8a8f2b43d13bdda0",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/82c4c32f0215/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "a791d199538048d2eae277b989b3415c5e2571bf",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/7fa2758ca86d/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "a791d199538048d2eae277b989b3415c5e2571bf",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/7887211b1cd0/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "a791d199538048d2eae277b989b3415c5e2571bf",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/17093a23a264/.github/workflows/registry-register.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/registry-register.yml"
+        },
+        {
+          "commit": "a791d199538048d2eae277b989b3415c5e2571bf",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/4aa86d5744d1/.github/workflows/vivado-sweep.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/vivado-sweep.yml"
+        },
+        {
+          "commit": "a791d199538048d2eae277b989b3415c5e2571bf",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/e516a15fa880/ci/ephemeral/vivado_follow.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/ephemeral/vivado_follow.py"
+        },
+        {
+          "commit": "a791d199538048d2eae277b989b3415c5e2571bf",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/c29e93d1e814/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/0b641d8ab093/ci/bits.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/bits.py"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/15ea94ef98ee/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/43e67d8043fb/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/c88436c18b88/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/e70330586624/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/5494a7b4b1df/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/cddf8be7c534/tests/tools/test_check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_check_ownership.py"
+        },
+        {
+          "commit": "f19f407e3dcedb75389f61c3e8d4ea27e310d89c",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/0fa141913f5e/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "44e6593de3c0c4a3337a674cb7332fe1a056b269",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/e25af614802e/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "44e6593de3c0c4a3337a674cb7332fe1a056b269",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/4a37190b828d/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "44e6593de3c0c4a3337a674cb7332fe1a056b269",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/beee740c1fec/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "4954752b40c6f69f94321022997306a58c458f3d",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/0ee0cc66c778/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "b169d47c52363fc26837faec864188640ad5862f",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/2eceb83d426c/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "52b5c2f1e44ef8ba19ecec1e188442cd07e4ae85",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/432f32f128d6/tests/tools/test_check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_check_ownership.py"
+        },
+        {
+          "commit": "6810664b31cd92aae5c4ad903ba8bb01c21d9a41",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/01b59bbdf90e/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "6810664b31cd92aae5c4ad903ba8bb01c21d9a41",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/be24ad7a8c14/tests/tools/test_check_ownership.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_check_ownership.py"
+        },
+        {
+          "commit": "6960dbf144f07ece8a557efd1f4c1bfa17fac4cb",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/a1177130c5f1/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "6960dbf144f07ece8a557efd1f4c1bfa17fac4cb",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/90d2dcb3a594/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "e46a3f318c66f7e745766296e1839f388c399964",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/c2f635ad5d15/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "e46a3f318c66f7e745766296e1839f388c399964",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/7eb48d6da81b/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "e46a3f318c66f7e745766296e1839f388c399964",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/21ee6daf1442/ci/release.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/release.py"
+        },
+        {
+          "commit": "e46a3f318c66f7e745766296e1839f388c399964",
+          "date": "2026-12-17",
+          "from": "blocks/repo/pipeline/history/554140723eee/tests/tools/test_release_dirs.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_release_dirs.py"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/48975b4dc28b/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/fab3a2e72af6/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/ad7b61e08cc4/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "8a7cb6df46caa48bf8ae6521abb58f4f9840b25d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/01ab1457498c/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "7e3895acaf164cab36c23fa6f9cc6809478bf14a",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/e86fc2b6d2da/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "7e3895acaf164cab36c23fa6f9cc6809478bf14a",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/275e431546c0/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "2d18336819bcccfffd9d4a6444a4d68d030513c3",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/c9aa3d8987aa/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "2d18336819bcccfffd9d4a6444a4d68d030513c3",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/022331428470/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "dce2e09c24578960f63704569df570b7a2d9c00c",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/bb0f07a46fa7/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "dce2e09c24578960f63704569df570b7a2d9c00c",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/6ed1f4170ffc/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "dce2e09c24578960f63704569df570b7a2d9c00c",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/8a692d2fe3a2/tests/tools/test_trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_trx64cfg.py"
+        },
+        {
+          "commit": "619d86e30e622b0098d44a611bb68c891f6c5f64",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/da1728a00d18/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "619d86e30e622b0098d44a611bb68c891f6c5f64",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/f344010f5aa6/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "f4c6bf909d05c65c2e3465dd011259c3da3c095a",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/06eaef493ed6/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "300900303c96f87f847d3d8e02798fb151659ffc",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/5c16d3580f42/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "300900303c96f87f847d3d8e02798fb151659ffc",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/e31b9264d688/tests/tools/test_build_keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_keys.py"
+        },
+        {
+          "commit": "bb00dff2e6072acfa09fa59406d95f7822656f6b",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/efdf5925b014/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "cc45b293ece1efc4fb55eda84dfd13789b483986",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/bb01d8aa245b/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "129f11602884c9d3afef228017c8a3a081d0e41f",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/d35c022b2109/tests/tools/test_build_keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_keys.py"
+        },
+        {
+          "commit": "129f11602884c9d3afef228017c8a3a081d0e41f",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/fb6fbea90c9a/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "4ce477c5cf7a3cda0746e0a87c67a7dc934ca51d",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/b9a137f46044/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "fbf294b9624f353f02234bd92a0d2a3eae5a3d13",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/aca9845eb053/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "fbf294b9624f353f02234bd92a0d2a3eae5a3d13",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/26bf1cb9a90d/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "fbf294b9624f353f02234bd92a0d2a3eae5a3d13",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/e8dfe450faa4/tests/tools/test_install_keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_install_keys.py"
+        },
+        {
+          "commit": "956c337985174201f782bf72f1101e67c8102343",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/6b0e3d514e77/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "956c337985174201f782bf72f1101e67c8102343",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/47829d10840b/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "718b06178ad0831b98ddf93773a3788c3669444d",
+          "date": "2026-12-18",
+          "from": "blocks/repo/pipeline/history/a53abe4dd074/tests/tools/test_trx64cfg.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_trx64cfg.py"
+        },
+        {
+          "commit": "bd3e38b47b320bfb181f3dc33b427f6043cbfa57",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/a462ba9a399d/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "bd3e38b47b320bfb181f3dc33b427f6043cbfa57",
+          "date": "2026-12-19",
+          "from": "blocks/repo/pipeline/history/a2ad1304a040/tests/tools/test_build_keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_keys.py"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/pipeline/history/0e1cc8f0fb8c/ci/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/FROM"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/pipeline/history/3e9cb627a473/ci/emu_kit.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/emu_kit.sh"
+        },
+        {
+          "commit": "9bd8b8e6af66d1fa36c82fc411bede73e39949f8",
+          "date": "2026-12-20",
+          "from": "blocks/repo/pipeline/history/e93e19810ad9/tests/coreapp/emu/FROM",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/coreapp/emu/FROM"
+        },
+        {
+          "commit": "d151ab2b85f16dbe1d5adecd97bad056141f95b2",
+          "date": "2026-12-20",
+          "from": "blocks/repo/pipeline/history/fd8fa6afff25/tests/tools/test_sdk_built.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_sdk_built.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/4be97eb08bc9/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/578d0c78f125/ci/keys.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.sh"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/a31fab92fddc/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/bb983d0a0e78/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/24fbe7542987/tests/tools/test_blocks_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_blocks_pin.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/542b71fab573/tests/tools/test_build_keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_keys.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/634cd32e1715/tests/tools/test_build_scripts.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_build_scripts.sh"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/13b348d0b0ed/tests/tools/test_install_keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_install_keys.py"
+        },
+        {
+          "commit": "d43f9fb05c3fcf9fbb117ee03a0a93153591440b",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/efc8c96746e4/tests/tools/test_new_core.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_new_core.py"
+        },
+        {
+          "commit": "e7b5a69ab1bb9a987918e7fe98171ba482f0fdad",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/f1b9ed332f21/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "e7b5a69ab1bb9a987918e7fe98171ba482f0fdad",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/9935c53c4b05/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "a980b106242b0107a3699afca384ff0d1849ef23",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/32744cd96b55/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "5d40475dc2b667a9493ae0ef6a2a9c0244775309",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/7c295c319cd2/ci/upstream.toml",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/upstream.toml"
+        },
+        {
+          "commit": "dee0d93271a956f4a2c1295794e5010db174459d",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/435c3eeb07c3/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "e4ac3dfce63007f3c321f19b3cc35f12e07d5451",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/8b33702afb48/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "556348ab1ad05ef91d7863602e3f722ebf941504",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/1a8b23ea0e3d/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "f1b6a25813a427b4dca7a73b09d5d28a389b293a",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/235e4da88769/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "f1b6a25813a427b4dca7a73b09d5d28a389b293a",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/17198a19f8a3/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "f1b6a25813a427b4dca7a73b09d5d28a389b293a",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/209af2db684d/tests/tools/test_blocks_pin.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_blocks_pin.py"
+        },
+        {
+          "commit": "f1b6a25813a427b4dca7a73b09d5d28a389b293a",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/2eea19c59a00/tests/tools/test_harness.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_harness.py"
+        },
+        {
+          "commit": "12d44e6f888ecec5620e7faf12ab0e2da8443b9f",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/45c53f71c369/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "12d44e6f888ecec5620e7faf12ab0e2da8443b9f",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/8597fe40e83c/tests/tools/test_harness.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_harness.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/4320fd6f3231/.github/workflows/matrix.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/matrix.yml"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/58928b1ddbb8/ci/bits.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/bits.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/cf65a217fc3f/ci/keys.py",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/keys.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/0bf42499ec20/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/0d17a6db51d6/docs/upstream/build-local.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/90a3f907a264/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/0f187548b484/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/6abfb7f80aba/docs/upstream/releases.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/c564f8847aac/tests/tools/test_sdk_built.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_sdk_built.py"
+        },
+        {
+          "commit": "927a144d0fcc9bb2297a83fd19dd55424aad9439",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/89345f61ef6e/tests/tools/test_sources.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_sources.py"
+        },
+        {
+          "commit": "34efe99ec34f98fbb20000ffe38dfaf68e10577b",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/9ec4ce8a3d4f/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "34efe99ec34f98fbb20000ffe38dfaf68e10577b",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/bc7600b6f686/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "3089dfca02371170816d79832f0aa3dbeba20e13",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/2580dbd851a9/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "ae8def9a2c4854513f4da8d49ccb3c8306dfb449",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/73581f58e22b/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "ae8def9a2c4854513f4da8d49ccb3c8306dfb449",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/53914bc925b8/tests/tools/test_registry_register.py",
+          "repository": "trx64-mc/core-example",
+          "to": "tests/tools/test_registry_register.py"
+        },
+        {
+          "commit": "ee77ae777f7161ff61df15dff5424dea681803c5",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/fc8e46bb1103/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/core-example",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "ee77ae777f7161ff61df15dff5424dea681803c5",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/c60b25577c3e/ci/lint.sh",
+          "repository": "trx64-mc/core-example",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "a39fdc3c80375cf9f9cc09f97d60f4d58d02e714",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/1522826341fd/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "a39fdc3c80375cf9f9cc09f97d60f4d58d02e714",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/9e4e6f5a9a07/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "2e72eadf0b0013a79e27d35834ad9962088f35da",
+          "date": "2026-12-22",
+          "from": "blocks/repo/pipeline/history/2940d4f11225/docs/upstream/registry.md",
+          "repository": "trx64-mc/core-example",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/pipeline/history/4b17436a4753/.github/workflows/pipeline.yml",
+          "repository": "trx64-mc/c264",
+          "to": ".github/workflows/pipeline.yml"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/pipeline/history/98cd84a85f99/ci/lint.sh",
+          "repository": "trx64-mc/c264",
+          "to": "ci/lint.sh"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/pipeline/history/7cdd57b6721b/docs/upstream/build-local.md",
+          "repository": "trx64-mc/c264",
+          "to": "docs/upstream/build-local.md"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/pipeline/history/7d5518739e5a/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/c264",
+          "to": "docs/upstream/pipeline.md"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/pipeline/history/74a898c7236b/docs/upstream/registry.md",
+          "repository": "trx64-mc/c264",
+          "to": "docs/upstream/registry.md"
+        },
+        {
+          "commit": "e000dcda9b6b2c2b4cc777b6526fa7fe41914b73",
+          "date": "2026-12-26",
+          "from": "blocks/repo/pipeline/history/f5b0f70ce48e/docs/upstream/releases.md",
+          "repository": "trx64-mc/c264",
+          "to": "docs/upstream/releases.md"
+        },
+        {
+          "commit": "26f4d5b4a2ce84b6a5e643cf3e3de17a35039a87",
+          "date": "2026-12-21",
+          "from": "blocks/repo/pipeline/history/fffe65965c27/docs/upstream/pipeline.md",
+          "repository": "trx64-mc/amiga",
+          "to": "docs/upstream/pipeline.md"
+        }
+      ]
+    }
+  ],
+  "release": "pipeline-0.0.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}

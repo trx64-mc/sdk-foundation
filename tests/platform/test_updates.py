@@ -506,20 +506,6 @@ class TestUpdates(unittest.TestCase):
         self.assertIn("abi_major", [c for c in d["checks"] if c["id"] == "sdk"][0]["message"])
         self.assertEqual(fx.snapshot(), before)
 
-    def test_outdated_reports_the_tools_version_and_changes_no_file(self):
-        fx = Fixture(self)
-        before = fx.snapshot()
-        rc, d = fx.run("outdated")                                   # a project without tools/tools.toml: usable, nothing said
-        self.assertEqual((rc, [c for c in d["checks"] if c["id"] == "tools-version"]), (0, []), d)
-        self.assertEqual(fx.snapshot(), before)
-        fx.write("tools/tools.toml", '[tools]\nversion = "0.0.1"\n')   # older than the CLI's bundled tools
-        before = fx.snapshot()
-        rc, d = fx.run("outdated")
-        c = [c for c in d["checks"] if c["id"] == "tools-version"]
-        self.assertEqual((rc, [x["status"] for x in c]), (0, ["notice"]), d)
-        self.assertIn("installed CLI templates", c[0]["message"])
-        self.assertEqual(fx.snapshot(), before)
-
     def test_sdk_requirements_per_core(self):
         two = {"cores/second/core.toml": 'id = "second"\nrtl = ["rtl/s.v"]\n', "cores/second/rtl/s.v": "module s; endmodule\n",
                "cores/common/x.v": "module x; endmodule\n"}                     # cores/common: a folder, no core
@@ -970,7 +956,7 @@ class TestAdoption(unittest.TestCase):
         self.assertEqual(sorted(d["data"]["recovery"]["remove"]),
                          sorted(d["data"]["writes"] + ["cores/a/" + sources.NAME, "cores/a/stage.toml", sources.NAME]))
         self.assertFalse(any(s.endswith(" -- .") for s in d["next_steps"]))
-        self.assertTrue(any("stage_core.py" in s and "cores/a/stage.toml" in s for s in d["next_steps"]), d["next_steps"])
+        self.assertTrue(any("repo/stage" in s and "cores/a/stage.toml" in s for s in d["next_steps"]), d["next_steps"])
         # the adopted core takes a managed update against the pristine base: upstream's distant edit merges with the override
         lg.commit("adopt core a")
         support.make_kit(lg.store, "kit-1.1.0", {"svc/bus": {"files": {"bus.v": BUS.replace(b"wire e;", b"wire e; // fix"), "shared.v": SHARED}},

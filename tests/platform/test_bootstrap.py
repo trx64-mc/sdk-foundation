@@ -14,7 +14,8 @@ import unittest
 import zipfile
 
 import support
-from trx64mc import VERSION, bootstrap
+from trx64mc import VERSION, bootstrap, updates
+from trx64mc.delivery import REPO as SCRIPTS
 
 REPO = "trx64-mc/sdk-foundation"
 TEMPLATES = os.path.join(support.PLATFORM, "trx64mc", "templates")
@@ -185,11 +186,11 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(os.listdir(tmp), [], "the pin check's scratch is removed")
         files = tree(proj)
         for rel in ("cores/mycore/core.toml", "cores/mycore/layer2_mycore.v", "cores/mycore/stage.toml", "cores/mycore/app/desc.toml",
-                    "cores/mycore/app/sdk.toml", "tests/test_project.py", "tools/build.sh", "tools/test.sh", "tools/lint.sh",
-                    "tools/package.sh", "sdk.pin", "trx64.toml", "trx64.sources.toml", "trx64.answers.toml", ".gitignore", "README.md"):
+                    "cores/mycore/app/sdk.toml", "tests/test_project.py", "tools/build_core.sh", "tools/build_part.py", "ci/lint.sh",
+                    ".github/workflows/pipeline.yml", "docs/upstream/both-parts.md", "sdk.pin", "trx64.toml", "trx64.sources.toml", "trx64.answers.toml", ".gitignore", "README.md"):
             self.assertIn(rel, files)
-        self.assertTrue(files["tools/build.sh"][1], "tools/build.sh is executable")
-        self.assertFalse([p for p in files if p.startswith(".github/")], "CI off: no workflow")
+        self.assertTrue(files["tools/build_core.sh"][1], "tools/build_core.sh is executable")
+        self.assertFalse([p for p in files if p in ("tools/build.sh", "tools/large_core.tcl", ".github/workflows/checks.yml")], "the older script set is gone")
         with open(os.path.join(proj, "sdk.pin"), "rb") as f:
             self.assertEqual(f.read(), sdk_pin(os.path.join(d, "pin")))
         self.assertTrue(os.path.isdir(os.path.join(proj, ".git")))
@@ -201,7 +202,7 @@ class Bootstrap(unittest.TestCase):
             for bad in [b"TRX64U-MC-CoreExample", home.encode(), aux.encode()] + [os.path.dirname(x).encode() for x in decoys]:
                 self.assertNotIn(bad, data, rel)
         self.assertEqual(stat.S_IMODE(os.stat(proj).st_mode), 0o777 & ~umask(), "the project root has the umask's mode, not mkdtemp's")
-        r = run(["bash", "tools/test.sh"], proj, env=env)
+        r = run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"], proj, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_s02_custom_cpu_local_provider(self):
@@ -234,7 +235,7 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(any(w.startswith("cpus/cpu-x: verify wiring") for w in wiring))
         self.assertTrue(any(w.startswith("cpus/cpu-x: 1 of its files have no stage path") for w in wiring))
         self.assertTrue(any(w.startswith("no app:") for w in wiring))
-        self.assertEqual([c["id"] for c in plan["data"]["components"]], ["buses/bus-z", "cpus/cpu-x"])
+        self.assertEqual(sorted(c["id"] for c in plan["data"]["components"]), sorted(["buses/bus-z", "cpus/cpu-x", *SCRIPTS]))
         res = self.init(d, a, "p", store)
         self.assertEqual(res["data"]["wiring"], wiring)
         proj = os.path.join(d, "p")
@@ -248,7 +249,7 @@ class Bootstrap(unittest.TestCase):
         with open(os.path.join(proj, "cores/mycore/wiring.toml"), "rb") as f:
             self.assertEqual(tomllib.load(f)["open"], wiring)
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
-            self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), ["buses/bus-z", "cpus/cpu-x"])
+            self.assertEqual(sorted(s["id"] for s in tomllib.load(f)["source"]), sorted(["buses/bus-z", "cpus/cpu-x", *SCRIPTS]))
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj])
         doc = json.loads(out)
         self.assertEqual([c["message"] for c in checks(doc, "unresolved")], wiring)
@@ -269,7 +270,7 @@ class Bootstrap(unittest.TestCase):
                 ta, tb = tree(os.path.join(d, name + "-a")), tree(os.path.join(d, name + "-b"))
                 self.assertEqual(ta, tb)
                 self.assertGreater(len(ta), 10)
-        self.assertIn(".github/workflows/checks.yml", tree(os.path.join(d, "standard-a")))
+        self.assertIn(".github/workflows/pipeline.yml", tree(os.path.join(d, "standard-a")))
 
     def test_s04_cancel_occupied_invalid(self):
         store = store_with_all(self)
@@ -404,24 +405,31 @@ class Bootstrap(unittest.TestCase):
         res = self.init(d, write_answers(os.path.join(d, "a.toml"), ci="github"), "proj", store)
         # the starter stages from stage.toml (05): init offers the build
         self.assertEqual(checks(res, "build"), [])
-        self.assertIn("bash tools/build.sh", res["next_steps"])
+        self.assertIn("trx64mc-cli build", res["next_steps"])
         proj = os.path.join(d, "proj")
+        r = run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"], proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # lint and test run ci/lint.sh; what it finds in a real project is platform.yml's job (the kit here is made up)
+        os.rename(os.path.join(proj, "ci/lint.sh"), os.path.join(d, "lint.sh"))
+        support.write(proj, "ci/lint.sh", 'echo "$1" >> calls\n')
         for stage in ("lint", "test"):
-            r = run(["bash", "tools/%s.sh" % stage], proj)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             rc, out, err = support.run_cli([stage, "--json"], cwd=proj)
             self.assertEqual((rc, json.loads(out)["data"]["exit_code"]), (0, 0), err)
-        with open(os.path.join(proj, ".github/workflows/checks.yml")) as f:
-            self.assertIn("bash tools/test.sh", f.read())
+        with open(os.path.join(proj, "calls")) as f:
+            self.assertEqual(f.read(), "tree\ncore:mycore\n")
+        os.unlink(os.path.join(proj, "calls"))
+        os.replace(os.path.join(d, "lint.sh"), os.path.join(proj, "ci/lint.sh"))
+        rc, out, _ = support.run_cli(["package", "--json"], cwd=proj)
+        self.assertEqual(rc, 2, "no bitstream yet")
         b, log = fake_bin(self, 1)
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         doc = json.loads(out)
-        self.assertEqual(rc, 1, out)         # the image is missing: its own check fails
+        self.assertEqual(rc, 0, out)         # the image is missing: tools/pack_core.sh fetches it at the first link
         self.assertEqual(checks(doc, "stage")[0]["status"], "ok")
         self.assertEqual(checks(doc, "build")[0]["status"], "ok")
-        with open(os.path.join(proj, "tools/pack_core.sh")) as f:
-            image = bootstrap.PACK_IMAGE.search(f.read()).group(1)
-        self.assertEqual(checks(doc, "build-image")[0]["status"], "failed")
+        with open(os.path.join(proj, "ci/images.env")) as f:
+            image = re.search(r"(?m)^BUILD_IMAGE=(\S+)", f.read()).group(1)
+        self.assertEqual(checks(doc, "build-image")[0]["status"], "notice")
         self.assertIn(image, checks(doc, "build-image")[0]["message"])
         with open(log) as f:
             calls = f.read().splitlines()
@@ -430,7 +438,7 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(checks(doc, "history"), [], "the source history is the project's own test (test_source_history)")
         self.assertEqual([c["status"] for c in checks(doc, "sdk-requirements")], ["notice"], "sdk-1.0.0 has no requirements file: legacy")
         self.assertEqual(checks(doc, "sdk")[0]["status"], "notice")         # not restored: doctor provisions nothing
-        self.assertIn("trx64mc-cli restore", doc["next_steps"])
+        self.assertIn("python3 tools/sdk_pin.py --fetch", doc["next_steps"])
         self.assertTrue(any(s.startswith("trx64mc-cli outdated") for s in doc["next_steps"]))
         self.assertFalse(os.path.exists(os.path.join(proj, ".sdk")))
         # the image there: both checks pass
@@ -439,7 +447,8 @@ class Bootstrap(unittest.TestCase):
         doc = json.loads(out)
         self.assertEqual((rc, checks(doc, "build")[0]["status"], checks(doc, "build-image")[0]["status"]), (0, "ok", "ok"), out)
         # a pack_core.sh of the project's own that finds its image elsewhere: unknown, no failure
-        support.write(proj, "tools/pack_core.sh", ". ci/images.env\n")
+        support.write(proj, "tools/pack_core.sh", ". my/images.env\n")
+        os.unlink(os.path.join(proj, "ci/images.env"))
         rc, out, _ = support.run_cli(["doctor", "--json", "--root", proj, "--store", store], env={"PATH": b, "BUILD_IMAGE": ""})
         self.assertEqual((rc, checks(json.loads(out), "build-image")[0]["status"]), (0, "notice"), out)
         with open(os.path.join(proj, "cores/mycore/stage.toml"), "rb") as f:
@@ -537,17 +546,23 @@ class Bootstrap(unittest.TestCase):
                     self.assertEqual(res["checks"][0]["field"], field, res)
                     self.assertEqual(sorted(os.listdir(d)), ["a.toml"])
 
-    def test_s05_scripts_and_workflow_are_copied_once(self):
-        """init copies the installed CLI's scripts and workflow with the tokens filled in; no source history and no update path follows."""
+    def test_s05_scripts_and_pipeline_under_history(self):
+        """init records repo/stage, repo/tools and repo/pipeline at the newest release the CLI carries; both parts are on; update has nothing to do."""
         store = store_with_all(self)
         d = support.tempdir(self)
-        self.init(d, write_answers(os.path.join(d, "a.toml"), ci="github"), "proj", store)
+        self.init(d, write_answers(os.path.join(d, "a.toml"), ci="none"), "proj", store)
         proj = os.path.join(d, "proj")
         with open(os.path.join(proj, "trx64.sources.toml"), "rb") as f:
-            self.assertFalse([s["id"] for s in tomllib.load(f)["source"] if not re.match(r"^[a-z0-9_-]+/", s["id"])])
-        self.assertTrue(os.path.isfile(os.path.join(proj, ".github/workflows/checks.yml")))
-        with open(os.path.join(proj, "tools/build.sh")) as f:
-            self.assertIn("'mycore'", f.read())
+            got = {s["id"]: s["release"] for s in tomllib.load(f)["source"]}
+        carried = updates.Releases().newest_components()
+        self.assertEqual({c: got[c] for c in SCRIPTS}, {c: carried[c][0].release for c in SCRIPTS})
+        with open(os.path.join(proj, "cores/mycore/core.toml"), "rb") as f:
+            self.assertEqual(tomllib.load(f)["parts"], ["t50", "t100"])
+        support.git(proj, "init", "-q")
+        support.git(proj, "add", "-A")
+        support.git(proj, "commit", "-q", "-m", "x")
+        rc, out, _ = support.run_cli(["update", *SCRIPTS, "--non-interactive", "--json"], cwd=proj)
+        self.assertEqual((rc, support.git(proj, "status", "--porcelain")), (0, ""), out)
 
     def test_build_flow_of_a_partly_adopted_project(self):
         """A stage map without tools/stage_core.py is a gap even beside an old build_core.sh: build_local.sh would pick the map."""

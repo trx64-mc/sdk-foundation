@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Pipeline
+
+# The pipeline of this repository (T279.1 D4: the Kawari core's form, thin). Its work is the matrix (matrix.yml). A push to a branch of
+# trx64.toml [releases] publish_refs or a tag v<x.y.z> then makes the pre-release of every core in this repository's releases (D9;
+# ci/release.py), deletes the older ones, and, with [registry] publish on and a tag, calls the registry's publish workflow (T239.4.5).
+# Such a branch push also runs the registry's .cor check on the .cor files the build made (T321 S3), so a refusal shows before a tag.
+# A pull request from a foreign fork runs here on GitHub's runners only (Vivado host none, no secrets); one from a branch of this
+# repository is the push's run. A documentation-only push starts no run.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one run per ref at a time, in the order they started waiting
+concurrency:
+  group: pipeline-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref }}
+  queue: max
+
+jobs:
+  matrix:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
+    uses: ./.github/workflows/matrix.yml
+    permissions:
+      contents: write
+    secrets:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}
+      BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}
+
+  # trx64.toml [vivado] host for the keeper below (it runs beside the matrix, so it cannot wait for the matrix's outputs)
+  host:
+    name: Vivado host
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      host: ${{ steps.h.outputs.host }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: h
+        run: echo "host=$(python3 -I tools/trx64cfg.py get vivado.host)" >> "$GITHUB_OUTPUT"
+
+  # The keeper of the rented Vivado server (Vivado host ephemeral): holds the server this run took until minute 55 of its paid hour, then
+  # deletes it when idle; it ends early when a newer run of the same ref waits and this run's Result is done (that run's keeper adopts the
+  # server). vivado-sweep.yml and the server's power-off cap are the net.
+  vivado_server:
+    name: "Vivado server: kept to minute 55 of its paid hour, then deleted"
+    needs: host
+    if: ${{ needs.host.outputs.host == 'ephemeral' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Keep, then delete
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          EPH_APP_ID: ${{ vars.EPH_APP_ID }}
+          EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}
+          GH_READ_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          python3 -I ci/ephemeral/vivado_server.py keep --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --ref "$REF" --host hetzner --event "$GITHUB_EVENT_NAME" --workflow pipeline.yml \
+            --start-job "Vivado on a rented server: start" --final-job Result
+
+  prerelease:
+    name: Pre-release (<core>.cor, manifest.json, SHA256SUMS)
+    needs: [matrix]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.matrix.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 30
+    outputs:
+      tags: ${{ steps.rel.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: git trusts the checkout
+        run: git config --system --add safe.directory '*'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: .sdk
+          key: sdk-${{ hashFiles('sdk.pin', 'trx64.toml') }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: deliver-*
+          path: ${{ runner.temp }}/deliver
+      - name: Pre-release and cleanup (ci/release.py)
+        id: rel
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}
+        run: |
+          set -eu
+          python3 -I tools/sdk_pin.py --fetch
+          # the job's sh has no pipefail: no pipe, so a failure of release.py turns the step red
+          python3 -I ci/release.py prerelease "$RUNNER_TEMP/deliver" > "$RUNNER_TEMP/rel.out" || { cat "$RUNNER_TEMP/rel.out"; exit 1; }
+          cat "$RUNNER_TEMP/rel.out"
+          echo "tags=$(sed -n 's/^tag=//p' "$RUNNER_TEMP/rel.out" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          python3 -I ci/release.py cleanup
+
+  # T239.4.5 D13: the registry's reusable workflow turns the pre-release's .cor into registry entries and pull requests; the code lives in the
+  # registry, this repository only calls it (docs/upstream/registry.md). It runs for a tag v<x.y.z> when trx64.toml [registry] publish = true
+  # (set by `trx64mc-cli setup-publish`). The first job reads trx64.toml, the second calls the workflow.
+  registry_config:
+    name: Registry settings (trx64.toml)
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.cfg.outputs.publish }}
+      maintainer: ${{ steps.cfg.outputs.maintainer }}
+      maintained: ${{ steps.cfg.outputs.maintained }}
+      listed: ${{ steps.cfg.outputs.listed }}
+      release_repository: ${{ steps.cfg.outputs.release_repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: The [registry] settings
+        id: cfg
+        run: |
+          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
+          import sys
+          sys.path.insert(0, "tools")
+          import trx64cfg
+          c = trx64cfg.load(strict=True)[0]
+          r = c["registry"]
+          print("publish=" + ("true" if r["publish"] else "false"))
+          print("maintainer=" + r["maintainer"])
+          print("maintained=" + (" ".join(c["fork"]["cores"]) if r["state"] == "maintained" else ""))
+          print("listed=" + (" ".join("%s=%s" % (x, r["listed"]) for x in c["fork"]["cores"]) if r["listed"] != "stable" else ""))
+          print("release_repository=" + c["releases"]["repository"])   # empty: the registry reads this repository's release
+          PY
+
+  # `secrets: inherit` does not reach a workflow of another owner (trx64-mc/registry): the secrets are passed by name. The call is pinned to a
+  # commit of the registry; the workflow runs its own code from that commit, and its .cor check takes cor_pack, descrec and libtab from the
+  # newest SDK release (registry #22, T321 S1). A fork changes only its secrets and trx64.toml.
+  registry:
+    name: Registry entries (publish-entry.yml of the registry)
+    needs: [matrix, prerelease, registry_config]
+    if: ${{ !cancelled() && needs.prerelease.result == 'success' && needs.matrix.outputs.registry == 'true' && needs.registry_config.outputs.publish == 'true' }}
+    permissions:
+      contents: read
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@7f5718379e6a396ea02e1c0575c48f5a33a84e06
+    with:
+      release: ${{ needs.prerelease.outputs.tags }}
+      release-repository: ${{ needs.registry_config.outputs.release_repository }}
+      maintainer: ${{ needs.registry_config.outputs.maintainer }}
+      maintained: ${{ needs.registry_config.outputs.maintained }}
+      listed: ${{ needs.registry_config.outputs.listed }}
+      app-id: ${{ vars.REGISTRY_APP_ID }}
+    secrets:
+      REGISTRY_APP_KEY: ${{ secrets.REGISTRY_APP_KEY }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+      REGISTRY_SSH_KEY: ${{ secrets.REGISTRY_SSH_KEY }}
+
+  # T321 S3: the registry's own .cor check (publish-entry.yml with cor-artifact, a dry run: it opens nothing and needs no secret) on the
+  # artifacts deliver-<id> of this run, on a push to a branch of [releases] publish_refs. A .cor the registry would refuse turns the run red
+  # here, before a tag v<x.y.z> exists. The `uses:` line pins the same registry commit as the job registry above.
+  registry_check:
+    name: Registry check of this build's .cor (publish-entry.yml of the registry, dry run)
+    needs: [matrix]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.matrix.outputs.publish == 'true' && github.ref_type == 'branch' }}
+    permissions:
+      contents: read
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@7f5718379e6a396ea02e1c0575c48f5a33a84e06
+    with:
+      cor-artifact: deliver-*
+
+  summary:
+    name: Result
+    needs: [matrix, prerelease, registry_check, registry_config, registry]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Table
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          lines = ["| job | result |", "|---|---|"] + ["| %s | %s |" % (k, v.get("result")) for k, v in needs.items()]
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          bad = [k for k, v in needs.items() if v.get("result") in ("failure", "cancelled")]
+          if bad:
+              sys.exit("red: " + ", ".join(bad))
+          PY

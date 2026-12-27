@@ -1,6 +1,7 @@
 /.sdk/
 /build/
 /.cache/
+/.ci/
 /dist/
 /.Xil/
 /vivado*.log

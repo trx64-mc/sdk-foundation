@@ -13,6 +13,7 @@ Origin, licence as the files state it and our changes, per block: [PROVENANCE.md
 | Part | Where | Licence | Note |
 |---|---|---|---|
 | TRX64 Ultimate gateware, tools, CI, docs (ours) | everything not listed below | GPL-3.0-or-later | Available Components for the CERN-OHL-S parts |
+| The developer tool and the scripts and pipeline it puts into core repositories | `platform`; the licence text goes with each component (`tools/LICENSE`, `ci/LICENSE`, `tools/LICENSE-stage.txt` in a core repository) and covers its files without an SPDX line (`tools/vivado_lib.tcl`) | GPL-3.0-or-later | they are for the scripts only: a core repository keeps its own licence |
 | reDIP-SID, reDIP-CIA (incl. VIA) by Dag Lem | `vendor/icepi/c64_redip_sid/reDIP-SID`, `vendor/icepi/c64_redip_cia/reDIP-CIA` | CERN-OHL-S-2.0 | modifications stay open under CERN-OHL-S-2.0 |
 | Game Bub by Eli Lipsitz (Game Boy / Game Boy Color, Game Boy Advance) and the TRX64U-MC-GameBoy modules derived from it or written under its licence | `blocks/chipsets/game-bub`, `blocks/memory-and-mappers/gb-cartridge-ddr2`, `blocks/memory-and-mappers/gba-memory-ddr2`, `blocks/trx-services/paced-audio-fifo` | CERN-OHL-S-2.0 | modifications stay open under CERN-OHL-S-2.0 (T334 D4) |
 | icepi-zero C64 core (Mateusz Nalewajski) | `vendor/icepi` (except the subfolders below) | GPL-3.0-or-later | |

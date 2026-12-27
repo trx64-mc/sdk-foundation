@@ -1,0 +1,11 @@
+# The scripts in the bitstream key of a core (ci/keys.py): a changed byte of code here moves the key, so Vivado builds the core again. They are a component of
+# their own so that an update of the tools or the pipeline can never do that.
+id = "repo/stage"
+product = "stage"
+summary = "The stage and the 50T's Vivado run: build_core.sh, build_core.tcl, stage_core.py, vivado_lib.tcl (in the bitstream key)"
+licence = "GPL-3.0-or-later"
+licence_files = ["tools/LICENSE-stage.txt"]
+requires = []
+optional = ["tools/build_core.tcl"]      # a core with a build.tcl of its own does not have it
+history = ["tools/build_core.sh", "tools/build_core.tcl", "tools/stage_core.py", "tools/vivado_lib.tcl", "tools/LICENSE-stage.txt"]
+notes = ["repo/stage 1.0 against what core repositories had: build_core.tcl reads host/sd_pins.xdc when the stage has it (the block sd-fast) and takes .vhdl files as VHDL. You need it for those two only", "repo/stage is in the bitstream key: `python3 ci/keys.py --all` now prints other entries when code of it changed, and Vivado builds those cores again"]

@@ -34,3 +34,19 @@ class LocalStore(Store):
         if got != sha256:
             raise StoreError("%s in %s has sha256 %s, expected %s" % (name, self.directory, got, sha256), artifact=name)
         return p
+
+
+class Stores(Store):
+    """Several folders as one store: the first that holds the file with the wanted bytes serves it; none: the first one's answer."""
+
+    def __init__(self, stores):
+        self.stores = list(stores)
+
+    def fetch(self, name, sha256):
+        errors = []
+        for s in self.stores:
+            try:
+                return s.fetch(name, sha256)
+            except StoreError as e:
+                errors.append(e)
+        raise errors[0]

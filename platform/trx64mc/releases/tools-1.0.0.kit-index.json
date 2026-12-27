@@ -1,0 +1,111 @@
+{
+  "archive": "trx64-tools-1.0.0.tar.gz",
+  "archive_sha256": "8912f47b185a570e86d908ceeb1f0513e39550ef1cc0f2f1678f406ea559bc27",
+  "commit": "58344fc477b1a743865c3198953427b7979dad96",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/tools/FROM",
+          "sha256": "b22e04e9b8b24f64fb8ead3a1e725962cd8c65c5a680d1a9bcae8f0b2abcec68"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/build_local.sh",
+          "sha256": "a2593b3e9f8da8ac38f868f261d5fda15800bcc23c0b6eef86800f973c07c39f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/build_part.py",
+          "sha256": "5d58c687f70ba09995efdc8db75ce3af8ca83b63a03918cde3f1f2257c4af2ca"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/cor_part.py",
+          "sha256": "77950cab3777c85b1565e0b29b8b01af70628d7f6ea3854079630642ac7f92c6"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/tools/harness.py",
+          "sha256": "755ce281c4f7de504e0bd28f37ac170144904c87a79594547538e61ed2a1189a"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/tools/layer2_ports.py",
+          "sha256": "ca24967e6db33a83a0cdd4c1ba586ff6269bde6a165815808ac4ad5285a78af0"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/pack_core.sh",
+          "sha256": "be25a13b019317e82d305e01ba27ee4f44f56ea1f5a3caf01b3e4b97ca428c7f"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/sdk_pin.py",
+          "sha256": "c367ded1e07cc18d88112606fbf6e2abb8fee0b20eba4cf76d8f325d49532341"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/tools/tools.toml",
+          "sha256": "5be514a8125c36a7534b1b8d448af6c7cef56331d403f6044a6e6968d67274aa"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/tools/tools_version.py",
+          "sha256": "c73b7dcbfb627b1213eb27e45125b30f1361c96f2167cd9b91839a1faba0d540"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/trx64cfg.py",
+          "sha256": "a6408e71cfc1126703d14aea9f9d2d61f01c6889f680bd055b43bdc9ee4a6927"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/tools/ue2emu_core.py",
+          "sha256": "cbc37b2dee73a6d6da8dd7f89ff7f60589661a9afe1ab77d7aa1842b060224b9"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/vivado/Dockerfile",
+          "sha256": "15ecebb68d821246bc1d5c92532157274d18e1f01cd11e2746468b4404b51c23"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/vivado/Dockerfile.dockerignore",
+          "sha256": "2cb93efad86fe3f2fe7838b0140ed0e2452727db59ea77059ab0bb16a7c0772f"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/vivado/FROM",
+          "sha256": "6ef0ffdc0fdfcfc04df4a137893013b8df0ded52e228aabafccac1a00acb2092"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/tools/vivado/build_image.sh",
+          "sha256": "088996bd563f9b7ce034848ad1415ee5ad3b7547aa892511b8af11f95e12fbcf"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/tools/vivado/install_config_2024.1.txt",
+          "sha256": "03848cb8b9d82d303d100e2c0b2868dbf48890e3a4cbc7c12719c28729622ae7"
+        }
+      ],
+      "id": "repo/tools",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [],
+      "needs": [],
+      "notes": [],
+      "optional": [],
+      "provides": [],
+      "requires": [
+        "repo/pipeline@1.0"
+      ],
+      "summary": "The tools of a core repository for both FPGA parts: local build, the 100T's build, app and .cor, SDK pin, configuration, Vivado image"
+    }
+  ],
+  "release": "tools-1.0.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}

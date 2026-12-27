@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trx64mc-cli"
-version = "0.2.1"
+version = "0.3.0"
 description = "Create, update, build and register an independent TRX64 MultiCore core repository"
 requires-python = ">=3.11"
 license = {text = "GPL-3.0-or-later"}
@@ -19,4 +19,4 @@ trx64mc-cli = "trx64mc.cli:main"
 include = ["trx64mc*"]
 
 [tool.setuptools.package-data]
-trx64mc = ["templates/**/*"]
+trx64mc = ["templates/**/*", "releases/*"]
