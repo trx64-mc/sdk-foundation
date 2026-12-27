@@ -653,7 +653,7 @@ bool mounts_keep(CoreCtx *c, bool on, char *msg, int msglen)
         if (spec && spec[0]) {
             n += snprintf(buf + n, sizeof(buf) - n, "%s=%s\n", key, spec);
             count++;
-        } else if (slot_mounted(c, i)) {
+        } else if (slot_mounted(c, i) && !(i < nwin(c) && win_all().slot[i].own)) {        // a disk of the core itself (win_mount_ro) is not kept: its slot is empty after the restart
             snprintf(msg, msglen, "The path of the medium in %s is too long.", key + 6);
             c->fs->remove(path);
             return false;

@@ -582,6 +582,16 @@ static void s8_sets(const Prof &p)
         for (size_t i = 0; i < p.cases.size(); i++) CHECK(has(noted, p.cases[i].key + "=" + a.spec((int)i)));
         CHECK(!fs.files.count(kept_at));
         CHECK_EQ(g_releases, releases);
+        if (p.base->window_media) {   // a disk of the core itself (win_mount_ro) has no path of its own to note: it does not stop the restart, its slot is empty afterwards
+            const std::string own = a.spec(0);
+            CHECK_EQ(win_mount_ro(&a.c, 0, own.c_str(), msg, sizeof(msg)), 0);
+            noted.clear();
+            CHECK_EQ(a.op("machine.restart", 0, 0, msg, sizeof(msg)), OPE_FAILED);
+            CHECK_STR(msg, "no loader");                                                // the host was asked
+            CHECK(!has(noted, p.cases[0].key + "="));
+            CHECK_EQ(p.cases[0].mount(a, p.cases[0].b, msg, sizeof(msg)), 0);
+            releases = g_releases;
+        }
         a.c.restart_core = 0;
         // the start that answers it: the slots get what the file names (the settings store empty slots by now), and the file is gone; a start that is no answer drops it
         std::vector<std::string> want;
