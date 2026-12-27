@@ -40,3 +40,8 @@ repository = "trx64-mc/c264"
 commit = "e000dcd"
 path = "docs/upstream/releases.md"
 why = "the page of the cores that moved out of MultiCore: c264, vc20, pet and neogeo hold the same bytes"
+[[version]]
+repository = "trx64-mc/amiga"
+commit = "26f4d5b"
+path = "docs/upstream/pipeline.md"
+why = "the same page with the name of one more script in the key"
