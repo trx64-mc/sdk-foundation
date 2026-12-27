@@ -41,6 +41,7 @@ fw_result_t fw_probe(CorSource &src, uint32_t running_idcode, FwPkg *p)
         snprintf(p->name, sizeof(p->name), "%s", c.name);
         snprintf(p->id, sizeof(p->id), "%s", c.id);
         snprintf(p->flash_id, sizeof(p->flash_id), "%s", c.flash_id);
+        p->flash_app = c.flash_app;
         p->kind = c.origin == COR_ORIGIN_BACKUP ? FWK_BACKUP_COR : (c.origin == COR_ORIGIN_FOREIGN ? FWK_FOREIGN_COR : FWK_OUR_COR);
         return FW_OK;
     }
@@ -51,7 +52,7 @@ fw_result_t fw_probe(CorSource &src, uint32_t running_idcode, FwPkg *p)
 bool fw_can_restore(const FwPkg &p, const FwKnown *known, const char *chip)
 {
     switch (p.kind) {
-    case FWK_BACKUP_COR: return chip && !strcmp(p.flash_id, chip);
+    case FWK_BACKUP_COR: return chip && !strcmp(p.flash_id, chip) && FW_APP_ADDR && p.flash_app == FW_APP_ADDR;   // the layout it came from: a 50T backup is not written to a 100T
     case FWK_FIRMWARE: return known != 0;
     default: return false;
     }

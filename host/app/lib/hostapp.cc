@@ -5,6 +5,8 @@
 #include "netdrive.h"
 #include "regaccess.h"
 #include "hostfs.h"
+#include "host_core_flow_move.h"
+#include "mcmove.h"
 #include "host_core_nd.h"
 #include "hostreport_live.h"
 #include "sd_card.h"
@@ -64,6 +66,41 @@ static void usb_up_once(void)
     }
 }
 
+// T358 D9 (#423): what a move of the MultiCore folder has written down in the flash and not finished (mcmove.h). Mostly there is nothing: one look for a file. The media are waited for a few
+// seconds; one that is not there changes nothing now, and the next start looks again.
+static void move_wait(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+static volatile int move_rc;                      // 9: still at work. A variable, no notification: this task also waits for the WiFi module by one, and a late answer of it would look like the end
+static void move_task(void *)                     // the walk through the cores folder does not fit the stack of ultimate_main: a task with the UI task's
+{
+    McEnv e;
+    hc_move_env(&e);
+    e.wait_ms = move_wait;
+    move_rc = mc_resume(e);
+    vTaskDelete(NULL);
+}
+static void move_resume(void)
+{
+    if (!hostfs_exists(SETLOC_FLASH_TRX "/" MC_JOURNAL)) {
+        return;
+    }
+    usb_up_once();
+    move_rc = 9;
+    if (xTaskCreate(move_task, "Move", 8 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, NULL) != pdPASS) {
+        move_rc = -1;                             // no memory: the next start tries again
+    }
+    while (move_rc == 9) {                        // it ends by itself: its waits for a medium are counted
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    const int r = move_rc;
+    printf("[host] an unfinished move of the MultiCore folder: %s\n", r == 1 ? "finished" : r == 2 ? "its copy was not complete, the old folder counts" : r == 0 ? "nothing had begun" : r == 3 ? "the new folder counts, some paths are not changed yet" : "not finished, a medium is missing");
+    if (r == 1 || r == 3) {
+        setloc_set_pointer(SETM_FLASH, false, 0);
+        setloc_sd_forget();
+        setloc_start(fm_setio());
+        fm_setloc_protect_secrets();
+    }
+}
+
 // T358 D13, S9: the settings are on a USB stick that is not there yet (it enumerates in the background, seconds after power-on). The host does not sit in front of a dark screen: the first look is free;
 // when the stick is not there, the picture goes up (the scan mode the first call of video_init picks, as for every start) and two rows count down in the hardware text layer (the seconds, and the keys that end it). C= or fire (the two keys the
 // host can read before its screen exists, menukeys.h) end the wait: the menu comes, with the notice that the stick is missing. After the limit the same. A start never goes on with half its settings.
@@ -110,10 +147,11 @@ static void ui_task(void *)
 
 extern "C" void ultimate_main(void *a)
 {
+    boottime_capture(getMsTimer());     // T355: the first line of the application, in ms of the ITU timer (the packed image's stub leaves its own readings, guard.h)
+    cfw_set_caps_source(getFpgaCapabilities);     // T239.4.4 P3: the host's part comes from capability bits 29:28, read for every probe. T53 F4: with no source there is no part, so this comes before anything that could write
     guard_capture();                    // T265: how this application was started (the boot ROM's guard block, the recovery program's block); read once, first thing
     printf("\n*** TRX64 Ultimate host boot app %s (%s) ***\n", APP_VERSION_STRING, APP_BUILD_DATE);
     printf("*** FPGA Capabilities: %8x ***\n\n", getFpgaCapabilities());
-    cfw_set_caps_source(getFpgaCapabilities);     // T239.4.4 P3: the host's part comes from capability bits 29:28, read for every probe
     {
         uint32_t part_id = cfw_host_idcode();
         if (part_id) {
@@ -123,6 +161,7 @@ extern "C" void ultimate_main(void *a)
         }
     }
     STARTLOG("phase main: the scheduler runs, the app starts");
+    boottime_mark_sched(getMsTimer(), startlog_ms());
     // #111: the P7 keyboard matrix of the U64 Elite II is read by the gateware over the I2C expander 0x21
     // (host/c64u_keyboard.v). custom_hardware_init() has sent I2C commands by now, which parked the scanner;
     // it gets the buses back only once scan_enable is 1, and i2c_unlock() writes that only after this call
@@ -149,6 +188,7 @@ extern "C" void ultimate_main(void *a)
     hostfs_set_why(netdrive_list_error);
     ndaccess_install();                 // T352: F8 tab 5 reaches the list and the drives
     fm_setloc_ensure();                 // T358: the settings pointer is read before the first settings file, whatever read one first
+    move_resume();                      // T358 D9 (#423): a move of the MultiCore folder the power cut short is finished, before the menu is read
     netdrive_start();                   // T352: the network drives of /Flash/trx/netdrives.cfg become drives of the file manager (nothing is contacted yet)
     netdrives_repair_install();         // T352 D1: a library that is missing or does not match is written again from a .txu of the media (regfix.h)
     menukeys_sample();

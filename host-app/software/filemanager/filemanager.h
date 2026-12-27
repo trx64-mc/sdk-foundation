@@ -165,6 +165,21 @@ class FileManager
 
 	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
 	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
+    // T358 finding 3: the folders one task holds (hold_paths): nobody else writes, renames, deletes or makes anything at or below them
+    enum { FM_HELD_MAX = 6 };
+    char held_paths[FM_HELD_MAX][FM_PRIVATE_PATH];
+    int  held_n = 0;
+    void *held_by = 0;
+    static void *this_task() {
+#ifdef OS
+        return (void *)xTaskGetCurrentTaskHandle();
+#elif defined(FM_HOSTED_LOCK)
+        return (void *)pthread_self();
+#else
+        return 0;
+#endif
+    }
+    bool is_held(PathInfo &pathInfo, bool above = false);   // above: a folder that holds one of them counts, too (a rename or delete of it)
     bool is_written(PathInfo &pathInfo);                    // T367: a file with exactly this path is open for writing (the lock is held)
     // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions, the API token): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
     char private_files[FM_PRIVATE_MAX][FM_PRIVATE_PATH];
@@ -381,11 +396,17 @@ public:
     FRESULT fclose(File *f);      // T352 F4: the result of the close (a network drive's last block); a caller that writes must look at it
     // MultiCore T327: the files under `prefix` that are open for writing (an FTP upload into the flash drive); the flash drive's repairs wait for none
     int     count_open_writes(const char *prefix);
-    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it. fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
+    // T358: from now on only the calling task writes, renames, deletes or makes something at or below these folders; every other task (FTP, REST, the web page) is refused with FR_LOCKED.
+    // n 0: no folder is held any more. False (and nothing is held): a path that does not fit.
+    bool    hold_paths(const char *const *paths, int n);
+    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it, or a path another task holds (hold_paths). fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
     bool    is_open_for_writing(Path *path, const char *filename);
     FRESULT fopen_sole(Path *path, const char *filename, uint8_t flags, File **);
+    bool    is_open_for_writing(const char *pathname);
+    FRESULT fopen_sole(const char *pathname, uint8_t flags, File **);
     FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);
 
+    // T360: a file that is open for writing is neither renamed nor deleted: FR_LOCKED, asked under the lock. A caller closes its own file first.
     FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);
     FRESULT rename(Path *path, const char *old_name, const char *new_name);
     FRESULT rename(const char *old_name, const char *new_name);
@@ -398,7 +419,11 @@ public:
     FRESULT create_dir(const char *pathname);
 
 	FRESULT open_directory(const char *path, Directory **dir, FileInfo *info = NULL);
+    // Any answer but FR_OK: the folder could not be read to its end. `target` then holds what was read before, and the caller owns those entries as it does the others.
     FRESULT get_directory(Path *p, IndexedList<FileInfo *> &target, const char *matchPattern);
+    // T360: every visible entry of a folder once, with the filters of get_directory (hidden, private) and nothing kept: a folder of any size in constant memory. The visitor runs under the folder's hold.
+    // FR_OK only when the folder was read to its end.
+    FRESULT walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx);
     FRESULT print_directory(const char *path);
     FRESULT load_file(const char *path, const char *filename, uint8_t *mem, uint32_t maxlen, uint32_t *transferred);
     FRESULT save_file(bool overwrite, const char *path, const char *filename, const uint8_t *mem, uint32_t len, uint32_t *transferred);

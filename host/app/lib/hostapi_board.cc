@@ -32,7 +32,13 @@ int b_entropy(uint8_t *out, int n)
     return o;
 }
 
-int b_load(char *buf, int cap) { return hostfs_load(setloc_cpath(SETF_API_TOKEN), buf, cap); }
+int b_load(char *buf, int cap)
+{
+    const char *p = setloc_cpath(SETF_API_TOKEN);
+    const int n = hostfs_load(p, buf, cap);
+    FoStat st;
+    return n < 0 && hostfs_fo()->stat(p, &st) ? UIC_FILE_BAD : n;       // there but not readable now: no new token is made over it
+}
 bool b_save(const char *buf, int n) { const SetPath p(SETF_API_TOKEN); return hostfs_save(p.dir, p.name, buf, n); }
 bool b_remove(void) { return hostfs_fo()->remove(setloc_cpath(SETF_API_TOKEN)); }
 

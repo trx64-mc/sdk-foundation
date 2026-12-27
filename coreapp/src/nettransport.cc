@@ -26,6 +26,7 @@ bool (*g_net_up)(char *, int);
 bool g_up;
 volatile int g_clients;
 volatile int g_ws_open;
+volatile bool g_want_slot;                  // every slot is taken and a connection waits: one that has sent nothing yet gives its slot up
 SemaphoreHandle_t g_out_lock;               // cfg.share_out: one response buffer for all clients
 
 // While NetApp::starting(): one request at a time, in these (no heap). 640 holds the 503 with its JSON (body at most 300 bytes) and the headers.
@@ -57,6 +58,69 @@ void set_timeout(int fd, int ms)
     tv.tv_sec = ms / 1000;
     tv.tv_usec = (ms % 1000) * 1000;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (char *)&tv, sizeof(tv));
+}
+
+// A peer that takes nothing for 10 s (gone without a word) ends its send: the slot, and the shared answer buffer held while an answer goes out, come back.
+void set_send_timeout(int fd)
+{
+    struct timeval tv;
+    tv.tv_sec = 10;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (char *)&tv, sizeof(tv));
+}
+
+bool timed_out() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == ETIMEDOUT; }
+
+// Closes a connection whose peer may still send: lwIP answers a close with unread bytes by a reset, and a reset takes the answer that was just sent away from the peer
+// (a browser then reports an empty response or a reset instead of the status). So: end our side, read what still comes until the peer closes or `ms` are over, then close.
+void close_in_order(int fd, int ms)
+{
+    char b[128];
+    shutdown(fd, SHUT_WR);
+    set_timeout(fd, 50);
+    const TickType_t t0 = xTaskGetTickCount();
+    for (int idle = 0; idle < ms && (int)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS) < ms;) {
+        int r = recv(fd, b, sizeof(b), 0);
+        if (r == 0 || (r < 0 && !timed_out())) {
+            break;
+        }
+        idle += r < 0 ? 50 : 0;
+    }
+    closesocket(fd);
+}
+
+void refuse(int fd)
+{
+    send_all(fd, BUSY, sizeof(BUSY) - 1);
+    close_in_order(fd, 500);
+}
+
+// The first bytes of a connection. A browser opens spare connections and keeps them without a word: such a one is closed after 5 s, and earlier, once it is
+// silent for 1 s (a request behind a slow link is on its way until then), when another connection waits for a slot. Its browser had nothing on it and loses nothing.
+int first_bytes(int fd, char *buf, int n)
+{
+    set_timeout(fd, 100);
+    for (int idle = 0;;) {
+        int r = recv(fd, buf, n, 0);
+        if (r >= 0 || !timed_out()) {
+            set_timeout(fd, 5000);                                  // the rest of the request
+            return r;
+        }
+        idle += 100;
+        if (idle >= 5000) {
+            return -1;
+        }
+        if (idle >= 1000 && g_want_slot) {
+            portENTER_CRITICAL();
+            bool mine = g_want_slot;
+            g_want_slot = false;
+            portEXIT_CRITICAL();
+            if (mine) {
+                printf("[%s] a silent connection gave its slot up after %d ms\n", g_cfg.name, idle);
+                return -1;
+            }
+        }
+    }
 }
 
 // WS: frames in, JSON-RPC out, notifications between. The receive times out every 100 ms so a queued notification does not wait for the client.
@@ -98,7 +162,7 @@ void ws_loop(int fd, NetWs *rs)
             break;
         }
         int r = recv(fd, in + have, WS_PAYLOAD_MAX + 16 - have, 0);
-        if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != ETIMEDOUT)) {
+        if (r == 0 || (r < 0 && !timed_out())) {
             break;
         }
         if (r > 0) {
@@ -163,6 +227,27 @@ int plan_tramp(void *user, HttpReq *q)
     return ((NetApp *)user)->body_plan(q);
 }
 
+// The head, then the body in blocks of STREAM_BLOCK; a source that fails (-1) ends the connection without the rest, so the client sees a short body and no complete answer.
+#define STREAM_BLOCK 4096
+void send_stream(int fd, NetStream *st)
+{
+    char *b = (char *)NET_ALLOC(STREAM_BLOCK);
+    if (!b) {
+        send_all(fd, BUSY, sizeof(BUSY) - 1);
+        return;
+    }
+    int h = st->head(b, STREAM_BLOCK);
+    if (h > 0 && send_all(fd, b, h)) {
+        for (;;) {
+            int n = st->read(b, STREAM_BLOCK);
+            if (n <= 0 || !send_all(fd, b, n)) {
+                break;
+            }
+        }
+    }
+    free(b);
+}
+
 void client_done()
 {
     portENTER_CRITICAL();
@@ -182,27 +267,34 @@ void client_task(void *arg)
         }
         portEXIT_CRITICAL();
         if (!gated) {                                               // the one start-time client is being served
-            send_all(fd, BUSY, sizeof(BUSY) - 1);
-            closesocket(fd);
+            refuse(fd);
             client_done();
             vTaskDelete(NULL);
         }
     }
     HttpReq *q = gated ? &g_gate_q : (HttpReq *)NET_ALLOC(sizeof(HttpReq));
     if (!q) {
-        send_all(fd, BUSY, sizeof(BUSY) - 1);
-        closesocket(fd);
+        refuse(fd);
         client_done();
         vTaskDelete(NULL);
     }
     http_init(q);
     q->plan = plan_tramp;                                           // T268 B1: the application says where a body goes
     q->plan_user = g_app;
-    set_timeout(fd, 5000);
+    {
+        struct sockaddr_in a;
+        socklen_t al = sizeof(a);
+        memset(&a, 0, sizeof(a));
+        if (getpeername(fd, (struct sockaddr *)&a, &al) == 0 && a.sin_family == AF_INET) {
+            const uint8_t *b = (const uint8_t *)&a.sin_addr.s_addr;
+            snprintf(q->peer, sizeof(q->peer), "%d.%d.%d.%d", b[0], b[1], b[2], b[3]);
+        }
+    }
+    set_send_timeout(fd);
     char buf[256];
     const TickType_t t0 = xTaskGetTickCount();
-    while (q->state == HS_HEAD || q->state == HS_BODY) {
-        int r = recv(fd, buf, sizeof(buf), 0);
+    for (bool first = true; q->state == HS_HEAD || q->state == HS_BODY; first = false) {
+        int r = first ? first_bytes(fd, buf, sizeof(buf)) : recv(fd, buf, sizeof(buf), 0);
         if (r <= 0) {
             break;                                                  // closed, or the client was too slow
         }
@@ -211,10 +303,15 @@ void client_task(void *arg)
             break;                                                  // T268 review: too slow on average; dropped unanswered as above
         }
     }
+    const bool unread = q->state == HS_BAD;                         // refused before all of it was read (an upload that has no room): the client still sends
     bool ws = false;
     char wspath[HTTP_PATH_MAX];
     wspath[0] = 0;
-    if (q->state == HS_READY || q->state == HS_BAD) {
+    NetStream *stream = (q->state == HS_READY && !gated) ? g_app->open_stream(*q) : 0;     // T360 B: a file goes out in blocks, the shared answer buffer is not held for it
+    if (stream) {
+        send_stream(fd, stream);
+        stream->free_self();
+    } else if (q->state == HS_READY || q->state == HS_BAD) {
         snprintf(wspath, sizeof(wspath), "%s", q->path);
         const int OUT = gated ? GATE_OUT : g_cfg.out_max;     // T162: the bug report goes out in one piece
         bool locked = false;
@@ -276,10 +373,34 @@ void client_task(void *arg)
         portENTER_CRITICAL();
         g_ws_open--;
         portEXIT_CRITICAL();
+        close_in_order(fd, 500);                                   // a last message (another device took the page) is not lost to a reset
+    } else if (unread) {
+        close_in_order(fd, 3000);
+    } else {
+        closesocket(fd);
     }
-    closesocket(fd);
     client_done();
     vTaskDelete(NULL);
+}
+
+// A slot for a new connection. When all are taken it waits up to 3 s: a spare connection gives its slot up, a request that is answered ends (its browser sends the next one the
+// moment it sees the end, before the slot is counted free). During a start one client is served and the others are refused at once.
+bool slot_free()
+{
+    if (g_app->starting()) {
+        return g_clients < 1;
+    }
+    for (int waited = 0; g_clients >= g_cfg.clients_max; waited += 20) {
+        if (waited >= 3000) {
+            g_want_slot = false;
+            printf("[%s] a connection was refused: all slots are taken\n", g_cfg.name);
+            return false;
+        }
+        g_want_slot = true;
+        vTaskDelay(20 / portTICK_PERIOD_MS);
+    }
+    g_want_slot = false;
+    return true;
 }
 
 void listen_task(void *)
@@ -317,9 +438,8 @@ void listen_task(void *)
                 vTaskDelay(100 / portTICK_PERIOD_MS);
                 continue;
             }
-            if (g_clients >= g_cfg.clients_max || (g_clients >= 1 && g_app->starting())) {
-                send_all(fd, BUSY, sizeof(BUSY) - 1);
-                closesocket(fd);
+            if (!slot_free()) {
+                refuse(fd);
                 continue;
             }
             portENTER_CRITICAL();
@@ -329,7 +449,7 @@ void listen_task(void *)
                 portENTER_CRITICAL();
                 g_clients--;
                 portEXIT_CRITICAL();
-                closesocket(fd);
+                refuse(fd);
             }
         }
     }

@@ -102,6 +102,8 @@ public:
 
 class FmFs : public CoreFs {
 public:
+    bool cut_ = false;                      // the last list() gave the entries before a damaged one
+    const char *why() const { return cut_ ? "The folder could not be read to its end" : ""; }
     int list(const char *dir, FsEntry *out, int max) { return list_t(dir, out, max); }
     int list_short(const char *dir, FsEntryShort *out, int max) { return list_t(dir, out, max); }       // straight from the FileManager's infos: no 272 byte entries held
     // The one listing for both entry layouts: folders first, the FAT long name cut to what the entry holds (FsEntry: all 255 characters).
@@ -111,7 +113,9 @@ public:
         p.cd(dir);
         IndexedList<FileInfo *> infos(16, NULL);
         FileManager *fm = FileManager :: getFileManager();
-        if (fm->get_directory(&p, infos, NULL) != FR_OK) {
+        const bool failed = fm->get_directory(&p, infos, NULL) != FR_OK;
+        cut_ = failed && infos.get_elements();
+        if (failed && !cut_) {                             // nothing of it could be read; with a damaged entry in the middle the entries before it are given (why() says so)
             return -1;
         }
         int n = 0;

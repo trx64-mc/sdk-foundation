@@ -716,10 +716,11 @@ void FTPDaemonThread::cmd_list_common(const char *arg, int listType)
 
     send_msg(msg150);
 
+    const bool cut = vfs_dir->cut;              // read in part: what was read is sent, and no 226 calls it the whole folder
     FTPTransferResult result = connection->directory(listType, vfs_dir);
     destroy_connection();
 
-    send_msg(transfer_result_message(result));
+    send_msg(result == FTP_TRANSFER_OK && cut ? msg451 : transfer_result_message(result));
 }
 
 void FTPDaemonThread::cmd_mlst(const char *arg)
@@ -1038,7 +1039,9 @@ void FTPDaemonThread::cmd_mkd(const char *arg)
         send_msg(msg553);
         return;
     }
-    if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
+    if (vfs_open_elsewhere(vfs, arg)) {         // T358: the board moves this folder now
+        send_msg(msg450busy);
+    } else if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
         send_msg(msg553);
     } else {
         send_msg(msg257MKD, path, arg);
@@ -1066,7 +1069,9 @@ void FTPDaemonThread::cmd_rmd(const char *arg)
         send_msg(msg550);
         return;
     }
-    if (vfs_rmdir(vfs, arg) != 0) {
+    if (vfs_open_elsewhere(vfs, arg)) {
+        send_msg(msg450busy);
+    } else if (vfs_rmdir(vfs, arg) != 0) {
         send_msg(msg550);
     } else {
         send_msg(msg250);

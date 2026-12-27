@@ -29,6 +29,16 @@ static bool is_slot_path(const char *path)
     return false;
 }
 
+// T53 8.1 D3: the bitstream slot follows the FPGA (flashhealth_board.cc: 935 clusters on a 100T). The board's definition replaces this one; a host test links this file alone and gets the 50T's.
+__attribute__((weak)) uint32_t fh_board_bit_clusters(void) { return 536; }
+// what the operations that take no configuration of their own (free lost clusters, compact, the restore's check) count the slots by
+static FhConfig fh_default_config(void)
+{
+    FhConfig c = FH_DEFAULT_CONFIG;
+    c.bit_clusters = fh_board_bit_clusters();
+    return c;
+}
+
 bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int ncores, FhHealth *h)
 {
     memset(h, 0, sizeof(*h));
@@ -721,7 +731,7 @@ static bool done_write(const FhIo &io, uint32_t gen)
 static bool drive_has_all(const FhIo &io, FhSink &sink)
 {
     FhHealth h;
-    FhConfig cfg = FH_DEFAULT_CONFIG;
+    FhConfig cfg = fh_default_config();
     if (!fh_check(io, cfg, 0, 0, &h)) {
         fh_release(&h);
         return false;
@@ -1152,7 +1162,7 @@ bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     if (!writer_free(io, &r->why)) {
         return false;
     }
-    FhConfig cfg = FH_DEFAULT_CONFIG;
+    FhConfig cfg = fh_default_config();
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     if (!h.ok) {
@@ -1208,7 +1218,7 @@ bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
 bool fh_free_lost(const FhIo &io, FhResult *r)
 {
     rparam(r);
-    FhConfig cfg = FH_DEFAULT_CONFIG;
+    FhConfig cfg = fh_default_config();
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     if (!h.ok || !h.walk_exact) {
@@ -1259,7 +1269,7 @@ static void after_failure(const FhIo &io, FhSink &sink, fh_progress_t prog, void
 bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, FhResult *r)
 {
     rparam(r);
-    FhConfig cfg = FH_DEFAULT_CONFIG;
+    FhConfig cfg = fh_default_config();
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     if (!scan_ok_for_write(h, &r->why)) {

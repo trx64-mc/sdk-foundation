@@ -36,6 +36,7 @@ void guard_capture(void)
 
 const GuardInfo &guard_info(void) { return g_info; }
 
+
 bool guard_busy(void) { return g_busy; }
 
 void guard_wait_idle(void)

@@ -635,7 +635,9 @@ void hc_choice_pick(HcWifiPick *p, const char *title, const char *sub, const cha
         snprintf(it.a, sizeof(it.a), "%s", names[i]);
         it.b[0] = it.c[0] = 0;
         it.ctone = HCT_INK;
+        it.patch = 0;
     }
+    p->cfgov = false;                                         // the caller's memory may hold anything: a list is no config overlay
     snprintf(p->title, sizeof(p->title), "%s", title);
     snprintf(p->sub, sizeof(p->sub), "%s", sub);
     p->subtone = HCT_MUTED;

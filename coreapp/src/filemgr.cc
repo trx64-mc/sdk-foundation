@@ -194,6 +194,10 @@ void FileMgr::load_dir()
     loading = n < 0 && c->fs->loading();                           // D41: a job fetches the folder: "Loading", and relist() reads it again until the job has ended
     why[0] = 0;
     failed_path[0] = 0;
+    if (n >= 0 && c->fs->why()[0] && strcmp(said_path, path)) {        // read in part: once per folder, as below
+        snprintf(said_path, sizeof(said_path), "%s", path);
+        say(c->fs->why(), true);
+    }
     if (n < 0 && !loading) {
         snprintf(why, sizeof(why), "%s", c->fs->why());
         if (why[0]) {
@@ -695,7 +699,7 @@ void FileMgr::run_search()
         qh++;
         bool folder_cut = false;
         int k = ListGrow::read(c->fs, dcopy, &raw, &rawcap, 0, &folder_cut);
-        cut = cut || folder_cut;                                   // a folder the budget cut: the answer says so
+        cut = cut || folder_cut || (k >= 0 && c->fs->why()[0]);                                       // a folder the budget cut: the answer says so
         dirs++;
         for (int i = 0; i < k && nlist < VROWS; i++) {
             char full[FS_PATH_MAX];

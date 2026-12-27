@@ -47,7 +47,7 @@ struct TrxCfgOv {
 struct TrxCfgItem {
     const char *name;
     bool autob;                          // the "auto" badge
-    int patch;                           // 0 none, 1 a patch badge with `patch_text`, 2 a greyed patch: `patch_text` is the reason, in the warning colour
+    int patch;                           // 0 none, 1 a patch badge with `patch_text`, 2 a greyed patch: `patch_text` is the reason, in the warning colour; the settings overlay: 3 a saved value, 4 the default (muted), 5 a value that cannot be changed (warning), 6 a group heading (no badge)
     const char *patch_text;
 };
 struct TrxCfgFill {

@@ -16,7 +16,7 @@ struct HostApiPlatform {
     void (*sleep_ms)(int ms);
     int (*entropy)(uint8_t *out, int n);
     uint32_t (*now_ms)(void);
-    int (*file_load)(char *buf, int cap);           // /Flash/trx/ui.token; -1 when there is none; null (all three): no token, no authentication
+    int (*file_load)(char *buf, int cap);           // /Flash/trx/ui.token; -1 when there is none, UIC_FILE_BAD when it cannot be read; null (all three): no token, no authentication
     bool (*file_save)(const char *buf, int n);
     bool (*file_remove)(void);
 };
@@ -33,6 +33,8 @@ UicService *hostapi_service();                       // null before hostapi_init
 bool hostapi_pass(bool changed);
 // A modal wait or a long step calls this (host_getch, a progress callback): the service runs, remote keys and answers arrive. Not re-entrant.
 void hostapi_pump();
+// hostapi_pump after a step that changed the screen (a download's bar): the snapshot is built again, so the page shows it while the UI task is inside the job.
+void hostapi_progress();
 // The board's own key enters through the same dispatcher as a remote `key` (T192.1-S7); the result is in the queue below.
 void hostapi_local_key(int k);
 // The screen tells the service that the arm with this token ended by itself (HArmEnd in hostmodel.h): the question about it closes, once, as the screen's answer.
@@ -62,24 +64,74 @@ struct HostPageInfo {
     bool input;                // a text field: the typed name is part of the page
     int bar;                   // -1: none, else 0..100
     char pct[16];
+    bool scroll;               // the lines are a window of a longer list: the page's keys move it
+    char yes[16];              // what the yes key does ("Copy", "Close"); empty: Yes
 };
 // yes_key / no_key: the keys the page takes as yes and no (RETURN / ESC unless it says otherwise); destructive: the question writes or erases.
 void hostapi_page(const HostPageInfo &p, int yes_key, int no_key, bool destructive);
 void hostapi_page_end();
 // The text entry modal (a name, an address): `typed` is what the field holds now.
-void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint);
+void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint, bool secret = false);   // secret: `typed` is stars, only their number is published ("masked")
 void hostapi_entry_end();
 // A pick list modal (the access points, the authentication): the rows and the cursor. Choosing a row moves the cursor there and presses RETURN.
 void hostapi_pick(const char *title, const char *const *labels, int n, int sel, const char *hint);
+// T360 D13: what the page also draws of a pick list that is the config overlay: a badge per row ("auto", "Patch" or the reason a patch is greyed), the message line, whether the
+// overlay is armed for its second DEL. Call it after hostapi_pick; null badges: none.
+void hostapi_pick_cfg(const char *const *badges, const char *msg, int tone, bool armed);   // tone: HcTone of the message line
 void hostapi_pick_end();
+// T360 D13: an upload that runs (hostui.cc draws its page), and the name typed at the board's text entry.
+void hostapi_hold(const char *kind);                                // "upload" or null: what the board's page holds, for the snapshot
+int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path, 2 make the config `name` under the open overlay (path unused), 3 the text of the row the settings overlay is on; 0 done, else the status
+
 // The modal wait itself: host_getch calls it so the service knows the screen waits for an answer now.
 void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.
 // remote: the question was raised by a remote client (web.start); like every API question it answers no after 60 s. The board's own RETURN has no time-out.
+// T360 A: a browser asks for access. The UI loop shows the question with the four digit code while pending (code is the text), then reports the board's answer.
+bool hostapi_grant_pending(char code[5]);
+void hostapi_grant_from(char from[16]);                    // the address the question came from, "" unknown
+void hostapi_grant_answer(const char *code, bool yes);     // `code`: the one the person saw; an answer to a question that is gone or was replaced does nothing
+// T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
+bool hostapi_revoke_web_access();
+// A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's
+// file browser reloads its rows (once per change).
+void hostapi_fs_touched();
+
+// ---- T360: the page's reads and actions on the host's own models (F5, ROM needs, F8) --------------------------------------------------------------------------------
+// The models live on the UI task; the app hands the service these calls (hostui.cc fills them from host_core_dl.h, host_core_web.h and the board). Null: the page's route answers 503.
+struct HostWebModel {
+    bool (*view_busy)(void);                                                        // the board's screen is on F5: the page does not share its list
+    bool (*reg_open)(void);                                                         // the client and the kept list; never a read (hc_dl_web_open)
+    void (*reg_close)(void);
+    bool (*reg_is_open)(void);
+    int (*reg_json)(char *out, int cap);
+    int (*roms_json)(const char *cor_path, char *out, int cap, int *status);
+    bool (*update_run)(const char *txu_path);                                       // the checked .txu goes to the host update's own flow (it asks at the board)
+    int (*cfg_op)(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
+    bool (*set_tab)(const char *field, int *tab);                                   // F8's tab of a settings field (the board's five tabs), false: on none
+    const char *(*tab_title)(int tab);
+    void (*add_progress)(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // the hash of an added core runs in slices: the page's job and the board's screen go on between them
+    bool (*reg_select)(const char *rid);                                            // T360 D13: the board's own F5 cursor goes to the row (the page's click)
+    int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
+    int (*set_data)(int tab, char *out, int cap);                                   // T360 D14: the data boxes of F8's tab that the board has up, as `,"data":{...}` (0: none, -1: no room)
+    int (*set_order)(char *out, int cap);                                           // T360 D13: the rows of F8 per tab in the board's own order, the member "order" of the page's settings (-1: no room)
+    bool (*roms_drop)(const char *drive, const char **why);                         // T373: an empty folder on the drive for the ROM files dropped on the page
+    bool (*roms_run)(const char *folder);                                           // T373: the ROM files the page dropped into `folder` go to the cores (the board's import, its list and its question)
+};
+void hostapi_set_web_model(const HostWebModel *m);
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
+// From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
+bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
+bool hostapi_fs_changed();
+// T360 B/2 (S3): a question the page raised shows on the screen as well: pending once (its text), open while it waits, answered from the board.
+void hostapi_set_version(const char *v);                 // T360: what `hello` names as the host's version (the page shows it); set once at start
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);
 void hostapi_flow_progress(int done, int total, const char *step);
+// The board's screen between the chunks of a job the page asked for (a copy, a move, an add to the menu): the screen draws `text` as its note and returns true when it drew (it
+// limits itself to a few draws a second); the service then runs once, so a cancel arrives. Null (a test): the job runs without.
+void hostapi_set_job_tick(bool (*tick)(const char *text));
 void hostapi_flow_end(bool ok, const char *text);
 bool hostapi_flow_running();
 // The line the screen flashes at the bottom (set_note): it goes out as a toast event; `bad` marks a failure (the running flow ends not ok).

@@ -485,6 +485,22 @@ bool hc_cfgov_rename(const char *to)
     return true;
 }
 
+// T360 D13: a config was made on disk (the page's "New config", hostapi_name_commit): the list is read again and the cursor stands on it, as after a rename.
+void hc_cfgov_created(const char *name)
+{
+    hc_cfgov_disarm();
+    read_list(g_ov.path, g_ov.dir, sizeof(g_ov.dir), &g_ov.l);
+    hc_cfgov_forget();
+    const int at = configlist_find(&g_ov.l, name);
+    g_ov.cur = at >= 0 ? at + 1 : g_ov.cur;
+    window();
+    char m[96];
+    snprintf(m, sizeof(m), "Made config \"%s\".", name);
+    setmsg(m, HCT_OK);
+}
+
+bool hc_cfgov_names(const char *cor_path, ConfigList *l, char *dir, int dcap) { return read_list(cor_path, dir, dcap, l); }
+
 bool hc_cfgov_exists(const char *cor_path, const char *name)
 {
     static ConfigList l;

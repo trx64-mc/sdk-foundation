@@ -21,7 +21,7 @@
      unlock();
      return res;
  }
-@@ -546,7 +549,12 @@
+@@ -546,15 +549,31 @@
      }
      Directory *dir;
      FileSystem *fs = pathInfo.getLastInfo()->fs;
@@ -31,11 +31,14 @@
 +        RemoteWindow w(this, fs);
 +        res = fs->dir_open(pathInfo.getPathFromLastFS(), &dir);
 +    }
-+    const FRESULT opened = res;
      FileInfo info(INFO_SIZE);
-     if (res == FR_OK) {
+-    if (res == FR_OK) {
++    if (res != FR_OK) {
++        res = res == FR_NO_FILE ? FR_NO_PATH : res;     // only get_entry's FR_NO_FILE is the end of a folder
++    } else {
          while (1) {
-@@ -555,6 +563,16 @@
+             res = dir->get_entry(info);
+             if (res != FR_OK)
                  break;
              if ((info.lfname[0] == '.') || (info.attrib & AM_HID))
                  continue; // skip files to be hidden.
@@ -52,22 +55,69 @@
              if (matchPattern && (strlen(matchPattern) > 0) && !pattern_match(matchPattern, info.lfname, false)) {
                  continue;
              }
-@@ -562,8 +580,13 @@
+@@ -562,13 +581,59 @@
          }
          delete dir;
      }
 +    bool sort = fs->needs_sorting();     // before the lock goes: a drive that was taken away is gone after it
-+    const bool refused = opened != FR_OK && fs->is_remote();     // T352: a folder of a network drive that cannot be listed is an error, not an empty folder
      unlock();
 -    if (fs->needs_sorting()) {
-+    if (refused) {
-+        return opened;
-+    }
 +    if (sort) {
          target.sort(FileInfo::compare);
      }
-     return FR_OK;
-@@ -665,7 +688,11 @@
+-    return FR_OK;
++    return res == FR_NO_FILE ? FR_OK : res;     // FR_NO_FILE is the end of a folder; every other answer: it could not be opened, or not read to its end
+ }
+ 
++FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx)
++{
++    lock();
++    PathInfo pathInfo(rootfs);
++    pathInfo.init(p);
++    FRESULT res = find_pathentry(pathInfo, true);
++    if (res != FR_OK) {
++        unlock();
++        return res;
++    }
++    Directory *dir;
++    FileSystem *fs = pathInfo.getLastInfo()->fs;
++    FsHold hold(fs);
++    {
++        RemoteWindow w(this, fs);
++        res = fs->dir_open(pathInfo.getPathFromLastFS(), &dir);
++    }
++    FileInfo info(INFO_SIZE);
++    if (res != FR_OK) {
++        res = res == FR_NO_FILE ? FR_NO_PATH : res;     // only get_entry's FR_NO_FILE is the end of a folder
++    } else {
++        while (1) {
++            res = dir->get_entry(info);
++            if (res != FR_OK)
++                break;
++            if ((info.lfname[0] == '.') || (info.attrib & AM_HID))
++                continue;
++            if (private_files[0][0] || private_rule) {
++                mstring one(p->get_path());
++                if (one.length() == 0 || one.c_str()[one.length() - 1] != '/') {
++                    one += "/";
++                }
++                one += info.lfname;
++                if (is_private_name(one.c_str(), one.length())) {
++                    continue;
++                }
++            }
++            visit(ctx, info);
++        }
++        delete dir;
++    }
++    unlock();
++    return res == FR_NO_FILE ? FR_OK : res;
++}
++
+ FRESULT FileManager::print_directory(const char *path)
+ {
+     FileSystem *fs = 0;
+@@ -665,7 +730,11 @@
      while (!ready) {
          ready = true;
  
@@ -80,7 +130,7 @@
          switch (ps) {
              case e_DirNotFound:
                  fres = FR_NO_PATH;
-@@ -711,16 +738,127 @@
+@@ -711,16 +780,130 @@
      return fres;
  }
  
@@ -202,6 +252,9 @@
      if (fres == FR_NO_PATH)
          return fres;
  
++    if ((flags & (FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS)) && is_held(pathInfo)) {
++        return FR_LOCKED;
++    }
 +    if (sole && is_written(pathInfo)) {     // T367: after the walk, which puts the names as they are on the medium
 +        return FR_LOCKED;
 +    }
@@ -209,7 +262,7 @@
      if ((fres == FR_OK) && (flags & FA_CREATE_NEW)) {
          return FR_EXIST;
      }
-@@ -738,7 +876,10 @@
+@@ -738,7 +921,10 @@
      FileInfo *relativeDir = 0;
      mstring workpath;
  
@@ -221,7 +274,7 @@
      if (fres == FR_OK) {
          open_file_list.append(*file);
          (*file)->write_intent = ((flags & FA_WRITE) != 0);
-@@ -770,31 +911,34 @@
+@@ -770,31 +956,34 @@
          unlock();
          return FR_NO_FILESYSTEM;
      }
@@ -272,7 +325,7 @@
  
  FRESULT FileManager::fs_write_sector(Path *path, uint8_t *buffer, int track, int sector)
  {
-@@ -805,16 +949,16 @@
+@@ -805,16 +994,16 @@
          return fres;
      }
      FileInfo *inf = pathInfo.getLastInfo();
@@ -299,7 +352,7 @@
  
  FRESULT FileManager::fs_allocate_sector(Path *path, int track, int sector, bool alloc)
  {
-@@ -825,15 +969,15 @@
+@@ -825,15 +1014,15 @@
          return fres;
      }
      FileInfo *inf = pathInfo.getLastInfo();
@@ -324,7 +377,7 @@
  
  FRESULT FileManager::fstat(Path *path, const char *filename, FileInfo &info)
  {
-@@ -844,6 +988,9 @@
+@@ -844,6 +1033,9 @@
      FRESULT fres = find_pathentry(pathInfo, false);
      unlock();
  
@@ -334,7 +387,7 @@
      if (fres != FR_OK) {
          return fres;
      }
-@@ -859,6 +1006,9 @@
+@@ -859,6 +1051,9 @@
      lock();
      FRESULT fres = find_pathentry(pathInfo, false);
      unlock();
@@ -344,7 +397,7 @@
      if (fres != FR_OK) {
          return fres;
      }
-@@ -873,6 +1023,9 @@
+@@ -873,6 +1068,9 @@
      lock();
      FRESULT fres = find_pathentry(pathInfo, false);
      unlock();
@@ -354,7 +407,7 @@
      if (fres != FR_OK) {
          return fres;
      }
-@@ -880,8 +1033,67 @@
+@@ -880,8 +1078,123 @@
      return FR_OK;
  }
  
@@ -389,13 +442,48 @@
 +    return false;
 +}
 +
++bool FileManager::hold_paths(const char *const *paths, int n)
++{
++    lock();
++    bool ok = n <= FM_HELD_MAX;
++    held_n = 0;
++    for (int i = 0; ok && i < n; i++) {
++        ok = snprintf(held_paths[i], FM_PRIVATE_PATH, "%s", paths[i]) < (int)FM_PRIVATE_PATH;
++    }
++    if (ok) {
++        held_n = n;
++        held_by = this_task();
++    }
++    unlock();
++    return ok;
++}
++
++bool FileManager::is_held(PathInfo &pathInfo, bool above)
++{
++    if (!held_n || held_by == this_task()) {
++        return false;
++    }
++    const char *p = pathInfo.workPath.get_path();
++    size_t n = strlen(p);
++    while (n > 1 && p[n - 1] == '/') {
++        n--;
++    }
++    for (int i = 0; i < held_n; i++) {
++        const size_t l = strlen(held_paths[i]);
++        if (n >= l ? !strncasecmp(p, held_paths[i], l) && (n == l || p[l] == '/') : above && !strncasecmp(p, held_paths[i], n) && held_paths[i][n] == '/') {
++            return true;
++        }
++    }
++    return false;
++}
++
 +bool FileManager::is_open_for_writing(Path *path, const char *filename)
 +{
 +    PathInfo pathInfo(rootfs);
 +    pathInfo.init(path, filename);
 +    lock();
 +    find_pathentry(pathInfo, false);
-+    const bool r = is_written(pathInfo);
++    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
 +    unlock();
 +    return r;
 +}
@@ -404,6 +492,27 @@
 +{
 +    PathInfo pathInfo(rootfs);
 +    pathInfo.init(path, filename);
++    lock();
++    FRESULT res = fopen_impl(pathInfo, flags, file, false, true);
++    unlock();
++    return res;
++}
++
++bool FileManager::is_open_for_writing(const char *pathname)
++{
++    PathInfo pathInfo(rootfs);
++    pathInfo.init(pathname);
++    lock();
++    find_pathentry(pathInfo, false);
++    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
++    unlock();
++    return r;
++}
++
++FRESULT FileManager::fopen_sole(const char *pathname, uint8_t flags, File **file)
++{
++    PathInfo pathInfo(rootfs);
++    pathInfo.init(pathname);
 +    lock();
 +    FRESULT res = fopen_impl(pathInfo, flags, file, false, true);
 +    unlock();
@@ -423,7 +532,7 @@
      bool delete_on_last_close = false;
      bool enforce_after_close = false;
      mstring delete_path;
-@@ -926,7 +1138,14 @@
+@@ -926,7 +1239,14 @@
          discard_mounts_of_file(path);
      }
      open_file_list.remove(f);
@@ -439,7 +548,7 @@
      if (publish_dir) {
          sendEventToObservers(eRefreshDirectory, changed_dir.c_str(), "");
      }
-@@ -937,6 +1156,7 @@
+@@ -937,6 +1257,7 @@
      } else if (enforce_after_close) {
          enforce_temp_limits();
      }
@@ -447,7 +556,7 @@
  }
  
  void FileManager::add_root_entry(CachedTreeNode *obj)
-@@ -1089,19 +1309,41 @@
+@@ -1089,19 +1410,41 @@
          }
      }
  
@@ -494,7 +603,7 @@
              if (emb->getFileSystem()) {
                  mp = add_mount_point(path, file, emb);
                  mp->touch(++mount_use_seq);
-@@ -1111,10 +1353,10 @@
+@@ -1111,10 +1454,10 @@
              }
              else {
                  delete emb;
@@ -507,7 +616,7 @@
          }
      } else {
          printf("FileManager -> can't open file %s to create mountpoint.%s\n", path->get_path(), FileSystem :: get_error_string(fr));
-@@ -1124,14 +1366,20 @@
+@@ -1124,14 +1467,23 @@
  }
  
  
@@ -521,6 +630,9 @@
 +    if (!priv && is_private(pathInfo)) {
 +        return FR_DENIED;
 +    }
++    if (is_written(pathInfo) || is_held(pathInfo, true)) {             // T360: FatFs would give the clusters free that the writer still fills
++        return FR_LOCKED;
++    }
      FileSystem *fs = pathInfo.getLastInfo()->fs;
 -    fres = fs->file_delete(pathInfo.getPathFromLastFS());
 +    {
@@ -530,13 +642,17 @@
      if (fres == FR_OK) {
          mstring work;
          mstring full_path;
-@@ -1232,7 +1480,15 @@
+@@ -1232,19 +1584,38 @@
      }
  
      // source file was found
 +    if (is_private(from)) {
 +        unlock();
 +        return FR_DENIED;
++    }
++    if (is_written(from) || is_held(from, true)) {                 // T360: the writer's close updates the directory entry it was opened by
++        unlock();
++        return FR_LOCKED;
 +    }
      fres = find_pathentry(to, false);
 +    if (is_private(to)) {
@@ -546,7 +662,15 @@
      if (fres == FR_NO_PATH) {
          unlock();
          return fres;
-@@ -1244,7 +1500,10 @@
+     }
+ 
++    if (is_held(to)) {
++        unlock();
++        return FR_LOCKED;
++    }
+     if (fres == FR_NO_FILE) { // we MAY be able to do this..
+         if (to.getLastInfo()->fs != from.getLastInfo()->fs) {
+             printf("Trying to move a file from one file system to another.\n");
              unlock();
              return FR_INVALID_DRIVE;
          }
@@ -558,7 +682,15 @@
          if (fres == FR_OK) {
              mstring from_file_path, to_file_path;
              mstring from_dir_path, to_dir_path;
-@@ -1283,7 +1542,10 @@
+@@ -1277,13 +1648,16 @@
+         unlock();
+         return FR_EXIST;
+     }
+-    if (fres == FR_OK) {
++    if (is_held(pathInfo)) {
+         unlock();
+-        return FR_EXIST;
++        return FR_LOCKED;
      }
      if (fres == FR_NO_FILE) {
          FileSystem *fs = pathInfo.getLastInfo()->fs;
@@ -570,7 +702,15 @@
          if (fres == FR_OK) {
              mstring work;
              sendEventToObservers(eNodeAdded, pathInfo.getFullPath(work, -1), pathInfo.getFileName());
-@@ -1310,7 +1572,10 @@
+@@ -1304,13 +1678,16 @@
+         unlock();
+         return FR_EXIST;
+     }
+-    if (fres == FR_OK) {
++    if (is_held(pathInfo)) {
+         unlock();
+-        return FR_EXIST;
++        return FR_LOCKED;
      }
      if (fres == FR_NO_FILE) {
          FileSystem *fs = pathInfo.getLastInfo()->fs;
@@ -582,7 +722,7 @@
          if (fres == FR_OK) {
              // 'name' may carry a whole path, so the entry that was just
              // created is the one to publish, not the caller's arguments.
-@@ -1457,7 +1722,10 @@
+@@ -1457,7 +1834,10 @@
      uint32_t tr = 0;
      if (fres == FR_OK) {
          fres = file->write(mem, len, &tr);

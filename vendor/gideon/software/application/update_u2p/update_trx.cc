@@ -1,13 +1,18 @@
 /*
  * update_trx.cc: the TRX64 Ultimate tester updater (TRX64-Ultimate docs/specs/T49-update-packages.md).
  *
- * Writes the bitstream at 0x000000 and the application at 0x220000 of the W25Q128 and, when the package carries the recovery program (T265 D14, the MultiCore host),
- * the recovery program at 0x1E0000 and the guard's record at 0x21F000. A MultiCore host package also writes files of the flash drive (/Flash, mounted, never
+ * Writes the bitstream at 0x000000 and the application behind the bitstream slot of the W25Q128 (0x220000 on the XC7A50T, 0x3C0000 on the XC7A100T: trx_parts, T53 section 8)
+ * and, when the package carries the recovery program (T265 D14, the MultiCore host), the recovery program and the guard's record (0x1E0000 and 0x21F000; 0x380000 and 0x3BF000). A MultiCore host package also writes files of the flash drive (/Flash, mounted, never
  * formatted: mount_flash_disk): /Flash/boot.cfg when it replaces a firmware that is not ours (T135 D8), /Flash/trx/registry.u2a when it lies beside the update
  * file (T239.4.2 D9: the host's registry app), and [Setup] Wizard=update in an existing host.cfg after the install (T299 D15; T358: where the settings pointer
- * /Flash/trx/settings.ptr says it lies, in the flash or in the MultiCore folder of an SD card or a stick; nothing is written when that medium is not there). Nothing else: no ROM
+ * /Flash/trx/settings.ptr says it lies, in the flash or in the MultiCore folder of an SD card or a stick; nothing is written when that medium is not there), and for each .cor it copies
+ * the <id>.source record that lies beside it into the core's folder <cores>/<id>/ (T512: where the core came from, so F5 of the host knows it). Nothing else: no ROM
  * files, no html pages, no ESP32, no config reset, no protect_*.
- * 50T only (FPGA type 2): the C64 Ultimate and the Ultimate 64 Elite II.
+ * The C64 Ultimate and the Ultimate 64 Elite II, on either FPGA: type 2 (XC7A50T) and type 3 (XC7A100T, T53 section 8); an unknown type writes nothing. A package holds a bitstream for
+ * one part or both (TRXPKG03, trx_pkg.py; a release holds both, T53 D6) and writes the one of the running FPGA; with none for it nothing is written.
+ * The .cor files beside the update file that are for the other part are not copied; <id>_100T.cor and <id>_50T.cor go to the card as <id>.cor (bundle_sort).
+ * A package with the test menu (TRX_FLAG_TESTMENU, for named testers) opens with "Test install", which writes nothing to the flash (flash_ro) and makes a backup of the whole flash, and "Install", which
+ * stays locked until a Test install passed in this run.
  * The config pages 0xFE8000-0xFFFFFF are written only when a restore bundle runs and the tester says yes.
  *
  * Order: verify the package in RAM, show installed and package, ask, back up the flash to a USB
@@ -26,6 +31,7 @@
 #define UPDATE_SHOW_DATE() false
 #include "update_common.h"
 #include "trx_manifest.h"
+#include "w25q_flash.h"        // T53 8.3: the SPI window of the flash chip, to read its status registers (the updater runs from RAM)
 #include "i2c_drv.h"
 #include "wifi_cmd.h"
 #include "product.h"
@@ -46,17 +52,23 @@ extern uint8_t _trx_manifest_start[];     // linker.x: the blobs start here, the
 extern uint8_t _trx_image_limit[];        // linker.x: the data area; the image must end below it
 extern "C" void _start(void);
 
+// The flash map of the running FPGA: one row of trx_parts (trx_manifest.h, made from tools/trx_pkg.py PART_MAP), chosen by getFpgaType() in do_update(). The old fixed macros are
+// these names; rg is never NULL once do_update() has chosen (an unknown type stops there).
+static const struct trx_part *rg = &trx_parts[0];
 #define BITSTREAM_ADDR   0x000000u
-#define BITSTREAM_SLOT   0x220000u
-#define APP_ADDR         0x220000u
-#define APP_SLOT         0x1E0000u
-#define BACKUP_LOW_LEN   0x400000u   // bitstream + app region
+#define BITSTREAM_SLOT   (rg->bit_slot)
+#define APP_ADDR         (rg->bit_slot)
+#define APP_SLOT         (rg->app_slot)
+#define BACKUP_LOW_LEN   (rg->low_len)   // bitstream + app region: everything in front of the flash drive
 #define BACKUP_CFG_ADDR  TRX_CFG_ADDR   // the config pages (W25Q_Flash flash_addresses_u64ii_50t, FLASH_ID_CONFIG)
 #define BACKUP_CFG_LEN   TRX_CFG_LEN
+#define REC_ADDR         (rg->rec_addr)         // the recovery program's slot
+#define RECORD_ADDR      (rg->record_addr)      // the guard's record, one sector behind it
 #define IMAGE_LOAD       0x03000000u    // where Run Update loads a record (linker.x ORIGIN)
 #define BACKUP_HDR       64u
 #define BACKUP_TRAILER   12u
 #define BACKUP_TOTAL     (BACKUP_HDR + BACKUP_LOW_LEN + BACKUP_CFG_LEN + BACKUP_TRAILER)
+#define FLASH_TOTAL      0x1000000u     // the W25Q128: 16 MiB, checked against the chip (flash_size_ok)
 #define RAW_HDR          48u            // synthesized .bit header in front of a raw flash image (tools/trx_pkg.py raw_header)
 #define PAGE             256u
 #define CHUNK            4096u
@@ -67,7 +79,10 @@ extern "C" void _start(void);
 #define C_HI    "\033\027"
 #define C_NORM  "\033\037"
 
-static const struct trx_manifest *const man = (const struct trx_manifest *)_trx_manifest_start;
+static struct trx_manifest man_s;                       // the manifest as a TRXPKG03; a TRXPKG02 is read into it by load_manifest()
+static const struct trx_manifest *const man = &man_s;
+static uint32_t man_len;                                // 172 or 200 bytes: where the blobs of the image begin
+static struct { uint32_t off, len, axss, chk, crc; } bs;   // the package's bitstream for the running FPGA (select_bitstream); len 0 = it has none
 static char pkg_id[sizeof(man->id) + 1];
 
 static uint32_t crc_tab[256];
@@ -123,6 +138,9 @@ static bool walk_axss(read_fn rd, void *ctx, uint32_t size, uint32_t *val)
 {
     uint8_t w[4];
     uint32_t pos = 0, sh = 0;
+    if (size > TRX_STAMP_LIMIT) {        // T53 8.3 F3: the boot ROM looks no further (bootrom.c flash_axss), so a stamp behind this is none, whatever the part or the slot
+        size = TRX_STAMP_LIMIT;
+    }
     uint32_t head = (size < CHUNK) ? size : CHUNK;
     rd(ctx, 0, head, io_buf);
     while (sh != 0xAA995566u) {
@@ -178,18 +196,19 @@ static bool want_axss;          // the bitstream carries a stamp the manifest na
 static bool restore_cfg;        // restoring and the tester said yes
 static bool raw_bit;            // the bitstream blob is RAW_HDR + a raw flash image; only the image goes to the flash
 
-static const uint8_t *bit_blob(void) { return _trx_manifest_start + man->bit_off; }
+static const uint8_t *bit_blob(void) { return _trx_manifest_start + bs.off; }
 static const uint8_t *app_blob(void) { return _trx_manifest_start + man->app_off; }
 static const uint8_t *cfg_blob(void) { return _trx_manifest_start + man->cfg_off; }
 static const uint8_t *rec_blob(void) { return _trx_manifest_start + man->rec_off; }
 static uint32_t pad4(uint32_t n) { return (n + 3) & ~3u; }
 static const uint8_t *bit_flash_src(void) { return bit_blob() + (raw_bit ? RAW_HDR : 0); }
-static uint32_t bit_flash_len(void) { return man->bit_len - (raw_bit ? RAW_HDR : 0); }
+static uint32_t bit_flash_len(void) { return bs.len - (raw_bit ? RAW_HDR : 0); }
 
 // The length of a Xilinx .bit file from its header (apps/softboot/src/softboot.c bit_length, tools/trx_pkg.py
 // bit_length_from_header): fields a to d are a key byte and a 16 bit big endian length, e is a key byte and the
-// 32 bit length of the configuration data behind it. 0 if it is not a .bit header.
-static uint32_t bit_header_len(const uint8_t *h, uint32_t avail)
+// 32 bit length of the configuration data behind it.
+// Where that data starts: the length of the header. 0 if it is not a .bit header.
+static uint32_t bit_data_off(const uint8_t *h, uint32_t avail)
 {
     static const uint8_t magic[13] = { 0x00, 0x09, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x00, 0x00, 0x01 };
     if (avail < 13 || memcmp(h, magic, 13)) {
@@ -205,7 +224,14 @@ static uint32_t bit_header_len(const uint8_t *h, uint32_t avail)
     if (p + 5 > avail || h[p] != 'e') {
         return 0;
     }
-    return p + 5 + get_be32(h + p + 1);
+    return p + 5;
+}
+
+// The length of the whole file, header and data. 0 if it is not a .bit header.
+static uint32_t bit_header_len(const uint8_t *h, uint32_t avail)
+{
+    uint32_t off = bit_data_off(h, avail);
+    return off ? off + get_be32(h + off - 4) : 0;
 }
 
 // The .bit header a restore bundle puts in front of a raw flash image: fields a to d, e = raw_len (tools/trx_pkg.py raw_header).
@@ -247,34 +273,107 @@ static bool raw_detect(const uint8_t *h)
     return false;
 }
 
-// 0 when the manifest is whole, else the line to show. Sets restoring and raw_bit.
-static const char *check_manifest(void)
+static bool same_part(uint32_t a, uint32_t b) { return ((a ^ b) & TRX_IDCODE_MASK) == 0; }
+
+static const struct trx_part *part_of(uint32_t idcode)
 {
-    if (memcmp(man->magic, TRX_MANIFEST_MAGIC, 8) || man->length != TRX_MANIFEST_LEN ||
-        crc_update(0, _trx_manifest_start, TRX_MANIFEST_LEN - 4) != man->crc) {
+    for (unsigned i = 0; i < sizeof(trx_parts) / sizeof(trx_parts[0]); i++) {
+        if (same_part(trx_parts[i].idcode, idcode)) {
+            return &trx_parts[i];
+        }
+    }
+    return NULL;
+}
+
+static bool no_bit_for_fpga;    // the package is whole but holds no bitstream for the running FPGA: nothing is written (T53 section 8, S6)
+
+// Reads the manifest of the image into man_s: a TRXPKG03 as it is, a TRXPKG02 into the fields it has (they are the same up to rec_crc) with the XC7A50T as its part and no second
+// bitstream. 0 when the magic, the length and the CRC hold, else the line to show.
+static const char *load_manifest(void)
+{
+    const uint8_t *m = _trx_manifest_start;
+    memset(&man_s, 0, sizeof(man_s));
+    if (!memcmp(m, TRX_MANIFEST_MAGIC3, 8)) {
+        man_len = TRX_MANIFEST_LEN3;
+        memcpy(&man_s, m, man_len);
+        if (man_s.length != man_len || crc_update(0, m, man_len - 4) != man_s.crc) {
+            return "manifest damaged";
+        }
+    } else if (!memcmp(m, TRX_MANIFEST_MAGIC, 8)) {
+        man_len = TRX_MANIFEST_LEN2;
+        memcpy(&man_s, m, man_len - 4);
+        man_s.crc = get_le32(m + man_len - 4);
+        man_s.bit_part = trx_parts[0].idcode;
+        if (man_s.length != man_len || crc_update(0, m, man_len - 4) != man_s.crc) {
+            return "manifest damaged";
+        }
+    } else {
         return "manifest damaged";
     }
+    return NULL;
+}
+
+// 0 when the manifest is whole, else the line to show. Sets restoring and raw_bit, and bs (the bitstream of the running FPGA; no_bit_for_fpga when there is none).
+static const char *check_manifest(void)
+{
+    if (const char *bad = load_manifest()) {
+        return bad;
+    }
+    const bool v3 = (man_len == TRX_MANIFEST_LEN3);
     restoring = (man->flags & TRX_FLAG_RESTORE) != 0;
     raw_bit = (man->flags & TRX_FLAG_RAWBIT) != 0;
-    if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT)) || (raw_bit && !restoring)) {
+    if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT | (v3 ? TRX_FLAG_TESTMENU : 0))) || (raw_bit && !restoring) ||
+        (restoring && ((man->flags & TRX_FLAG_TESTMENU) || (v3 && man->bit2_len)))) {      // a restore bundle holds the one bitstream of the board it was made on (TRXPKG02 on the XC7A50T, TRXPKG03 on the XC7A100T)
         return "manifest asks for something this updater does not do";
     }
-    // the blobs: manifest, bitstream, app, config, 4-aligned, one behind the other (tools/trx_pkg.py layout)
-    uint32_t bit_off = TRX_MANIFEST_LEN, app_off = bit_off + pad4(man->bit_len), end = app_off + pad4(man->app_len);
+    // the blobs: manifest, bitstream, app, config, recovery, second bitstream, 4-aligned, one behind the other (tools/trx_pkg.py layout, layout3)
+    uint32_t bit_off = man_len, app_off = bit_off + pad4(man->bit_len), end = app_off + pad4(man->app_len);
     uint32_t cfg_off = man->cfg_len ? end : 0;
     if (man->cfg_len) {
         end += man->cfg_len;
     }
     uint32_t rec_off = man->rec_len ? end : 0;           // T265 D14: the recovery program's slot image, written with the guard's record
     end += pad4(man->rec_len);
-    if (man->bit_len == 0 || man->bit_len > BITSTREAM_SLOT + (raw_bit ? RAW_HDR : 0) || (raw_bit && man->bit_len <= RAW_HDR) || man->app_len > APP_SLOT || man->bit_off != bit_off ||
-        man->app_off != app_off || man->cfg_off != cfg_off || man->rec_off != rec_off ||
-        (man->rec_len && (restoring || man->rec_len > TRX_REC_SLOT || man->rec_len < 16 || (man->rec_len & 3) || man->bit_len > TRX_REC_ADDR)) || (man->cfg_len && (!restoring || man->cfg_len != BACKUP_CFG_LEN)) ||
+    uint32_t bit2_off = man->bit2_len ? end : 0;
+    end += pad4(man->bit2_len);
+    const struct trx_part *p1 = part_of(man->bit_part), *p2 = man->bit2_len ? part_of(man->bit2_part) : NULL;
+    if (!p1 || (man->bit2_len && (!p2 || p2 == p1)) || (!v3 && (man->bit2_len || man->bit2_off))) {
+        return "unknown FPGA part";
+    }
+    // each bitstream against the slot of its own part: it ends below the recovery program when the package carries one (an uncompressed 100T one does not fit there)
+    for (int k = 0; k < 2; k++) {
+        const struct trx_part *pp = k ? p2 : p1;
+        uint32_t blen = k ? man->bit2_len : man->bit_len;
+        if (!pp) {
+            continue;
+        }
+        // T53 8.3 F5: the bitstream ends below the recovery program's place (bit_max, as tools/trx_pkg.py checks it) on both parts. Only a restore bundle may take the whole slot: the bundle of a
+        // stock firmware (backup_cfw, cfw_prepare) holds its bitstream, which is longer than bit_max (Commodore's 1.2.1: 0x2172F9 bytes on the XC7A50T, 0x3A60EA on the XC7A100T).
+        const uint32_t room = restoring ? pp->bit_slot : pp->bit_max;
+        if (blen == 0 || blen > room + (raw_bit ? RAW_HDR : 0) || (raw_bit && blen <= RAW_HDR) || (man->rec_len && blen > pp->rec_addr)) {
+            return "blob layout differs from manifest";
+        }
+    }
+    if (man->app_len > APP_SLOT || man->bit_off != bit_off || man->app_off != app_off || man->cfg_off != cfg_off || man->rec_off != rec_off || man->bit2_off != bit2_off ||
+        (man->rec_len && (restoring || man->rec_len > TRX_REC_SLOT || man->rec_len < 16 || (man->rec_len & 3))) || (man->cfg_len && (!restoring || man->cfg_len != BACKUP_CFG_LEN)) ||
         _trx_manifest_start + end > _trx_image_limit) {
         return "blob layout differs from manifest";
     }
+    // the bitstream of the running FPGA: the one whose part it is; none = nothing for this board
+    memset(&bs, 0, sizeof(bs));
+    no_bit_for_fpga = false;
+    if (same_part(man->bit_part, rg->idcode)) {
+        bs = { man->bit_off, man->bit_len, man->bit_axss, man->bit_chk, man->bit_crc };
+    } else if (man->bit2_len && same_part(man->bit2_part, rg->idcode)) {
+        bs = { man->bit2_off, man->bit2_len, man->bit2_axss, man->bit2_chk, man->bit2_crc };
+    } else {
+        no_bit_for_fpga = true;
+        return "no bitstream for this FPGA";
+    }
     return NULL;
 }
+
+static bool scan_cfg(read_fn rd, void *ctx, uint32_t size, uint32_t *idcode, uint32_t *axss, bool *have_axss);
 
 // 0 when the package is whole, else the line to show
 static const char *check_package(void)
@@ -285,8 +384,19 @@ static const char *check_package(void)
     if (const char *bad = check_manifest()) {
         return bad;
     }
-    if (bit_header_len(bit, man->bit_len) != man->bit_len) {
+    if (bit_header_len(bit, bs.len) != bs.len) {
         return "bitstream is not a .bit file of the manifest's length";
+    }
+    {   // T53 section 8, S3: the part the bitstream is made for is the running FPGA's. A TRXPKG02 of the first packages may carry a bitstream without an IDCODE (a test one); a TRXPKG03 never.
+        uint32_t id = 0, ax = 0;
+        bool have_ax;
+        if (scan_cfg(rd_mem, (void *)bit, bs.len, &id, &ax, &have_ax)) {
+            if (!same_part(id, rg->idcode)) {
+                return "wrong FPGA part";
+            }
+        } else if (man_len == TRX_MANIFEST_LEN3) {
+            return "bitstream has no IDCODE";
+        }
     }
     if (man->app_len < 12 || get_le32(app) != man->app_dest || get_le32(app + 4) != man->app_dlen || get_le32(app + 8) != man->app_run ||
         man->app_dlen == 0 || man->app_dlen > APP_SLOT - 12 || man->app_len != 12 + pad4(man->app_dlen)) {
@@ -294,13 +404,13 @@ static const char *check_package(void)
     }
     if (raw_bit) {
         uint8_t want[RAW_HDR];
-        raw_header_make(want, man->bit_len - RAW_HDR);
+        raw_header_make(want, bs.len - RAW_HDR);
         if (memcmp(bit, want, RAW_HDR)) {
             return "raw bitstream header differs from the manifest";
         }
     }
     console_print(screen, "Bitstream CRC/CHK: ");
-    if (crc_update(0, bit, man->bit_len) != man->bit_crc || chk_update(0, bit, man->bit_len) != man->bit_chk) {
+    if (crc_update(0, bit, bs.len) != bs.crc || chk_update(0, bit, bs.len) != bs.chk) {
         return "bitstream sums wrong";
     }
     if (man->rec_len) {
@@ -333,9 +443,9 @@ static const char *check_package(void)
         return "application sum/xrot wrong";
     }
     // our packages carry a stamp the boot ROM gate checks; a restore bundle of a stock bitstream has none or a foreign one
-    bool found = walk_axss(rd_mem, (void *)bit, man->bit_len, &v);
+    bool found = walk_axss(rd_mem, (void *)bit, bs.len, &v);
     want_axss = !restoring || found;
-    if (found ? v != man->bit_axss : (!restoring || man->bit_axss != 0)) {
+    if (found ? v != bs.axss : (!restoring || bs.axss != 0)) {
         return "bitstream stamp (AXSS) differs from manifest";
     }
     return NULL;
@@ -343,13 +453,38 @@ static const char *check_package(void)
 
 // ---- the flash ----------------------------------------------------------------------------------
 
+// T53 section 8: while flash_ro is set (the whole of "Test install") no page is programmed and no sector is erased. Every write of this file to the flash goes through prog_page() and
+// erase_sector_of() (the one write_page and the one erase_sector call), the flash drive is not mounted (mount_flash_disk) and so boot.cfg, registry.u2a and the settings are not reachable;
+// a call that reaches the guard is counted in ro_hits, and the test fails on it.
+static bool flash_ro;
+static int ro_hits;
+
+// T53 8.3 F2: has a region of the firmware (bitstream, application, recovery program, record, settings) been programmed or erased yet by this run? stop_failed() says "Do NOT switch off" only then.
+// (The files of the flash drive that the machine setup writes before are no firmware.)
+static bool flash_touched;
+// The next erase is the first one of a write_range(): it must prove that an erase takes (a chip with write protection ignores the command and still says yes).
+static bool erase_proof_due;
+
+static bool ro_refused(void)
+{
+    if (flash_ro) {
+        ro_hits++;
+        console_print(screen, C_BAD "Flash write refused (test).\n" C_NORM);
+    }
+    return flash_ro;
+}
+
 // programs one page of the source (zero padded to 0xFF at the end), reads it back, three tries
 static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len, uint32_t index)
 {
+    if (ro_refused()) {
+        return false;
+    }
     uint32_t off = index * PAGE, n = (len - off < PAGE) ? (len - off) : PAGE;
     memset(page_buf, 0xFF, PAGE);
     memcpy(page_buf, src + off, n);
     int page = (int)(addr / PAGE + index);
+    flash_touched = true;
     for (int tries = 0; tries < 3; tries++) {
         if (!fl->write_page(page, page_buf)) {
             console_print(screen, "Programming error, page %d.\n", page);
@@ -367,13 +502,53 @@ static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len
     return false;
 }
 
+static void stop_write_protected(uint32_t addr) __attribute__((noreturn));
+static void stop_failed(const char *why) __attribute__((noreturn));
+static void return_to_menu(const char *why) __attribute__((noreturn));
+
+static uint32_t sector_crc(Flash *fl, uint32_t base, bool *blank)
+{
+    uint32_t crc = 0;
+    *blank = true;
+    for (uint32_t o = 0; o < 4096; o += PAGE) {
+        fl->read_linear_addr((int)(base + o), (int)PAGE, verify_buf);
+        crc = crc_update(crc, (const uint8_t *)verify_buf, PAGE);
+        for (uint32_t i = 0; i < PAGE / 4 && *blank; i++) {
+            *blank = (verify_buf[i] == 0xFFFFFFFFu);
+        }
+    }
+    return crc;
+}
+
 static bool erase_sector_of(Flash *fl, uint32_t page_addr)
 {
-    int sector = fl->page_to_sector((int)(page_addr / PAGE));
-    if (!fl->erase_sector(sector)) {
-        console_print(screen, C_BAD "Erase failed, sector %d.\n" C_NORM, sector);
+    if (ro_refused()) {
         return false;
     }
+    int sector = fl->page_to_sector((int)(page_addr / PAGE));
+    const bool prove = erase_proof_due;
+    erase_proof_due = false;
+    const uint32_t base = page_addr & ~0xFFFu;
+    bool blank = true;
+    uint32_t before = (prove && !flash_touched) ? sector_crc(fl, base, &blank) : 0;
+    if (!fl->erase_sector(sector)) {
+        console_print(screen, C_BAD "Erase failed, sector %d.\n" C_NORM, sector);
+        flash_touched = true;                       // a chip that started an erase and did not finish has changed the sector
+        return false;
+    }
+    if (prove) {
+        bool now_blank;
+        uint32_t after = sector_crc(fl, base, &now_blank);
+        if (!now_blank) {
+            if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
+                console_print(screen, "The erase at %06X did not take.\n", (unsigned)base);
+                return false;
+            }
+            flash_touched = after != before;                    // unchanged: the chip ignored the erase
+            stop_write_protected(base);
+        }
+    }
+    flash_touched = true;
     return true;
 }
 
@@ -389,6 +564,7 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
         console_print(screen, C_BAD "Unexpected flash geometry.\n" C_NORM);
         return false;
     }
+    erase_proof_due = true;
     if (header_last && !erase_sector_of(fl, addr)) {
         return false;
     }
@@ -447,7 +623,7 @@ static bool verify_range(Flash *fl, uint32_t addr, uint32_t len, uint32_t want_c
 
 static bool verify_bitstream(Flash *fl)
 {
-    uint32_t ax, crc = man->bit_crc, chk = man->bit_chk;
+    uint32_t ax, crc = bs.crc, chk = bs.chk;
     if (raw_bit) {                          // the flash holds the image without the synthesized header
         crc = crc_update(0, bit_flash_src(), bit_flash_len());
         chk = chk_update(0, bit_flash_src(), bit_flash_len());
@@ -458,7 +634,7 @@ static bool verify_bitstream(Flash *fl)
     if (!want_axss) {
         return true;                        // a stock bitstream has no stamp of ours to match
     }
-    return walk_axss(rd_flash, fl, BITSTREAM_SLOT, &ax) && ax == man->bit_axss;   // the T15 boot gate's condition
+    return walk_axss(rd_flash, fl, BITSTREAM_SLOT, &ax) && ax == bs.axss;   // the T15 boot gate's condition
 }
 
 static bool verify_cfg(Flash *fl)
@@ -539,7 +715,7 @@ static bool verify_record(Flash *fl)
 {
     uint8_t want[16], got[16];
     guard_record_make(want);
-    fl->read_linear_addr((int)TRX_RECORD_ADDR, 16, got);
+    fl->read_linear_addr((int)RECORD_ADDR, 16, got);
     return memcmp(want, got, 16) == 0;
 }
 
@@ -547,7 +723,7 @@ static bool write_record(Flash *fl)
 {
     uint8_t rec[16];
     guard_record_make(rec);
-    return prog_page(fl, TRX_RECORD_ADDR, rec, sizeof(rec), 0) && verify_record(fl);
+    return prog_page(fl, RECORD_ADDR, rec, sizeof(rec), 0) && verify_record(fl);
 }
 
 // After the application and the bitstream are in and verified. Order: the old record goes first (a record beside a slot that is being rewritten could send the boot ROM to
@@ -558,14 +734,14 @@ static bool write_guard(Flash *fl)
     console_print(screen, "Writing the recovery program and the record..\n");
     guard_cut_point(1);
 #if TRX_GUARD_MUTANT != 3
-    if (!erase_sector_of(fl, TRX_RECORD_ADDR)) {
+    if (!erase_sector_of(fl, RECORD_ADDR)) {
         return false;
     }
 #endif
-    if (!write_range(fl, TRX_REC_ADDR, rec_blob(), man->rec_len, true, "recovery") || !clear_range(fl, TRX_REC_ADDR + man->rec_len, TRX_RECORD_ADDR)) {
+    if (!write_range(fl, REC_ADDR, rec_blob(), man->rec_len, true, "recovery") || !clear_range(fl, REC_ADDR + man->rec_len, RECORD_ADDR)) {
         return false;
     }
-    if (!verify_range(fl, TRX_REC_ADDR, man->rec_len, man->rec_crc, man->rec_chk)) {
+    if (!verify_range(fl, REC_ADDR, man->rec_len, man->rec_crc, man->rec_chk)) {
         console_print(screen, C_BAD "Recovery program not verified.\n" C_NORM);
         return false;
     }
@@ -626,7 +802,11 @@ struct cfw_plan {
 static cfw_plan plan;
 static cfw_seg cfw_segs[8];
 static uint32_t cfw_head[12];                               // pre-header (36) and record header (12)
-static struct trx_manifest cfw_man;                         // word aligned like the flash blobs
+static struct trx_manifest cfw_man;                         // the bundle's manifest, filled as a TRXPKG03 (the fields up to rec_crc are those of a TRXPKG02)
+
+// The bundle of an XC7A50T is a TRXPKG02, which means that part; the XC7A100T's names its part, so it is a TRXPKG03.
+static uint32_t cfw_man_len(void) { return same_part(rg->idcode, trx_parts[0].idcode) ? TRX_MANIFEST_LEN2 : TRX_MANIFEST_LEN3; }
+static uint32_t cfw_man_wire[TRX_MANIFEST_LEN3 / 4];       // as written (cfw_man_len() bytes), word aligned like the flash blobs
 static uint8_t cmp_buf[CHUNK];
 static uint8_t raw_hdr[RAW_HDR];                            // the synthesized header of a raw bitstream
 
@@ -711,6 +891,14 @@ static void cfw_prepare(Flash *fl)
         plan.why = "the flash holds no application";
         return;
     }
+    if (cfw_man_len() == TRX_MANIFEST_LEN3) {                // a TRXPKG03 names its part and the installer refuses one whose bitstream has another
+        uint32_t id = 0, idax = 0;
+        bool have;
+        if (!scan_cfg(rd_flash, fl, BITSTREAM_SLOT, &id, &idax, &have) || !same_part(id, rg->idcode)) {
+            plan.why = "the bitstream is for another FPGA";
+            return;
+        }
+    }
     plan.app_head[0] = dest;
     plan.app_head[1] = dlen;
     plan.app_head[2] = run;
@@ -728,7 +916,7 @@ static void cfw_prepare(Flash *fl)
     uint32_t ax;
     plan.bit_axss = (plan.raw ? walk_axss(rd_rawblob, fl, plan.bit_len, &ax) : walk_axss(rd_flash, fl, plan.bit_len, &ax)) ? ax : 0;   // as check_package walks the blob
     uint32_t fixed = (uint32_t)(_trx_manifest_start - (uint8_t *)IMAGE_LOAD);
-    plan.total = sizeof(cfw_head) + fixed + TRX_MANIFEST_LEN + pad4(plan.bit_len) + plan.app_len + BACKUP_CFG_LEN;   // the free-space estimate
+    plan.total = sizeof(cfw_head) + fixed + cfw_man_len() + pad4(plan.bit_len) + plan.app_len + BACKUP_CFG_LEN;   // the free-space estimate
     plan.ok = true;
 }
 
@@ -769,8 +957,10 @@ static void bk_stem(char *out, size_t len, int n)
 static void cfw_finalize(int n)
 {
     memset(&cfw_man, 0, sizeof(cfw_man));
-    memcpy(cfw_man.magic, TRX_MANIFEST_MAGIC, 8);
-    cfw_man.length = TRX_MANIFEST_LEN;
+    const uint32_t mlen = cfw_man_len();
+    memcpy(cfw_man.magic, (mlen == TRX_MANIFEST_LEN3) ? TRX_MANIFEST_MAGIC3 : TRX_MANIFEST_MAGIC, 8);
+    cfw_man.length = mlen;
+    cfw_man.bit_part = rg->idcode;                          // read from a TRXPKG03 only
     cfw_man.flags = TRX_FLAG_RESTORE | (plan.raw ? TRX_FLAG_RAWBIT : 0);
     bk_stem(cfw_man.id, sizeof(cfw_man.id), n);
     if (plan.bit_axss) {
@@ -778,7 +968,7 @@ static void cfw_finalize(int n)
     } else {
         strcpy(cfw_man.bit_commit, "no stamp");
     }
-    cfw_man.bit_off = TRX_MANIFEST_LEN;
+    cfw_man.bit_off = mlen;
     cfw_man.bit_len = plan.bit_len;
     cfw_man.app_off = cfw_man.bit_off + pad4(plan.bit_len);
     cfw_man.app_len = plan.app_len;
@@ -811,7 +1001,7 @@ static void cfw_finalize(int n)
     uint32_t c = 0;
     cfw_seg_add(&c, sizeof(cfw_head), 0, (uint32_t)(uintptr_t)cfw_head);
     cfw_seg_add(&c, fixed, 0, IMAGE_LOAD);
-    cfw_seg_add(&c, TRX_MANIFEST_LEN, 0, (uint32_t)(uintptr_t)&cfw_man);
+    cfw_seg_add(&c, mlen, 0, (uint32_t)(uintptr_t)cfw_man_wire);
     if (plan.raw) {
         cfw_seg_add(&c, RAW_HDR, 0, (uint32_t)(uintptr_t)raw_hdr);
         cfw_seg_add(&c, plan.bit_len - RAW_HDR, 1, BITSTREAM_ADDR);
@@ -873,7 +1063,9 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
     File *f = NULL;
     cfw_name(name, n);
     cfw_finalize(n);
-    cfw_man.crc = crc_update(0, (const uint8_t *)&cfw_man, TRX_MANIFEST_LEN - 4);
+    const uint32_t mlen = cfw_man_len();
+    memcpy(cfw_man_wire, &cfw_man, mlen - 4);                  // the fields of its version, then their CRC-32
+    cfw_man_wire[mlen / 4 - 1] = crc_update(0, (const uint8_t *)cfw_man_wire, mlen - 4);
     FRESULT fres = fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f);
     if (fres != FR_OK) {
         console_print(screen, "Cannot create %s on %s: %s\n", name, dir, FileSystem::get_error_string(fres));
@@ -1170,9 +1362,8 @@ static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len
 #define BOOT_CFG_DIR   "/Flash"
 #define BOOT_CFG_NAME  "boot.cfg"
 #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
-#define CORE_IDCODE_50T 0x0362C093u     // cor_pack.py IDCODE_XC7A50T
 #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
-#define BUNDLE_MAX     64               // T240 P2: files of the bundle folder the fill and the copy hold (sizeof(bundle_file) x 64 = 4608 bytes of RAM)
+#define BUNDLE_MAX     256              // T240 P2: files of the bundle folder the fill and the copy hold (under 40 KB of RAM; the flat files of a release are the cores of both parts, their source records and applications)
 #define BOOT_ENTRIES   32               // bootcfg.h BOOT_MAX (T223 D1)
 #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
 
@@ -1351,8 +1542,8 @@ static void cor_prepare(Flash *fl)
         cplan.why = "no IDCODE in the bitstream";
         return;
     }
-    if ((id ^ CORE_IDCODE_50T) & 0x0FFFFFFFu) {
-        cplan.why = "the bitstream is not for the XC7A50T";
+    if (!same_part(id, rg->idcode)) {
+        cplan.why = "the bitstream is for another FPGA";
         return;
     }
     cplan.idcode = id;
@@ -1397,7 +1588,12 @@ static void cor_prepare(Flash *fl)
         sha256_hex(dg, cplan.icon_sha);
     }
 
-    char nm[160], vr[80], fi[96], idc[9];
+    char nm[160], vr[80], fi[96], idc[9], fpga[12];
+    int fk = 0;
+    for (const char *c = rg->name; *c && fk < (int)sizeof(fpga) - 1; c++) {      // cor_pack.py PARTS: "xc7a50t", "xc7a100t"
+        fpga[fk++] = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
+    }
+    fpga[fk] = 0;
     json_str(nm, sizeof(nm), cplan.name);
     json_str(vr, sizeof(vr), cplan.version);
     json_str(fi, sizeof(fi), cplan.flash_id);
@@ -1405,10 +1601,10 @@ static void cor_prepare(Flash *fl)
     char *m = (char *)cor_head + 20;
     int k = snprintf(m, CORE_MAN_MAX + 1,
                      "{\"app_entry\":%u,\"app_load\":%u,\"app_sha256\":\"%s\",\"app_size\":%u,\"bit_sha256\":\"%s\",\"bit_size\":%u,"
-                     "\"flash_app\":%u,\"flash_bit\":%u,\"flash_id\":%s,\"format\":2,\"fpga\":\"xc7a50t\",\"icon_sha256\":\"%s\",\"icon_size\":%u,\"id\":\"%s\",\"idcode\":\"%s\","
+                     "\"flash_app\":%u,\"flash_bit\":%u,\"flash_id\":%s,\"format\":2,\"fpga\":\"%s\",\"icon_sha256\":\"%s\",\"icon_size\":%u,\"id\":\"%s\",\"idcode\":\"%s\","
                      "\"kind\":\"large\",\"map\":\"%s\",\"name\":%s,\"origin\":\"backup\",\"version\":%s}",
                      (unsigned)CORE_APP_ADDR, (unsigned)CORE_APP_ADDR, cplan.app_sha, (unsigned)cplan.app_dlen, cplan.bit_sha, (unsigned)cplan.bit_len,
-                     (unsigned)APP_ADDR, (unsigned)BITSTREAM_ADDR, fi, cplan.icon_sha, (unsigned)sizeof(recovery_icon), cplan.id, idc, cplan.axss ? "identity" : "gideon_bl4", nm, vr);
+                     (unsigned)APP_ADDR, (unsigned)BITSTREAM_ADDR, fi, fpga, cplan.icon_sha, (unsigned)sizeof(recovery_icon), cplan.id, idc, cplan.axss ? "identity" : "gideon_bl4", nm, vr);
     if (k <= 0 || (uint32_t)k > CORE_MAN_MAX) {
         cplan.why = "the manifest does not fit";
         return;
@@ -1488,10 +1684,16 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg 
 
 struct bundle_file {
     char name[64];
+    char to[64];                  // T53 D6: the name on the card: <id>.cor for a <id>_100T.cor or <id>_50T.cor that is for the running FPGA, else the same name (bundle_sort)
+    bool skip;                    // T53 S9, D6: a .cor that is not copied: for the other part (then `other` too), or a second file for the same <id>.cor
+    bool other;
     uint32_t size;
     bool is_cor;
     bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
     bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): go to REG_DIR on the flash drive, not to <cores>/apps
+    bool is_src;                  // T512: <id>.source, the record of where the core <id>.cor came from: goes to <cores>/<id>/ beside nothing else, after that core is copied
+    bool fresh;                   // T512: the file on the card is not the one that was there before this install
+    bool placed;                  // T512: a .cor that was copied (or was there) and has its folder: its record may follow
 };
 
 #define REG_DIR  "/Flash/trx"     // host/app/lib/regapp.h REGAPP_FILE
@@ -1501,6 +1703,7 @@ struct bundle_file {
 static bundle_file bundle[BUNDLE_MAX];
 static int bundle_n;
 static int bundle_left_out;          // T240 P2: files of the folder that matched but did not fit into bundle[]
+static bool bundle_cut;              // the folder could not be read to its end: files of the package may be missing in bundle[]
 static char bundle_dir[96];
 
 // The bytes of this update file from the first byte of its record: the updater code in front of the manifest, then the blobs.
@@ -1510,6 +1713,9 @@ static uint32_t package_image_len(void)
     uint32_t end = man->cfg_len ? man->cfg_off + man->cfg_len : man->app_off + pad4(man->app_len);
     if (man->rec_len) {
         end = man->rec_off + pad4(man->rec_len);
+    }
+    if (man->bit2_len) {
+        end = man->bit2_off + pad4(man->bit2_len);
     }
     return fixed + end;
 }
@@ -1538,6 +1744,13 @@ static bool is_this_package(const char *dir, const char *name, uint64_t size)
     return same;
 }
 
+// T512: <id>.source (the FileInfo extension holds three characters, so the name is read, not the extension): at most 512 bytes
+static bool is_source_name(const char *n, uint64_t size)
+{
+    size_t l = strlen(n);
+    return l > 7 && !strcasecmp(n + l - 7, ".source") && size > 0 && size <= 512;
+}
+
 static bool is_update_name(const char *n)
 {
     return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5);
@@ -1545,6 +1758,22 @@ static bool is_update_name(const char *n)
 
 // Looks for the update file in dir and, with depth left, in the folders below it and lists the .cor and .cfw files in its folder.
 static int dirs_left;                 // folders one search level may still read: a stick full of folders must not hold the updater up
+
+// This tree's FileManager::get_directory answers FR_OK for a folder that breaks in the middle (a damaged entry, a bad cable), so the end of the folder is looked for here.
+static bool read_to_end(const char *dir)
+{
+    FileManager *fm = FileManager::getFileManager();
+    Directory *d = NULL;
+    if (fm->open_directory(dir, &d) != FR_OK || !d) {
+        return false;
+    }
+    FileInfo info(INFO_SIZE);
+    FRESULT fr;
+    while ((fr = d->get_entry(info)) == FR_OK) {
+    }
+    delete d;
+    return fr == FR_NO_FILE;
+}
 
 static bool find_bundle(const char *dir, int depth, bool *found)
 {
@@ -1569,10 +1798,12 @@ static bool find_bundle(const char *dir, int depth, bool *found)
     if (here) {
         bundle_n = 0;
         bundle_left_out = 0;
+        bundle_cut = !read_to_end(dir);
         snprintf(bundle_dir, sizeof(bundle_dir), "%s", dir);
         for (int i = 0; i < ents.get_elements(); i++) {
             FileInfo *fi = ents[i];
-            if ((fi->attrib & AM_DIR) || (!ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || strlen(fi->lfname) >= sizeof(bundle[0].name) ||
+            const bool src = !(fi->attrib & AM_DIR) && is_source_name(fi->lfname, fi->size);
+            if ((fi->attrib & AM_DIR) || (!src && !ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || strlen(fi->lfname) >= sizeof(bundle[0].name) ||
                 fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
                 continue;
             }
@@ -1584,10 +1815,16 @@ static bool find_bundle(const char *dir, int depth, bool *found)
                 continue;
             }
             snprintf(bundle[bundle_n].name, sizeof(bundle[0].name), "%s", fi->lfname);
+            snprintf(bundle[bundle_n].to, sizeof(bundle[0].to), "%s", fi->lfname);
+            bundle[bundle_n].skip = false;
+            bundle[bundle_n].other = false;
             bundle[bundle_n].size = (uint32_t)fi->size;
             bundle[bundle_n].is_cor = ext_is(fi, "COR");
             bundle[bundle_n].is_app = ext_is(fi, "U2A");
             bundle[bundle_n].is_reg = ext_is(fi, "U2A") && (!strcasecmp(fi->lfname, REG_FILE) || !strcasecmp(fi->lfname, NDL_FILE));
+            bundle[bundle_n].is_src = src;
+            bundle[bundle_n].placed = false;
+            bundle[bundle_n].fresh = false;
             bundle_n++;
         }
         *found = true;
@@ -1641,8 +1878,8 @@ static bool locate_bundle(void)
 
 // ---- copying
 
-// 1 = copied, 0 = the same file was there already, -1 = failed
-static int copy_one(const char *src_dir, const char *dst_dir, const char *name, uint32_t size, const char *label)
+// src_dir/name to dst_dir/to. 1 = copied, 0 = the same file was there already, -1 = failed
+static int copy_one(const char *src_dir, const char *name, const char *dst_dir, const char *to, uint32_t size, const char *label)
 {
     FileManager *fm = FileManager::getFileManager();
     File *s = NULL, *d = NULL;
@@ -1651,7 +1888,7 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
         return -1;
     }
     bool same = false;
-    if (fm->fopen(dst_dir, name, FA_READ, &d) == FR_OK) {
+    if (fm->fopen(dst_dir, to, FA_READ, &d) == FR_OK) {
         same = (d->get_size() == size);
         for (uint32_t done = 0; done < size && same; done += CHUNK) {
             uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
@@ -1665,7 +1902,7 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
         fm->fclose(s);
         return 0;
     }
-    bool ok = (fm->fopen(dst_dir, name, FA_CREATE_ALWAYS | FA_WRITE, &d) == FR_OK);
+    bool ok = (fm->fopen(dst_dir, to, FA_CREATE_ALWAYS | FA_WRITE, &d) == FR_OK);
     for (uint32_t done = 0; ok && done < size; done += CHUNK) {
         uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
         ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->write(io_buf, m, &got2) == FR_OK) && got2 == m;
@@ -1680,7 +1917,7 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
         fm->fclose(d);
     }
     s->seek(0);
-    if (ok && fm->fopen(dst_dir, name, FA_READ, &d) == FR_OK) {          // what is on the medium, not the buffer
+    if (ok && fm->fopen(dst_dir, to, FA_READ, &d) == FR_OK) {          // what is on the medium, not the buffer
         ok = (d->get_size() == size);
         for (uint32_t done = 0; done < size && ok; done += CHUNK) {
             uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
@@ -1693,14 +1930,14 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
     fm->fclose(s);
     if (!ok) {
         char full[160];
-        snprintf(full, sizeof(full), "%s/%s", dst_dir, name);
+        snprintf(full, sizeof(full), "%s/%s", dst_dir, to);
         fm->delete_file(full);
         return -1;
     }
     return 1;
 }
 
-// The name a .cor says about itself ("name" in its manifest record), else the file name without its extension.
+// The name a .cor on the card says about itself ("name" in its manifest record), else the file name without its extension.
 static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
 {
     out[0] = 0;
@@ -1708,7 +1945,7 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
         File *f = NULL;
         uint32_t got = 0;
         FileManager *fm = FileManager::getFileManager();
-        if (fm->fopen(dir, bf.name, FA_READ, &f) == FR_OK) {
+        if (fm->fopen(dir, bf.to, FA_READ, &f) == FR_OK) {
             static char buf[1536];
             memset(buf, 0, sizeof(buf));
             f->read(buf, sizeof(buf) - 1, &got);
@@ -1728,7 +1965,7 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
         }
     }
     if (!out[0]) {
-        snprintf(out, n, "%s", bf.name);
+        snprintf(out, n, "%s", bf.to);
         char *dot = strrchr(out, '.');
         if (dot) {
             *dot = 0;
@@ -1741,6 +1978,105 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
     }
 }
 
+// T53 section 8 (S9): the part a .cor names ("idcode":"0362c093" in its manifest record, large cores). 0 = the .cor names none (a vendor .cfw, a small core): it is taken as before.
+// 1 = it is for the running FPGA, -1 = for another part: it is not copied (the host would refuse it at the boot menu anyway), and the screen names it.
+static int cor_part_state(const char *dir, const bundle_file &bf)
+{
+    if (!bf.is_cor) {
+        return 0;
+    }
+    File *f = NULL;
+    uint32_t got = 0;
+    FileManager *fm = FileManager::getFileManager();
+    if (fm->fopen(dir, bf.name, FA_READ, &f) != FR_OK) {
+        return 0;
+    }
+    static char buf[1536];
+    memset(buf, 0, sizeof(buf));
+    f->read(buf, sizeof(buf) - 1, &got);
+    fm->fclose(f);
+    const char *k = strstr(buf + 20, "\"idcode\":\"");
+    if (!k) {
+        return 0;
+    }
+    k += 10;
+    uint32_t v = 0;
+    int n = 0;
+    for (; n < 8 && ((k[n] >= '0' && k[n] <= '9') || (k[n] >= 'a' && k[n] <= 'f') || (k[n] >= 'A' && k[n] <= 'F')); n++) {
+        v = (v << 4) | (uint32_t)(k[n] <= '9' ? k[n] - '0' : (k[n] | 0x20) - 'a' + 10);
+    }
+    if (n != 8) {
+        return 0;
+    }
+    return same_part(v, rg->idcode) ? 1 : -1;
+}
+
+static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
+static bool core_wrong_alone;                 // one of them has no twin for the running FPGA in the folder
+
+// The length of the name without "_100T.cor" or "_50T.cor" (upper and lower case alike) when that is how a file for `part` ends, else 0.
+static uint32_t suffixed_stem(const char *name, const struct trx_part *part)
+{
+    char suf[16];
+    snprintf(suf, sizeof(suf), "_%s.cor", part->name + 4);              // "XC7A100T" -> "_100T.cor"
+    uint32_t l = strlen(name), k = strlen(suf);
+    return (l > k && !strcasecmp(name + l - k, suf)) ? l - k : 0;
+}
+
+// T53 D6: which files of the bundle go to the card and under what name. A folder may hold both files of a core, <id>.cor (XC7A50T) and <id>_100T.cor, as a release has them: the one whose
+// manifest names the running FPGA goes to the card as <id>.cor, the other one is named here once and not copied. A name loses its suffix only when the .cor's own IDCODE agrees with it.
+static void bundle_sort(void)
+{
+    core_wrong_part = 0;
+    core_wrong_alone = false;
+    for (int i = 0; i < bundle_n; i++) {
+        bundle_file &b = bundle[i];
+        int st = cor_part_state(bundle_dir, b);
+        uint32_t stem = (st > 0) ? suffixed_stem(b.name, rg) : 0;
+        b.other = b.skip = st < 0;
+        core_wrong_part += b.other;
+        if (stem) {
+            strcpy(b.to + stem, ".cor");
+        }
+    }
+    for (int i = 0; i < bundle_n; i++) {                     // two files for the running FPGA that would get one name: the one that names the part is taken
+        for (int k = 0; k < bundle_n && bundle[i].is_cor && !bundle[i].skip; k++) {
+            if (k != i && bundle[k].is_cor && !bundle[k].skip && strcasecmp(bundle[k].name, bundle[k].to) && !strcasecmp(bundle[i].to, bundle[k].to)) {
+                bundle[i].skip = true;
+                console_print(screen, "%s is there twice.\n%s is taken.\n", bundle[i].name, bundle[k].name);
+            }
+        }
+    }
+    if (!core_wrong_part) {
+        return;
+    }
+    console_print(screen, "Not for the %s, not copied:\n", rg->name);     // one list, every file once, as many names in a line as fit
+    uint32_t col = 0;
+    for (int i = 0; i < bundle_n; i++) {
+        bundle_file &b = bundle[i];
+        if (!b.other) {
+            continue;
+        }
+        uint32_t l = strlen(b.name), stem = 0;
+        if (col && col + 1 + l > 38) {
+            console_print(screen, "\n");
+            col = 0;
+        }
+        console_print(screen, col ? " %s" : "  %s", b.name);
+        col += l + (col ? 1 : 2);
+        for (unsigned p = 0; p < sizeof(trx_parts) / sizeof(trx_parts[0]) && !stem; p++) {
+            stem = suffixed_stem(b.name, &trx_parts[p]);
+        }
+        stem = stem ? stem : l - 4;                          // the twin: a file that is copied as <the same id>.cor
+        bool twin = false;
+        for (int k = 0; k < bundle_n && !twin; k++) {
+            twin = bundle[k].is_cor && !bundle[k].skip && strlen(bundle[k].to) == stem + 4 && !strncasecmp(bundle[k].to, b.name, stem);
+        }
+        core_wrong_alone = core_wrong_alone || !twin;
+    }
+    console_print(screen, "\n");
+}
+
 // ---- the flash disk and boot.cfg
 
 // The flash drive (/Flash, the FAT behind the application) mounted the way init_flash_disk does, but never formatted: a drive that does not
@@ -1748,6 +2084,9 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
 static bool mount_flash_disk(void)
 {
     static bool tried = false, ok = false;
+    if (flash_ro) {                                           // the test install never mounts the flash drive: the mount reads, but nothing of boot.cfg, registry.u2a or the settings is reachable
+        return false;
+    }
     if (tried) {
         return ok;
     }
@@ -1891,6 +2230,64 @@ static bool make_core_folder(const char *dir, const char *file)
     return ok;
 }
 
+// T512: the record <id>.source of the bundle goes to <cores>/<id>/<id>.source, for every <id>.cor that was copied above and has its folder (never for a core that was left out,
+// for another part or that failed, so a record never stands for a file the card does not hold). A record on the card stays when the .cor on the card was the bundle's file already; beside a .cor that was replaced it named
+// the file of before, perhaps of another registry, and the bundle's record takes its place. T53 D6: a core that came as <id>_100T.cor takes <id>_100T.source when there is one, else <id>.source.
+static int record_of(const char *cor)
+{
+    char want[72];
+    snprintf(want, sizeof(want), "%s", cor);
+    strcpy(want + strlen(want) - 4, ".source");
+    for (int i = 0; i < bundle_n; i++) {
+        if (bundle[i].is_src && !strcasecmp(bundle[i].name, want)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void copy_source_records(const char *cores)
+{
+    int written = 0, there = 0, failed = 0;
+    FileManager *fm = FileManager::getFileManager();
+    for (int k = 0; k < bundle_n; k++) {
+        if (!bundle[k].is_cor || !bundle[k].placed) {
+            continue;
+        }
+        int i = record_of(bundle[k].name);
+        if (i < 0) {
+            i = record_of(bundle[k].to);
+        }
+        if (i < 0) {
+            continue;
+        }
+        char id[64], to[72], folder[112];
+        snprintf(id, sizeof(id), "%s", bundle[k].to);
+        id[strlen(id) - 4] = 0;
+        snprintf(to, sizeof(to), "%s.source", id);
+        snprintf(folder, sizeof(folder), "%s/%s", cores, id);
+        File *d = NULL;
+        if (!bundle[k].fresh && fm->fopen(folder, to, FA_READ, &d) == FR_OK) {
+            fm->fclose(d);
+            there++;
+            continue;
+        }
+        char label[48];
+        snprintf(label, sizeof(label), "Record %s", to);
+        int r = copy_one(bundle_dir, bundle[i].name, folder, to, bundle[i].size, label);
+        if (r > 0) {
+            written++;
+        } else if (r == 0) {
+            there++;
+        } else {
+            failed++;
+        }
+    }
+    if (written || there || failed) {
+        console_print(screen, "                                        \rSource records: %d written, %d there already, %d failed\n", written, there, failed);
+    }
+}
+
 // false = the person cancelled (nothing is written to the flash yet)
 static bool install_cores(Flash *fl, uint32_t installed_axss)
 {
@@ -1917,12 +2314,20 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         if (bundle_left_out) {
             console_print(screen, C_BAD "%d more file(s) left out: the updater takes %d.\n" C_NORM, bundle_left_out, BUNDLE_MAX);
         }
+        if (bundle_cut) {
+            console_print(screen, C_BAD "This folder could not be read to its end.\n" C_NORM);
+            const char *names[] = { " No ", " Yes " };
+            if (user_interface->popup("The package folder could not be\nread to its end. Cores may be\nmissing. Go on without them?", 2, names, "ny") != 2) {
+                return false;
+            }
+        }
+        bundle_sort();
     } else {
         console_print(screen, C_BAD "The update file was not found on SD or USB,\nso no firmware files are copied.\n" C_NORM);
     }
     uint32_t need = backup_need() + (have_cor ? cplan.total : 0) + 65536;
     for (int i = 0; i < bundle_n; i++) {
-        need += bundle[i].size;
+        need += bundle[i].skip ? 0 : bundle[i].size;
     }
     mb_text(t, sizeof(t), need);
     place pl[8];
@@ -2004,11 +2409,11 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
     }
     int copied = 0, same = 0, failed = 0;
     for (int i = 0; i < bundle_n; i++) {
-        if (bundle[i].is_reg) {                              // written to the flash drive below, after boot.cfg
+        if (bundle[i].is_reg || bundle[i].is_src || bundle[i].skip) {          // the registry app is written to the flash drive below, after boot.cfg; a source record after the core it belongs to (T512); bundle_sort named the files to skip
             continue;
         }
         char shown[21], label[48];                           // the one line the copy runs on: the name cut to 20 characters
-        strncpy(shown, bundle[i].name, 20);
+        strncpy(shown, bundle[i].to, 20);
         shown[20] = 0;
         snprintf(label, sizeof(label), "Copying %d/%d %s", i + 1, bundle_n, shown);
         console_print(screen, "%s\r", label);
@@ -2024,7 +2429,8 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
             }
             to = apps;
         }
-        int r = copy_one(bundle_dir, to, bundle[i].name, bundle[i].size, label);
+        int r = copy_one(bundle_dir, bundle[i].name, to, bundle[i].to, bundle[i].size, label);
+        bundle[i].fresh = r > 0;
         if (r > 0) {
             copied++;
         } else if (r == 0) {
@@ -2038,19 +2444,25 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
             continue;
         }
         if (bundle[i].is_cor) {                              // T240 P3: every .cor is a core with a T148 folder; a vendor .cfw is none
-            if (!make_core_folder(cores, bundle[i].name)) {
+            if (!make_core_folder(cores, bundle[i].to)) {
                 core_folders_failed++;
+            } else {
+                bundle[i].placed = true;
             }
             core_folders++;
         }
         char en[48];
         entry_name(cores, bundle[i], en, sizeof(en));
-        cfg_add(en, cores, bundle[i].name, bundle[i].size);
+        cfg_add(en, cores, bundle[i].to, bundle[i].size);
     }
     console_print(screen, "                                        \rFiles: %d copied, %d same, %d failed\n", copied, same, failed);
+    if (core_wrong_part) {
+        console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
+    }
     if (core_folders) {
         console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
     }
+    copy_source_records(cores);
     if (failed) {
         const char *names[] = { " No ", " Yes " };
         if (user_interface->popup("Not every file could be copied.\nGo on anyway?", 2, names, "ny") != 2) {
@@ -2076,7 +2488,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         FRESULT dr = mount_flash_disk() ? fm->create_dir(REG_DIR) : FR_NOT_READY;
         char label[48];
         snprintf(label, sizeof(label), "Copying %s", bundle[i].name);
-        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, REG_DIR, bundle[i].name, bundle[i].size, label) : -1;
+        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, bundle[i].name, REG_DIR, bundle[i].name, bundle[i].size, label) : -1;
         if (r >= 0) {
             console_print(screen, C_OK REG_DIR "/%s %s\n" C_NORM, bundle[i].name, r ? "written" : "is there already");
         } else {
@@ -2187,12 +2599,12 @@ static void show_installed(Flash *fl, uint32_t *axss_out)
     }
     if (restoring) {
         console_print(screen, C_HI "Restore backup " C_NORM "%s:\n  bitstream %s, %d bytes\n  app %d bytes at %08X\n", pkg_id, man->bit_commit,
-                      man->bit_len, man->app_dlen, man->app_dest);
+                      bs.len, man->app_dlen, man->app_dest);
         console_print(screen, "  settings %s\n", man->cfg_len ? "included" : "not included");
         return;
     }
-    console_print(screen, C_HI "Package " C_NORM "%s:\n  bitstream AXSS %08X, %d bytes\n  app %d bytes at %08X\n", pkg_id, man->bit_axss,
-                  man->bit_len, man->app_dlen, man->app_dest);
+    console_print(screen, C_HI "Package " C_NORM "%s:\n  bitstream AXSS %08X, %d bytes\n  app %d bytes at %08X\n", pkg_id, bs.axss,
+                  bs.len, man->app_dlen, man->app_dest);
     console_print(screen, "  bitstream %s, app %s\n", man->bit_commit, man->app_commit);
 }
 
@@ -2203,7 +2615,7 @@ static bool installed_app_marked(Flash *fl)
     uint8_t h[12];
     fl->read_linear_addr((int)APP_ADDR, 12, h);
     uint32_t len = get_le32(h + 4), pos = 0;
-    if (len == 0xFFFFFFFFu || len > 0x1E0000u) {
+    if (len == 0xFFFFFFFFu || len > APP_SLOT) {
         return false;                                   // an empty or erased slot
     }
     len += 12;
@@ -2238,10 +2650,24 @@ static void clear_log(void)
 
 static void stop_failed(const char *why)
 {
-    console_print(screen, C_BAD "\nUpdate FAILED: %s\nDo NOT switch off.\n" C_NORM, why);
+    if (flash_touched) {
+        console_print(screen, C_BAD "\nUpdate FAILED: %s\nDo NOT switch off.\n" C_NORM, why);
+    } else {
+        console_print(screen, C_BAD "\nUpdate FAILED: %s\n" C_NORM "The firmware in the flash is unchanged.\nYou can switch off.\n", why);
+    }
     for (;;) {
         vTaskDelay(200);
     }
+}
+
+// The first erase of a write did not take: the chip is write protected (T53 8.3 F2). Nothing written yet = back to the menu; else the flash holds a mix and stays on this screen.
+static void stop_write_protected(uint32_t addr)
+{
+    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
+    if (!flash_touched) {
+        return_to_menu("The firmware in the flash is unchanged.");
+    }
+    stop_failed("the flash is write protected");
 }
 
 // The title row is drawn by UserInterface::set_screen_title, centred by the length of the string it was given. A string with colour
@@ -2274,15 +2700,572 @@ static void header_line(const char *colour, const char *text)
     console_print(screen, "%s%s%s\n", colour, sp, text);
 }
 
+// ---- T53 section 8: the test install ------------------------------------------------------------------------------------------------
+//
+// "Test install" shows what the machine and the package are, lists what "Install" would write, and backs up the whole flash (16 MiB) to a USB stick or SD card, reads the file back from the
+// medium and compares it with the flash. It writes nothing to the flash (flash_ro, prog_page, erase_sector_of, mount_flash_disk). The person sees PASS or the step that failed; a short text
+// report with no settings, names, serial numbers or addresses is saved next to the backup. "Install" is locked until one Test install passed in this run.
+
+// SHA-256 over the 0x3A607C bytes of data of the .bit file of Commodore's 1.2.1 for the XC7A100T (c64u_v1.2.1.ue2). The flash of an untouched 100T holds that file with its header in front (#528), after a
+// raw write only the data: is_com121 looks behind the header whatever its length. Only the hash is here.
+#define COM121_LEN 0x3A607Cu
+static const char com121_sha[] = "689ec2b166a25b23b94574de763137826d0c5f6e5c002364a79a2f5c58d3de1a";
+
+static bool is_com121(Flash *fl)
+{
+    uint8_t h[256];
+    char hex[65];
+    fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
+    sha_flash(fl, BITSTREAM_ADDR + bit_data_off(h, sizeof(h)), COM121_LEN, hex);
+    return !strcmp(hex, com121_sha);
+}
+
+// Negative controls of tests/updater/emu_t53_100t.sh, built only into an --emu-test updater: 1 the test install erases a sector of the bitstream after its backup, 2 the backup file differs from the flash in one byte.
+#ifndef TRX_RO_MUTANT
+#define TRX_RO_MUTANT 0
+#endif
+#if TRX_RO_MUTANT && !defined(TRX_EMU_TEST)
+#error "TRX_RO_MUTANT is for an --emu-test updater only"
+#endif
+
+static char tr_text[1536];                 // the report
+static int tr_len;
+#define RPT(...) do { if (tr_len < (int)sizeof(tr_text) - 120) { tr_len += snprintf(tr_text + tr_len, sizeof(tr_text) - tr_len, __VA_ARGS__); } } while (0)
+
+static const char *part_name(uint32_t idcode)
+{
+    const struct trx_part *p = part_of(idcode);
+    return p ? p->name : "unknown";
+}
+
+// A field (a design, b part, c date, d time) of the .bit header at h, printable characters only, cut to n-1. false when h is no .bit header or has no such field.
+static bool bit_field(const uint8_t *h, uint32_t avail, char key, char *out, int n)
+{
+    static const uint8_t magic[13] = { 0x00, 0x09, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x00, 0x00, 0x01 };
+    out[0] = 0;
+    if (avail < 13 || memcmp(h, magic, 13)) {
+        return false;
+    }
+    uint32_t p = 13;
+    for (char k = 'a'; k <= 'd'; k++) {
+        if (p + 3 > avail || h[p] != (uint8_t)k) {
+            return false;
+        }
+        uint32_t l = (h[p + 1] << 8) | h[p + 2];
+        if (k == key) {
+            int j = 0;
+            for (uint32_t i = 0; i < l && p + 3 + i < avail && j < n - 1; i++) {
+                uint8_t c = h[p + 3 + i];
+                if (c == ';') {
+                    break;                                    // the design field is "name;UserID=..;Version=..": the name only
+                }
+                if (c >= 0x20 && c < 0x7F) {
+                    out[j++] = (char)c;
+                }
+            }
+            out[j] = 0;
+            return j > 0;
+        }
+        p += 3 + l;
+    }
+    return false;
+}
+
+static void hex_lower(char *out, const uint8_t *d, int n)
+{
+    static const char dig[] = "0123456789abcdef";
+    for (int i = 0; i < n; i++) {
+        out[2 * i] = dig[d[i] >> 4];
+        out[2 * i + 1] = dig[d[i] & 15];
+    }
+    out[2 * n] = 0;
+}
+
+static void region_line(const char *what, uint32_t from, uint32_t len)
+{
+    console_print(screen, "   %s %06X-%06X\n", what, from, from + (len ? len - 1 : 0));
+    RPT("would write %s %06X-%06X (%u bytes)\n", what, from, from + (len ? len - 1 : 0), (unsigned)len);
+}
+
+// The raw backup of the whole flash: TRXFL[_date]_nnn.BIN under dir, 16 MiB byte for byte as the flash holds it (what the cable script restores), read back from the medium and compared.
+// name gets the file's name. false (with the file deleted) when it cannot be written or does not read back equal.
+static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name, backup_sums *out)
+{
+    FileManager *fm = FileManager::getFileManager();
+    File *f = NULL;
+    FRESULT fres = FR_EXIST;
+    int nr = 0;
+    char txt[BK_NAME_LEN];
+    for (; nr < 1000 && fres == FR_EXIST; nr++) {
+        snprintf(name, BK_NAME_LEN, "TRXFL%s%s%03d.BIN", bk_date, bk_date[0] ? "_" : "", nr);
+        snprintf(txt, sizeof(txt), "TRXFL%s%s%03d.TXT", bk_date, bk_date[0] ? "_" : "", nr);
+        if (file_exists(dir, txt)) {
+            continue;
+        }
+        fres = fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f);
+    }
+    nr--;
+    if (fres != FR_OK) {
+        console_print(screen, "Cannot create the file: %s\n", FileSystem::get_error_string(fres));
+        return false;
+    }
+    backup_sums b = { 0, 0 };
+    bool ok = true;
+    for (uint32_t done = 0; done < FLASH_TOTAL && ok; done += CHUNK) {
+        fl->read_linear_addr((int)done, (int)CHUNK, io_buf);
+#if TRX_RO_MUTANT == 2
+        if (done == 0) {
+            io_buf[100] ^= 1;                                // negative control: a backup that is not the flash
+        }
+#endif
+        ok = file_put(f, io_buf, CHUNK, &b);
+        if (((done >> 12) & 255) == 0) {
+            console_print(screen, "   writing %d MB  \r", (int)(done >> 20));
+        }
+    }
+    if (ok && f->sync() != FR_OK) {
+        ok = false;
+    }
+    fm->fclose(f);
+    char full[96];
+    snprintf(full, sizeof(full), "%s/%s", dir, name);
+    if (ok) {                                                // the file on the medium, not the buffer
+        ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
+        if (ok) {
+            uint32_t got = 0;
+            ok = (f->get_size() == FLASH_TOTAL);
+            for (uint32_t done = 0; done < FLASH_TOTAL && ok; done += CHUNK) {
+                fl->read_linear_addr((int)done, (int)CHUNK, io_buf);
+                ok = (f->read(cmp_buf, CHUNK, &got) == FR_OK) && got == CHUNK && !memcmp(io_buf, cmp_buf, CHUNK);
+                if (((done >> 12) & 255) == 0) {
+                    console_print(screen, "   reading %d MB  \r", (int)(done >> 20));
+                }
+            }
+            fm->fclose(f);
+        }
+    }
+    if (!ok) {
+        fm->delete_file(full);
+        return false;
+    }
+    *nr_out = nr;
+    *out = b;
+    return true;
+}
+
+static bool save_text(const char *dir, const char *name, const char *text, int n)
+{
+    FileManager *fm = FileManager::getFileManager();
+    File *f = NULL;
+    uint32_t done = 0;
+    if (fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f) != FR_OK) {
+        return false;
+    }
+    bool ok = (f->write(text, n, &done) == FR_OK) && done == (uint32_t)n && f->sync() == FR_OK;
+    fm->fclose(f);
+    return ok;
+}
+
+// Blocks until Return or Space: the result of a test stays on the screen (a popup would cover it).
+static void wait_return(void)
+{
+    Keyboard *k = user_interface->keyboard;
+    k->wait_free();
+    k->clear_buffer();
+    for (;;) {
+        int c = user_interface->keymapper(k->getch(), e_keymap_default);
+        if (c == KEY_RETURN || c == KEY_SPACE || c == -2) {
+            break;
+        }
+        wait_ms(20);
+    }
+    k->wait_free();
+}
+
+// ---- T53 8.3 F2: the write protection of the chip -----------------------------------------------------------------------------------
+//
+// The W25Q128's status registers (SR1: bit 6 SEC, 5 TB, 4:2 BP2:0; SR2: bit 6 CMP) make a range of it read only; a program or erase command into it is ignored and the chip answers as if it took.
+// Install would then write the application and not the bitstream, and leave the board with the old gateware under our application. So both the Test install and the Install read the
+// registers first, work out the range and refuse when a region of the install lies in it. The meaning of the bits is the datasheet's tables 7.1.8 (CMP = 0) and 7.1.9 (CMP = 1), WPS = 0;
+// host/app/lib/flashlock.h names the same bits. The installer lifts no protection.
+
+// BEGIN w25q_protected (tests/updater/test_w25q_protected.sh compiles these lines on the Mac; they use nothing of the board)
+// [*from, *to) of the 16 MiB the status registers protect; empty (from == to) when nothing is.
+static void w25q_protected(uint8_t sr1, uint8_t sr2, uint32_t *from, uint32_t *to)
+{
+    const uint32_t total = 0x1000000u;
+    const uint32_t bp = (sr1 >> 2) & 7u;
+    const bool bottom = (sr1 & 0x20u) != 0, sector = (sr1 & 0x40u) != 0;
+    uint32_t a = 0, b = 0;
+    if (bp == 7) {
+        b = total;
+    } else if (bp != 0) {
+        const uint32_t size = sector ? (0x1000u << ((bp - 1) < 3 ? (bp - 1) : 3)) : (0x40000u << (bp - 1));   // 4, 8, 16, 32, 32, 32 KB with SEC; 256 KB doubling up to 8 MB without
+        a = bottom ? 0 : total - size;
+        b = bottom ? size : total;
+    }
+    if (sr2 & 0x40u) {                                      // CMP: the complement
+        if (a == b) {
+            a = 0;
+            b = total;
+        } else if (a == 0) {
+            a = b;
+            b = total;
+        } else {
+            b = a;
+            a = 0;
+        }
+    }
+    *from = a;
+    *to = b;
+}
+// END w25q_protected
+
+// Reads SR1 and SR2 through the chip's SPI window (the registers of any W25Q; the updater is the only thing running, from RAM). false for a chip that is not a W25Q128.
+static bool flash_status(Flash *fl, uint8_t *sr1, uint8_t *sr2)
+{
+    if (!strstr(fl->get_type_string(), "W25Q128")) {
+        return false;
+    }
+    portENTER_CRITICAL();
+    SPI_FLASH_CTRL = SPI_FORCE_SS;
+    SPI_FLASH_DATA = W25Q_ReadStatusRegister1;
+    *sr1 = SPI_FLASH_DATA;
+    SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+    SPI_FLASH_CTRL = SPI_FORCE_SS;
+    SPI_FLASH_DATA = W25Q_ReadStatusRegister2;
+    *sr2 = SPI_FLASH_DATA;
+    SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+    portEXIT_CRITICAL();
+    return true;
+}
+
+// Controls of tests/updater/emu_t53_100t.sh, an --emu-test updater only: the updater sets a volatile protection itself (the emulated chip models the bits).
+// 1 SEC 0, TB 1, BP 101: 0x000000-0x3FFFFF (bitstream and application), set before the package is checked; 2 TB 1, BP 001: 0x000000-0x03FFFF (the bitstream only), also at the start;
+// 3 and 4 as 1, but set when a Test install has passed (the chip locked between Test install and Install): 4 leaves the checks as they are, 3 leaves out the two checks of Install, so that
+// only the proof of the first erase can find it.
+#ifndef TRX_PROT_SEAM
+#define TRX_PROT_SEAM 0
+#endif
+#if TRX_PROT_SEAM && !defined(TRX_EMU_TEST)
+#error "TRX_PROT_SEAM is for an --emu-test updater only"
+#endif
+#if TRX_PROT_SEAM
+static void prot_seam(void)
+{
+    const uint8_t sr1 = (TRX_PROT_SEAM == 2) ? 0x24 : 0x34;
+    portENTER_CRITICAL();
+    SPI_FLASH_CTRL = 0;
+    SPI_FLASH_DATA = 0x50;                                  // volatile status register write enable
+    SPI_FLASH_CTRL = SPI_FORCE_SS;
+    SPI_FLASH_DATA = W25Q_WriteStatusRegister1;
+    SPI_FLASH_DATA = sr1;
+    SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+    SPI_FLASH_CTRL = 0;
+    portEXIT_CRITICAL();
+}
+#endif
+
+// The regions Install writes, as [from, to) rounded to whole sectors. The settings pages only for a restore bundle. Returns how many (at most 6).
+struct wregion { uint32_t from, to; const char *what; };
+static int install_regions(wregion *r)
+{
+    int n = 0;
+    r[n++] = { BITSTREAM_ADDR, (raw_bit ? BITSTREAM_SLOT : (bit_flash_len() + 0xFFFu) & ~0xFFFu), "bitstream" };
+    r[n++] = { APP_ADDR, APP_ADDR + ((man->app_len + 0xFFFu) & ~0xFFFu), "application" };
+    if (!restoring && man->rec_len) {
+        r[n++] = { REC_ADDR, REC_ADDR + ((man->rec_len + 0xFFFu) & ~0xFFFu), "recovery program" };
+        r[n++] = { RECORD_ADDR, RECORD_ADDR + 0x1000u, "guard record" };
+    }
+    if (restoring && man->cfg_len && restore_cfg) {
+        r[n++] = { BACKUP_CFG_ADDR, BACKUP_CFG_ADDR + man->cfg_len, "settings" };
+    }
+    return n;
+}
+
+// Reads the protection and tells whether the install can go on. prot_from/to = the range (empty when none); read = false when the chip is none whose registers we read. On a refusal the
+// screen says what and where; with `report` the line goes into the test report as well. Nothing is written either way.
+static bool protection_ok(Flash *fl, bool report)
+{
+    uint8_t sr1 = 0, sr2 = 0;
+    uint32_t pf = 0, pt = 0;
+    if (!flash_status(fl, &sr1, &sr2)) {
+        console_print(screen, "   flash protection: not read (this chip)\n");
+        if (report) {
+            RPT("flash protection: not read (chip is no W25Q128)\n");
+        }
+        return true;
+    }
+    w25q_protected(sr1, sr2, &pf, &pt);
+    if (pf == pt) {
+        console_print(screen, "   flash protection: " C_OK "none\n" C_NORM);
+        if (report) {
+            RPT("flash protection: none\n");
+        }
+        return true;
+    }
+    console_print(screen, "   flash protection: " C_BAD "%06X-%06X\n" C_NORM, (unsigned)pf, (unsigned)(pt - 1));
+    if (report) {
+        RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
+    }
+    wregion r[6];
+    int n = install_regions(r);
+    for (int i = 0; i < n; i++) {
+        if (r[i].from < pt && pf < r[i].to) {
+            console_print(screen, C_BAD "   The flash is write protected where\n   the %s goes (%06X-%06X).\n   The installer does not lift it.\n   Nothing is written.\n" C_NORM, r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
+            if (report) {
+                RPT("the %s (%06X-%06X) lies in the protected range\n", r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool test_install(Flash *fl)
+{
+    char fld[48];
+    bool pass = false;
+    int failed = 0;                                          // the number of the step that failed
+    tr_len = 0;
+    ro_hits = 0;
+    flash_ro = true;
+    bk_date_init();
+    clear_log();
+    console_print(screen, C_HI "Test install" C_NORM ": nothing is written.\n");
+    RPT("TRX64 test install report\npackage %s\n", pkg_id);
+
+    // 1 the FPGA
+    console_print(screen, "1 FPGA %s (type %d)\n", rg->name, rg->type);
+    RPT("FPGA %s, type %d\n", rg->name, rg->type);
+    // 2 the flash chip and its size
+    uint32_t size = (uint32_t)fl->get_number_of_pages() * (uint32_t)fl->get_page_size();
+    bool chip = (size == FLASH_TOTAL) && (strstr(fl->get_type_string(), "W25Q128") || strstr(fl->get_type_string(), "S25FL128"));
+    RPT("flash %s, %u bytes\n", fl->get_type_string(), (unsigned)size);
+    console_print(screen, "2 Flash %s, %d MB\n", fl->get_type_string(), (int)(size >> 20));
+    if (!chip) {
+        failed = 2;
+        goto result;
+    }
+    if (!protection_ok(fl, true)) {                          // F2: the status registers say a region of Install cannot be written
+        failed = 2;
+        goto result;
+    }
+    {   // 3 the bitstream in the flash: its part, its design header and stamp, and whether it is Commodore's 1.2.1 for the XC7A100T
+        uint8_t h[256];
+        uint32_t id = 0, ax = 0, stamp = 0;
+        bool have_ax = false, have_id = scan_cfg(rd_flash, fl, BITSTREAM_SLOT, &id, &ax, &have_ax), have_stamp = walk_axss(rd_flash, fl, BITSTREAM_SLOT, &stamp);
+        fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
+        char kind[48], what[40];
+        bool have_hdr = bit_field(h, sizeof(h), 'a', fld, sizeof(fld));
+        console_print(screen, "3 Installed bitstream: %s%s\n", have_id ? part_name(id) : "none found", (have_id && !same_part(id, rg->idcode)) ? " (not this FPGA)" : "");
+        RPT("installed bitstream part %s idcode %08X\n", have_id ? part_name(id) : "none found", (unsigned)(id & TRX_IDCODE_MASK));
+        if (have_hdr) {
+            char dt[24];
+            bool have_dt = bit_field(h, sizeof(h), 'c', dt, sizeof(dt));
+            snprintf(kind, sizeof(kind), "design %s%s%s", fld, have_dt ? " " : "", have_dt ? dt : "");
+            RPT("installed design header %s\n", kind + 7);
+        } else {
+            snprintf(kind, sizeof(kind), have_id ? "raw image (no .bit header)" : "nothing to read");
+            RPT("installed bitstream has no .bit header\n");
+        }
+        console_print(screen, "   %s\n", kind);
+        if (have_stamp) {
+            snprintf(what, sizeof(what), "stamp %08X", (unsigned)stamp);
+            RPT("installed stamp %08X\n", (unsigned)stamp);
+        } else {
+            snprintf(what, sizeof(what), "no stamp");
+            RPT("installed stamp none\n");
+        }
+        if (rg->type == 3 && have_id && same_part(id, rg->idcode)) {
+            bool is121 = is_com121(fl);
+            console_print(screen, "   %s, Commodore 1.2.1: %s\n", what, is121 ? "yes" : "no");
+            RPT("installed is Commodore 1.2.1 for the XC7A100T: %s\n", is121 ? "yes" : "no");
+        } else {
+            console_print(screen, "   %s\n", what);
+        }
+    }
+    {   // 4 the package: the sums, the part and the sizes were checked before the menu (check_package, against the slots of this FPGA)
+        console_print(screen, "4 Package OK, bitstream %s\n", rg->name);
+        RPT("package bitstream for %s, %u bytes, application %u bytes, recovery %u bytes\n", rg->name, (unsigned)bs.len, (unsigned)man->app_len, (unsigned)man->rec_len);
+    }
+    {   // 5 what Install would write; the regions must lie in their slots and not overlap
+        console_print(screen, "5 Install would write:\n");
+        uint32_t bl = bit_flash_len();
+        region_line("bitstream  ", BITSTREAM_ADDR, bl);
+        bool fit = (bl <= BITSTREAM_SLOT) && (man->app_len <= APP_SLOT) && (APP_ADDR + APP_SLOT <= BACKUP_LOW_LEN);
+        if (man->rec_len) {
+            region_line("recovery   ", REC_ADDR, man->rec_len);
+            region_line("record     ", RECORD_ADDR, 16);
+            fit = fit && (bl <= REC_ADDR) && (REC_ADDR + man->rec_len <= RECORD_ADDR) && (RECORD_ADDR + 0x1000 <= BITSTREAM_SLOT);
+        }
+        region_line("application", APP_ADDR, man->app_len);
+        if (!fit) {
+            console_print(screen, C_BAD "   a region leaves its slot\n" C_NORM);
+            RPT("a region leaves its slot\n");
+            failed = 5;
+            goto result;
+        }
+    }
+    {   // 6 the backup of the whole flash
+        console_print(screen, "6 Backup of the flash, 16 MB\n");
+        uint32_t need = FLASH_TOTAL + 0x10000;
+        char msg[80];
+        snprintf(msg, sizeof(msg), "No USB/SD with %d.%d MB free.\nInsert one. Retry?", (int)(need / 1000000), (int)((need / 100000) % 10));
+        bool done = false, tried = false;
+        char name[BK_NAME_LEN], where[48];
+        backup_sums sums = { 0, 0 };
+        int nr = 0;
+        while (!done) {
+            for (int wait = 0; wait < 10 && !done; wait++) {         // a stick needs a few seconds to enumerate
+                place pl[8];
+                int n = list_places(need, pl, 8);
+                for (int c = 0; c < n && !done; c++) {
+                    console_print(screen, "   to %s\n", pl[c].path);
+                    tried = true;
+                    if (full_backup_to(fl, pl[c].path, &nr, name, &sums)) {
+                        strncpy(where, pl[c].path, sizeof(where) - 1);
+                        where[sizeof(where) - 1] = 0;
+                        done = true;
+                    } else {
+                        console_print(screen, C_BAD "   not written or not equal\n" C_NORM);
+                    }
+                }
+                if (tried) {                                         // a medium was there and the copy failed: no ten tries of 16 MB, ask
+                    snprintf(msg, sizeof(msg), "The backup was not written or\ndiffers from the flash. Retry?");
+                    break;
+                }
+                if (!done) {
+                    wait_ms(1000);
+                }
+            }
+            if (!done && user_interface->popup(msg, BUTTON_YES | BUTTON_NO) != BUTTON_YES) {
+                console_print(screen, C_BAD "   no medium with room\n" C_NORM);
+                RPT("backup: no medium with %u bytes free\n", (unsigned)need);
+                failed = 6;
+                goto result;
+            }
+        }
+        console_print(screen, "                                       \r   read back from the medium, equal " C_OK "OK\n" C_NORM);
+        RPT("backup %s %u bytes, CRC32 %08X CHK %08X, read back from the medium and equal to the flash\n", name, (unsigned)FLASH_TOTAL, (unsigned)sums.crc, (unsigned)sums.chk);
+        snprintf(backup_dir, sizeof(backup_dir), "%s", where);
+        snprintf(backup_name, sizeof(backup_name), "%s", name);
+        pass = true;
+        (void)nr;
+    }
+result:
+#if TRX_RO_MUTANT == 1
+    flash_ro = false;
+    erase_sector_of(fl, 0x1000);                              // negative control: a write during the test install
+#endif
+    flash_ro = false;
+#if TRX_PROT_SEAM >= 3
+    if (pass) {
+        prot_seam();
+    }
+#endif
+    if (ro_hits) {                                           // never expected: a write call was reached
+        pass = false;
+        if (!failed) {
+            failed = 7;
+        }
+    }
+    RPT("flash writes refused: %d\nresult %s", ro_hits, pass ? "PASS\n" : "FAIL\n");
+    if (!pass) {
+        RPT("step %d failed\n", failed);
+        console_print(screen, C_BAD "\nFAILED at step %d\n" C_NORM, failed);
+    }
+    {   // the report next to the backup; after an early failure on any medium with room for it
+        char rname[BK_NAME_LEN], where[48];
+        bool saved = false;
+        if (pass) {
+            snprintf(rname, sizeof(rname), "%s", backup_name);
+            strcpy(rname + strlen(rname) - 3, "TXT");
+            saved = save_text(backup_dir, rname, tr_text, tr_len);
+            snprintf(where, sizeof(where), "%s", backup_dir);
+        } else {
+            place pl[8];
+            int n = 0;
+            for (int wait = 0; wait < 10 && n == 0; wait++) {         // a failure at step 1-5 comes before any medium was looked for: a stick needs a few seconds to enumerate
+                n = list_places(0x10000, pl, 8);
+                if (n == 0) {
+                    wait_ms(1000);
+                }
+            }
+            for (int c = 0; c < n && !saved; c++) {
+                for (int nr = 0; nr < 1000 && !saved; nr++) {
+                    snprintf(rname, sizeof(rname), "TRXFL%s%s%03d.TXT", bk_date, bk_date[0] ? "_" : "", nr);
+                    if (!file_exists(pl[c].path, rname)) {
+                        saved = save_text(pl[c].path, rname, tr_text, tr_len);
+                        snprintf(where, sizeof(where), "%s", pl[c].path);
+                        break;
+                    }
+                }
+            }
+        }
+        if (pass) {
+            console_print(screen, C_OK "PASS" C_NORM " - nothing was written.\n");
+        }
+        if (saved) {
+            char stem[BK_NAME_LEN];
+            snprintf(stem, sizeof(stem), "%s", rname);
+            stem[strlen(stem) - 4] = 0;
+            console_print(screen, "Report%s in %s:\n  %s (.BIN, .TXT)\n", pass ? " and backup" : "", where, stem);
+        } else {
+            console_print(screen, C_BAD "The report could not be saved.\n" C_NORM);
+        }
+        if (pass) {
+            console_print(screen, C_HI "Keep the .BIN: it is the way back\nby cable." C_NORM " It holds your settings and\nWiFi password. Private: never publish.\n");
+        }
+        console_print(screen, "Press Return.");
+        wait_return();
+    }
+    return pass;
+}
+
+// The first screen of a test package: two items and a way out. Install stays locked until a Test install passed in this run. Returns when Install is allowed and was chosen.
+static void test_menu(Flash *fl)
+{
+    static const char *const names[] = { " Test install ", " Install ", " Quit " };
+    static const char keys[] = { 1, 2, 3 };                  // no letter on the keyboard: the cursor and Return choose
+    bool passed = false;
+    for (;;) {
+        clear_log();
+        console_print(screen, C_HI "Test package" C_NORM " for the %s\n\n", rg->name);
+        console_print(screen, "Test install: writes nothing, backs\nup all 16 MB to USB/SD. Keep its\nTRXFL file: the way back by cable.\nInstall: writes; opens after a pass.\n");
+        int r = user_interface->popup(passed ? "Test install passed.\nInstall is open." : "Install is locked.\nRun Test install first.", 3, names, keys);
+        if (r == 1) {
+            passed = test_install(fl);
+        } else if (r == 2) {
+            if (passed) {
+                return;
+            }
+            user_interface->popup("Install is locked.\nTest install has not passed yet.", BUTTON_OK);
+        } else {
+            return_to_menu("Cancelled. Nothing written.");
+        }
+    }
+}
+
 // ---- main flow ----------------------------------------------------------------------------------
 
 void do_update(void)
 {
     crc_init();
+    // T53 section 8: the flash map of the running FPGA, by its type; an unknown type is refused below, after the screen is up
+    uint8_t fpgatype_id = getFpgaType();
+    bool fpga_known = false;
+    for (unsigned i = 0; i < sizeof(trx_parts) / sizeof(trx_parts[0]); i++) {
+        if (trx_parts[i].type == fpgatype_id) {
+            rg = &trx_parts[i];
+            fpga_known = true;
+        }
+    }
     // the manifest's CRC first: the title shows the package id, and a broken manifest has none to show
     bool man_ok = (check_manifest() == NULL);
+    const bool man_whole = man_ok || no_bit_for_fpga;           // no bitstream for this FPGA: the manifest is whole, the package is no use here
     memset(pkg_id, 0, sizeof(pkg_id));
-    if (man_ok) {
+    if (man_whole) {
         memcpy(pkg_id, man->id, sizeof(man->id));
     } else {
         strcpy(pkg_id, "(damaged)");
@@ -2304,7 +3287,6 @@ void do_update(void)
     snprintf(line, sizeof(line), "Detected Flash: %s", flash2->get_type_string());
     header_line("\033\024", line);
 
-    uint8_t fpgatype_id = getFpgaType();
     const char *fpga_types[] = { "5CEBA2", "5CEBA4", "XC7A50T", "XC7A100T" };
     snprintf(line, sizeof(line), "Detected FPGA Type: %s.", (fpgatype_id < 4) ? fpga_types[fpgatype_id] : "?");
     header_line("\033\024", line);
@@ -2322,12 +3304,20 @@ void do_update(void)
         user_interface->popup("Not the expected flash (W25Q128). Nothing written.", BUTTON_OK);
         goto off;
     }
-    if (fpgatype_id != 2) {
-        user_interface->popup("No bitstream for this board. Nothing written.", BUTTON_OK);
+    if (!fpga_known) {
+        user_interface->popup("Unknown FPGA type. Nothing written.", BUTTON_OK);
+        goto off;
+    }
+    if (no_bit_for_fpga) {                                    // S6: a package without a bitstream for the running FPGA writes nothing
+        console_print(screen, C_BAD "This package has no bitstream for\nthe %s. Nothing written.\n" C_NORM, rg->name);
+        user_interface->popup("No bitstream for this FPGA in\nthis package. Nothing written.", BUTTON_OK);
         goto off;
     }
 
     {
+#if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
+        prot_seam();
+#endif
         console_print(screen, "\033\027Checking the package..\n\033\037");
         const char *bad = man_ok ? check_package() : check_manifest();
         if (bad) {
@@ -2337,6 +3327,17 @@ void do_update(void)
         }
         console_print(screen, C_OK "Package OK.\n" C_NORM "\n");
 
+        if ((man->flags & TRX_FLAG_TESTMENU) && !restoring) {
+            test_menu(flash2);                                // returns only when Install was chosen after a passed Test install
+            clear_log();
+        }
+        // T53 8.3 F2: before anything is asked or written (the machine setup below writes the flash drive), the chip's protection against the regions of this install
+#if TRX_PROT_SEAM != 3
+        if (!protection_ok(flash2, false)) {
+            user_interface->popup("The flash is write protected.\nNothing written.", BUTTON_OK);
+            goto off;
+        }
+#endif
         uint32_t installed_axss;
         show_installed(flash2, &installed_axss);
 
@@ -2380,11 +3381,19 @@ void do_update(void)
             console_print(screen, "No backup of the flash: it holds MultiCore, not the\nfirmware that is running.\n");
         } else {
             console_print(screen, "Backup in " C_OK "%s" C_NORM "\n  %s\n", backup_dir, backup_name);
+            // cfw_prepare found a bitstream and an application: the bundle lies beside the raw file under the same name, on either FPGA
+            console_print(screen, plan.ok ? "  Way back: run the .CFW beside it\n  with Run Update (not by cable).\n" : "  (a raw copy, not for the cable)\n");
         }
 
+        // again, now that the settings question is answered: this is the check right before the first write
+#if TRX_PROT_SEAM != 3
+        if (!protection_ok(flash2, false)) {
+            return_to_menu("The flash is write protected.\nNothing written.");
+        }
+#endif
         bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
 #if TRX_GUARD_MUTANT == 3
-        if (!restoring && man->rec_len && erase_sector_of(flash2, TRX_RECORD_ADDR)) {
+        if (!restoring && man->rec_len && erase_sector_of(flash2, RECORD_ADDR)) {
             write_record(flash2);                           // negative control: the record before the application
         }
 #endif
@@ -2403,9 +3412,9 @@ void do_update(void)
                     continue;           // never start the bitstream behind a bad application
                 }
 #if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
-                if (!restoring && man->rec_len && !erase_sector_of(flash2, TRX_RECORD_ADDR)) {
-                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now
-                    continue;
+                if ((restoring || man->rec_len) && !erase_sector_of(flash2, RECORD_ADDR)) {
+                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
+                    continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
                 }
 #endif
             }
@@ -2474,6 +3483,9 @@ void do_update(void)
             }
             if (core_folders) {
                 console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
+            }
+            if (core_wrong_part) {                            // the line of the copy phase is gone by now
+                console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
             }
         }
     }

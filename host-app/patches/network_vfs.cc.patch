@@ -29,15 +29,24 @@
  }
  
  int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file)
-@@ -128,6 +130,11 @@
+@@ -126,6 +128,11 @@
+ uint64_t vfs_size(vfs_file_t *file)
+ {
      return ((File *)file->file)->get_size();
- }
- 
++}
++
 +int  vfs_open_elsewhere(vfs_t *fs, const char *name)
 +{
 +    return FileManager :: getFileManager() -> is_open_for_writing((Path *)fs->path, name) ? 1 : 0;
-+}
-+
+ }
+ 
  char *vfs_fullpath(vfs_t *fs, const char *name)
- {
-     FileManager *fm = FileManager :: getFileManager();
+@@ -179,7 +186,7 @@
+     dir->into_mode = into_mode;
+     dir->do_alternative = false;
+ 
+-    fm->get_directory(temp, *listOfEntries, matchPattern.c_str());
++    dir->cut = fm->get_directory(temp, *listOfEntries, matchPattern.c_str()) != FR_OK;     // what was read is listed, and the server says that it is not all
+ 
+     fm->release_path(temp);
+ 

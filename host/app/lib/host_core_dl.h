@@ -81,11 +81,21 @@ int hc_reg_count(void);                                                     // s
 const char *hc_reg_name(int i);                                             // "trx64-mc/registry"
 const char *hc_reg_url(int i);
 bool hc_reg_official(int i);                                                // the first: the default, not removable
+bool hc_reg_read_ok(int i);                                                 // T360 D13: the source's index was read at the last load of the client (the tab's copy)
+const char *hc_reg_read_why(int i);                                         // when not: what the client said ("" = nothing read yet)
 const char *hc_reg_why(void);
 bool hc_reg_remove_ask(int i, char *q, int qn);                             // DEL: the question (false: the official one, nothing to ask; q is the note)
 bool hc_reg_remove(int i, char *note, int n);                               // RETURN on that question: removed (note says so) or not
 bool hc_reg_add(const char *typed, char *note, int n);                      // the typed URL (T239.4.2 D1): added, or note says why not
 bool hc_reg_show_test(void);                                                // "Show test entries" (T239.4.2 D6, S30): host.cfg [Registry]
 bool hc_reg_show_test_toggle(char *note, int n);
+
+// ---- T360: the page's F5 (the same client and rows as above, on the UI task, whatever the board shows; the caller does not use it while the board is on F5) -----------------
+bool hc_dl_web_open(void);                               // the kept list (the client is loaded when needed); never a read of the registries: that is F5's, on the board and in the page
+void hc_dl_web_close(void);                              // lets the client go (a read that runs is stopped, the client goes when it has ended)
+bool hc_dl_web_open_now(void);
+int hc_dl_web_json(char *out, int cap);                  // state, the read's step, the gate, the sources and every row; the length, -1 when it does not fit
+bool hc_dl_web_select(const char *rid);                  // T360 D13: the board's own cursor of F5 goes to the row; false: not in the list now, or the board is in a question or a download
+int hc_dl_web_live(char *out, int cap);                  // what the board's F5 shows now: its row, its question, its note and its bar (JSON object; -1 when it does not fit)
 
 #endif

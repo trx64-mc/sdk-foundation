@@ -65,7 +65,10 @@ int token_read(char *buf, int cap)
     if (!token_path(path, sizeof(path))) {
         return -1;
     }
-    return g_ctx->fs->load(path, buf, (uint32_t)cap);
+    const int n = g_ctx->fs->load(path, buf, (uint32_t)cap);
+    uint64_t size;
+    bool dir;
+    return n < 0 && g_ctx->fs->stat(path, &size, &dir) && !dir ? UIC_FILE_BAD : n;      // there but not readable now: no reason to make a new token over it
 }
 
 // The token file is on the medium of the .cor, and a read of it on a USB stick took about 130 ms (measured with the A1200 core, 2026-12-21). uic_service looks every two

@@ -1,6 +1,14 @@
 --- a/vfs.h
 +++ b/vfs.h
-@@ -80,7 +80,7 @@
+@@ -46,6 +46,7 @@
+     int index;
+     bool do_alternative;
+     into_mode_t into_mode;
++    bool cut;                 // the folder could not be read to its end: `entries` is what was read
+     struct vfs_dirent *entry; // owned
+     struct vfs *parent_fs;    // reference only
+ };
+@@ -80,7 +81,7 @@
  EXTERNC void   vfs_closefs(vfs_t *);
  
  EXTERNC vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags);
@@ -9,7 +17,7 @@
  EXTERNC int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file);
  EXTERNC int  vfs_write(const void *buffer, int chunks, int chunk_len, vfs_file_t *file);
  EXTERNC int  vfs_eof(vfs_file_t *file);
-@@ -88,6 +88,7 @@
+@@ -88,6 +89,7 @@
  EXTERNC int  vfs_sync(vfs_file_t *file);                   // 0, or -1 when what was written did not reach the medium
  EXTERNC uint64_t vfs_size(vfs_file_t *file);               // of the open file, with what was written to it
  EXTERNC char *vfs_fullpath(vfs_t *fs, const char *name);   // the absolute path of name; the caller frees it

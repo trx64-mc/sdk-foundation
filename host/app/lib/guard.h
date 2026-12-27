@@ -57,6 +57,22 @@ void guard_decode(const uint32_t *w, GuardInfo *g);
 void guard_capture(void);
 const GuardInfo &guard_info(void);
 
+// T355: the time the start took, in milliseconds of the ITU timer (16 bit, running since the bitstream was configured; the boot ROM and the stub read the same one). A packed
+// host application's stub (host/hoststub) leaves its own readings in DDR2 0xFF20 (the entry, the unpacking, the check, the cache fill, the jump); the application takes the
+// first of its own in the first line of ultimate_main and one at the start of the scheduler. All of it goes into the report of the menu's timing (menutime.txt, the start log).
+#define BOOTTIME_BLK_ADDR  0x0000FF20u
+#define BOOTTIME_MAGIC     0x35353354u            // "T355"
+struct BootTime {
+    bool stub;                                     // the stub's block was there: the image was packed
+    uint32_t entry, unpacked, checked, jump, in_len, out_len;
+    uint32_t app_first;                            // ITU ms at the first line of ultimate_main
+    uint32_t sched;                                // ITU ms when the scheduler's tick count was `sched_tick`
+    uint32_t sched_tick;                           // startlog_ms() at that moment: the ITU ms of a later startlog_ms() t is sched - sched_tick + t
+};
+void boottime_capture(uint32_t itu_ms, volatile uint32_t *blk = (volatile uint32_t *)BOOTTIME_BLK_ADDR);   // reads the stub's block once and clears its magic (a test hands in an array)
+void boottime_mark_sched(uint32_t itu_ms, uint32_t tick_ms);
+const BootTime &boottime_info(void);
+
 // ---- the recovery copy on the flash drive
 // T358: these stay in the flash whatever the settings pointer says (setloc.h class STAY: the rescue reads them before any medium is up)
 #define GUARD_DIR    SETLOC_FLASH_TRX

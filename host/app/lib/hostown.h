@@ -1,0 +1,75 @@
+// T360: the files of the host that nobody overwrites, renames, moves or deletes from outside, by one test: the upload, the rename and the new folder of the page (webfile.cc, webfsops.cc) and
+// the copy, move and delete of the File Browser (host_core_flow_fileops.cc), which the page uses too. They are the boot menu (boot.cfg, menu.cfg and menu.new), the recovery copy of the host
+// (hostrecovery.app, its stamp and its .new) and the secrets (setloc_secrets.h), where the settings lie now and in the flash. Reading and copying away is not refused here.
+#ifndef HOST_HOSTOWN_H
+#define HOST_HOSTOWN_H
+
+#include "setloc.h"
+#include "setloc_secrets.h"
+#include <string.h>
+#include <strings.h>
+
+// One segment of a path against the real name. A FAT medium also opens a long name by its short one ("HOSTRE~1.APP"), whose number is not known here: a name with a '~' and the same first three
+// characters behind the dot counts as the file.
+static inline bool hostown_seg(const char *p, size_t n, const char *real, size_t rn)
+{
+    if (n == rn && !strncasecmp(p, real, n)) {
+        return true;
+    }
+    if (n > 12 || !memchr(p, '~', n)) {
+        return false;
+    }
+    const char *d = 0, *rd = 0;
+    for (size_t i = 0; i < n; i++) if (p[i] == '.') d = p + i + 1;
+    for (size_t i = 0; i < rn; i++) if (real[i] == '.') rd = real + i + 1;
+    const size_t e = d ? (size_t)(p + n - d) : 0;
+    size_t re = rd ? (size_t)(real + rn - rd) : 0;
+    re = re > 3 ? 3 : re;
+    return e == re && (!e || !strncasecmp(d, rd, e));
+}
+
+// 0: another path; 1: path is the file; 2: path is a folder the file lies in
+static inline int hostown_match(const char *path, const char *file)
+{
+    const char *p = path, *f = file;
+    for (;;) {
+        while (*p == '/') p++;
+        while (*f == '/') f++;
+        if (!*p) {
+            return *f ? 2 : 1;
+        }
+        if (!*f) {
+            return 0;
+        }
+        const size_t pn = strcspn(p, "/"), fn = strcspn(f, "/");
+        if (!hostown_seg(p, pn, f, fn)) {
+            return 0;
+        }
+        p += pn;
+        f += fn;
+    }
+}
+
+// folder: a folder that holds one of the files counts too (a rename or a move would take them away)
+static inline bool hostown(const char *path, bool folder)
+{
+    if (setloc_secret_name(path, strlen(path))) {
+        return true;
+    }
+    static const SetFile own[] = { SETF_BOOT_CFG, SETF_MENU_CFG, SETF_MENU_NEW, SETF_RECOVERY_APP, SETF_RECOVERY_NEW, SETF_RECOVERY_STAMP, SETF_TLS_SESSIONS, SETF_NETDRIVES_PW, SETF_API_TOKEN };
+    for (unsigned i = 0; i < sizeof(own) / sizeof(own[0]); i++) {
+        const SetFileRow *r = setloc_row(own[i]);
+        char fl[64];
+        snprintf(fl, sizeof(fl), "%s/%s", r->flash_dir, r->name);
+        const SetPath now(own[i]);
+        const int a = hostown_match(path, fl), b = strncmp(now.path, SETLOC_NOWHERE, 2) ? hostown_match(path, now.path) : 0;
+        if (a == 1 || b == 1 || (folder && (a == 2 || b == 2))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+#define HOSTOWN_WHY "That file belongs to the host (the boot menu, its recovery copy or its passwords) and is not changed here."
+
+#endif

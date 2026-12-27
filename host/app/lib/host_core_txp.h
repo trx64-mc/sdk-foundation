@@ -80,7 +80,7 @@ bool hc_patch_prepare(const char *entry_path, const char *file, TxpInfo *ti, cha
 // The platform: the module's version (false = not read), and the file the remembered pairs are kept in (hostui.cc: wifi_detect, /Flash/trx/txp.cfg).
 struct HcTxpIo {
     bool (*esp_version)(uint16_t *major, uint16_t *minor);
-    int (*load)(char *buf, int cap);                // the file's length, -1 when it does not exist
+    int (*load)(char *buf, int cap);                // the file's length, -1 when it does not exist, -2 when it cannot be read
     bool (*save)(const char *text, int n);
 };
 void hc_txp_install(const HcTxpIo *io);
