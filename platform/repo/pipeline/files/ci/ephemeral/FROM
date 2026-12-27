@@ -1,0 +1,21 @@
+# FROM (T279.1 D4, D8): where the files of this folder come from. They are not MultiCore's, so tools/sync_from_multicore.py does not renew
+# them: a fix goes to the source first, then here by hand, with this file. Their comments describe the source's own setup (its accounts,
+# its shared Hetzner project, its build machine); the code is what this repository runs.
+repository = "Jondalar/TRX64-Ultimate-Kawari"
+commit = "f56db9174ac0743b165f86190ae78a67579ec6bf"
+what = "the Vivado host 'ephemeral': GitHub App token, Hetzner servers, the runner's user data, lease, keeper and sweep, Vivado's live log"
+edits = [
+  "hcloud.sh: create takes --ssh-key; snapshot, delete-image, ssh-key-add, ssh-key-delete and their canned answers come from TRX64-Ultimate main 94dc08cf4e02 (the snapshot maker needs them)",
+  "snapshot.sh: from TRX64-Ultimate main 94dc08cf4e02 (its own PROVENANCE line names the changes)",
+  "vivado_build.sh: this repository's own (ci/lane.sh <id> vivado per core)",
+]
+files = [
+  "apptoken.sh",
+  "common.sh",
+  "ghrunner.sh",
+  "hcloud.sh",
+  "user-data-runner.sh",
+  "vivado_follow.py",
+  "vivado_server.py",
+  "snapshot.sh (from TRX64-Ultimate ci/ephemeral/snapshot.sh)",
+]

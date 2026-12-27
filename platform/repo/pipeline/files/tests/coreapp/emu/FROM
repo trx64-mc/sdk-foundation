@@ -1,0 +1,8 @@
+# FROM (T279.1 P-4, P-8): where the files of this folder come from. Written by tools/sync_from_multicore.py; not edited by hand.
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "5f0fa5ca386de10aed94258eeac7b98e288c6e04"
+what = "the code normaliser of the cache keys and the emulator test of a core lane"
+edits = []
+files = [
+  "core_round.sh (from tests/coreapp/emu/core_round.sh)",
+]

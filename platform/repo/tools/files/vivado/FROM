@@ -1,0 +1,6 @@
+# FROM (T279.1 D8): where the files of this folder come from. Not MultiCore's (tools/sync_from_multicore.py does not renew them).
+repository = "Jondalar/TRX64-Ultimate-Kawari"
+commit = "f56db9174ac0743b165f86190ae78a67579ec6bf"
+what = "the recipe of the vivado-env image (the same files as TRX64-Ultimate's vivado/)"
+edits = ["Dockerfile: its first lines", "Dockerfile.dockerignore: the source's dockerignore under the name BuildKit reads beside the Dockerfile", "build_image.sh: this repository's own (a local docker build; the source builds on its own NAS)"]
+files = ["Dockerfile", "Dockerfile.dockerignore (from vivado/dockerignore)", "install_config_2024.1.txt"]

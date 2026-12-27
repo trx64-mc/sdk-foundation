@@ -1,0 +1,42 @@
+name: "Vivado: rented server sweep"
+
+# The net behind the keeper of every pipeline run (pipeline.yml, job vivado_server; Vivado host ephemeral): deletes this repository's
+# Vivado servers that no live run holds and that are idle, and the runner registrations whose server is gone (ci/ephemeral/vivado_server.py
+# sweep). A server is billed by the started hour until it is deleted. Hourly, and by hand; a repository without the variable EPH_APP_ID
+# (no rented server set up) starts no job.
+# That job is skipped, so upstream and every fork without a rented server list one skipped run an hour at no cost. GitHub cannot filter a
+# schedule by a variable or a file (the `if` is read after the run exists), and the workflow must be in every fork because the fork's
+# trx64.toml decides the Vivado host. A repository that wants the list quiet disables this workflow in its Actions tab; enabling it again
+# is the only step a fork that switches to `host = "ephemeral"` has to do (docs/upstream/runner-ephemeral.md).
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vivado-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Sweep this repository's idle Vivado servers
+    if: ${{ vars.EPH_APP_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sweep
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          EPH_APP_ID: ${{ vars.EPH_APP_ID }}
+          EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}
+          GH_READ_TOKEN: ${{ github.token }}
+        run: python3 -I ci/ephemeral/vivado_server.py sweep --repo "$GITHUB_REPOSITORY"

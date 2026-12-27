@@ -1,0 +1,12 @@
+# FROM (T279.1 P-4, P-8): where the files of this folder come from. Written by tools/sync_from_multicore.py; not edited by hand.
+repository = "Jondalar/TRX64U-MultiCore"
+commit = "5f0fa5ca386de10aed94258eeac7b98e288c6e04"
+what = "the code normaliser of the cache keys and the emulator test of a core lane"
+edits = ["ue2emu.sh: ue2emu_no_local_doc", "ue2emu.sh: ue2emu_no_local"]
+files = [
+  "code_hash.py (from ci/code_hash.py)",
+  "codehash-requirements.txt (from ci/codehash-requirements.txt)",
+  "emu_kit.sh (from ci/emu_kit.sh)",
+  "install_codehash.sh (from ci/install_codehash.sh)",
+  "ue2emu.sh (from ci/ue2emu.sh)",
+]

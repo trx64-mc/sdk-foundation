@@ -1,0 +1,8 @@
+id = "repo/pipeline"
+product = "pipeline"
+summary = "The release pipeline of a core repository for both FPGA parts: workflows, dispatcher, keys, bitstream entries, rented servers, lint and its tests"
+licence = "GPL-3.0-or-later"
+requires = ["repo/tools@1.0"]
+optional = []
+history = ["ci/", ".github/", "runners/", "tests/tools/", "tests/coreapp/"]
+notes = ["the XC7A100T beside the XC7A50T: add the line parts = [\"t50\", \"t100\"] to cores/<id>/core.toml, in a commit of its own after this one is on main (a repository on a builder takes the allowed entry names from main's ci/keys.py)"]
