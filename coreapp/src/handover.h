@@ -77,7 +77,7 @@ bool handover_restart_take(void *page, char *cor, int corlen, char *name, int na
 #define HANDOVER_TOKEN_LEN    32
 void handover_token_put(void *page, const char *token);          // token: HANDOVER_TOKEN_LEN characters of lower case hex
 bool handover_token_take(void *page, char out[HANDOVER_TOKEN_LEN + 1]);   // true when a whole one was there; the place is wiped either way
-extern const char *handover_leave_token;                          // the token to give the host when this application leaves; null: none
+inline const char *&handover_leave_token(void) { static const char *t = 0; return t; }      // the token to give the host when this application leaves; null: none (one object for the whole app)
 
 // Fills *h completely (the page is wiped first); strings are cut to their fields, never left unterminated.
 void handover_fill(Handover *h, const char *path, const char *core_name, const char *core_version, uint32_t host_key,

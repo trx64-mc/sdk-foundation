@@ -541,8 +541,8 @@ static bool leave_to_host(const char *cor_path, const char *core_name, const cha
     };
     sd_engine_quiesce();                              // T322 D3: no SD transfer is under way when the FPGA is configured again (nothing to do on a core with the byte block)
     printf("[core] returning to the host: ICAP IPROG, WBSTAR 0%s\n", cor_path ? ", this core starts again" : "");
-    if (handover_leave_token) {
-        handover_token_put((void *)HANDOVER_ADDR, handover_leave_token);      // #519: the host stores the board's token where a core may not write
+    if (handover_leave_token()) {
+        handover_token_put((void *)HANDOVER_ADDR, handover_leave_token());      // #519: the host stores the board's token where a core may not write
     }
     if (cor_path) {
         handover_restart_request((void *)HANDOVER_ADDR, cor_path, core_name, core_id, config);

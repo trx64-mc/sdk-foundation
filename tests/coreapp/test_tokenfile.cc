@@ -299,12 +299,12 @@ int main()
     // S9: settings in the flash
     setloc_set_pointer(SETM_FLASH, false, 0);
     uiapp_reset_for_test();
-    CHECK(handover_leave_token == 0);
+    CHECK(handover_leave_token() == 0);
     uiapp_init(&c, &env, &PLAT);
     look();
     g_got = grant();
     CHECK_EQ(g_got.r, UR_TAKEN);
-    CHECK(handover_leave_token && !strcmp(handover_leave_token, g_got.token));
+    CHECK(handover_leave_token() && !strcmp(handover_leave_token(), g_got.token));
     for (int i = 0; i < 4; i++) look();
     CHECK(ok(g_got.token) && !fs.files.count("/Flash/trx/ui.token"));
     fs.put_text("/Flash/trx/ui.token", A);                                         // the board's own file counts, always

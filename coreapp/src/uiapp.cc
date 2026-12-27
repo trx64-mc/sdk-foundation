@@ -156,7 +156,7 @@ bool p_save(void *, const char *buf, int n)
     if (fs_write_refused(p.path)) {
         memcpy(g_kept, buf, UIC_TOKEN_LEN);
         g_kept[UIC_TOKEN_LEN] = 0;
-        handover_leave_token = g_kept;
+        handover_leave_token() = g_kept;
         printf("[ui] the settings are in the flash: the host stores the new token when this core goes back to it\n");
     } else {
         ok = g_plat.token_save ? g_plat.token_save(p.path, p.dir, buf, n) : g_ctx->fs->save(p.path, buf, (uint32_t)n);
@@ -1334,7 +1334,7 @@ void uiapp_reset_for_test()
     g_up = false;
     memset(&g_grant, 0, sizeof(g_grant));
     g_kept[0] = 0;
-    handover_leave_token = 0;
+    handover_leave_token() = 0;
     g_tokf.bg = false;
     g_ndest = 0;
     g_pend.used = false;

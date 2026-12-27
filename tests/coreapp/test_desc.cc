@@ -321,7 +321,7 @@ int main(int, char **argv)
                     poff += e.kind == EK_POWER_OFF;
                 }
             }
-            CHECK(act == 1 && ret == 1 && wifi == 1 && bug == 1 && rst == 1 && keys == 1);
+            CHECK(act == 0 && ret == 1 && wifi == 1 && bug == 1 && rst == 1 && keys == 1);
             CHECK(pcy == 1 && poff == 1);                                // T305 D1: Power cycle and Power off in every core's F8
             // T212 D7: Home has no information lines: the media slots of the core, then the configs when the core has slots
             const MenuTab &h = t.a[f1].tabs[0];

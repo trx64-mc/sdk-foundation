@@ -573,7 +573,9 @@ static void s8_sets(const Prof &p)
         static std::string noted, kept_at;
         static FakeFs *kfs;
         kfs = &fs;
-        kept_at = std::string(a.c.cor_path).substr(0, std::string(a.c.cor_path).size() - 4) + "/restart.cfg";
+        const std::string folder = p.cfg.substr(0, p.cfg.rfind('/'));
+        snprintf(a.c.cor_path, sizeof(a.c.cor_path), "%s.cor", folder.c_str());
+        kept_at = folder + "/restart.cfg";
         a.c.restart_core = [](CoreCtx *, const char *config, char *m, int n) { asked = config; asked += "|"; noted = kfs->text(kept_at); snprintf(m, n, "no loader"); return 1; };
         CHECK_EQ(a.op("machine.restart", 0, 0, msg, sizeof(msg)), OPE_FAILED);          // a restart that comes back: nothing is left behind
         CHECK_STR(asked.c_str(), (std::string(a.c.config) + "|").c_str());

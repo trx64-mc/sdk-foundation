@@ -250,8 +250,6 @@ bool handover_restart_take(void *page, char *cor, int corlen, char *name, int na
     return true;
 }
 
-const char *handover_leave_token;
-
 static uint32_t handover_token_sum(const volatile uint8_t *t)
 {
     uint32_t s = 0x70CE4B1Du;
