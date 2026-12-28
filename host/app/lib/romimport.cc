@@ -441,7 +441,9 @@ static void sort_set(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
                         if (k) {
                             snprintf(no, sizeof(no), "-%d", k + 1);
                         }
-                        snprintf(as, sizeof(as), "%.*s%s%s", l > 30 ? 30 : l, f.name(), no, r.names);
+                        char stem[31];                            // the board's printf knows no precision from an argument
+                        snprintf(stem, l < 30 ? l + 1 : sizeof(stem), "%s", f.name());
+                        snprintf(as, sizeof(as), "%s%s%s", stem, no, r.names);
                     } else if (k) {
                         snprintf(as, sizeof(as), "kick%u-%u-%d%s", f.ver, f.rev, k + 1, r.names);
                     } else {
