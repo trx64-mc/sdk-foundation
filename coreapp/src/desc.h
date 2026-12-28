@@ -17,6 +17,7 @@
 struct CoreCtx;
 class OpRegistry;
 struct RomSetSpec;
+struct RomSum;
 struct WindowMediaSpec;
 struct SectorMediaSpec;
 struct MouseSinkSpec;
@@ -429,6 +430,8 @@ struct CoreDesc {
     bool no_ultimate_rest;
     // T377: the core has no network: the build does not link the block web (the server on port 80 with REST and the WebSocket, and the web page)
     bool no_network;
+    // T378: the known dumps of the core's ROMs (romsum.h; `sha1` of a [[rom]] or the [romset], record 11 of the .cor): what the menu names a file by. Null: none. Last in the record, too.
+    const RomSum *rom_sums; int nrom_sums;
 };
 
 static inline bool desc_has_capability(const CoreDesc *d, const char *cap)

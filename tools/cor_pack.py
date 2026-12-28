@@ -49,7 +49,9 @@ OPTIONAL records (T104.1 D9, D12), after the others, each once, both announced b
 
   cor_pack.py pack-large ... [--desc D.toml [--desc E.toml]] [--sizes TOML_B] [--files DIR [--files-old DIR]] [--pre PRE.toml] [--post POST.toml]
   9 pre, 10 post   the install hooks (T239.4 D12): a TOML text each, after record 8, each once. Manifest: pre_size/pre_sha256, post_size/post_sha256
-           ("records": 1 as well). What the tables mean is T239.4.3; cor_large_verify in coreapp/src/cor.cc hashes them. A record type above 10 is skipped by the reader and by `check` (types strictly increasing, inside the file, at most 32 records in all).
+           ("records": 1 as well). What the tables mean is T239.4.3; cor_large_verify in coreapp/src/cor.cc hashes them. A record type above 11 is skipped by the reader and by `check` (types strictly increasing, inside the file, at most 32 records in all).
+  11 sums  T378 (#517): the SHA-1 of the known dumps of the core's ROMs, from the `sha1` lists of the [[rom]]s and the [romset] of --desc (tools/descrec.py rom_sums, the layout is
+           coreapp/src/romsum.h). Manifest: sums_size, sums_sha256. No list, no record. Every host since 0.3.5 skips a type above 10, so it reads such a core as before.
   cor_pack.py files-record DIR [--old DIR] -o F.rec            only the record 8 (for the application's benches)
 
 A LARGE core (T115 §7 "The extended .cor") is one FULL bitstream of the 50T (host and core flat in one design), started by IPROG the way a .cfw is. `kind` = "large"
@@ -69,7 +71,7 @@ import descrec  # noqa: E402
 import libtab  # noqa: E402
 
 MAGIC = b"TRXCOR01"
-T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST = 1, 3, 4, 5, 6, 7, 8, 9, 10
+T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST, T_SUMS = 1, 3, 4, 5, 6, 7, 8, 9, 10, 11
 REC_MAX = 32                              # the reader (coreapp/src/cor.cc COR_REC_MAX) refuses a file with more records
 RECORDS_FORMAT = 1                        # manifest "records": the version of the two optional records below
 LIBS_MAGIC = b"TRXL"
@@ -360,6 +362,17 @@ def _is_toml_a(desc):
     return "identity" in descrec.parse_desc(desc)
 
 
+def check_sums(desc, sums):
+    """T378: record 11 belongs to the ROMs of record 6."""
+    try:
+        d = descrec.parse_desc(desc) if desc is not None else {}
+        for rom, _, _ in descrec.parse_rom_sums(sums):
+            if ("romset" not in d) if rom == descrec.ROMSUM_SET else rom >= len(d.get("rom", [])):
+                raise CorError("sums: a checksum for a ROM the description does not have")
+    except descrec.DescError as e:
+        raise CorError(str(e))
+
+
 def check_build(recs, axss, what):
     """A made .cor with TOML A carries the build word of its own bitstream (the pair the service compares at start)."""
     if T_DESC not in recs:
@@ -387,12 +400,12 @@ def check_hook_text(what, blob):
         raise CorError("%s hook: not UTF-8 text" % what)
 
 
-def optional_records(m, desc, libs, files=None, pre=None, post=None):
+def optional_records(m, desc, libs, files=None, pre=None, post=None, sums=None):
     """The manifest keys and the records for the optional description, the menu records of the linked libraries (`libs`: toml_b_libs, None without a TOML B) and the files;
     nothing at all when none of them is there (the bytes of a bundle without them stay what they were)."""
     check_hooks(desc, libs)
     menus = [(n, b) for n, _, b in libs or [] if b is not None]
-    if desc is None and not menus and not files and pre is None and post is None:
+    if desc is None and not menus and not files and pre is None and post is None and sums is None:
         return b""
     desc, menus = merge_menus(desc, menus)
     m["records"] = RECORDS_FORMAT
@@ -414,17 +427,21 @@ def optional_records(m, desc, libs, files=None, pre=None, post=None):
             check_hook_text(what, blob)
             m.update({what + "_size": len(blob), what + "_sha256": sha(blob)})
             body += rec(t, blob)
+    if sums is not None:
+        check_sums(desc, sums)
+        m.update(sums_size=len(sums), sums_sha256=sha(sums))
+        body += rec(T_SUMS, sums)
     return body
 
 
 def check_optional(m, recs):
     """Record 6 and 7 against the manifest, as every other part is checked; and the description by its own reader."""
-    has = [t for t in (T_DESC, T_LIBS, T_FILES, T_PRE, T_POST) if t in recs]
-    if not has and "records" not in m and not any(k in m for k in ("desc_size", "libs_size", "files_size", "pre_size", "post_size")):
+    has = [t for t in (T_DESC, T_LIBS, T_FILES, T_PRE, T_POST, T_SUMS) if t in recs]
+    if not has and "records" not in m and not any(k in m for k in ("desc_size", "libs_size", "files_size", "pre_size", "post_size", "sums_size")):
         return
     if m.get("records") != RECORDS_FORMAT:
         raise CorError("records: version %r, this tool reads %d" % (m.get("records"), RECORDS_FORMAT))
-    for part, t in (("desc", T_DESC), ("libs", T_LIBS), ("files", T_FILES), ("pre", T_PRE), ("post", T_POST)):
+    for part, t in (("desc", T_DESC), ("libs", T_LIBS), ("files", T_FILES), ("pre", T_PRE), ("post", T_POST), ("sums", T_SUMS)):
         if (t in recs) != ((part + "_size") in m):
             raise CorError("%s: record and manifest disagree on its presence" % part)
         if t not in recs:
@@ -436,6 +453,8 @@ def check_optional(m, recs):
             check_hook_text(what, recs[t])
     if T_DESC in recs:
         check_desc(m, recs[T_DESC])
+    if T_SUMS in recs:
+        check_sums(recs.get(T_DESC), recs[T_SUMS])
     if T_LIBS in recs:
         libs = parse_libs(recs[T_LIBS])
         if m.get("libs_count") != len(libs):
@@ -601,7 +620,7 @@ def parse(blob):
         nrec += 1
         if nrec > REC_MAX:
             raise CorError("more than %d records" % REC_MAX)
-        if t > T_POST:
+        if t > T_SUMS:
             # T239.4.4 P1: the reader skips a type it does not know under the same rules: strictly increasing, inside the file
             if t <= last:
                 raise CorError("record %d is not above the record before it (%d)" % (t, last))
@@ -664,7 +683,7 @@ FLASH_ID_MAX = 40
 
 
 def pack_large(cid, name, version, bit, app, icon=None, map_kind="auto", bit_commit=None, app_commit=None,
-               fpga="xc7a50t", desc=None, libs=None, files=None, origin=None, flash_id=None, short=None, heap=None, heap_needs=None, report=None, pre=None, post=None):
+               fpga="xc7a50t", desc=None, libs=None, files=None, origin=None, flash_id=None, short=None, heap=None, heap_needs=None, report=None, pre=None, post=None, sums=None):
     """A .cor that carries a LARGE core: the full bitstream and the application (see the docstring).
     origin (T137 D1): None or "trx" writes no key (the bytes of every .cor before T137); "foreign" and "backup" write `origin`; a backup also
     writes flash_bit, flash_app and flash_id (D2: the chip the parts were read from, so they are written back only to the layout they came from)."""
@@ -715,7 +734,7 @@ def pack_large(cid, name, version, bit, app, icon=None, map_kind="auto", bit_com
             raise CorError("flash_id: %d characters, at most %d" % (len(flash_id), FLASH_ID_MAX))
         m.update(flash_bit=FLASH_BIT, flash_app=FLASH_APP, flash_id=flash_id)
     desc = stamp_desc(desc, axss, "the bitstream")
-    extra = optional_records(m, desc, libs, files, pre, post)
+    extra = optional_records(m, desc, libs, files, pre, post, sums)
     man = json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
     if len(man) > 2048:
         raise CorError("manifest: %d bytes, the host reads at most 2048" % len(man))
@@ -731,7 +750,7 @@ def parse_large(m, recs, order):
     if m.get("format") != LARGE_FORMAT:
         raise CorError("large core: format %r, this tool reads %d" % (m.get("format"), LARGE_FORMAT))
     if order[:1] != [T_MANIFEST] or order != sorted(order) or T_APP not in recs or T_BIT not in recs \
-            or set(order) - {T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST}:
+            or set(order) - {T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST, T_SUMS}:
         raise CorError("large core: records missing, extra or out of order: %s" % order)
     for k in ("id", "name", "version", "fpga", "idcode", "map", "bit_size", "bit_sha256", "app_size", "app_load",
               "app_entry", "app_sha256"):
@@ -804,6 +823,14 @@ def read_extras(a):
     return desc, toml_b_libs(a.sizes) if getattr(a, "sizes", None) else None, files
 
 
+def read_sums(a):
+    """T378: record 11 from the `sha1` lists of --desc; None without any."""
+    try:
+        return descrec.rom_sums_files([(f, open(f).read()) for f in a.desc]) if a.desc else None
+    except descrec.DescError as e:
+        raise CorError("%s: %s" % (" + ".join(a.desc), e))
+
+
 def heap_needs_of(a):
     """The heap the core's linked libraries keep (P4-1): the [[library]] tables of the TOML B (--sizes) the app is linked with."""
     return toml_b_heap_needs(a.sizes) if getattr(a, "sizes", None) else []
@@ -857,7 +884,7 @@ def main(argv=None):
             blob = pack_large(a.id, a.name, a.version, open(a.bit, "rb").read(), open(a.app, "rb").read(),
                               load_icon(a.icon) if a.icon else None, a.map, a.bit_commit, a.app_commit, "xc7a50t", *read_extras(a),
                               origin=a.origin, flash_id=a.flash_id, short=a.short, heap=a.heap, heap_needs=heap_needs_of(a), report=rep,
-                              pre=open(a.pre, "rb").read() if a.pre else None, post=open(a.post, "rb").read() if a.post else None)
+                              pre=open(a.pre, "rb").read() if a.pre else None, post=open(a.post, "rb").read() if a.post else None, sums=read_sums(a))
             open(a.out, "wb").write(blob)
             print("\n".join(rep + ["%s: %d bytes" % (a.out, len(blob))]))
         elif a.cmd == "files-record":

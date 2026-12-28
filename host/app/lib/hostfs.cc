@@ -591,6 +591,19 @@ public:
         free(rec);
         return ok;
     }
+    // T378: record 11, checked against its SHA-256 as the manifest names it.
+    int core_sums(const char *cor_path, RomSum *out, int max)
+    {
+        FileSource src(cor_path);
+        CorInfo ci;
+        if (!src.ok() || cor_probe(src, ci) != COR_ERR_LARGE || !ci.size[COR_PART_SUMS] || ci.size[COR_PART_SUMS] > ROMSUM_MAX_SIZE) {
+            return 0;
+        }
+        uint8_t *b = (uint8_t *)malloc(ci.size[COR_PART_SUMS]);
+        const int n = b && cor_read_part(src, ci, COR_PART_SUMS, b, 0, 0, true) == COR_OK ? romsum_parse(b, ci.size[COR_PART_SUMS], out, max) : 0;
+        free(b);
+        return n;
+    }
     // T294 D2: ... handed to cm_setting_from_record.
     bool core_setting(const char *cor_path, const char *key, const char *value, char *store, int scap, char *def, int dcap)
     {

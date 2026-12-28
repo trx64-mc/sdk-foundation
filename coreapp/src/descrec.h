@@ -121,6 +121,7 @@
 #include "pad_api.h"
 #include "hkrec.h"
 #include "romsetspec.h"
+#include "romsum.h"
 #include "winrec.h"
 #include "secrec.h"
 #include "mouse_api.h"
@@ -337,8 +338,9 @@ struct DescRecord {
     bool has_core;
     DescSections *sec;
     DescMap *map;                                 // version 7 (TOML A): the blocks of the gateware; null for every other record
-    DescRecord() : sec(0), map(0) { }
-    ~DescRecord() { delete sec; delete map; }
+    RomSum *sums; int nsums;                      // T378: the known dumps of the core's ROMs, from record 11 of the .cor (bundle.cc puts them here; descrec_core hands them to the descriptor); null: none
+    DescRecord() : sec(0), map(0), sums(0), nsums(0) { }
+    ~DescRecord() { delete sec; delete map; delete[] sums; }
     DescRecord(const DescRecord &) = delete;
     DescRecord &operator=(const DescRecord &) = delete;
 };

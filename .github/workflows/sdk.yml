@@ -91,6 +91,7 @@ jobs:
 
   # 12 Emulator tests of the SDK lane (T335, T239.5 D19): the overlay and the screen features on the SDK example's app linked with the overlay test library (tests/ui/ovtest/build.sh, step 7 of the
   # job sdk), on the machine of the emulator profile vc20 and a .cor that carries the test element: tests/ui/run.sh features_cores/screen_vc20.feature features_cores/overlay_vc20.feature
+  # features_cores/romsums_vc20.feature (T378: the menu names the version of a known ROM dump)
   ovtest-emu:
     name: "12 Emulator tests: the overlay and the screen service (the SDK example with ovtest)"
     needs: sdk
@@ -130,7 +131,7 @@ jobs:
         shell: bash
         run: |
           set -eu
-          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/screen_vc20.feature features_cores/overlay_vc20.feature --keep-going || rc=$?
+          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/screen_vc20.feature features_cores/overlay_vc20.feature features_cores/romsums_vc20.feature --keep-going || rc=$?
           [ "$rc" -eq 0 ] || { echo "ovtest emu: tests/ui/run.sh exit $rc"; tail -40 tests/ui/work/emu.log 2>/dev/null || true; exit 1; }
       - name: Emulator output
         if: always()

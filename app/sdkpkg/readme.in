@@ -135,6 +135,30 @@ The menu record of each `[[library]]` with `menu` is read from the TOML B of `--
 is not in this package yet (see below). `python3 tools/cor_pack.py check mycore.cor` checks the bundle. For the other options read the head of
 `tools/cor_pack.py`.
 
+### Checksums of the known ROM dumps
+
+A `[[rom]]` and the `[romset]` of the core's `desc.toml` take an optional list of the SHA-1 of the dumps you know:
+
+```
+[[rom]]
+role = "KERNAL"
+names = ["kernal", "kernal.901486-07.bin", "kernal.901486-06.bin"]
+sizes = [8192]
+sha1 = ["ce0137ed69f003a299f43538fa9eee27898e621e 901486-07 PAL",
+        "06de7ec017a5e78bd6746d89c2ecebb646efeb19 901486-06 NTSC"]
+```
+
+- Each entry is a SHA-1 in 40 hex digits and, behind a blank, a label if you want one: at most 23 printable ASCII characters. The label is what the core's menu shows. A core states at most 128 entries.
+- The order is your preference: when the import finds two of them for one ROM, it takes the first of the list.
+- The import of the host (F8 Cores and ROMs, key `I`, host 0.4.0) finds a listed dump whatever the file is called. It copies it under one of the ROM's `names`: the one that holds the first word of
+  the label (`901486-07` above), else the first one that is free. So begin the label with the word that tells your files apart, and have that word in the `names`. For a `[romset]` it gives the file the
+  set's extension.
+- A listed dump is taken before a file that only has the right name and size. A file in a folder named as the core (`VIC-20/kernal`) is taken before both.
+- The list never refuses a file. A patched or unknown ROM works by its name and size as without the list; the menu then names no version.
+- The menu shows the label of the ROM that is in the machine in the ROM's row (`Auto (901486-07 PAL)`) and beside the files that the row lists; for a `[romset]` in the line `ROMs` of the info page.
+- `cor_pack.py pack-large --desc` puts the lists into record 11 of the `.cor` (`coreapp/src/romsum.h`), not into the description record. Hosts from 0.3.5 skip a record they do not know.
+- Take the sums from a public source and name it in a comment. Do not take them from one file that you have: that says nothing about the file.
+
 ## The app of a core
 
 There is no app image in this package. A core's app is linked from the package with the core's TOML A (its gateware, one block per register range) and its TOML B (what the
@@ -340,6 +364,11 @@ The base API stays 4.3; no public header changes.
   registers a sink that drops every report when no table `mouse` is linked. A USB mouse does nothing in such a core from its first package
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
+
+## What is new in the next version (base API 4.6, unchanged)
+
+- **Checksums of the known dumps of a ROM (T378, Jondalar/TRX64U-MultiCore#517).** `sha1 = ["<40 hex digits> <label>", ...]` in a `[[rom]]` and in the `[romset]` of `desc.toml`, optional: see
+  "Checksums of the known ROM dumps" above. A core without the field is packed and runs as before; hosts from 0.3.5 read a `.cor` with it.
 
 ## What is new in 0.9.1 (base API 4.6, unchanged)
 

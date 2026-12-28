@@ -1107,6 +1107,7 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
     Rd r = { rec, n, 0, 0, why, whylen };
     delete out->sec;                                              // a record parsed again gives up what the first parse allocated
     delete out->map;
+    delete[] out->sums;
     memset((void *)out, 0, sizeof(*out));
     if (n < DESCREC_HEADER || n > DESCREC_MAX_SIZE) {
         return r.fail("description record: %u bytes (%u to %u are allowed)", (unsigned)n, DESCREC_HEADER, DESCREC_MAX_SIZE);
@@ -1731,6 +1732,8 @@ int descrec_core(DescRecord *rec, const DescCode *hooks, CoreDesc *out, char *wh
     out->min_contract = rec->sec->ident.min_contract;
     out->roms = rec->sec->nroms ? rec->sec->roms : 0;
     out->nroms = rec->sec->nroms;
+    out->rom_sums = rec->nsums ? rec->sums : 0;                  // T378
+    out->nrom_sums = rec->nsums;
     out->settings = rec->ncsettings ? rec->csettings : 0;
     out->nsettings = rec->ncsettings;
     out->tasks = rec->ntasks ? rec->tasks : 0;

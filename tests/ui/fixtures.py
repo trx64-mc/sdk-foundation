@@ -111,6 +111,9 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
                     f.write(b"MV - CPCEMU Disk-File\r\nDisk-Info\r\n".ljust(256, b"\0") + bytes(40000))
         _big(stick, "adf")
         if ovtest:
+            for n, b in OVTEST_ROMS:
+                with open(os.path.join(stick, "cores", core, "roms", n), "wb") as f:
+                    f.write(b)
             make_ovtest_cor(stick, core)
         return
     if core == "snes":
@@ -149,6 +152,7 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
 # packer (pack_large) on a stand-in bitstream (the tests of the packer's readers do the same: tests/coreapp/gen_bundle.py); the application reads the description from it at the hand-over path of
 # the core's profile. The names are the core names the profiles hand over (cores/<core>/app/ue2emu.toml, `core`).
 OVTEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ovtest")
+OVTEST_ROMS = (("kernal.bin", bytes(8192)), ("from the old machine.bin", b"\x5a" * 8192), ("patched.bin", b"\x33" * 8192))      # T378: two listed dumps of ovtest.toml's role and a file nobody lists
 OVTEST_NAMES = {"vc20": "VIC-20", "c64scpu": "C64 with SuperCPU"}
 
 
@@ -176,7 +180,8 @@ def make_ovtest_cor(stick, core):
         desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
     # the description names the hooks library ([core] hooks = "example"); the app that runs is already linked with it (build.sh), so the pack is told what its TOML B says: the library, exporting corehooks, no menu of its own
     libs = [("example", [("corehooks", 1)], None)] if os.path.exists(sibling) else None
-    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc, libs=libs)
+    sums = descrec.rom_sums_files([("ovtest.toml", open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())])       # T378: record 11; the example's own description has no [[rom]], so the numbers of the roles are ovtest.toml's
+    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc, libs=libs, sums=sums)
     os.makedirs(os.path.join(stick, "cores"), exist_ok=True)
     with open(os.path.join(stick, "cores", core + ".cor"), "wb") as f:
         f.write(blob)

@@ -149,10 +149,13 @@ void RomsJob::build(bool after)
                     snprintf(t, sizeof(t), "   %s not copied: %s", y.as, y.why);
                 } else if (after && !y.done) {
                     snprintf(t, sizeof(t), "   %s not copied: stopped", y.as);
-                } else if (strcmp(sub, y.as)) {
-                    snprintf(t, sizeof(t), "   %s from %s", y.as, sub);
-                } else {
-                    snprintf(t, sizeof(t), "   %s", y.as);
+                } else {                                               // T378: a listed dump says which ROM it is, and its version
+                    char is[90] = "";
+                    if (y.role) {
+                        snprintf(is, sizeof(is), " (%s%s%s)", y.role, y.label[0] ? ", " : "", y.label);
+                    }
+                    const bool moved = strcmp(sub, y.as) != 0;
+                    snprintf(t, sizeof(t), "   %s%s%s%s", y.as, is, moved ? " from " : "", moved ? sub : "");
                 }
                 list.add(after && (y.why || !y.done) ? HCT_BAD : HCT_INK, t);
             }

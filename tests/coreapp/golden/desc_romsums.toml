@@ -1,0 +1,26 @@
+# T378 (#517): a core that lists the SHA-1 of the known dumps of its ROMs (made-up values); record 11 of the .cor
+[core]
+id = "TEST"
+name = "Test Machine"
+title = "Test Machine"
+short_title = "TEST"
+folder = "test"
+store = "Test Machine"
+min_contract = 1
+
+[[rom]]
+role = "KERNAL"
+names = ["kernal"]
+sizes = [8192]
+required = true
+put_op = "test.put_kernal"
+sha1 = ["0102030405060708090a0b0c0d0e0f1011121314 901486-07 PAL",
+        "1111111111111111111111111111111111111111"]
+
+[[rom]]
+role = "Character ROM"
+names = ["chargen"]
+sizes = [4096]
+required = true
+put_op = "test.put_char"
+sha1 = ["FF00112233445566778899aabbccddeeff001122 901460-03"]

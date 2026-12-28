@@ -1249,8 +1249,15 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
                 t++;
             }
             const char *nt = rx_note(c_->desc, s);
-            snprintf(right, rn, "%s", nt[0] ? nt : *t ? t : s.values[1]);          // a chosen file that was not used: the row says so (amber) in place of the name
-            if (sub && sn) {
+            const char *ver = nt[0] ? "" : rx_version(c_->desc, &s);        // T378: the version of the file in the machine, when it is a known dump
+            if (ver[0] && !*t) {
+                snprintf(right, rn, "%s (%s)", s.values[1], ver);
+            } else {
+                snprintf(right, rn, "%s", nt[0] ? nt : *t ? t : s.values[1]);      // a chosen file that was not used: the row says so (amber) in place of the name
+            }
+            if (sub && sn && ver[0]) {
+                snprintf(sub, sn, "In use: %s. RETURN lists the files that fit", ver);
+            } else if (sub && sn) {
                 snprintf(sub, sn, "%s", nt[0] ? nt : "RETURN lists the files of the core's roms folder that fit");
             }
             break;
