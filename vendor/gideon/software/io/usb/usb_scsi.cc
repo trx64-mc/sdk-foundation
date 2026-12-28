@@ -7,7 +7,6 @@ extern "C" {
 }
 #include "integer.h"
 #include "usb_scsi.h"
-#include "usb_bot.h"
 #include "filemanager.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -36,7 +35,7 @@ UsbScsiDriver :: UsbScsiDriver(UsbInterface *intf) : UsbDriver(intf)
 	device = intf->getParentDevice();
 	host = device->host;
 	id = 0x0D08F00F;
-	residue_lies = false;
+	memset(&stick, 0, sizeof(stick));
 }
 
 UsbScsiDriver :: ~UsbScsiDriver()
@@ -443,17 +442,20 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
     /* STATUS PHASE */
     st = status_transport(timeout, retries);
 
-    // #540: "success" alone does not say that the sectors came; a short or shifted answer must not be taken for data
+    // #540: "success" alone does not say that the sectors came; a short answer must not be taken for data
     bool unusable = false;
     if (st >= 0 && data && datalen && (cmd[0] == 0x28 || cmd[0] == 0x2A)) {
-        int j = bot_judge(stat_resp, cbw.tag, !out, data, (uint32_t)datalen, &residue_lies);
-        if (j == BOT_STALE) {
+        int j = bot_answer(stat_resp, cbw.tag, !out, data, len, (uint32_t)datalen, &stick, [&](uint8_t *) {
             printf("USB SCSI: status of an earlier command\n");
-            st = status_transport(8000, 1);     // the one of this command, so that the next command starts clean
-        } else if (j == BOT_SHORT) {
-            printf("USB SCSI: status %d, %d bytes missing\n", stat_resp[12], (int)bot_le32(stat_resp + 8));
+            return status_transport(timeout, retries) >= 0;
+        });
+        st = stat_resp[12];
+        unusable = j == BOT_SHORT && !(out && bot_write_counts(stat_resp, len, (uint32_t)datalen, SCSI_TRIES, &stick));
+        if (j == BOT_SHORT) {
+            printf("USB SCSI: status %d, %d of %d bytes, %d called missing\n", st, len, datalen, (int)bot_le32(stat_resp + 8));
         }
-        unusable = j == BOT_STALE || j == BOT_SHORT;
+    } else if (st == 0 && cmd[0] == 0x25) {
+        bot_learn_capacity(stat_resp, len, &stick);
     }
 
     if (st == -4) {

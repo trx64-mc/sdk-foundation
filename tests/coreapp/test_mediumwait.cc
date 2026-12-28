@@ -83,6 +83,17 @@ int main()
         CHECK(!start_core_folder(&c, &env));
         CHECK_EQ(env.delays, START_FOLDER_TRIES - 1);
     }
+    // a read only network drive is no fault: one try, no delay, nothing to tell
+    {
+        FakeFs fs;
+        fs.put_size("/nas/cores/demo_core.cor", 100);
+        Clock env(&fs, 0);
+        fs.read_only = true;
+        CoreCtx c;
+        ctx_for(&c, &fs, "/nas/cores/demo_core.cor");
+        CHECK(start_core_folder(&c, &env));
+        CHECK_EQ(env.delays, 0);
+    }
     // /flash is there when the application is: never waited for, even when nothing lists
     {
         FakeFs fs;

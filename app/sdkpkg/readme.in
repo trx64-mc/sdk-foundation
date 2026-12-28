@@ -339,8 +339,9 @@ The base API stays 4.3; no public header changes.
 ## What is new in 0.9.1 (base API 4.6, unchanged)
 
 - The core's folder (`<core>/` with `roms`, `saves`, `configs`) is made for certain: the start waits for the SD card as it does for a stick, tries up to four times and
-  says so on the screen when it still fails (Jondalar/TRX64U-MultiCore#541).
-- A USB stick's short or shifted answer to a sector read or write is no longer taken for data; the command is given again, at most three times (Jondalar/TRX64U-MultiCore#540).
+  says so in the menu when it still fails (Jondalar/TRX64U-MultiCore#541).
+- A sector read that a USB stick itself calls incomplete is no longer taken for data; the command is given again, at most three times. Sticks whose answers mean nothing are
+  recognised and go on working (Jondalar/TRX64U-MultiCore#540).
 
 An application needs no change, only a build with this SDK.
 

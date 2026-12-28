@@ -3,6 +3,7 @@
 
 #include "usb_base.h"
 #include "usb_device.h"
+#include "usb_bot.h"
 #include "blockdev.h"
 #include "file_device.h"
 #include "FreeRTOS.h"
@@ -47,7 +48,7 @@ class UsbScsiDriver : public UsbDriver
     int mass_storage_reset(void);
 
     uint32_t      id;
-    bool          residue_lies;     // #540: this stick's residue means nothing (usb_bot.h)
+    BotStick      stick;            // #540: what this stick's answers are worth (usb_bot.h)
     struct t_pipe bulk_in;
     struct t_pipe bulk_out;
     uint8_t       stat_resp[32];

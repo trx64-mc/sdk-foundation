@@ -68,6 +68,10 @@ bool start_core_folder(CoreCtx *c, MediumEnv *env)
         printf("[core] medium of %s: %s after %u ms\n", c->cor_path, w.present ? "up" : "not seen", (unsigned)w.ms);
     }
     bool ok = corefolder_ensure(c->fs, c->cor_path);
+    char root[16];
+    if (!medium_root(c->cor_path, root, sizeof(root))) {   // a network drive may be read only for good: no more tries and nothing to tell
+        ok = true;
+    }
     for (int i = 1; !ok && w.present && i < START_FOLDER_TRIES; i++) {     // #541: a medium that lists may still refuse its first write
         env->delay_ms(START_FOLDER_RETRY_MS);
         ok = corefolder_ensure(c->fs, c->cor_path);
