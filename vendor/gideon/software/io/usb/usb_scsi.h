@@ -23,6 +23,9 @@ struct t_cbw
 #define CBW_IN  0x80
 #define CBW_OUT 0x00
 
+#define SCSI_UNUSABLE (-8)      // #540: the stick answered, but the sectors did not all come: the same command again, at most SCSI_TRIES times
+#define SCSI_TRIES 3
+
 class UsbScsi;
 class FileManager;
 
@@ -44,6 +47,7 @@ class UsbScsiDriver : public UsbDriver
     int mass_storage_reset(void);
 
     uint32_t      id;
+    bool          residue_lies;     // #540: this stick's residue means nothing (usb_bot.h)
     struct t_pipe bulk_in;
     struct t_pipe bulk_out;
     uint8_t       stat_resp[32];

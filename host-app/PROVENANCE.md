@@ -141,6 +141,7 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/usb/usb_ax88772.h` | `software/io/usb/usb_ax88772.h` | 7030abdd262a |
 | `software/io/usb/usb_base.cc` | `software/io/usb/usb_base.cc` | 7d86b33a9bbb |
 | `software/io/usb/usb_base.h` | `software/io/usb/usb_base.h` | 20e4b1d1e51c |
+| `software/io/usb/usb_bot.h` | `software/io/usb/usb_bot.h` | d4264f9697fc |
 | `software/io/usb/usb_device.cc` | `software/io/usb/usb_device.cc` | bc08b0423aaf |
 | `software/io/usb/usb_device.h` | `software/io/usb/usb_device.h` | 8cb2e740f929 |
 | `software/io/usb/usb_hid.cc` | `software/io/usb/usb_hid.cc` | 09a187ae8f62 (MODIFIED: T104.1 5.6: usb_hid_set_mouse_sink(), one hook per mouse report for the mouse library; T141: usb_hid_set_keyboard_sink(), the combined boot report per keyboard report; T156: usb_hid_set_pad_sink(), an interface that is neither keyboard nor mouse is offered to the gamepad library; no sink (host app): unchanged) |
@@ -153,8 +154,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/usb/usb_ms_cbi.cc` | `software/io/usb/usb_ms_cbi.cc` | 4fce98d02649 |
 | `software/io/usb/usb_ms_cbi.h` | `software/io/usb/usb_ms_cbi.h` | 3e69c93ff8d5 |
 | `software/io/usb/usb_nano.h` | `software/io/usb/usb_nano.h` | f50c8af693aa |
-| `software/io/usb/usb_scsi.cc` | `software/io/usb/usb_scsi.cc` | 64d895fc484e |
-| `software/io/usb/usb_scsi.h` | `software/io/usb/usb_scsi.h` | 87e35fb26889 |
+| `software/io/usb/usb_scsi.cc` | `software/io/usb/usb_scsi.cc` | 78a9aecca417 |
+| `software/io/usb/usb_scsi.h` | `software/io/usb/usb_scsi.h` | 0a2e00bb16d5 |
 | `software/io/wifi/esp32.cc` | `software/io/wifi/esp32.cc` | c0e33bcc7ca9 |
 | `software/io/wifi/esp32.h` | `software/io/wifi/esp32.h` | de7e22bff53f (MODIFIED: T184: no menu.h (the Ultimate menu classes are not in the host or core app; nothing in esp32.h or esp32.cc uses them)) |
 | `software/io/wifi/wifi.cc` | `software/io/wifi/wifi.cc` | 54a3c111d71a (MODIFIED: T184: -DTRX_HOSTAPP leaves out the U64Config power-mode store and low-voltage message and the Browsable access-point list, connectWithFeedback (the host page reads wifi_aps and getConnectionFeedback() itself)) |

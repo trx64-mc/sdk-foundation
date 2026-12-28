@@ -58,15 +58,38 @@ int main()
         uint64_t sz; bool dir;
         CHECK(fs.stat("/Usb0/cores/demo_core/saves", &sz, &dir) && dir);
     }
-    // /SD and /flash are there when the application is: never waited for, even when nothing lists
+    // #541: a card that comes late is waited for like a stick, and the folders are made
+    {
+        FakeFs fs;
+        fs.put_size("/SD/cores/demo_core.cor", 100);
+        Clock env(&fs, 700);
+        CoreCtx c;
+        ctx_for(&c, &fs, "/SD/cores/demo_core.cor");
+        CHECK(start_core_folder(&c, &env));
+        CHECK(env.t >= 700 && env.t < 900);
+        uint64_t sz; bool dir;
+        CHECK(fs.stat("/SD/cores/demo_core/roms", &sz, &dir) && dir);
+        CHECK(fs.stat("/SD/cores/demo_core/saves", &sz, &dir) && dir);
+        CHECK(fs.stat("/SD/cores/demo_core/configs", &sz, &dir) && dir);
+    }
+    // #541: a card that lists but takes no write is tried a few times, not for the whole wait, and the caller is told
+    {
+        FakeFs fs;
+        fs.put_size("/SD/cores/demo_core.cor", 100);
+        Clock env(&fs, 0);
+        fs.read_only = true;
+        CoreCtx c;
+        ctx_for(&c, &fs, "/SD/cores/demo_core.cor");
+        CHECK(!start_core_folder(&c, &env));
+        CHECK_EQ(env.delays, START_FOLDER_TRIES - 1);
+    }
+    // /flash is there when the application is: never waited for, even when nothing lists
     {
         FakeFs fs;
         fs.gone = true;
         Clock env(&fs, 0xFFFFFFFFu);
         fs.gone = true;
         MediumWait w;
-        medium_wait(&fs, "/SD/cores/a.cor", &env, START_MEDIUM_WAIT_MS, &w);
-        CHECK(w.present && !w.waited); CHECK_EQ(env.delays, 0);
         medium_wait(&fs, "/flash/trx64u/a.cfg", &env, START_MEDIUM_WAIT_MS, &w);
         CHECK(w.present && !w.waited); CHECK_EQ(env.delays, 0);
         medium_wait(&fs, "/Usbfoo/x", &env, START_MEDIUM_WAIT_MS, &w);
