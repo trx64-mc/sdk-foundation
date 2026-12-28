@@ -1,6 +1,6 @@
 // The view of a running core's web page (T377). It names no core and keeps nothing it treats as true: every tab, row, value, dialog and the place of the cursor is the state the core's UI service
 // publishes from the core's description (coreapp/src/uiapp.cc), and every click is an intent of the board's own menu. So board and page always show the same (T360 D13).
-import { net, on, useHere, call, get, requestAccess, probe, starting, openWs } from './client.js'
+import { net, on, useHere, call, get, requestAccess, probe, starting, expectChange, openWs } from './client.js'
 
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -30,8 +30,8 @@ async function fixed(title, place) {                                 // Reset, R
   if (!await openArea(place)) return
   const row = () => (net.snap?.items || []).find(i => i.kind === 'fixed' && i.title === title)
   if (!await until(row)) return toast('The board does not offer this now.')
-  if (/host/i.test(title) || /restart/i.test(title)) leaving = title
-  if (!await send({ do: 'activate', item: row().id })) leaving = false
+  if (/host/i.test(title) || /restart/i.test(title)) { leaving = title; expectChange() }
+  if (!await send({ do: 'activate', item: row().id }) && net.conn === 'online') leaving = false       // no answer because the board has gone already is no refusal
 }
 
 // ---- one row of a list ---------------------------------------------------------------------------------------------------------------------
@@ -63,8 +63,8 @@ function groups(items) {                                             // a headin
 // ---- the screens ---------------------------------------------------------------------------------------------------------------------------
 const actions = s => (s.actions || []).map((a, i) => btn('fixed', esc(a.title), a.title + '\n' + a.place, i ? '' : 'primary')).join('')
 function facts(s) {
-  const t = s.topbar || {}, r = (l, v) => v ? `<div class="row"><span>${l}</span><span>${esc(v)}</span></div>` : ''
-  return `<aside class="expanded after"><section class="facts"><div class="label">Machine</div>${r('Core', name())}${r('Version', net.hello?.version)}${r('State', t.state)}${r('Media', t.media)}${r('Network', t.net)}</section>${(t.chips || []).length ? `<section><div class="tools">${t.chips.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div></section>` : ''}</aside>`
+  const t = s.topbar || {}, chips = (t.chips || []).filter(c => ![t.core, t.media, t.net].includes(c)), r = (l, v) => v ? `<div class="row"><span>${l}</span><span>${esc(v)}</span></div>` : ''
+  return `<aside class="expanded after"><section class="facts"><div class="label">Machine</div>${r('Core', name())}${r('Version', net.hello?.version)}${r('State', t.state)}${r('Media', t.media)}${r('Network', t.net)}</section>${chips.length ? `<section><div class="tools">${chips.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div></section>` : ''}</aside>`
 }
 function screen(s) {
   if (s.screen === 'closed') return `<section class="panel"><h2>${esc(name())} runs.</h2><p>The menu on the board is closed. A tab opens it there and here; the machine waits while it is open.</p><p>${btn('menu', 'Open the menu', '', 'primary')}</p></section>`
@@ -73,7 +73,7 @@ function screen(s) {
   const tabs = (s.tabs || []).length > 1 ? `<div class="systabs">${s.tabs.map(t => btn('place', esc(t.title), s.screen.split('/')[0] + '/' + t.id, t.active ? 'active' : '')).join('')}</div>` : ''
   const back = s.items && !(s.tabs || []).some(t => t.active) ? btn('back', '← Back', '', 'plain') : ''                    // a page a row opened (a drive's, an application's): no tab of the strip is lit
   const m = s.medium ? `<section class="panel"><div class="label path">${esc(s.medium.name)}</div><div class="ovlist">${[['Size', s.medium.size], ['Contents', s.medium.contents], ['Access', s.medium.access]].filter(x => x[1]).map(x => `<div class="row"><span>${x[0]}</span><span>${esc(x[1])}</span></div>`).join('')}</div></section>` : ''
-  const body = file ? `<section class="panel"><div class="label path">${esc(s.path || '/')}</div>${s.path && s.path !== '/' && !list.some(i => i.title === '..') ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : list.length ? groups(list) : s.sheet || s.modal ? '' : '<section class="panel"><p>Nothing to show on this tab. The board shows it as a picture.</p></section>'
+  const body = file ? `<section class="panel"><div class="label path">${esc(s.path || '/')}</div>${s.path && s.path !== '/' && !list.some(i => i.title === '..') ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : list.length ? groups(list) : s.sheet || s.modal || s.dialog ? '' : '<section class="panel"><p>Nothing to show on this tab. The board shows it as a picture.</p></section>'
   const main = `${tabs}${back}<div class="stack">${body}</div>${s.more ? '<p class="meta">This tab has more rows than fit here. The board shows them all.</p>' : ''}${s.hint ? `<p class="meta">${esc(s.hint)}</p>` : ''}${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}" role="status">${esc(s.status.text)}</p>` : ''}`
   const home = s.screen === (s.areas || [])[0]?.id + '/' + ((s.tabs || [])[0]?.id || '')
   return home ? `<div class="layout"><div>${main}</div>${facts(s)}</div>` : main
@@ -104,7 +104,7 @@ function over(s) {
     const d = s.appdlg, B = [[1, 'OK', 'ret'], [2, 'Yes', 'y'], [4, 'No', 'n'], [8, 'All', 'a'], [16, 'Cancel', 'esc']]
     return { id: 'app' + d.kind + d.title, typed: d.input, h: `<h2>${esc(d.title)}</h2>${d.text ? `<p>${esc(d.text)}</p>` : ''}${d.input !== undefined ? `<p class="ok">${esc(d.input)}</p>` : ''}${list(d.rows.map(r => `<div class="row ovr ${r.selected ? 'selected' : ''}"><span class="nm">${esc(r.text)}</span><span class="ov-v">${esc(r.value || '')}</span></div>`).join(''))}${foot(...d.rows.length ? [btn('key', '▲', 'up', 'start'), btn('key', '▼', 'down', 'start')] : [], ...d.kind === 'buttons' ? B.filter(b => d.buttons & b[0]).map(b => btn('key', b[1], b[2], 'start')) : [btn('key', 'OK', 'ret', 'primary'), btn('key', 'Cancel', 'esc', 'start')])}` }
   }
-  if (s.items?.some(i => i.kind === 'pick')) return { id: 'pick', h: `<h2>${esc(s.title)}</h2>${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}">${esc(s.status.text)}</p>` : ''}${list(s.items.map(row).join(''))}${s.rows.total > s.items.length ? foot(btn('key', '▲', 'pgup', 'start'), `<span class="meta">${s.rows.first + 1}-${s.rows.first + s.items.length} of ${s.rows.total}</span>`, btn('key', '▼', 'pgdn', 'start')) : ''}${foot(cancel)}` }
+  if (s.items?.some(i => i.kind === 'pick')) return { id: 'pick', h: `<h2>${esc(s.title)}</h2>${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}">${esc(s.status.text)}</p>` : ''}${list(s.items.map(i => row(s.items.length > 1 && s.items.every(x => x.sub === i.sub) ? { ...i, sub: '' } : i)).join(''))}${s.rows.total > s.items.length ? foot(btn('key', '▲', 'pgup', 'start'), `<span class="meta">${s.rows.first + 1}-${s.rows.first + s.items.length} of ${s.rows.total}</span>`, btn('key', '▼', 'pgdn', 'start')) : ''}${foot(cancel)}` }
   const m = s.modal
   if (!m) return null
   if (m.kind === 'viewer') return { id: 'viewer', h: `<h2>${esc(m.path)}</h2><pre class="view">${esc((m.lines || []).join('\n'))}</pre><p class="meta">${esc(m.status)}</p>${foot(btn('key', '▲', 'pgup', 'start'), btn('key', '▼', 'pgdn', 'start'), btn('back', 'Close', '', 'primary'))}` }
@@ -157,7 +157,7 @@ async function act(a, n) {
     case 'step': return rowKey(x, y)
     case 'key': return key(n)
     case 'back': return send({ do: 'back' })
-    case 'answer': if (y === 'no') leaving = false; return send({ do: 'answer', q: x, choice: y })
+    case 'answer': if (y === 'no') leaving = false; else if (leaving) expectChange(); return send({ do: 'answer', q: x, choice: y })
     case 'cancel': return send({ do: 'cancel', job: n })
     case 'submit': { const f = $('#bdtext'); clearTimeout(textT); return f ? send({ do: 'text', value: f.value, submit: true }) : key('ret') }
     case 'found': { const f = net.snap?.find?.rows.findIndex(r => r.focused); for (let i = f; i !== +n && i >= 0; i += +n > i ? 1 : -1) if (!await key(+n > i ? 'down' : 'up')) return; return key('ret') }

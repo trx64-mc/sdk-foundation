@@ -5330,6 +5330,15 @@ bool MenuCtl::select_index(int i)
     if (i < 0 || i >= n || (entry_ && !pick_)) {
         return false;
     }
+    if (pick_) {                                                     // T377: a picker has its own cursor, and move() is the list's under it
+        if (i != selected()) {
+            if (entry_) {
+                return false;
+            }
+            pick_sel_ = i;
+        }
+        return true;
+    }
     int guard = n + 2;
     while (selected() != i && guard-- > 0) {
         int was = selected();

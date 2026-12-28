@@ -701,8 +701,8 @@ public:
         char scr[80];
         snprintf(scr, sizeof(scr), "%s/%s", m->tree().a[m->area()].key, m->tab_id());
         w.ks("screen", scr);
-        if (!m->layout_param("title", tmp, sizeof(tmp))) {
-            snprintf(tmp, sizeof(tmp), "%s", m->tab_name());
+        if (m->picking() || !m->layout_param("title", tmp, sizeof(tmp))) {
+            snprintf(tmp, sizeof(tmp), "%s", m->picking() ? m->title() : m->tab_name());      // T377: a picker's own title (its folder), as the screen shows it
         }
         w.ks("title", tmp);
         if (m->layout_param("crumb", tmp, sizeof(tmp))) {
@@ -865,7 +865,9 @@ public:
                 if (r.primary[0]) w.ks("primary", r.primary);
                 if (r.badge[0]) w.ks("badge", r.badge);
                 if (r.marked) w.kb("marked", true);
-                if (r.more) w.kb("more", true);
+                const MediaSlot *ms = m->mount_slot() >= 0 ? &g_ctx->desc->media[m->mount_slot()] : 0;       // T377: a drive waits for its file: RETURN mounts, it opens no sheet
+                const bool waits = ms && ((ms->mount && !strcmp(ms->mount, r.primary)) || (ms->replace && !strcmp(ms->replace, r.primary)));
+                if (r.more && !waits) w.kb("more", true);
                 w.kb("enabled", true);
             } else if (c == C_PICK) {
                 char left[120], right[60], sub[120];
