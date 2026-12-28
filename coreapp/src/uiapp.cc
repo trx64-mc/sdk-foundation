@@ -24,6 +24,8 @@ namespace {
 
 #define SNAP_BUF 12000
 #define FOCUS_WINDOW 24
+#define SNAP_TAIL 2000              // what stands behind the rows of a snapshot at most: the medium, a prompt, the footer, the lines, the question, four jobs
+#define SNAP_ROW 170                // a row without its choices, as a rule
 
 CoreCtx *g_ctx;
 UiAppEnv g_env;
@@ -613,6 +615,13 @@ const char *tone_name(int t)
     return t >= 0 && t < 5 ? n[t] : "";
 }
 
+int choices_len(const Setting &s)
+{
+    int n = 80;
+    for (int v = 0; v < s.nvalues; v++) n += (int)strlen(s.values[v]) + 4;
+    return n;
+}
+
 class CoreDomain : public UicDomain {
 public:
     const char *app() override { return "core"; }
@@ -787,6 +796,7 @@ public:
         focus[0] = 0;
         char (*seen)[UIC_ID_MAX + 1] = g_seen;
         int nseen = 0;
+        bool more = false;
         w.kopen("items", '[');
         for (int i = (c == C_ITEMS || c == C_SHEET) ? 0 : first; i < last; i++) {
             char ident[160], rid[UIC_ID_MAX + 1];
@@ -803,8 +813,8 @@ public:
             }
             if (hid) continue;
             if (i == sel) snprintf(focus, sizeof(focus), "%s", rid);
-            if (w.cap - w.p < 700) {
-                w.kb("more", true);
+            if (w.cap - w.p < SNAP_TAIL + 700) {
+                more = true;                                 // said behind the rows: the state stays whole
                 break;
             }
             w.sep();
@@ -834,7 +844,7 @@ public:
                         w.kb("live", s.when == WHEN_LIVE);
                         if (s.kind) {
                             w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
-                        } else if (s.nvalues > 1 && s.nvalues <= 24 && w.cap - w.p > 4000) {      // the page offers them at once; without them it steps, as the board does
+                        } else if (s.nvalues > 1 && s.nvalues <= 24 && choices_len(s) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW) {      // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
                             w.kopen("choices", '[');
                             for (int v = 0; v < s.nvalues; v++) {
                                 w.sep();
@@ -877,6 +887,7 @@ public:
             w.close('}');
         }
         w.close(']');
+        if (more) w.kb("more", true);
         w.ks("focus", focus);
         w.ks("focus_id", focus);                            // T192.3 S8: the id is the memory of the position; the row index is for drawing
         w.kopen("rows", '{');

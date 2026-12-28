@@ -46,7 +46,7 @@ function value(i) {
   }
   if (i.kind === 'dir') return btn('go', 'Open', i.id, 'start')
   if (i.kind === 'file') return `<span class="tools">${i.badge ? `<span class="tag">${esc(i.badge)}</span>` : ''}${i.primary ? btn('step', esc(i.primary), i.id + '\nright', 'start') : ''}${i.more || !i.primary ? btn('go', 'Actions', i.id, 'start') : ''}</span>`
-  if (i.kind === 'media') return `<span class="tools">${v}${btn('go', i.value && !/^(empty|none|-|—)$/i.test(i.value) ? 'Change or eject' : 'Insert', i.id, 'start', off)}</span>`
+  if (i.kind === 'media') return `<span class="tools">${v}${btn('go', i.chip === 'empty' ? 'Insert' : 'Change or eject', i.id, 'start', off)}</span>`
   if (i.kind === 'info' || i.kind === 'value') return v
   return `<span class="tools">${v}${btn('go', i.kind === 'pick' ? 'Choose' : i.kind === 'action' ? 'Run' : 'Go', i.id, i.primary === true ? 'primary' : 'start', off)}</span>`
 }
@@ -71,9 +71,10 @@ function screen(s) {
   const list = s.items || [], file = list.some(i => i.kind === 'dir' || i.kind === 'file') || s.path !== undefined
   const more = s.rows && s.rows.total > list.length && file ? `<div class="tools pager">${btn('key', '▲', 'pgup', 'start')}<span class="meta">${s.rows.first + 1}-${s.rows.first + list.length} of ${s.rows.total}</span>${btn('key', '▼', 'pgdn', 'start')}</div>` : ''
   const tabs = (s.tabs || []).length > 1 ? `<div class="systabs">${s.tabs.map(t => btn('place', esc(t.title), s.screen.split('/')[0] + '/' + t.id, t.active ? 'active' : '')).join('')}</div>` : ''
+  const back = s.items && !(s.tabs || []).some(t => t.active) ? btn('back', '← Back', '', 'plain') : ''                    // a page a row opened (a drive's, an application's): no tab of the strip is lit
   const m = s.medium ? `<section class="panel"><div class="label">${esc(s.medium.name)}</div><div class="ovlist">${[['Size', s.medium.size], ['Contents', s.medium.contents], ['Access', s.medium.access]].filter(x => x[1]).map(x => `<div class="row"><span>${x[0]}</span><span>${esc(x[1])}</span></div>`).join('')}</div></section>` : ''
   const body = file ? `<section class="panel"><div class="label">${esc(s.path || '/')}</div>${s.path && s.path !== '/' ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : list.length ? groups(list) : s.sheet || s.modal ? '' : '<section class="panel"><p>Nothing to show on this tab. The board shows it as a picture.</p></section>'
-  const main = `${tabs}<div class="stack">${body}</div>${s.hint ? `<p class="meta">${esc(s.hint)}</p>` : ''}${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}" role="status">${esc(s.status.text)}</p>` : ''}`
+  const main = `${tabs}${back}<div class="stack">${body}</div>${s.more ? '<p class="meta">This tab has more rows than fit here. The board shows them all.</p>' : ''}${s.hint ? `<p class="meta">${esc(s.hint)}</p>` : ''}${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}" role="status">${esc(s.status.text)}</p>` : ''}`
   const home = s.screen === (s.areas || [])[0]?.id + '/' + ((s.tabs || [])[0]?.id || '')
   return home ? `<div class="layout"><div>${main}</div>${facts(s)}</div>` : main
 }
@@ -117,12 +118,13 @@ function drawOver() {
   const k = o.id + o.h
   if (k === overKey) return
   const f = dialog.querySelector('input'), same = dialog.open && f && overKey.startsWith(o.id), mine = same && Date.now() - typedAt < 1500 ? f.value : undefined       // what the person types is newer than the board's echo of it
+  const caret = mine !== undefined && [f.selectionStart, f.selectionEnd]
   overKey = k
   dialog.className = 'manager'
   dialog.innerHTML = o.h
   if (!dialog.open) dialog.showModal()
   const n = dialog.querySelector('input')
-  if (n) { if (mine !== undefined) n.value = mine; n.focus(); n.setSelectionRange(n.value.length, n.value.length) }
+  if (n) { if (mine !== undefined) n.value = mine; n.focus(); n.setSelectionRange(...caret || [n.value.length, n.value.length]) }
   dialog.querySelector('.selected')?.scrollIntoView({ block: 'nearest' })
 }
 
@@ -155,7 +157,7 @@ async function act(a, n) {
     case 'step': return rowKey(x, y)
     case 'key': return key(n)
     case 'back': return send({ do: 'back' })
-    case 'answer': return send({ do: 'answer', q: x, choice: y })
+    case 'answer': if (y === 'no') leaving = false; return send({ do: 'answer', q: x, choice: y })
     case 'cancel': return send({ do: 'cancel', job: n })
     case 'submit': { const f = $('#bdtext'); clearTimeout(textT); return f ? send({ do: 'text', value: f.value, submit: true }) : key('ret') }
     case 'found': { const f = net.snap?.find?.rows.findIndex(r => r.focused); for (let i = f; i !== +n && i >= 0; i += +n > i ? 1 : -1) if (!await key(+n > i ? 'down' : 'up')) return; return key('ret') }
@@ -174,7 +176,7 @@ document.onchange = async e => {
   if (!k) return
   const v = e.target.value
   e.target.blur()
-  if (!await send({ do: 'set', item: k, value: v })) draw(true)
+  if (!await send({ do: 'set', key: k, value: v })) draw(true)
 }
 document.oninput = e => {
   if (e.target.id !== 'bdtext') return
