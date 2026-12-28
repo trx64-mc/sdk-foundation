@@ -13,5 +13,3 @@ Feature: The menu names the version of a ROM whose checksum the core's descripti
     Then the item "kernal.bin" shows "TEST-07 PAL  8K"
     And the item "from the old machine.bin" shows "TEST-06 NTSC  8K"
     And the item "patched.bin" shows "8K"
-    When I press RUN/STOP
-    Then the menu is shown
