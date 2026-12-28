@@ -331,3 +331,9 @@ and the part concerned is removed (section 2).
 - ROMs of Commodore, Amiga, Amstrad and Sinclair machines: not in a bitstream (section 10).
 
 `designs/ddr2_test` and `designs/hdmi_test` (bring-up designs) contain only our own code and AMD/Xilinx IP.
+
+## The web page of a core
+
+| Part | Files | Origin | Licence |
+|---|---|---|---|
+| Web page font (T360, T377) | `uicore/web/brand.ttf` (a subset of Sixtyfour, packed into the host application and the core applications by `uicore/web/build.py`) + `uicore/web/Sixtyfour-OFL.txt` | Sixtyfour, Copyright 2021 The Sixtyfour Project Authors (https://github.com/jenskutilek/homecomputer-fonts) | SIL Open Font License 1.1 (`uicore/web/Sixtyfour-OFL.txt`; the page names the font and the licence in its footer) |
