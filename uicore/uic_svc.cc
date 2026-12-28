@@ -675,7 +675,7 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
         if (s->q_open) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "a question is open: answer it first");
-        } else if (!menu_owner) {
+        } else if (!menu_owner && (in.kind == UD_SET || !s->dom->takes_rows())) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "the keys belong to %s now", owner);
         } else {

@@ -1,4 +1,7 @@
+// T377: the block `web`: the server with the core's web page. A core whose record has `no_network` is built without the block and opens no port.
 #include "restsrv.h"
+#include "webapi.h"
+#include "webpage.h"
 #include "nettransport.h"
 #include "rest.h"
 #include "corereport.h"
@@ -39,11 +42,31 @@ public:
 // The UI contract's socket (T192.1 D-H): hello, snapshot, events, intents over the service's client session; closes after `resync` (S11).
 class UiWs : public AppWs {
 public:
-    UiWs() : AppWs(true) { }
+    UiWs() : AppWs(true)
+    {
+        portENTER_CRITICAL();
+        webpage_claim(&page);
+        portEXIT_CRITICAL();
+    }
     UicClient c;
-    int handle(const char *msg, int n, char *out, int cap) { return uic_client_in(rest_uic, &c, msg, n, out, cap); }
-    int next(char *out, int cap) { return uic_client_next(rest_uic, &c, out, cap); }
-    bool done() { return c.closing; }
+    WebPageClaim page;                       // one page at a time (T360 D14): the newest session has it, the one before is told and closed
+    int handle(const char *msg, int n, char *out, int cap) { return page.told ? 0 : uic_client_in(rest_uic, &c, msg, n, out, cap); }
+    int next(char *out, int cap)
+    {
+        const int n = webpage_next(&page, out, cap);
+        return n || page.told ? n : uic_client_next(rest_uic, &c, out, cap);
+    }
+    bool done() { return c.closing || page.told; }
+};
+
+// The page as it goes out: from the image, in blocks, so no buffer holds it.
+class PageStream : public NetStream {
+public:
+    PageStream() : at(0) { }
+    int at;
+    int head(char *out, int cap) { return webpage_head(out, cap); }
+    int read(char *out, int cap) { return webpage_read(&at, out, cap); }
+    void free_self() { net_delete(this); }
 };
 
 // The core application's side of the shared transport: REST and WS JSON-RPC over its registry and executor.
@@ -52,6 +75,14 @@ public:
     int serve(const HttpReq &q, char *out, int cap, bool *ws) { return rest_serve(g_ctx, q, out, cap, ws); }
     int serve_bad(const HttpReq &q, char *out, int cap) { return rest_serve_bad(q, out, cap); }
     bool starting() { return rest_start_gate(); }
+    NetStream *open_stream(const HttpReq &q)
+    {
+        if (strcmp(q.path, "/") || strcmp(q.method, "GET") || !rest_uic || !rest_open(q)) {
+            return 0;                        // while the core starts, or with its services switched off, the base answers as before
+        }
+        PageStream *s = net_new<PageStream>();
+        return s;
+    }
     int body_plan(HttpReq *q) { return rest_body_plan(g_ctx, q); }
     NetWs *ws_open_path(const char *path)
     {
@@ -155,4 +186,11 @@ void restsrv_start(CoreCtx *c, bool (*net_up)(char *, int))
     cfg.ws_msg_max = 12288;                  // an answer of the contract's read_memory is base64 of up to 6 KB
     cfg.name = "rest";
     nettransport_start(&g_net, cfg, net_up);
+}
+
+// The block's table (webapi.h).
+const void *web_table(void)
+{
+    static const WebApi t = { sizeof(WebApi), restsrv_start };
+    return &t;
 }

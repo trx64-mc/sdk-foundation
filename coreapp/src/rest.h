@@ -93,4 +93,7 @@ struct RestTemp {
 };
 void rest_set_temp(const RestTemp &t);
 
+// True when a request passes the gates that stand before the token: the start is over, the services are on, the password is right (T377: the page at "/").
+bool rest_open(const HttpReq &q);
+
 #endif

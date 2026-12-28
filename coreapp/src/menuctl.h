@@ -228,6 +228,7 @@ public:
     const FindState &find_state() const { return find_; }
     uint32_t find_rev() const { return find_rev_; }
     bool find_can_open() const;
+    void find_text(const char *q) { if (find_.open) { find_set(&find_, q); find_rev_++; } }      // T377: the page's search field
     void find_open_now();
     void find_close();
     Result find_activate();

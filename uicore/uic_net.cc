@@ -201,6 +201,8 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         w.ki("ui_min", UIC_CONTRACT_MIN);
         w.ks("app", s->dom->app());
         if (s->dom->version()[0]) w.ks("version", s->dom->version());
+        if (s->dom->name()[0]) w.ks("name", s->dom->name());
+        if (s->dom->page()) w.kb("page", true);
         uic_lock(s);
         bool have = s->tok_have;
         uic_unlock(s);

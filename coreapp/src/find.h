@@ -225,6 +225,19 @@ static inline void find_run(FindState *s)
     s->first = 0;
 }
 
+// The whole query at once (T377: the web page's search field), as if its letters had been typed.
+static inline void find_set(FindState *s, const char *q)
+{
+    s->qn = 0;
+    for (; *q && s->qn < FIND_QMAX; q++) {
+        if (*q >= 0x20 && *q < 0x7F) {
+            s->q[s->qn++] = *q;
+        }
+    }
+    s->q[s->qn] = 0;
+    find_run(s);
+}
+
 static inline const FindEntry *find_selected(const FindState *s)
 {
     return s->sel >= 0 && s->sel < s->nhit ? &s->e[s->hit[s->sel]] : 0;

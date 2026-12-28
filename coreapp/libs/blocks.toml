@@ -39,10 +39,20 @@ take = { kinds = ["core"], always = true, start = ["sdk"] }
 
 [[block]]
 name = "coreloop"
-sources = ["run.cc", "uiapp.cc", "uiapp_board.cc", "ui.cc", "restsrv.cc"]
-headers = ["run.h", "uiapp.h", "ui.h", "restsrv.h"]
+sources = ["run.cc", "uiapp.cc", "uiapp_board.cc", "ui.cc"]
+headers = ["run.h", "uiapp.h", "ui.h"]
 needs = ["saves"]
 take = { kinds = ["core"], always = true }
+
+# The network side of a core (T377, issue #515): the server on port 80 (restsrv.cc: REST, the WebSockets) and the web page of the running core (webpage.cc, webpage_pkg.inc: one packed document, made by
+# uicore/web/build.py). The page holds no name of a core: it draws the state of the UI service (uiapp.cc). The block exports ONE table, "web" (webapi.h WebApi): run.cc starts the server by it, and `hello` says "page":true
+# when it is there. Taken by every core but one whose record's [core] has `no_network` (take.unless_flags): that core opens no port and has not one byte of the server or the page in its image.
+[[block]]
+name = "web"
+sources = ["restsrv.cc", "webpage.cc"]
+headers = ["restsrv.h", "webpage.h"]
+exports = [{ name = "web", major = 1, table = "web_table" }]
+take = { kinds = ["core"], always = true, unless_flags = ["no_network"] }
 
 # The Ultimate's REST routes (T268; T354 D16, issue #505): the alias table (machine:, runners:, drives/, streams/, configs/), GET /v1/version, GET and POST /v1/machine:input, GET /v1/drives and PUT /v1/apps:run_file and
 # /v1/apps/<name>:run, with the HTTP side of machine:input (restinput_http.cc). The block exports ONE table, "restx" (restxapi.h RestxApi), which rest.cc asks for every request that none of its own routes took (/v1/ui, ops, state,

@@ -1,4 +1,5 @@
 #include "uiapp.h"
+#include "webapi.h"
 #include "ops_glue.h"
 #include "rest.h"
 #include "settings.h"
@@ -23,6 +24,8 @@ namespace {
 
 #define SNAP_BUF 12000
 #define FOCUS_WINDOW 24
+#define SNAP_TAIL 2000              // what stands behind the rows of a snapshot at most: the medium, a prompt, the footer, the lines, the question, four jobs
+#define SNAP_ROW 170                // a row without its choices, as a rule
 
 CoreCtx *g_ctx;
 UiAppEnv g_env;
@@ -170,7 +173,7 @@ int key_code(const char *name)
 {
     static const struct { const char *n; int k; } K[] = {
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
-        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE },
+        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE }, { "find", KEY_CBM_SPACE },
         { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
@@ -612,10 +615,21 @@ const char *tone_name(int t)
     return t >= 0 && t < 5 ? n[t] : "";
 }
 
+int choices_len(const Setting &s)
+{
+    int n = 80;
+    for (int v = 0; v < s.nvalues; v++) n += (int)strlen(s.values[v]) + 4;
+    return n;
+}
+
 class CoreDomain : public UicDomain {
 public:
     const char *app() override { return "core"; }
     const char *keys_owner() override { return owner_of(act()); }
+    bool page() override { return web_api() != 0; }
+    const char *name() override { return g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : ""; }
+    const char *version() override { return g_ctx->core_version; }
+    bool takes_rows() override { return is_open() && !g_grant.open && !picture_up() && !dialog_up() && !act()->mapping() && !act()->find_open() && ctx_of(act()) == C_PICK; }
 
     bool grant_asks() override { return true; }
     bool grant_begin(const char *code, const char *from) override
@@ -677,6 +691,7 @@ public:
         if (!open) {
             w.ks("screen", "closed");
             w.ks("title", g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : "");
+            shape(w, act());
             return;
         }
         MenuCtl *m = act();
@@ -686,8 +701,8 @@ public:
         char scr[80];
         snprintf(scr, sizeof(scr), "%s/%s", m->tree().a[m->area()].key, m->tab_id());
         w.ks("screen", scr);
-        if (!m->layout_param("title", tmp, sizeof(tmp))) {
-            snprintf(tmp, sizeof(tmp), "%s", m->tab_name());
+        if (m->picking() || !m->layout_param("title", tmp, sizeof(tmp))) {
+            snprintf(tmp, sizeof(tmp), "%s", m->picking() ? m->title() : m->tab_name());      // T377: a picker's own title (its folder), as the screen shows it
         }
         w.ks("title", tmp);
         if (m->layout_param("crumb", tmp, sizeof(tmp))) {
@@ -730,16 +745,28 @@ public:
             ui_name(lay, ln, sizeof(ln));
             w.ks("layout", lay ? ln : "list");
         }
-        w.kopen("areas", '[');
-        for (int a = 0; a < m->tree().nareas; a++) {
-            w.sep();
-            w.open('{');
-            w.ks("id", m->tree().a[a].key);
-            w.ks("title", m->tree().a[a].name);
-            w.kb("active", a == m->area());
+        shape(w, m);
+        if (m->find_open()) {                                // the search overlay: its text, the window of its results, why a row cannot be used now
+            const FindState &f = m->find_state();
+            w.kopen("find", '{');
+            w.ks("text", f.q);
+            w.ki("first", f.first);
+            w.ki("total", f.nhit);
+            w.kopen("rows", '[');
+            for (int i = f.first; i < f.nhit && i < f.first + FIND_ROWS; i++) {
+                const FindEntry &e = f.e[f.hit[i]];
+                w.sep();
+                w.open('{');
+                w.ks("title", e.label);
+                w.ks("sub", e.path);
+                if (e.value && e.value[0]) w.ks("value", e.value);
+                if (e.why) w.ks("why", e.why);
+                if (i == f.sel) w.kb("focused", true);
+                w.close('}');
+            }
+            w.close(']');
             w.close('}');
         }
-        w.close(']');
         w.kopen("tabs", '[');
         for (int t = 0; t < m->tree().a[m->area()].ntabs; t++) {
             if (m->tab_is_hidden(m->area(), t)) continue;
@@ -769,6 +796,7 @@ public:
         focus[0] = 0;
         char (*seen)[UIC_ID_MAX + 1] = g_seen;
         int nseen = 0;
+        bool more = false;
         w.kopen("items", '[');
         for (int i = (c == C_ITEMS || c == C_SHEET) ? 0 : first; i < last; i++) {
             char ident[160], rid[UIC_ID_MAX + 1];
@@ -785,8 +813,8 @@ public:
             }
             if (hid) continue;
             if (i == sel) snprintf(focus, sizeof(focus), "%s", rid);
-            if (w.cap - w.p < 700) {
-                w.kb("more", true);
+            if (w.cap - w.p < SNAP_TAIL + 700) {
+                more = true;                                 // said behind the rows: the state stays whole
                 break;
             }
             w.sep();
@@ -811,7 +839,21 @@ public:
                 if (it->toggle) { w.kb("toggle", true); w.kb("on", it->on); }
                 if (!strncmp(ident, "set:", 4)) {
                     int si = g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
-                    if (si >= 0) w.kb("live", g_ctx->desc->settings[si].when == WHEN_LIVE);
+                    if (si >= 0) {
+                        const Setting &s = g_ctx->desc->settings[si];
+                        w.kb("live", s.when == WHEN_LIVE);
+                        if (s.kind) {
+                            w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
+                        } else if (s.nvalues > 1 && s.nvalues <= 24 && choices_len(s) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW) {      // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
+                            w.kopen("choices", '[');
+                            for (int v = 0; v < s.nvalues; v++) {
+                                w.sep();
+                                w.str(s.values[v]);
+                            }
+                            w.close(']');
+                            w.ks("key", s.key);
+                        }
+                    }
                 }
             } else if (c == C_LIBRARY) {
                 MenuCtl::BrowseRow r;
@@ -823,7 +865,9 @@ public:
                 if (r.primary[0]) w.ks("primary", r.primary);
                 if (r.badge[0]) w.ks("badge", r.badge);
                 if (r.marked) w.kb("marked", true);
-                if (r.more) w.kb("more", true);
+                const MediaSlot *ms = m->mount_slot() >= 0 ? &g_ctx->desc->media[m->mount_slot()] : 0;       // T377: a drive waits for its file: RETURN mounts, it opens no sheet
+                const bool waits = ms && ((ms->mount && !strcmp(ms->mount, r.primary)) || (ms->replace && !strcmp(ms->replace, r.primary)));
+                if (r.more && !waits) w.kb("more", true);
                 w.kb("enabled", true);
             } else if (c == C_PICK) {
                 char left[120], right[60], sub[120];
@@ -845,6 +889,7 @@ public:
             w.close('}');
         }
         w.close(']');
+        if (more) w.kb("more", true);
         w.ks("focus", focus);
         w.ks("focus_id", focus);                            // T192.3 S8: the id is the memory of the position; the row index is for drawing
         w.kopen("rows", '{');
@@ -918,6 +963,46 @@ public:
         const char *h = m->hint();
         if (h) w.ks("hint", h);
         if (m->toast_text()[0]) w.ks("toast", m->toast_text());
+    }
+
+    // What the page draws around every screen, also while the menu is closed (T377): the areas of the strip, and where the rows of the base's own three actions stand. The page opens the
+    // place and chooses the row there, as a person at the board does.
+    void shape(UicW &w, MenuCtl *m)
+    {
+        const MenuTree &t = m->tree();
+        w.kopen("areas", '[');
+        for (int a = 0; a < t.nareas; a++) {
+            w.sep();
+            w.open('{');
+            w.ks("id", t.a[a].key);
+            w.ks("title", t.a[a].name);
+            w.kb("active", is_open() && a == m->area());
+            w.close('}');
+        }
+        w.close(']');
+        static const EntryKind kinds[] = { EK_RESET, EK_RESTART_CORE, EK_RETURN_HOST };
+        w.kopen("actions", '[');
+        for (int k = 0; k < 3; k++) {
+            bool done = false;
+            for (int a = 0; a < t.nareas && !done; a++) {
+                for (int b = 0; b < t.a[a].ntabs && !done; b++) {
+                    const MenuTab &tab = t.a[a].tabs[b];
+                    for (int i = tab.first; i < tab.first + tab.count && !done; i++) {
+                        if (t.e[i].kind == kinds[k]) {
+                            char place[80];
+                            snprintf(place, sizeof(place), "%s/%s", t.a[a].key, tab.id ? tab.id : "");
+                            w.sep();
+                            w.open('{');
+                            w.ks("title", t.e[i].label);
+                            w.ks("place", place);
+                            w.close('}');
+                            done = true;
+                        }
+                    }
+                }
+            }
+        }
+        w.close(']');
     }
 
     void intent(const UicIntent &in, UicReply *r) override
@@ -1125,6 +1210,14 @@ public:
             return;
         }
         case UD_TEXT: {
+            if (is_open() && m->find_open()) {
+                m->find_text(in.value);
+                if (in.submit) {
+                    press_named("return");
+                }
+                r->r = UR_TAKEN;
+                return;
+            }
             if (!is_open() || !m->entering() || !m->replace_text(in.value)) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
