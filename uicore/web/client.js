@@ -25,7 +25,7 @@ function setConn(c) {
 // refuses (its slots are taken for a moment: an empty 503, sent before the request is looked at) is tried again once after a short wait. A request that got no answer at all is repeated only
 // when doing it twice is the same as doing it once: a read, or an intent of ONCE_MORE; a key, a step or a toggle may have been done, so it is not sent again.
 const ONCE_MORE = ['select', 'open', 'set', 'text', 'answer']
-// A request the board took and never answered (it changed its program in the middle) would hold the queue for minutes: hello does not wait behind one older than 8 s, and what still waits is given up with the board.
+// A request the board took and never answered (it changed its program in the middle) would hold the queue for minutes: hello does not wait behind one older than 3 s, and what still waits is given up with the board.
 let running = 0, since = 0
 const inflight = new Set()
 const waiting = []
@@ -125,8 +125,9 @@ export function revoke() { forget() }
 
 // ---- hello and the grant ----------------------------------------------------------------------------------------
 async function hello() {
-  const ask = async () => { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { const r = await fetch('/v1/ui/hello', { cache: 'no-store', signal: c.signal }); return r.ok ? await r.json() : null } finally { clearTimeout(t) } }
-  return running && Date.now() - since > 8000 ? ask() : queued(ask)        // a core that still starts refuses: as good as no answer
+  const ask = async () => { const c = new AbortController(), t = setTimeout(() => c.abort(), Date.now() < changing ? 2500 : 6000); try { const r = await fetch('/v1/ui/hello', { cache: 'no-store', signal: c.signal }); return r.ok ? await r.json() : null } finally { clearTimeout(t) } }
+  while (running && Date.now() - since < 3000) await sleep(100)
+  return ask()        // a core that still starts refuses: as good as no answer
 }
 let probeTimer, misses = 0
 export function probeSoon(ms = 1500) {
@@ -150,7 +151,7 @@ export async function probe() {
     else { net.starting = ''; setConn('online'); if (was === 'away' || was === 'offline') reopen() }
     if (was !== net.conn || !net.token) emit('hello', h)
   }
-  if (net.conn !== 'online') probeSoon(2500)
+  if (net.conn !== 'online' || !h) probeSoon(h ? 2500 : 1500)       // one miss is asked again too: with the second the board counts as gone
   return net.conn
 }
 // The board has changed between the host and a core (T377): the page of the other one is at the same address, so this page loads itself again. A core built before it had a page says nothing of one
@@ -194,12 +195,14 @@ export async function requestAccess() {
 let ws, wsTimer, wsDelay = 1000, heard = 0
 // A board that is switched off says nothing: every 10 s without a word the page asks on the socket it has (no connection of its own), and a socket that stays silent is given up.
 setInterval(() => {
+  const held = running && !uploading.size ? Date.now() - since : 0
+  if (held > 10000 && Date.now() - looked > 5000) { looked = Date.now(); if (held > 60000) inflight.forEach(x => x.abort()); probe() }
   const quiet = Date.now() - heard, soon = Date.now() < changing
   if (!ws || ws.readyState !== 1 || quiet < (soon ? 2000 : 10000) || Date.now() - asked < (soon ? 1000 : 5000)) return
   if (quiet > (soon ? 6000 : 25000)) { closeWs(); probe().then(reopen) } else { asked = Date.now(); ws.send('{"t":"sub","push":"snap"}') }
 }, 1000)
 // The board is about to change its program (Return to host menu, Restart Core): for a while its silence is noticed after seconds.
-let changing = 0, asked = 0
+let changing = 0, asked = 0, looked = 0
 export const expectChange = () => { changing = Date.now() + 45000 }
 function closeWs() { clearTimeout(wsTimer); if (ws) { const w = ws; ws = null; w.onclose = null; w.close() } }
 // The socket again after a break. A read goes first: the board may have forgotten this browser meanwhile (web access removed), which a refused socket does not say and a refused read does (401).

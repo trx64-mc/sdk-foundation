@@ -17,6 +17,7 @@ PAGE = FILES[0][2]
 TOKEN = "mocktoken"
 lock = threading.RLock()
 SOCKS = []
+GONE = [0, 0]                                              # Return to host menu, answered yes: for 8 s nothing is answered, what came in that time never, then hello says "host" until the page has loaded again, as it must by itself
 AREAS = [("F1", "Home", [("home", "Home")]), ("F3", "Library", [("browse", "Browse"), ("search", "Search")]), ("F5", "Machine", [("machine", "Machine"), ("sound", "Sound")]),
          ("F7", "Tools", [("tools", "Tools")]), ("F8", "System", [("system", "System"), ("about", "About")])]
 VIEW = ["Row %02d of a made-up text file, long enough to reach the edge of a phone and go on behind it" % i for i in range(20)]
@@ -160,6 +161,8 @@ def intent(b):
     elif d == "back":
         back()
     elif d == "answer":
+        if b.get("choice") == "yes" and "host menu" in (S["q"] or ""):
+            GONE[:] = [time.time() + 0.3, time.time() + 8]
         S["q"] = None
     elif d == "text":
         if S["find"] is not None:
@@ -217,12 +220,22 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def gone(self):
+        if GONE[0] <= time.time() < GONE[1]:
+            time.sleep(300)
+            self.close_connection = True
+            return True
+        return False
+
     def do_GET(self):
         u = urlparse(self.path)
+        if self.gone():
+            return
         if u.path == "/":
+            GONE[:] = [0, 0]
             return self.send(200, PAGE, "text/html; charset=utf-8", {"Content-Security-Policy": CSP})
         if u.path == "/v1/ui/hello":
-            return self.send(200, {"ui": 2, "app": "core", "version": "0.0.1", "name": "Made-up Machine", "page": True, "asks": True})
+            return self.send(200, {"ui": 2, "app": "host" if GONE[1] and time.time() > GONE[1] else "core", "version": "0.0.1", "name": "Made-up Machine", "page": True, "asks": True})
         if u.path == "/v1/ui/ws":
             return self.ws() if parse_qs(u.query).get("t") == [TOKEN] else self.send(401, {})
         if self.headers.get("X-Trx-Token") != TOKEN:
@@ -242,12 +255,15 @@ class H(BaseHTTPRequestHandler):
         push()
         try:
             while self.connection.recv(4096):
-                pass
+                if time.time() < GONE[0] or not GONE[0]:
+                    push()
         except OSError:
             pass
         self.close_connection = True
 
     def do_POST(self):
+        if self.gone():
+            return
         b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         if self.path == "/v1/ui/grant":
             S["grants"] += 1
