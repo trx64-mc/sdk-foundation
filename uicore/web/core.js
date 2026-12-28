@@ -64,7 +64,7 @@ function groups(items) {                                             // a headin
 const actions = s => (s.actions || []).map((a, i) => btn('fixed', esc(a.title), a.title + '\n' + a.place, i ? '' : 'primary')).join('')
 function facts(s) {
   const t = s.topbar || {}, r = (l, v) => v ? `<div class="row"><span>${l}</span><span>${esc(v)}</span></div>` : ''
-  return `<aside class="expanded"><section class="facts"><div class="label">Machine</div>${r('Core', name())}${r('Version', net.hello?.version)}${r('State', t.state)}${r('Media', t.media)}${r('Network', t.net)}</section>${(t.chips || []).length ? `<section><div class="tools">${t.chips.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div></section>` : ''}</aside>`
+  return `<aside class="expanded after"><section class="facts"><div class="label">Machine</div>${r('Core', name())}${r('Version', net.hello?.version)}${r('State', t.state)}${r('Media', t.media)}${r('Network', t.net)}</section>${(t.chips || []).length ? `<section><div class="tools">${t.chips.map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div></section>` : ''}</aside>`
 }
 function screen(s) {
   if (s.screen === 'closed') return `<section class="panel"><h2>${esc(name())} runs.</h2><p>The menu on the board is closed. A tab opens it there and here; the machine waits while it is open.</p><p>${btn('menu', 'Open the menu', '', 'primary')}</p></section>`
@@ -72,8 +72,8 @@ function screen(s) {
   const more = s.rows && s.rows.total > list.length && file ? `<div class="tools pager">${btn('key', '▲', 'pgup', 'start')}<span class="meta">${s.rows.first + 1}-${s.rows.first + list.length} of ${s.rows.total}</span>${btn('key', '▼', 'pgdn', 'start')}</div>` : ''
   const tabs = (s.tabs || []).length > 1 ? `<div class="systabs">${s.tabs.map(t => btn('place', esc(t.title), s.screen.split('/')[0] + '/' + t.id, t.active ? 'active' : '')).join('')}</div>` : ''
   const back = s.items && !(s.tabs || []).some(t => t.active) ? btn('back', '← Back', '', 'plain') : ''                    // a page a row opened (a drive's, an application's): no tab of the strip is lit
-  const m = s.medium ? `<section class="panel"><div class="label">${esc(s.medium.name)}</div><div class="ovlist">${[['Size', s.medium.size], ['Contents', s.medium.contents], ['Access', s.medium.access]].filter(x => x[1]).map(x => `<div class="row"><span>${x[0]}</span><span>${esc(x[1])}</span></div>`).join('')}</div></section>` : ''
-  const body = file ? `<section class="panel"><div class="label">${esc(s.path || '/')}</div>${s.path && s.path !== '/' ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : list.length ? groups(list) : s.sheet || s.modal ? '' : '<section class="panel"><p>Nothing to show on this tab. The board shows it as a picture.</p></section>'
+  const m = s.medium ? `<section class="panel"><div class="label path">${esc(s.medium.name)}</div><div class="ovlist">${[['Size', s.medium.size], ['Contents', s.medium.contents], ['Access', s.medium.access]].filter(x => x[1]).map(x => `<div class="row"><span>${x[0]}</span><span>${esc(x[1])}</span></div>`).join('')}</div></section>` : ''
+  const body = file ? `<section class="panel"><div class="label path">${esc(s.path || '/')}</div>${s.path && s.path !== '/' && !list.some(i => i.title === '..') ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : list.length ? groups(list) : s.sheet || s.modal ? '' : '<section class="panel"><p>Nothing to show on this tab. The board shows it as a picture.</p></section>'
   const main = `${tabs}${back}<div class="stack">${body}</div>${s.more ? '<p class="meta">This tab has more rows than fit here. The board shows them all.</p>' : ''}${s.hint ? `<p class="meta">${esc(s.hint)}</p>` : ''}${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}" role="status">${esc(s.status.text)}</p>` : ''}`
   const home = s.screen === (s.areas || [])[0]?.id + '/' + ((s.tabs || [])[0]?.id || '')
   return home ? `<div class="layout"><div>${main}</div>${facts(s)}</div>` : main
@@ -135,7 +135,7 @@ function draw(force) {
   $('#conn').textContent = net.taken ? 'Other device' : net.conn === 'online' ? net.token ? 'Connected' : 'No access' : net.conn === 'connecting' ? 'Connecting' : 'Away'
   document.title = name() + ' · TRX64 MultiCore'
   const nav = st ? '' : (s.areas || []).map(a => btn('place', `<kbd>${esc(a.id)}</kbd>${esc(a.title)}`, a.id, a.active ? 'active' : '')).join('')
-  const main = st || banner(s) + `<div class="heading"><div><h1>${esc(open ? s.title || name() : name())}</h1><small class="ready">${open ? 'Menu open' : 'Running'}${s.unsaved ? ' · Unsaved settings' : ''}</small></div><div class="tools">${open ? btn('key', 'Search', 'find', 'start') + btn('close', 'Close the menu', '', 'start') : ''}${actions(s)}</div></div>` + screen(s)
+  const main = st || banner(s) + `<div class="heading"><div><h1>${esc(open ? s.title || name() : name())}</h1><small class="ready">${open ? 'Menu open' : 'Running'}${s.unsaved ? ' · Unsaved settings' : ''}</small></div><div class="tools">${open ? btn('key', 'Search', 'find', 'start') + btn('close', 'Close menu', '', 'start') : ''}${actions(s)}</div></div>` + screen(s)
   if (!force && nav + main === last) return drawOver()
   if (document.activeElement?.matches('main select') && !force && main !== last) { clearTimeout(draw.t); draw.t = setTimeout(draw, 700); return drawOver() }        // an open list of choices is not taken away under the finger
   last = nav + main

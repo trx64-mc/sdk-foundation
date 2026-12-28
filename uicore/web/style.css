@@ -175,4 +175,6 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 main>.stack+p,.layout>div>p{margin-left:2px}.stack .row{padding:11px 22px;gap:10px;flex-wrap:nowrap}.stack .row.ovr{cursor:pointer}.stack .row .tools{margin:0;flex:0 1 auto}.stack .row select{width:auto;max-width:55%}
 small.under{display:block!important;margin:0!important;overflow-wrap:anywhere}.nm{min-width:0;overflow-wrap:anywhere}.pager{justify-content:center;padding:12px}
 .view{font:12px/1.4 var(--mono);overflow:auto;max-height:60dvh;margin:0}
-@media(max-width:620px){.stack .row{padding:10px 12px}.stack .panel>.label,.stack .panel>.plain{margin-left:12px}.stack .row .tools{gap:5px}}
+.path{text-transform:none;letter-spacing:0;overflow-wrap:anywhere}.stack .ovr>.nm{min-width:38%}
+@media(max-width:980px){aside.after{grid-row:auto}}
+@media(max-width:620px){.stack .ovr .tools{flex-wrap:wrap}.stack .row{padding:10px 12px}.stack .panel>.label,.stack .panel>.plain{margin-left:12px}.stack .row .tools{gap:5px}}
