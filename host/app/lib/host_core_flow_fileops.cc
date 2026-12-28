@@ -468,13 +468,7 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
         hc_cfgov_forget();                               // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
     }
     if (!row.is_dir && hc_txp_under(path) && strlen(base_of(path)) <= HC_TXP_FILE_MAX) {
-        char want[CONFIG_NAME_MAX + 1];
-        snprintf(want, sizeof(want), "@%s", base_of(path));
-        for (int k = 0; k < hc_cfg().n; k++) {           // a core that had it as its default starts plain (S8), the way the delete of a config clears its default
-            if (!strcasecmp(hc_cfg().e[k].defcfg, want)) {
-                hc_entry_defcfg(k, "");
-            }
-        }
+        hc_txp_gone(base_of(path));
     }
     if (nref) {
         snprintf(t, sizeof(t), "Deleted %s. %d menu entr%s now show%s as missing.", row.name, nref, nref == 1 ? "y" : "ies", nref == 1 ? "s" : "");

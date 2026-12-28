@@ -6,6 +6,8 @@
 #include "hostfs.h"
 #include "host_core.h"
 #include "coretouch.h"
+#include "host_core_cfgov.h"
+#include "host_core_txp.h"
 #include "host_core_flow_convert.h"
 #include "coremaint.h"
 #include "startcheck.h"
@@ -179,6 +181,53 @@ public:
         snprintf(s.path, sizeof(s.path), "%s", path);
         s.size = size;
         s.mtime = mtime;
+    }
+    // T379: the patches
+    bool patches_dir(char *out, int cap)
+    {
+        if (!hc_txp_has_sd()) {
+            return false;
+        }
+        snprintf(out, cap, "%s", HC_TXP_DIR);
+        return true;
+    }
+    bool txp_info(const char *path, char *version, int vcap, char bits[65])
+    {
+        FileSource src(path);
+        static TxpInfo ti;
+        if (!src.ok() || txp_probe(src, ti) != TXP_OK) {
+            return false;
+        }
+        snprintf(version, vcap, "%s", ti.version);
+        bits[0] = 0;
+        for (int i = 0; i < ti.nbits; i++) {
+            if (((ti.bits[i].idcode ^ cfw_host_idcode()) & 0x0FFFFFFFu) == 0) {
+                memcpy(bits, ti.bits[i].sha, 65);
+            }
+        }
+        return true;
+    }
+    bool bits_in_menu(const char *bits)
+    {
+        for (int i = 0; i < hc_cfg().n; i++) {
+            const char *s = hc_ebitsha(i);
+            char now[65];
+            if (!s[0] && hc_efull(i) && !cfw_is_name(hc_cfg().e[i].path) && hc_bitsha_now(hc_cfg().e[i].path, now)) {   // a .cor whose check at the start has not come to it yet: its manifest names the SHA-256, nothing is hashed
+                s = now;
+            }
+            if (!strcmp(s, bits)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool cor_bits(const char *path, char bits[65]) { return hc_bitsha_now(path, bits); }
+    void patch_changed(const char *file, bool gone)
+    {
+        hc_cfgov_forget();
+        if (gone) {
+            hc_txp_gone(file);
+        }
     }
     bool cor_name(const char *path, char *name, int ncap)
     {

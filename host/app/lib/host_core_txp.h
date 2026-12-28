@@ -33,6 +33,7 @@ int hc_txp_n(void);                                // the patches that parse (a 
 const HcTxp &hc_txp(int i);
 int hc_txp_find(const char *file);                 // by file name (case-insensitive), -1
 bool hc_txp_path(const char *file, char *out, int cap);   // "/SD/patches/<file>"
+void hc_txp_gone(const char *file);                // the patch was deleted (F3, F5): every entry that had it as its default starts plain (S8)
 bool hc_txp_name(const char *name);               // a file name ending in .txp (any case)
 bool hc_txp_defcfg(const char *defcfg);            // the name is a patch's ("@<file>")
 const char *hc_txp_defcfg_file(const char *defcfg);   // the file name inside it, "" for a config's name
