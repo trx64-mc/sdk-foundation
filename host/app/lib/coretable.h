@@ -39,6 +39,7 @@ public:
     bool dir_exists(const char *dir) { return in_.dir_exists(dir); }     // no listing of its own: a listing of one entry would look like a full buffer to check()
     bool core_name(const char *cor_path, char *name, int n);
     bool core_roms(const char *cor_path, CmRows *out);
+    int core_sums(const char *cor_path, RomSum *out, int max) { return in_.core_sums(cor_path, out, max); }
     bool core_setting(const char *cor_path, const char *key, const char *value, char *store, int scap, char *def, int dcap);
     bool core_read(const char *cor_path, CmCoreRead *out);
     bool core_known(const char *cor_path, const char *key = 0, const char *value = 0);

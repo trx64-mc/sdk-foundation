@@ -1,11 +1,13 @@
 // T373 (#516): the ROM files of one folder and its subfolders, sorted to the installed cores: what each core takes, what it still misses, and the copy into <core>/roms/.
 // What a core needs comes from its .cor (coremaint.h CmRows). A file is taken by its name and size, a Kickstart by its size and the version in its first bytes, as the Amiga
-// cores take it. Nothing that is there is overwritten; the originals stay. Pure code over CmFs, FoFs and a page reader: tests/hostapp/test_romimport.cc runs it on a RAM disk.
+// cores take it. T378 (#517): a core that lists the SHA-1 of the known dumps of a ROM (record 11 of its .cor, romsum.h) gets such a dump whatever the file is called, under a name
+// the core takes; a file with the right name and size that is not listed is taken as before. Nothing that is there is overwritten; the originals stay. Pure code over CmFs, FoFs and a page reader: tests/hostapp/test_romimport.cc runs it on a RAM disk.
 #ifndef HOST_ROMIMPORT_H
 #define HOST_ROMIMPORT_H
 
 #include "coremaint.h"
 #include "hostfs.h"
+#include "romsum.h"
 
 struct HostPageEntry;
 typedef int (*RiPage)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page
@@ -19,9 +21,11 @@ struct RiFile {
     char path[CM_PATH];
     uint8_t name_at;         // the file name inside path
     bool head, hashed;       // a Kickstart's version is in ver / rev; the SHA-256 was read
+    bool summed;             // sha1 was read (T378: only of a file whose size fits a ROM with listed dumps)
     uint16_t ver, rev;
     uint32_t size;
     uint8_t sha[32];
+    uint8_t sha1[20];
     const char *name(void) const { return path + name_at; }
 };
 
@@ -29,6 +33,8 @@ struct RiCopy {
     short file, core;
     bool done;
     char as[48];             // the name it gets
+    const char *role;        // T378: a listed dump: the ROM it is and its label in the core's list; null: taken by name and size
+    const char *label;
     const char *why;         // after the copy: null = copied and checked, else what went wrong
 };
 
@@ -41,6 +47,8 @@ struct RiCore {
     char missing[CM_MISS];   // what is still missing after it (cm_miss_text's form)
     char unsure[56];         // a name the folder holds more than once with different contents, "" none
     CmRows *rows;
+    RomSum *sums;            // T378: the known dumps the core lists, null none
+    int nsums;
 };
 
 struct RiPlan {
