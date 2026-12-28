@@ -703,16 +703,16 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     hostwifi_load(ctx.fs);                              // T184 D3: the WiFi settings are the host's (F8); read once, never written
     start_paths(&ctx, h, board);
     char file_config[HANDOVER_CONFIG_MAX + 2] = "";     // T223 D4: a large core's choice comes in a file beside the page
-    bool file_safe = false, file_joymenu = false, file_restart = false;
+    bool file_safe = false, file_joymenu = false, file_restart = false, folder_ok = true;
     ctx.start_again = -1;
-    {                                                   // T148 D1, D5, D13: the core's own folder, made at the first start (after its medium is up); an old .cfg beside the .cor moves in
-        class BoardMediumEnv : public MediumEnv {
-        public:
-            uint32_t now_ms() { return ctx.io->now_ms(); }
-            void delay_ms(uint32_t ms) { vTaskDelay(ms >= 5 ? pdMS_TO_TICKS(ms) + 1 : 1); }
-        } medium_env;
-        start_core_folder(&ctx, &medium_env);
-    }
+    // T148 D1, D5, D13: the core's own folder, made at the first start (after its medium is up); an old .cfg beside the .cor moves in
+    class BoardMediumEnv : public MediumEnv {
+    public:
+        uint32_t now_ms() { return ctx.io->now_ms(); }
+        void delay_ms(uint32_t ms) { vTaskDelay(ms >= 5 ? pdMS_TO_TICKS(ms) + 1 : 1); }
+    } medium_env;
+    folder_ok = start_core_folder(&ctx, &medium_env);
+    const bool no_path = !ctx.cor_path[0];
     if (board && board->kind == BOARD_MONOLITH && !(h && handover_valid(h) && h->path[0])) {      // T230 P-2, D6: monolith only (a host start always fills the page, a page-less start there is a dev start): no page, no medium of a .cor to wait for: the file may lie on a stick that is still coming up
         uint64_t sfsz;
         bool sfdir;
@@ -723,6 +723,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         }
     }
     start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe, &file_joymenu, &file_restart, &ctx.start_again);    // after start_core_folder: it waits for the core's medium, the file lives on it
+    if (no_path) {                                      // the start file named the core only now
+        folder_ok = start_core_folder(&ctx, &medium_env);
+    }
     ctx.restart_core = file_restart && ctx.cor_path[0] ? restart_core : 0;            // T366 D4: a host that knows the request started this core
     start_migrate_cfg(&ctx, board);
     // T294 D8: the boot menu's fallback start ("Boot safe graphics mode", the safe flag of the page or the start file): the host's defaults and no medium, no config
@@ -782,6 +785,10 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             snprintf(ctx.notice, sizeof(ctx.notice), "Safe start: the host's defaults, no media, Scale Integer for this start. Your saved settings and media are kept; a setting you change is saved.");
             ctx.notice_pending = true;
         }
+    }
+    if (!folder_ok && !ctx.notice_pending) {            // #541: told on the screen, not only in the log
+        snprintf(ctx.notice, sizeof(ctx.notice), "The folder of this core could not be made beside its .cor. Check that the medium is not full or write protected.");
+        ctx.notice_pending = true;
     }
     printf("[core] settings %s: %s\n", desc->store, ctx.cfg_path[0] ? ctx.cfg_path : "(no .cfg path, in memory only)");
     cs_step(1, "Setting the picture");

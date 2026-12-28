@@ -131,6 +131,7 @@ io/usb/usb_ax88772.cc
 io/usb/usb_ax88772.h
 io/usb/usb_base.cc
 io/usb/usb_base.h
+io/usb/usb_bot.h
 io/usb/usb_device.cc
 io/usb/usb_device.h
 io/usb/usb_hid.cc

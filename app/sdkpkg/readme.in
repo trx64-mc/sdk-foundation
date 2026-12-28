@@ -336,6 +336,15 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.9.1 (base API 4.6, unchanged)
+
+- The core's folder (`<core>/` with `roms`, `saves`, `configs`) is made for certain: the start waits for the SD card as it does for a stick, tries up to four times and
+  says so in the menu when it still fails (Jondalar/TRX64U-MultiCore#541).
+- A sector read that a USB stick itself calls incomplete is no longer taken for data; the command is given again, at most three times. Sticks whose answers mean nothing are
+  recognised and go on working (Jondalar/TRX64U-MultiCore#540).
+
+An application needs no change, only a build with this SDK.
+
 ## What is new in 0.9.0 (base API 4.6)
 
 The base API and the public headers of the libraries are the same: a library built for 0.8 loads and runs. The menu and the access to the web interface change for the person at the board.

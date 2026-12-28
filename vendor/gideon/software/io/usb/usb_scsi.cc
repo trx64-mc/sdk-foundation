@@ -35,6 +35,7 @@ UsbScsiDriver :: UsbScsiDriver(UsbInterface *intf) : UsbDriver(intf)
 	device = intf->getParentDevice();
 	host = device->host;
 	id = 0x0D08F00F;
+	memset(&stick, 0, sizeof(stick));
 }
 
 UsbScsiDriver :: ~UsbScsiDriver()
@@ -441,6 +442,22 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
     /* STATUS PHASE */
     st = status_transport(timeout, retries);
 
+    // #540: "success" alone does not say that the sectors came; a short answer must not be taken for data
+    bool unusable = false;
+    if (st >= 0 && data && datalen && (cmd[0] == 0x28 || cmd[0] == 0x2A)) {
+        int j = bot_answer(stat_resp, cbw.tag, !out, data, len, (uint32_t)datalen, &stick, [&](uint8_t *) {
+            printf("USB SCSI: status of an earlier command\n");
+            return status_transport(timeout, retries) >= 0;
+        });
+        st = stat_resp[12];
+        unusable = j == BOT_SHORT && !(out && bot_write_counts(stat_resp, len, (uint32_t)datalen, SCSI_TRIES, &stick));
+        if (j == BOT_SHORT) {
+            printf("USB SCSI: status %d, %d of %d bytes, %d called missing\n", st, len, datalen, (int)bot_le32(stat_resp + 8));
+        }
+    } else if (st == 0 && cmd[0] == 0x25) {
+        bot_learn_capacity(stat_resp, len, &stick);
+    }
+
     if (st == -4) {
     	printf("Stalled Status Phase. Unstalling Endpoint\n");
     	device->unstall_pipe((uint8_t)(bulk_in.DevEP & 0xFF));
@@ -454,6 +471,9 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
         printf("Bytes transferred: %d\n", len);
 		request_sense(lun, true, true);
 		retval = -7;
+	}
+	if(unusable && st != 1) {
+		retval = SCSI_UNUSABLE;
 	}
 	if(st < 0) {
 		retval = st;
@@ -844,7 +864,10 @@ DRESULT UsbScsi :: read(uint8_t *buf, uint32_t sector, int num_sectors)
 
     ST_DWORD_BE(&read_10_command[2], sector);
         
-	int result = driver->exec_command(lun, 10, false, read_10_command, block_size*num_sectors, buf, false);
+	int result = SCSI_UNUSABLE;
+	for (int i = 0; i < SCSI_TRIES && result == SCSI_UNUSABLE; i++) {
+		result = driver->exec_command(lun, 10, false, read_10_command, block_size*num_sectors, buf, false);
+	}
 	if (result != block_size*num_sectors) {
 		ioWrite8(ITU_USB_BUSY, 0);
 		printf("USB READ ERROR: Sector %d. Return: %d\n", sector, result);
@@ -875,7 +898,10 @@ DRESULT UsbScsi :: write(const uint8_t *buf, uint32_t sector, int num_sectors)
     //printf("USB: Writing %d sectors from %d.\n", num_sectors, sector);
 	ST_DWORD_BE(&write_10_command[2], sector);
 
-	len = driver->exec_command(lun, 10, true, write_10_command, block_size*num_sectors, (uint8_t *)buf, false);
+	len = SCSI_UNUSABLE;
+	for (int i = 0; i < SCSI_TRIES && len == SCSI_UNUSABLE; i++) {
+		len = driver->exec_command(lun, 10, true, write_10_command, block_size*num_sectors, (uint8_t *)buf, false);
+	}
 	if(len != block_size*num_sectors) {
 		printf("Error %d.\n", len);
 		ioWrite8(ITU_USB_BUSY, 0);
