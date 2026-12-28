@@ -186,7 +186,7 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
         return COR_ERR_FORMAT;                                       // record 5 belongs to a large core only, record 2 to the other kind
     }
 
-    static const char *pk[COR_PARTS] = { "partial", "app", "icon", "bit", "desc", "libs", "files", "pre", "post" };
+    static const char *pk[COR_PARTS] = { "partial", "app", "icon", "bit", "desc", "libs", "files", "pre", "post", "sums" };
     for (int i = 0; i < COR_PARTS; i++) {
         char k[24];
         uint32_t sz;
@@ -207,8 +207,8 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
             return COR_ERR_FORMAT;
         }
     }
-    if (ci.size[COR_PART_DESC] || ci.size[COR_PART_LIBS] || ci.size[COR_PART_FILES] || ci.size[COR_PART_PRE] || ci.size[COR_PART_POST]) {
-        uint32_t rf;                                                 // T104.1: records 6, 7, 8 and (T239.4.4) 9, 10 are announced by the manifest ("records": 1)
+    if (ci.size[COR_PART_DESC] || ci.size[COR_PART_LIBS] || ci.size[COR_PART_FILES] || ci.size[COR_PART_PRE] || ci.size[COR_PART_POST] || ci.size[COR_PART_SUMS]) {
+        uint32_t rf;                                                 // T104.1: records 6, 7, 8, (T239.4.4) 9, 10 and (T378) 11 are announced by the manifest ("records": 1)
         if (!get_u32(m, "records", &rf) || rf != 1) {
             return COR_ERR_FORMAT;
         }
@@ -344,9 +344,9 @@ cor_result_t cor_verify_part(CorSource &src, const CorInfo &ci, int part, cor_pr
 
 bool cor_large_verify(CorSource &src, const CorInfo &ci, const char **why, cor_progress_t progress, void *ctx)
 {
-    static const int parts[8] = { COR_PART_APP, COR_PART_ICON, COR_PART_FULL, COR_PART_DESC, COR_PART_LIBS, COR_PART_FILES, COR_PART_PRE, COR_PART_POST };
-    static const char *const names[8] = { "application", "icon", "bitstream", "description", "libraries", "files", "pre hook", "post hook" };
-    for (int i = 0; i < 8; i++) {
+    static const int parts[9] = { COR_PART_APP, COR_PART_ICON, COR_PART_FULL, COR_PART_DESC, COR_PART_LIBS, COR_PART_FILES, COR_PART_PRE, COR_PART_POST, COR_PART_SUMS };
+    static const char *const names[9] = { "application", "icon", "bitstream", "description", "libraries", "files", "pre hook", "post hook", "ROM checksums" };
+    for (int i = 0; i < 9; i++) {
         if (!ci.size[parts[i]]) {
             continue;
         }

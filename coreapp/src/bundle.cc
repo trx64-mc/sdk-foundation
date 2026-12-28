@@ -24,6 +24,26 @@ bool is_cor(const char *path)
 
 }
 
+// T378: record 11, the known dumps of the core's ROMs, into the description it belongs to. A record that is damaged is left out: the menu then names no version, nothing else depends on it.
+static void read_sums(CorSource &src, const CorInfo &ci, DescRecord *d)
+{
+    const uint32_t n = ci.size[COR_PART_SUMS];
+    if (!n || n > ROMSUM_MAX_SIZE || !d->sec) {
+        return;
+    }
+    uint8_t *b = new uint8_t[n];
+    RomSum *s = new RomSum[(n - 1) / ROMSUM_ENTRY + 1];
+    const int cnt = cor_read_part(src, ci, COR_PART_SUMS, b, 0, 0, true) == COR_OK ? romsum_parse(b, n, s, (int)((n - 1) / ROMSUM_ENTRY + 1)) : 0;
+    delete[] b;
+    if (cnt) {
+        d->sums = s;
+        d->nsums = cnt;
+    } else {
+        printf("[menu] the ROM checksums of the bundle are damaged or of another version: not used\n");
+        delete[] s;
+    }
+}
+
 // `name`: the core the bundle has to be for (its manifest's name); null: any (the descriptor is still to be made of the bundle, T239.3 D17)
 static void read_cor_at(CoreFs *fs, const char *cor_path, const char *name, BundleExtras *out)
 {
@@ -65,6 +85,7 @@ static void read_cor_at(CoreFs *fs, const char *cor_path, const char *name, Bund
             if (d) {
                 out->desc = d;
                 out->desc_bytes = buf;                           // the record's strings live in it for as long as the application runs
+                read_sums(src, out->ci, d);
             } else {
                 delete[] buf;
             }

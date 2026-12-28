@@ -31,6 +31,9 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
                                    # (at most h) alone is a 60 Hz shape too and needs neither: it stays in the 19, 21 or 22 words
     [[rom]]                        # section 3: a RomSpec - role, names (first match wins), sizes, required, set, shared, put_op; check = true says the core's code checks the content
                                    # (DescCode::rom_check[i]; the check is code and stays so)
+    sha1 = ["<40 hex digits>", "<40 hex digits> 901486-07 PAL"]
+                                   # optional, in a [[rom]] and in the [romset] (T378): the SHA-1 of the known dumps, the preferred one first, each with a label of up to 23 characters
+                                   # behind a blank if wanted. They go into record 11 of the .cor (rom_sums below), not into this record, so an older host reads the core as before.
     [hotkeys]                      # section 5: a HkSpec - mod, actions (7), tasks, own_keys, vol_key, swap_key, core_op + core_key + core_label, pc_keys
     [mount]                        # section 6: names = the slots of CoreDesc::mount_slots; their three functions (spec, mount, eject) are code
     [[reset_write]]                # section 7: RegWrite, written with every settings commit - reg, value (1 .. 8 of them)
@@ -1459,6 +1462,7 @@ VIDEO_ROWS = "picture_rows"                                                   # 
 VIDEO_FAM60 = ("w60", "aspect_x60", "aspect_y60")                             # T316: [video] only, the 60 Hz shape; three words 23 .. 25, behind the rows word (the aspect and rows words then 0 0 and 0 when the record has none)
 FREEZE_INTS = ("reg_status", "mask", "timeout_ms")
 ROMS_MAX, ROM_NAMES_MAX, ROM_SIZES_MAX = 14, 10, 3
+ROMSUM_MAX, ROMSUM_LABEL, ROMSUM_SET = 128, 24, 255                          # coreapp/src/romsum.h
 HK_ACTIONS = 7                                                              # coreapp/src/hotkeys.h HK_NACT
 SETBIND_MAX = 16
 SETBIND_BYTES_MAX = 64
@@ -1571,14 +1575,67 @@ def _sec_video(v, fz, st):
     return struct.pack("<%dI" % len(w), *w)
 
 
+def _sums_of(r, what):
+    """T378: `sha1` of a [[rom]] or the [romset] as [(20 bytes, label)]; [] without the key."""
+    if "sha1" not in r:
+        return []
+    v, out = _need(r, "sha1", list, what), []
+    if not v or not all(isinstance(x, str) for x in v):
+        raise DescError('%s: sha1 is a list of texts, each a SHA-1 in 40 hex digits and, if wanted, a blank and a label' % what)
+    for x in v:
+        m = re.fullmatch(r"([0-9a-fA-F]{40})(?: +([!-~](?:[ -~]*[!-~])?))?", x)
+        if not m or len(m.group(2) or "") >= ROMSUM_LABEL:
+            raise DescError("%s: sha1 %r is not 40 hex digits, or its label is not 1 to %d printable ASCII characters" % (what, x, ROMSUM_LABEL - 1))
+        out.append((bytes.fromhex(m.group(1)), m.group(2) or ""))
+    if len(set(s for s, _ in out)) != len(out):
+        raise DescError("%s: a sha1 twice" % what)
+    return out
+
+
+def rom_sums(doc):
+    """T378 (#517): record 11 of the .cor, the known dumps of the core's ROMs (coreapp/src/romsum.h has the layout), from the `sha1` lists of the [[rom]]s and the [romset];
+    None when no list is given (the .cor is then what it was without the field)."""
+    rows = [(i, s, t) for i, r in enumerate(doc.get("rom", [])) for s, t in _sums_of(r, "rom %s" % r.get("role"))]
+    rows += [(ROMSUM_SET, s, t) for s, t in _sums_of(doc.get("romset", {}), "romset")]
+    if not rows:
+        return None
+    if len(rows) > ROMSUM_MAX:
+        raise DescError("%d sha1 entries; the board takes %d" % (len(rows), ROMSUM_MAX))
+    return b"TRXS" + struct.pack("<II", 1, len(rows)) + b"".join(s + struct.pack("<I", i) + t.encode("ascii").ljust(ROMSUM_LABEL, b"\0") for i, s, t in rows)
+
+
+def rom_sums_files(files):
+    """rom_sums of the TOML files that make one description (as compile_files)."""
+    docs = [(name, toml_loads(text)) for name, text in files]
+    return rom_sums(merge_docs(docs) if len(docs) > 1 else docs[0][1])
+
+
+def parse_rom_sums(blob):
+    """[(rom index or ROMSUM_SET, sha1 hex, label)] of a record 11, checked as the board's reader does."""
+    if len(blob) < 12 or blob[:4] != b"TRXS" or struct.unpack_from("<I", blob, 4)[0] != 1:
+        raise DescError("ROM checksums: not a record of version 1")
+    n = struct.unpack_from("<I", blob, 8)[0]
+    if not 1 <= n <= ROMSUM_MAX or len(blob) != 12 + 48 * n:
+        raise DescError("ROM checksums: %d entries, or the length does not fit them" % n)
+    out = []
+    for i in range(n):
+        s, rom, lab = struct.unpack_from("<20sI%ds" % ROMSUM_LABEL, blob, 12 + 48 * i)
+        t = lab.rstrip(b"\0")
+        if len(t) >= ROMSUM_LABEL or any(not 32 <= c <= 126 for c in t) or (rom >= ROMS_MAX and rom != ROMSUM_SET):
+            raise DescError("ROM checksums: entry %d has a bad label or ROM" % i)
+        out.append((rom, s.hex(), t.decode("ascii")))
+    return out
+
+
 def _sec_roms(roms, st):
     if not 1 <= len(roms) <= ROMS_MAX:
         raise DescError("rom: 1 to %d entries" % ROMS_MAX)
     out = struct.pack("<I", len(roms))
     for r in roms:
-        _only(r, {"role", "names", "sizes", "required", "set", "shared", "put_op", "check", "into", "at"}, "rom")
+        _only(r, {"role", "names", "sizes", "required", "set", "shared", "put_op", "check", "into", "at", "sha1"}, "rom")
         role = _need(r, "role", str, "rom")
         what = "rom " + role
+        _sums_of(r, what)
         names = _need(r, "names", list, what)
         sizes = _need(r, "sizes", list, what)
         if not 1 <= len(names) <= ROM_NAMES_MAX or not all(isinstance(x, str) and x for x in names):
@@ -1766,7 +1823,8 @@ def _sec_rawkeys(r):
 
 
 def _sec_romset(r, st):
-    _only(r, {k for k, _ in ROMSET_FIELDS} | {"sizes", "version", "pick"}, "romset")
+    _only(r, {k for k, _ in ROMSET_FIELDS} | {"sizes", "version", "pick", "sha1"}, "romset")
+    _sums_of(r, "romset")
     sizes = _need(r, "sizes", list, "romset")
     if not 1 <= len(sizes) <= ROMSET_SIZES_ or not all(isinstance(x, int) and not isinstance(x, bool) and 0 < x < 2 ** 32 for x in sizes):
         raise DescError("romset: 1 to %d sizes in bytes" % ROMSET_SIZES_)
