@@ -34,7 +34,7 @@ so a setting a scenario changes lives only inside its feature. Inside a feature 
 | `steps.py` | the steps (a regular expression and a function each) and `Ctx` (the state, key presses that wait for the menu to take them) |
 | `emu.py` | starts ue2emu, speaks the control port (`key`, `wait`, `png`, `button`), reads the state over REST |
 | `fixtures.py` | the stick of the test machine; `make_ovtest_cor` packs the UI TOML of the overlay test element into the `.cor` of the machine whose feature says `# core: vc20+ovtest` |
-| `ovtest/` | the test library of the overlay service (T256): `ovtest.cc`, its UI TOML `ovtest.toml` (the element), `library.toml` (its TOML B entry, a register library: base 4.0 loads no library file), `build.sh <sdk.tar.gz>` (RISC-V, SDK lane only, T239.5 D19: the SDK example's app linked with it, tests/ui/build/example_ovtest.app, the image a `+ovtest` feature runs on the emulator profile vc20; `OVTEST_APP=` names another; no core lane builds it); feature `features_cores/overlay_vc20.feature` |
+| `ovtest/` | the test library of the overlay service (T256): `ovtest.cc`, its UI TOML `ovtest.toml` (the element), `library.toml` (its TOML B entry, a register library: base 4.0 loads no library file), `build.sh <sdk.tar.gz>` (RISC-V, SDK lane only, T239.5 D19: the SDK example's app linked with it, tests/ui/build/example_ovtest.app, the image a `+ovtest` feature runs on the emulator profile vc20; `OVTEST_APP=` names another; no core lane builds it); features `features_cores/overlay_vc20.feature`, `screen_vc20.feature` and `romsums_vc20.feature` (T378: the ROM role of `ovtest.toml` with two known dumps) |
 
 ## Writing a step
 
