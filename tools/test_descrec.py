@@ -695,7 +695,7 @@ class CoreSections(unittest.TestCase):
         with self.assertRaisesRegex(D.DescError, "section video"):
             D.parse_desc(bytes(b))
 
-    def test_no_ultimate_rest_is_the_seventh_flag(self):                               # T354 D16: record flag b6; the record keeps its size, the reader refuses a bit above it
+    def test_no_ultimate_rest_and_no_network_are_flags_seven_and_eight(self):                               # T354 D16: record flag b6; the record keeps its size, the reader refuses a bit above it
         import struct
         self.assertFalse(D.parse_desc(self.blob)["core"]["no_ultimate_rest"])
         b = D.compile_text(self.text.replace("[core]\n", "[core]\nno_ultimate_rest = true\n", 1))
@@ -706,7 +706,9 @@ class CoreSections(unittest.TestCase):
         at = struct.unpack_from("<I", b, D.HEADER_V5)[0] + 8                          # the first section's words: the flags are the 11th
         self.assertEqual(struct.unpack_from("<I", b, at + 4 * 10)[0], 64)
         bad = bytearray(b)
-        struct.pack_into("<I", bad, at + 4 * 10, 128)
+        struct.pack_into("<I", bad, at + 4 * 10, 128)                                  # T377: b7 is no_network
+        self.assertTrue(D.parse_desc(bytes(bad))["core"]["no_network"])
+        struct.pack_into("<I", bad, at + 4 * 10, 256)
         with self.assertRaises(D.DescError):
             D.parse_desc(bytes(bad))
 

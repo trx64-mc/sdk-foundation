@@ -41,7 +41,7 @@ extern "C" uint32_t get_fattime(void);
 extern "C" void heapcfg_report(uint32_t *start, uint32_t *size, uint32_t *word, uint32_t *reserve, uint32_t *region_end);   // heapcfg.c
 extern "C" bool rtc_time_valid(void);
 #include "libboard.h"
-#include "restsrv.h"
+#include "webapi.h"
 #include "rest.h"
 #include "uiapp.h"
 #include "bundle.h"
@@ -638,7 +638,9 @@ void coreapp_open_early(const Handover *h)
     // The port opens now, not after the start: the start can wait as long as it takes (the bundle's medium, a ROM) and FTP answers meanwhile, so the API must
     // too (board 2026-11-09). Until rest_started below it answers 503 with the step (rest.h); REST and WS reach the service only after that.
     rest_starting("Starting");
-    restsrv_start(&ctx, ip_string);               // REST and WS JSON-RPC over the same registry and executor (T104.1 D3, Q8: in the base)
+    if (const WebApi *w = web_api()) {
+        w->start(&ctx, ip_string);                // the web page, REST and WS JSON-RPC over the same registry and executor (T104.1 D3, T377)
+    }
 }
 
 void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *board)

@@ -130,6 +130,9 @@ class UicDomain {
 public:
     virtual ~UicDomain() { }
     virtual const char *app() = 0;                            // "core" | "host"
+    virtual bool page() { return false; }                      // the application serves the web page at "/" (T377): the page of the other application then loads itself again
+    virtual const char *name() { return ""; }                 // what runs, for `hello` ("" = not named): the page shows it before a browser is let in
+    virtual bool takes_rows() { return false; }               // a list stands over the menu (a picker) whose rows `select` and `activate` may take although the keys are not the menu's
     virtual const char *version() { return ""; }              // the application's version for `hello` ("" = not named): the page shows it in its top bar
     // Who takes keys now: "menu", "dialog", "monitor", "picture", "search", "job", "closed" (the menu is not open). select/activate/set/back-to-an-item
     // are `blocked` unless it is "menu" (T192.1-S8).

@@ -1,4 +1,5 @@
 #include "rest.h"
+#include "webapi.h"
 #include "svc.h"
 #include "ops_glue.h"
 #include "wsproto.h"
@@ -422,6 +423,20 @@ static int gate_of(const HttpReq &q)
         return GATE_TOKEN;
     }
     return GATE_OK;
+}
+
+bool rest_open(const HttpReq &q)
+{
+    const int g = gate_of(q);
+    return g == GATE_OK || g == GATE_TOKEN;
+}
+
+// The table of the block web (webapi.h): null when the application is built without it.
+const WebApi *web_api()
+{
+    uint32_t size = 0;
+    const WebApi *x = (const WebApi *)libtab_export(WEB_API_NAME, 1, &size);
+    return x && size >= sizeof(WebApi) ? x : 0;
 }
 
 int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)

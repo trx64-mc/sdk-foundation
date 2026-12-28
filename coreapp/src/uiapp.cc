@@ -1,4 +1,5 @@
 #include "uiapp.h"
+#include "webapi.h"
 #include "ops_glue.h"
 #include "rest.h"
 #include "settings.h"
@@ -170,7 +171,7 @@ int key_code(const char *name)
 {
     static const struct { const char *n; int k; } K[] = {
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
-        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE },
+        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE }, { "find", KEY_CBM_SPACE },
         { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
@@ -616,6 +617,10 @@ class CoreDomain : public UicDomain {
 public:
     const char *app() override { return "core"; }
     const char *keys_owner() override { return owner_of(act()); }
+    bool page() override { return web_api() != 0; }
+    const char *name() override { return g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : ""; }
+    const char *version() override { return g_ctx->core_version; }
+    bool takes_rows() override { return is_open() && !g_grant.open && !picture_up() && !dialog_up() && !act()->mapping() && !act()->find_open() && ctx_of(act()) == C_PICK; }
 
     bool grant_asks() override { return true; }
     bool grant_begin(const char *code, const char *from) override
@@ -677,6 +682,7 @@ public:
         if (!open) {
             w.ks("screen", "closed");
             w.ks("title", g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : "");
+            shape(w, act());
             return;
         }
         MenuCtl *m = act();
@@ -730,16 +736,28 @@ public:
             ui_name(lay, ln, sizeof(ln));
             w.ks("layout", lay ? ln : "list");
         }
-        w.kopen("areas", '[');
-        for (int a = 0; a < m->tree().nareas; a++) {
-            w.sep();
-            w.open('{');
-            w.ks("id", m->tree().a[a].key);
-            w.ks("title", m->tree().a[a].name);
-            w.kb("active", a == m->area());
+        shape(w, m);
+        if (m->find_open()) {                                // the search overlay: its text, the window of its results, why a row cannot be used now
+            const FindState &f = m->find_state();
+            w.kopen("find", '{');
+            w.ks("text", f.q);
+            w.ki("first", f.first);
+            w.ki("total", f.nhit);
+            w.kopen("rows", '[');
+            for (int i = f.first; i < f.nhit && i < f.first + FIND_ROWS; i++) {
+                const FindEntry &e = f.e[f.hit[i]];
+                w.sep();
+                w.open('{');
+                w.ks("title", e.label);
+                w.ks("sub", e.path);
+                if (e.value && e.value[0]) w.ks("value", e.value);
+                if (e.why) w.ks("why", e.why);
+                if (i == f.sel) w.kb("focused", true);
+                w.close('}');
+            }
+            w.close(']');
             w.close('}');
         }
-        w.close(']');
         w.kopen("tabs", '[');
         for (int t = 0; t < m->tree().a[m->area()].ntabs; t++) {
             if (m->tab_is_hidden(m->area(), t)) continue;
@@ -811,7 +829,21 @@ public:
                 if (it->toggle) { w.kb("toggle", true); w.kb("on", it->on); }
                 if (!strncmp(ident, "set:", 4)) {
                     int si = g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
-                    if (si >= 0) w.kb("live", g_ctx->desc->settings[si].when == WHEN_LIVE);
+                    if (si >= 0) {
+                        const Setting &s = g_ctx->desc->settings[si];
+                        w.kb("live", s.when == WHEN_LIVE);
+                        if (s.kind) {
+                            w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
+                        } else if (s.nvalues > 1 && s.nvalues <= 24 && w.cap - w.p > 4000) {      // the page offers them at once; without them it steps, as the board does
+                            w.kopen("choices", '[');
+                            for (int v = 0; v < s.nvalues; v++) {
+                                w.sep();
+                                w.str(s.values[v]);
+                            }
+                            w.close(']');
+                            w.ks("key", s.key);
+                        }
+                    }
                 }
             } else if (c == C_LIBRARY) {
                 MenuCtl::BrowseRow r;
@@ -918,6 +950,46 @@ public:
         const char *h = m->hint();
         if (h) w.ks("hint", h);
         if (m->toast_text()[0]) w.ks("toast", m->toast_text());
+    }
+
+    // What the page draws around every screen, also while the menu is closed (T377): the areas of the strip, and where the rows of the base's own three actions stand. The page opens the
+    // place and chooses the row there, as a person at the board does.
+    void shape(UicW &w, MenuCtl *m)
+    {
+        const MenuTree &t = m->tree();
+        w.kopen("areas", '[');
+        for (int a = 0; a < t.nareas; a++) {
+            w.sep();
+            w.open('{');
+            w.ks("id", t.a[a].key);
+            w.ks("title", t.a[a].name);
+            w.kb("active", is_open() && a == m->area());
+            w.close('}');
+        }
+        w.close(']');
+        static const EntryKind kinds[] = { EK_RESET, EK_RESTART_CORE, EK_RETURN_HOST };
+        w.kopen("actions", '[');
+        for (int k = 0; k < 3; k++) {
+            bool done = false;
+            for (int a = 0; a < t.nareas && !done; a++) {
+                for (int b = 0; b < t.a[a].ntabs && !done; b++) {
+                    const MenuTab &tab = t.a[a].tabs[b];
+                    for (int i = tab.first; i < tab.first + tab.count && !done; i++) {
+                        if (t.e[i].kind == kinds[k]) {
+                            char place[80];
+                            snprintf(place, sizeof(place), "%s/%s", t.a[a].key, tab.id ? tab.id : "");
+                            w.sep();
+                            w.open('{');
+                            w.ks("title", t.e[i].label);
+                            w.ks("place", place);
+                            w.close('}');
+                            done = true;
+                        }
+                    }
+                }
+            }
+        }
+        w.close(']');
     }
 
     void intent(const UicIntent &in, UicReply *r) override
@@ -1125,6 +1197,14 @@ public:
             return;
         }
         case UD_TEXT: {
+            if (is_open() && m->find_open()) {
+                m->find_text(in.value);
+                if (in.submit) {
+                    press_named("return");
+                }
+                r->r = UR_TAKEN;
+                return;
+            }
             if (!is_open() || !m->entering() || !m->replace_text(in.value)) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
