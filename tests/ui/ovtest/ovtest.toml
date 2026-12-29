@@ -7,3 +7,20 @@ anchor = "bottom_mid"
 dy = -40
 w = 160
 h = 40
+
+# T378 S4: the example has only its F1; the rows of the ROM roles stand in a settings tab, F5 as in the machine cores
+[[area]]
+key = "F5"
+  [[area.tab]]
+  id = "settings"
+  widget = "settings"
+
+# T378 S4: a ROM role with two known dumps (made-up contents: tests/ui/fixtures.py OVTEST_ROMS writes them); the sums go into record 11 of the .cor (fixtures.py make_ovtest_cor), the operation is ovtest.cc's
+[[rom]]
+role = "KERNAL"
+names = ["kernal.bin"]
+sizes = [8192]
+required = true
+put_op = "ovtest.put_rom"
+sha1 = ["0631457264ff7f8d5fb1edc2c0211992a67c73e6 TEST-07 PAL",
+        "d46ee91c9586af617a42f69f1c015f9cda55a463 TEST-06 NTSC"]

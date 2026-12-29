@@ -8,8 +8,8 @@
 // A file has a class (D3, Alex's decision of the spec):
 //   MOVE    a setting the person may keep on the SD card or the stick: its path follows the pointer;
 //   SECRET  moves like MOVE (Alex, T358 D5: the keys and passwords go through the block too); the class only says "never in a report, a backup or a copy";
-//   STAY    must stay in the flash whatever the pointer says: what the rescue and the start need before any medium is up (hostrecovery.*, the pointer, the core slots), and what the update
-//           writes with a program of its own that cannot take this block (registry.u2a, netdrives.u2a: they could live in the MultiCore folder, see the inventory).
+//   STAY    must stay in the flash whatever the pointer says: what the rescue and the start need before any medium is up (hostrecovery.*, the pointer, the core slots), and the
+//           place of registry.u2a and netdrives.u2a from before T383: they live in the MultiCore folder (setloc_app_dir); the flash is read when the folder has none.
 // A STAY file has its path here as a string literal macro (SETLOC_<NAME>), so a log line may be built from it; a MOVE or SECRET file has none: its path is asked of SetPath.
 //
 // The pointer (D2, D6, D8): a small file in the flash, settings.ptr: the medium of the MultiCore folder (sd|usb, by its volume serial; absent: today's search for the cores) and where the settings
@@ -27,7 +27,7 @@
 
 enum SetMedium { SETM_FLASH = 0, SETM_SD = 1, SETM_USB = 2 };
 enum SetState { SETS_UNKNOWN = 0, SETS_THERE = 1, SETS_MISSING = 2, SETS_AMBIGUOUS = 3 };   // ambiguous: two media answer to the pointer's serial (D13): treated like missing, never written
-enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2 };
+enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };   // SECRET: hidden from every caller but the host's own code; GUARD: read by everybody, changed only by the host's own code (setloc_secrets.h)
 
 #include "setloc_paths.h"
 #define SETLOC_PATH_MAX    160
@@ -58,7 +58,8 @@ enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2 };
     X(NETDRIVES_APP,  "netdrives.u2a",   SETLOC_FLASH_TRX, STAY)   \
     X(TLS_SESSIONS,   "tls.sessions",    SETLOC_FLASH_TRX, SECRET) \
     X(NETDRIVES_PW,   "netdrives.pw",    SETLOC_FLASH_TRX, SECRET) \
-    X(API_TOKEN,      "ui.token",        SETLOC_FLASH_TRX, SECRET) \
+    X(API_TOKEN,      "ui.token",        SETLOC_FLASH_TRX, GUARD)  \
+    X(API_TOKEN_NEW,  "ui.new",          SETLOC_FLASH_TRX, GUARD)  \
     X(POINTER,        SETLOC_POINTER,    SETLOC_FLASH_TRX, STAY)
 
 enum SetFile {
@@ -713,7 +714,18 @@ static inline const char *setloc_notice(void)
 // The medium was not there at the start and is now (setloc_poll said so). Nothing that was read at the start is read again under the person (the network came up on defaults, the menu list is built): so the words say restart.
 static inline const char *setloc_late_notice(void)
 {
+    if (!setloc_global().settings_in_mc) {               // only the MultiCore folder is on it: the settings were read from the flash, the cores are found from now on
+        return setloc_mc_medium() == SETM_SD ? "The SD card with the MultiCore folder is there now." : "The USB stick with the MultiCore folder is there now.";
+    }
     return setloc_mc_medium() == SETM_SD ? "The SD card is back. Restart to use its settings and cores." : "The USB stick is back. Restart to use its settings and cores.";
+}
+
+// True while a missing medium is no news yet: it holds only the MultiCore folder, so the start did not wait for it, and a stick needs some seconds after power-on. `up_ms`: since the start.
+static const uint32_t SETLOC_FOLDER_GRACE_MS = 15000;
+static inline bool setloc_notice_early(uint32_t up_ms)
+{
+    const SetLocState &s = setloc_global();
+    return s.mc != SETM_FLASH && s.state == SETS_MISSING && !s.settings_in_mc && up_ms < SETLOC_FOLDER_GRACE_MS;
 }
 
 // "7.4 GB" of a size in MiB (decimal, as the packaging says)
@@ -975,6 +987,37 @@ static inline const char *setloc_sd_sub(const char *sub)
     char *o = b[k++ & 3];
     snprintf(o, SETLOC_VOL_MAX + 40, "%s/%s", setloc_sd(), sub);
     return o;
+}
+
+// T383: the MultiCore folder itself, "/SD/MultiCore" or "/USB0" (the root layout): what the pointer names, once its medium is there. False: no pointer, or its medium is not there.
+static inline bool setloc_home(char *out, int n)
+{
+    const SetLocState &s = setloc_global();
+    if (s.mc == SETM_FLASH || s.state != SETS_THERE || !s.root[0]) {
+        return false;
+    }
+    return snprintf(out, (size_t)n, "%s%s", s.root, s.folder) < n;
+}
+// "<MultiCore folder>/<sub>" (patches, report, txu, cores/apps/...) in one of four buffers that live until the fifth call; without a known folder the SD card's root, as before T383.
+static inline const char *setloc_own_sub(const char *sub)
+{
+    static char b[4][SETLOC_PATH_MAX];
+    static int k;
+    char h[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    char *o = b[k++ & 3];
+    snprintf(o, SETLOC_PATH_MAX, "%s/%s", setloc_home(h, (int)sizeof(h)) ? h : setloc_sd(), sub);
+    return o;
+}
+
+// T383: where a program the host loads (registry.u2a, netdrives.u2a) lies. k 0: "<MultiCore folder>/cores/apps", false without a known folder; k 1: the flash, where it lay before.
+#define SETLOC_APPS_SUB "cores/apps"
+static inline bool setloc_app_dir(int k, char *out, int n)
+{
+    char h[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    if (k == 1) {
+        return snprintf(out, (size_t)n, "%s", SETLOC_FLASH_TRX) < n;
+    }
+    return k == 0 && setloc_home(h, (int)sizeof(h)) && snprintf(out, (size_t)n, "%s/" SETLOC_APPS_SUB, h) < n;
 }
 
 // ---- the pointer, written (D16, S15: "Use as MultiCore folder" and F8's moves call this) ----

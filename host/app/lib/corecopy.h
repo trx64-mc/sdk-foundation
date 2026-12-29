@@ -38,6 +38,9 @@ struct CcCopy {
 };
 CcCopyResult cc_copy(const FhIo &io, const CcCopy &c, const char **why);
 
+// T297 D17: how many of data's len bytes the volume holds differently from byte offset `off` on; *first is the first one's place in data. A drive that cannot be read differs in all of them.
+uint32_t cc_differs(const FhIo &io, uint32_t off, const uint8_t *data, uint32_t len, uint32_t *first);
+
 // Writes data[0, len) at the volume's byte offset `off` of a slot of slot_bytes by sector (a page that does not take is tried again, then the write fails) (erase, program the pages that hold data). false with *attempted = false: this drive or offset cannot be written so
 // (no FhRaw, not sector aligned): nothing was done, the caller writes through FatFS. Otherwise true / false = written / failed (*why).
 bool cc_inplace_write(const FhIo &io, uint32_t off, uint32_t slot_bytes, const uint8_t *data, uint32_t len, fh_wprogress_t prog, void *pctx, bool *attempted, const char **why);

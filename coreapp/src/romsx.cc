@@ -42,6 +42,12 @@ const char *rx_list(CoreCtx *c, int setting, bool fresh)
     return a ? a->list(c, setting, fresh) : "";
 }
 
+const char *rx_version(const CoreDesc *d, const Setting *s)
+{
+    const RomsApi *a = roms_api();
+    return a ? a->version(d, s) : "";
+}
+
 uint32_t rx_generation(void)
 {
     const RomsApi *a = roms_api();

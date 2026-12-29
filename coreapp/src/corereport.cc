@@ -208,16 +208,23 @@ int core_report_build(CoreCtx *c, uint32_t fattime, bool time_valid, const char 
     return o.n;
 }
 
-static char g_rdir[32] = CORE_REPORT_DIR;
+static char g_rdir[SETLOC_PATH_MAX] = CORE_REPORT_DIR;
 
 const char *core_report_dir(void)
 {
     return g_rdir;
 }
 
-// D5: /sd/report when there is an SD card, else report/ on the first USB medium that takes a folder.
+// T383: report/ in the MultiCore folder. Without one that is there: /sd/report when there is an SD card, else report/ on the first USB medium that takes a folder (D5).
 static bool pick_dir(CoreCtx *c)
 {
+    char home[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    if (setloc_home(home, sizeof(home))) {
+        snprintf(g_rdir, sizeof(g_rdir), "%s/report", home);
+        if (c->fs->mkdir(g_rdir)) {
+            return true;
+        }
+    }
     for (int i = 0; i < 5; i++) {                                    // the card, then the sticks; each by its first usable volume (T358 D15)
         char dr[8], root[SETLOC_VOL_MAX + 2], dir[32];
         snprintf(dr, sizeof(dr), i == 0 ? "sd" : "usb%d", i - 1);
@@ -251,7 +258,7 @@ bool core_report_save(CoreCtx *c, const char *text, int len, uint32_t fattime, b
         } else {
             snprintf(name, namelen, "%s.txt", stamp);
         }
-        char path[96];
+        char path[SETLOC_PATH_MAX + 40];
         snprintf(path, sizeof(path), "%s/%s", g_rdir, name);
         uint64_t sz;
         bool dir;

@@ -26,7 +26,7 @@
 //       behind the string table to the end of the record (flags bit 2). A section is u32 id, u32 length (a multiple of 4), the length's bytes; each at most once, an id
 //       this reader does not know is refused with its number. Words are u32, strings offsets into the string table (none = 0xFFFFFFFF):
 //         1 core       18 words, or 19: id (4 bytes), name, title, short_title, folder, store, min_contract, reset_ms, service_op, service_period_ms, flags (b0 poll_when_frozen, b1 board_caps,
-//                      b2 id_shared, b3 own_volume, b4 no_tone, b5 menu_first, b6 no_ultimate_rest), needs_program, program_ext, type_op, run_op, core_id, live_ms, caps (comma separated), and the 19th: hooks, the name of
+//                      b2 id_shared, b3 own_volume, b4 no_tone, b5 menu_first, b6 no_ultimate_rest, b7 no_network), needs_program, program_ext, type_op, run_op, core_id, live_ms, caps (comma separated), and the 19th: hooks, the name of
 //                      the library of the bundle whose export "corehooks" is the core's code (1 to 15 characters of a-z 0-9 _; none = 0xFFFFFFFF, and the writer then leaves the word out)
 //         2 video      19 words: w h scale x0 y0 fb_base fb_stride nbuf reg_latest reg_seq reg_fb_base reg_fb_stride bpp pxfmt h60, then the freeze: reg_status mask timeout_ms word
 //                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone); or 21: then aspect_x aspect_y, the shape of a source pixel
@@ -121,6 +121,7 @@
 #include "pad_api.h"
 #include "hkrec.h"
 #include "romsetspec.h"
+#include "romsum.h"
 #include "winrec.h"
 #include "secrec.h"
 #include "mouse_api.h"
@@ -337,8 +338,9 @@ struct DescRecord {
     bool has_core;
     DescSections *sec;
     DescMap *map;                                 // version 7 (TOML A): the blocks of the gateware; null for every other record
-    DescRecord() : sec(0), map(0) { }
-    ~DescRecord() { delete sec; delete map; }
+    RomSum *sums; int nsums;                      // T378: the known dumps of the core's ROMs, from record 11 of the .cor (bundle.cc puts them here; descrec_core hands them to the descriptor); null: none
+    DescRecord() : sec(0), map(0), sums(0), nsums(0) { }
+    ~DescRecord() { delete sec; delete map; delete[] sums; }
     DescRecord(const DescRecord &) = delete;
     DescRecord &operator=(const DescRecord &) = delete;
 };

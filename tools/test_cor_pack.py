@@ -131,7 +131,7 @@ def full_bit(idcode=0x0362C093, axss=0x553525D3, frames=2000, name=b"top;UserID=
     def w(*v):
         return b"".join(struct.pack(">I", x) for x in v)
     hdr = C.BIT_MAGIC
-    for key, txt in zip(b"abcd", (name + b"\0", b"7a50tfgg484\0", b"2026/10/25\0", b"12:00:00\0")):
+    for key, txt in zip(b"abcd", (name + b"\0", b"7a100tfgg484\0" if idcode & 0x0FFFFFFF == 0x03631093 else b"7a50tfgg484\0", b"2026/10/25\0", b"12:00:00\0")):
         hdr += bytes([key]) + struct.pack(">H", len(txt)) + txt
     cfg = w(0xFFFFFFFF, 0xFFFFFFFF, 0x000000BB, 0x11220044, 0xFFFFFFFF, 0xFFFFFFFF, 0xAA995566, 0x20000000,
             0x30008001, 0, 0x30018001, idcode)
@@ -334,23 +334,52 @@ class LargeTest(unittest.TestCase):
             make_large(pre=b"")
 
     def test_unknown_record_types_are_skipped_like_the_reader_does(self):
-        """T239.4.4 review L3: check skips a type above 10 (increasing, inside the file); a type not above the one before it, a short record and more than 32 records are refused."""
+        """T239.4.4 review L3: check skips a type above 11 (increasing, inside the file); a type not above the one before it, a short record and more than 32 records are refused."""
         def with_records(blob, extra):
             body = blob[12:] + b"".join(C.rec(t, v) for t, v in extra)
             return C.MAGIC + struct.pack("<I", len(body)) + body
         base = make_large(post=b"[x]\n")
         m0, r0 = C.parse(base)
-        m, r = C.parse(with_records(base, [(11, b"abcd"), (40, b"")]))
+        m, r = C.parse(with_records(base, [(12, b"abcd"), (40, b"")]))
         self.assertEqual((m, r), (m0, r0))
         m, r = C.parse(with_records(make()[0], [(12, b"zz")]))
         self.assertEqual(r[C.T_APP], APP)
-        for bad in ([(11, b"a"), (11, b"b")], [(12, b"a"), (11, b"b")], [(10, b"[x]\n")]):
+        for bad in ([(12, b"a"), (12, b"b")], [(13, b"a"), (12, b"b")], [(10, b"[x]\n")], [(11, b"not announced")]):
             with self.assertRaises(C.CorError):
                 C.parse(with_records(base, bad))
         with self.assertRaises(C.CorError):                          # the length runs past the end of the file
-            C.parse(with_records(base, [(11, b"abcd")])[:-2])
+            C.parse(with_records(base, [(12, b"abcd")])[:-2])
         with self.assertRaises(C.CorError):
-            C.parse(with_records(base, [(11 + i, b"") for i in range(C.REC_MAX)]))
+            C.parse(with_records(base, [(12 + i, b"") for i in range(C.REC_MAX)]))
+
+    def test_rom_sums(self):
+        """T378 (#517): the `sha1` lists of --desc become record 11, announced by the manifest; record 6 and every other record stay what they are without the lists."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "coreapp", "golden", "desc_romsums.toml")).read()
+        plain = "".join(x for x in text.splitlines(True) if not x.startswith(("sha1", "        ")))
+        self.assertNotIn("sha1 =", plain)
+        for name, data in (("b.bit", full_bit()), ("a.bin", APP), ("with.toml", text.encode()), ("without.toml", plain.encode())):
+            open(os.path.join(d, name), "wb").write(data)
+        got = {}
+        for n in ("with", "without"):
+            out = os.path.join(d, n + ".cor")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(C.main(["pack-large", "-o", out, "--id", "test", "--name", "Test Machine", "--version", "1", "--bit", d + "/b.bit", "--app", d + "/a.bin",
+                                         "--desc", d + "/" + n + ".toml"]), 0)
+                self.assertEqual(C.main(["check", out]), 0)
+            got[n] = C.parse(open(out, "rb").read())
+        (m, r), (m0, r0) = got["with"], got["without"]
+        self.assertEqual({k: v for k, v in m.items() if not k.startswith("sums_")}, m0)
+        sums = r.pop(C.T_SUMS)
+        for x in (r, r0):
+            x.pop(C.T_MANIFEST, None)
+        self.assertEqual(r, r0)
+        self.assertEqual((m["sums_size"], m["sums_sha256"], len(sums)), (len(sums), hashlib.sha256(sums).hexdigest(), 12 + 3 * 48))
+        rows = descrec.parse_rom_sums(sums)
+        self.assertEqual([(a, c) for a, _, c in rows], [(0, "901486-07 PAL"), (0, ""), (1, "901460-03")])
+        with self.assertRaises(C.CorError):                          # a sum for a ROM the description does not have
+            C.pack_large("test", "Test Machine", "1", full_bit(), APP, desc=r[C.T_DESC], sums=sums[:-28] + bytes([5]) + sums[-27:])
 
     def test_cli_pack_large_with_hooks(self):
         """T239.4.4 review L9: pack-large --pre/--post through main(), then check."""
@@ -411,6 +440,50 @@ class LargeTest(unittest.TestCase):
             self.assertEqual(C.main(["check", o]), 0)
             open(b, "wb").write(full_bit(idcode=0x03631093))
             self.assertEqual(C.main(["pack-large", "-o", o + "2", "--id", "x", "--name", "A", "--version", "1", "--bit", b, "--app", a]), 1)
+            self.assertFalse(os.path.exists(o + "2"))
+
+
+class Part100tTest(unittest.TestCase):
+    """T239.4.4 P4 (S9): a 100T bitstream packs into a .cor with idcode 03631093 and fpga xc7a100t; a bitstream whose IDCODE is not the asked part is refused;
+    check accepts both parts."""
+
+    def test_100t_packs_and_checks(self):
+        blob = make_large(bit=full_bit(idcode=0x03631093), fpga="xc7a100t")
+        m, _ = C.parse(blob)
+        self.assertEqual((m["idcode"], m["fpga"]), ("03631093", "xc7a100t"))
+        self.assertEqual(C.parse(make_large())[0]["fpga"], "xc7a50t")
+
+    def test_the_asked_part_decides(self):
+        for bit, fpga in ((full_bit(), "xc7a100t"), (full_bit(idcode=0x03631093), "xc7a50t")):
+            with self.assertRaises(C.CorError) as e:
+                make_large(bit=bit, fpga=fpga)
+            self.assertIn("is not the " + fpga.upper(), str(e.exception))
+        with self.assertRaises(C.CorError):
+            make_large(fpga="xc7a35t")
+
+    def test_a_manifest_for_the_other_part_is_refused(self):
+        m, r = C.parse(make_large(bit=full_bit(idcode=0x03631093), fpga="xc7a100t"))
+        m = dict(m, fpga="xc7a50t")                          # the manifest names the 50T, the bitstream is the 100T's
+        body = C.rec(1, json.dumps(m, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r[3]) + C.rec(4, r[4]) + C.rec(5, r[5])
+        with self.assertRaises(C.CorError) as e:
+            C.parse(C.MAGIC + struct.pack("<I", len(body)) + body)
+        self.assertIn("not the XC7A50T", str(e.exception))
+
+    def test_a_backup_keeps_the_layout_of_its_part(self):
+        b50 = C.parse(make_large(origin="backup", flash_id="Winbond W25Q128"))[0]
+        b100 = C.parse(make_large(bit=full_bit(idcode=0x03631093), fpga="xc7a100t", origin="backup", flash_id="Winbond W25Q128"))[0]
+        self.assertEqual((b50["flash_bit"], b50["flash_app"]), (0, 0x220000))
+        self.assertEqual((b100["flash_bit"], b100["flash_app"]), (0, 0x3C0000))
+
+    def test_cli_fpga(self):
+        with tempfile.TemporaryDirectory() as d:
+            b, a, o = (os.path.join(d, n) for n in ("x.bit", "a.bin", "c.cor"))
+            open(b, "wb").write(full_bit(idcode=0x03631093))
+            open(a, "wb").write(APP)
+            base = ["pack-large", "-o", o, "--id", "x", "--name", "A", "--version", "1", "--bit", b, "--app", a]
+            self.assertEqual(C.main(base + ["--fpga", "xc7a100t"]), 0)
+            self.assertEqual(C.main(["check", o]), 0)
+            self.assertEqual(C.main(base[:2] + [o + "2"] + base[3:]), 1)      # no --fpga: the 50T, which this bitstream is not
             self.assertFalse(os.path.exists(o + "2"))
 
 

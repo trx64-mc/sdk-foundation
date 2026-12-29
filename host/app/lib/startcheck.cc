@@ -7,6 +7,8 @@ static EntryCheck of_result(cor_result_t r)
 {
     switch (r) {
     case COR_ERR_PARTIAL: return EC_PARTIAL;
+    case COR_ERR_LARGE: return EC_LARGE;
+    case COR_ERR_IO: return EC_UNREAD;
     default: return EC_BAD;
     }
 }

@@ -114,6 +114,10 @@ def main(out):
     # a large core: the full bitstream is whatever scan_config accepts (an IDCODE write and a sync word)
     bit = large_bit()
     open(os.path.join(out, "large.cor"), "wb").write(C.pack_large("test", "Test Machine", "0.1", bit, bytes(0x60 for _ in range(64)), desc=desc, libs=alpha_libs))
+    # T378: record 11, the known dumps of the core's ROMs (tests/coreapp/test_bundle.cc)
+    romdoc = open(os.path.join(gold, "desc_romsums.toml")).read()
+    open(os.path.join(out, "romsums.cor"), "wb").write(C.pack_large("test", "Test Machine", "0.1", bit, bytes(0x60 for _ in range(64)), desc=descrec.compile_text(romdoc),
+                                                                    sums=descrec.rom_sums_files([("desc_romsums.toml", romdoc)])))
     # T175, T260 D6: record 8 (the files a core installs on the card, coreapp/src/instfiles.cc) on a fixture core "instfiles": tests/coreapp/instfiles/sd (the files) and old (earlier shipped texts). No core
     # of the table carries record 8 (T260 D6: a real core's shipped files are a folder of its lane's delivery)
     fx = os.path.join(here, "instfiles")

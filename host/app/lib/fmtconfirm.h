@@ -40,6 +40,19 @@ struct FmtConfirm {
     const char *msg;                // one line for the page ("the name does not match"), NULL = none
 };
 
+// The same rule for a list or a question that one RETURN of the board answers (T382): a RETURN less than FMTC_MIN_GAP_MS after it opened, or less than FMTC_REPEAT_MS after the previous
+// RETURN, does not count; one that does not count is the previous one for the next. The RETURN that opened it is the first previous one.
+struct ReturnGuard {
+    uint32_t t_open, t_ret;
+    void open(uint32_t now) { t_open = t_ret = now; }
+    bool counts(uint32_t now)
+    {
+        const bool ok = (uint32_t)(now - t_open) >= FMTC_MIN_GAP_MS && (uint32_t)(now - t_ret) >= FMTC_REPEAT_MS;
+        t_ret = now;
+        return ok;
+    }
+};
+
 void fmtc_open(FmtConfirm *c, const char *medium, uint32_t now);
 FmtcEvent fmtc_key(FmtConfirm *c, FmtcKey k, int ch, uint32_t now);
 // The clock and the medium: time-outs, and the medium taken away. Call it a few times a second.

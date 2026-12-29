@@ -46,6 +46,7 @@ int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, c
     br_kv(&o, "Boot behaviour", "%s", bootcfg_boot_name(s->boot));
     br_kv(&o, "Auto entry", "%d", s->def);
     br_kv(&o, "Picture", "%s, %s", video_sys_name(s->vid_sys), s->vid_hdmi < 0 ? "from the screen" : video_hdmi_name(s->vid_hdmi));
+    br_text(&o, s->settext, (int)strlen(s->settext));                   // T383 D9: the rows of F8
     br_put(&o, "Stored settings:\n");
     br_text(&o, s->cfgtext, (int)strlen(s->cfgtext));
 
@@ -62,11 +63,11 @@ int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, c
         }
     }
 
-    br_section(&o, "Start log (startlog.txt on the SD card: the last starts, what the host saw)");
+    br_section(&o, "Start log (startlog.txt: the last starts, what the host saw)");
     if (startlog && *startlog) {
         br_text(&o, startlog, (int)strlen(startlog));
     } else {
-        br_put(&o, "(no startlog.txt on the SD card)\n");
+        br_put(&o, "(no startlog.txt: no medium took the file)\n");
     }
 
     br_section(&o, "Log (last lines the host app printed)");

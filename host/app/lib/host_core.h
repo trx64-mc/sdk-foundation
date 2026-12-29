@@ -55,8 +55,8 @@ enum HcCtx {
     X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(LIST_FIRST, "list.first") X(BACK, "back") \
-    X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
-    X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
+    X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_CHECK_ALL, "entry.check_all") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
+    X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
     X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") X(BROWSE_MCFOLDER, "browse.mcfolder") \
@@ -69,7 +69,7 @@ enum HcCtx {
     X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
-    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") \
+    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") X(WEB_MOVE, "web.move") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
@@ -146,6 +146,7 @@ enum HcFoot {
     HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
     HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE, HCF_SET_ND, HCF_BR_NOMED,   // HCF_BR_NOMED: a root entry that is no medium to format (a network drive): the media foot without F; HCF_SET_ND: T352, F8 tab 5 (network drives); UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
     HCF_BR_PICK_ROMS,          // T373: the folder pick of the ROM import
+    HCF_CFG_TAKE,              // T382: the config overlay on "Take over settings from ..."
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
@@ -190,6 +191,10 @@ struct HcPlatform {
     bool (*list_keep)(void);
     // T358 D13: writes the settings pointer (setloc.h SETLOC_POINTER) into the flash, read back by the platform: the answer to "two media have your serial number" (hc_pick_medium). Null: none.
     bool (*pointer_save)(const char *text, int n);
+    // #541 (T148 D15): makes what is missing of the core folder of a .cor (the folder, roms/, saves/, configs/) before the core starts; false and the path that could not be made. Null: none.
+    bool (*core_folder)(const char *cor_path, char *failed, int cap);
+    // T360: puts right what a power cut left of a change of the core's settings file (cfgswap.h), before the core reads it; one look-up when nothing was cut. Null: none.
+    void (*settle_cfg)(const char *cor_path);
 };
 // The person answered the question "two media have the serial number of the settings" with answer idx (0 or 1): the pointer names the picked medium, written through the platform, taken at the next
 // start. 1: done; 0: nothing to answer (no such question, answered already); -1: the pointer could not be saved.
@@ -211,6 +216,7 @@ bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg and m
 unsigned hc_cfg_saves(void);                              // how often the menu was written since the start: a caller that ran something compares before and after
 int hc_entry_checked(int i, const char *hash, unsigned size, unsigned mtime);   // T372: what a full check of entry i found, kept in the list and not saved (the caller saves once, hc_cfg_save)
 int hc_cfg_save(void);                                   // writes menu.cfg, then boot.cfg when it needs it (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
+int hc_cfg_save_all(void);                               // the list and the settings: a save that another job of the flash drive refused, made up for (#528)
 bool hc_cfg_readback_ok(int i);                          // the list as the board holds it now (menu.cfg, or boot.cfg while the list is there) has as many entries as the menu and the same name at i
 
 // T347 D5: a change of the ORDER is written when the keys have rested for HC_ORDER_REST_MS, when F7 is left, and before a core starts; add, remove, rename and the default are written at once (and take the order with them).
@@ -309,10 +315,11 @@ void hc_entry_origin(int i, int origin);                 // a large .cor's icon 
 bool hc_startable(int i);                                // an entry the lazy reader has not reached yet starts too: the start verifies and refuses by itself
 int hc_in_menu(const char *path);                        // the index of the entry with that path, -1
 bool hc_is_full(const char *path);                       // a .cfw, or a .cor that is a LARGE core (the full-firmware way)
+bool hc_probe_unread(void);                              // the last hc_probe_state found the file and could not read it: at power-on the card may still be coming up
 void hc_probe_state(int i);                              // (a) size and mtime of the directory entry, (b) the package header: the state. No part is hashed, no medium is listed.
 void hc_lazy_reset(void);                                // every entry is unknown again (a move, a removal, a late boot.cfg)
 void hc_lazy_mark(int i);                                // entry i is read again, its old state stays until the new one is in
-void hc_lazy_window(int first, int n);                   // T223 D2: the rows the reader may read besides the default and the selection (default: all)
+void hc_lazy_window(int first, int n, bool page = false);                   // T223 D2: the rows the reader may read besides the default and the selection (default: all)
 int hc_lazy_next(int sel_hint);                          // the entry the reader would take next (the default first, then `sel_hint`), -1
 struct MrRec;                                            // menurows.h (T229)
 enum { HCL_STATE = 1, HCL_ICON, HCL_MIGRATE, HCL_VERIFY };

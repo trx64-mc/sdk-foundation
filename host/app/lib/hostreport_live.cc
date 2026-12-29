@@ -29,6 +29,29 @@ uint32_t hostreport_fattime(bool *valid)
     return *valid ? get_fattime() : 0;
 }
 
+// T383 D9: the folders a log can lie in, in their order: report/ of the MultiCore folder (without one that is there: of the SD card), of the SD card, of a USB medium. An empty SD slot can be
+// listed as a card (#539), so what counts is that the medium takes the file. False: no more.
+static bool log_dir(int k, char *out, int n)
+{
+    if (k == 0) {
+        return snprintf(out, (size_t)n, "%s", setloc_own_sub("report")) < n;
+    }
+    if (k == 1) {
+        return snprintf(out, (size_t)n, "%s", setloc_sd_sub("report")) < n;
+    }
+    if (k > 5) {
+        return false;
+    }
+    char dr[8], root[SETLOC_VOL_MAX + 2];
+    snprintf(dr, sizeof(dr), "Usb%d", k - 2);
+    if (!setloc_drive_root(dr, root, sizeof(root))) {
+        snprintf(root, sizeof(root), "/%s", dr);
+    }
+    return snprintf(out, (size_t)n, "%s/report", root) < n;
+}
+static char g_logdir[SETLOC_PATH_MAX];              // where this start's log went ("": nowhere yet)
+const char *hostreport_log_dir(void) { return g_logdir[0] ? g_logdir : setloc_own_sub("report"); }
+
 const char *hostreport_make(const WebSnapshot *s, int *len)
 {
     if (g_busy) {
@@ -44,7 +67,9 @@ const char *hostreport_make(const WebSnapshot *s, int *len)
     bool valid;
     uint32_t ft = hostreport_fattime(&valid);
     int tn = hostlog_tail(g_tail, sizeof(g_tail));
-    int sn = hostfs_load(setloc_sd_sub("report/startlog.txt"), g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
+    char lp[SETLOC_PATH_MAX + 16];
+    snprintf(lp, sizeof(lp), "%s/" STARTFILE_NAME, hostreport_log_dir());
+    int sn = hostfs_load(lp, g_slog, HOST_STARTLOG_MAX);          // T203: the start log
     g_slog[sn > 0 ? sn : 0] = 0;
     char sdl[832]; /* SD_STATS_TEXT_MAX of sd_card.h: the counters and the streaming block's line */
     sdl[0] = 0;
@@ -60,17 +85,24 @@ void hostreport_release(void)
     g_busy = false;
 }
 
-static char g_dir[32] = HOST_REPORT_DIR;
+static char g_dir[SETLOC_PATH_MAX] = HOST_REPORT_DIR;
 
 const char *hostreport_dir(void)
 {
     return g_dir;
 }
 
-// D5: /SD/report on the SD card, else report/ on the first USB medium that takes a folder. A medium that is listed but takes no folder (an empty slot
+// T383: report/ in the MultiCore folder; without one that is there D5: /SD/report on the SD card, else report/ on the first USB medium that takes a folder. A medium that is listed but takes no folder (an empty slot
 // the board still lists, emulator screenshot 2026-10-30) counts as absent.
 static bool pick_dir(const WebSnapshot *s, char *why, int whylen)
 {
+    char home[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    if (setloc_home(home, sizeof(home))) {
+        snprintf(g_dir, sizeof(g_dir), "%s/report", home);
+        if (hostfs_fo()->make_dir(g_dir)) {
+            return true;
+        }
+    }
     if (s->sd) {
         snprintf(g_dir, sizeof(g_dir), "%s", setloc_sd_sub("report"));   // the card's volume (T358 D15)
         if (hostfs_fo()->make_dir(g_dir)) {
@@ -118,7 +150,7 @@ bool hostreport_write(const WebSnapshot *s, char *name, int namelen, char *why, 
             } else {
                 snprintf(name, namelen, "%s.txt", stamp);
             }
-            char path[96];
+            char path[SETLOC_PATH_MAX + 40];
             snprintf(path, sizeof(path), "%s/%s", g_dir, name);
             if (hostfs_exists(path)) {
                 continue;
@@ -149,5 +181,12 @@ bool hostreport_startlog_store(const char *app, const char *built)
     uint32_t ft = hostreport_fattime(&valid);
     char clk[32];
     br_date(clk, sizeof(clk), ft, valid);
-    return startfile_store(&fs, app, built, clk);
+    char d[SETLOC_PATH_MAX];
+    for (int k = 0; log_dir(k, d, sizeof(d)); k++) {
+        if (startfile_store(&fs, app, built, clk, d)) {
+            snprintf(g_logdir, sizeof(g_logdir), "%s", d);
+            return true;
+        }
+    }
+    return false;
 }

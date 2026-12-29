@@ -92,6 +92,11 @@ bool cfw_is_name(const char *name);
 // ci.self_ver and returns true when the application says its version; false leaves them empty (cannot read, no such line in the part read, or that TRX64 case).
 bool cfw_read_self(CorSource &src, CfwInfo &ci);
 
+// T382: the board family a stock firmware is made for, from the version line it gives itself (cfw_read_self: Commodore's 1.x is the C64U's, Gideon's 3.x the U64's); "" when that is not said.
+const char *cfw_family(const CfwInfo &ci);
+// Both give themselves the same name (the version left out) and a is older than b. False whenever that cannot be told: no version, other names, a suffix with "-" or a form that does not compare.
+bool cfw_older(const CfwInfo &a, const CfwInfo &b);
+
 // What a person reads as the firmware's name: the name it gives itself (T254), else the .bit header's "<design> <date> <time>".
 const char *cfw_title(const CfwInfo &ci);
 

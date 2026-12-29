@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "ops_glue.h"
 #include "romfind.h"
+#include "romsum.h"
 #include "menutree.h"
 
 const CoreDesc *const core_table[] = { 0 };
@@ -367,6 +368,46 @@ int main()
         CHECK_EQ(r.set("ROM System ROM", "gone.rom"), OPE_OK);
         CHECK_EQ(rom_scan_chosen(&r.c, res, m, sizeof(m)), ROM_MISSING);        // no Auto file either
         CHECK(strstr(m, "sys.rom") != 0);
+    }
+
+    {   // T378 S2, S4: a known dump (record 11) is named in the machine and in the list; a file that is not listed loads as before and has no version
+        FakeFs fs;
+        files(fs);
+        uint8_t img[131072];
+        RomSum sums[3];
+        memset(sums, 0, sizeof(sums));
+        static const struct { uint8_t fill, rom; uint32_t size; const char *label; } dump[3] = {
+            { 0x02, 0, 131072, "1.40" }, { 0x10, 1, 4096, "901460-03 PAL" }, { 0x03, 1, 65536, "for another role" } };
+        for (int i = 0; i < 3; i++) {
+            memset(img, dump[i].fill, dump[i].size);
+            Sha1 h;
+            sha1_begin(&h);
+            sha1_add(&h, img, dump[i].size);
+            sha1_end(&h, sums[i].sha1);
+            sums[i].rom = dump[i].rom;
+            snprintf(sums[i].label, sizeof(sums[i].label), "%s", dump[i].label);
+        }
+        CoreDesc d = make();
+        d.rom_sums = sums;
+        d.nrom_sums = 3;
+        Run r(fs, d);
+        const Setting &sys = r.desc.settings[r.row_of("System ROM")], &chr = r.desc.settings[r.row_of("Char ROM")];
+        CHECK_EQ(r.boot(), BOOT_RUNNING);
+        CHECK_EQ(g_last_a, 0x01);                                              // sys.rom is no known dump: it is loaded all the same
+        CHECK_STR(rom_version(&r.desc, &sys), "");
+        CHECK_STR(rom_version(&r.desc, &chr), "901460-03 PAL");
+        CHECK_STR(rom_version(&r.desc, 0), "");                                // no ROM set
+        std::string t = rom_choice_list(&r.c, r.row_of("System ROM"), true);
+        CHECK(t.find("sys-v1.40.rom\tsys-v1.40.rom\t1.40  128K\n") != std::string::npos);
+        CHECK(t.find("sys.rom\tsys.rom\t128K\n") != std::string::npos);
+        CHECK(t.find("\t64K\n") != std::string::npos && t.find("another role") == std::string::npos);
+        t = rom_choice_list(&r.c, r.row_of("Char ROM"), true);
+        CHECK(t.find("char.bin\tchar.bin\t901460-03 PAL  4K\n") != std::string::npos && t.find("char-alt.bin\tchar-alt.bin\t4K\n") != std::string::npos);
+        CHECK_EQ(r.set("ROM System ROM", "sys-v1.40.rom"), OPE_OK);
+        CHECK_STR(rom_version(&r.desc, &sys), "1.40");
+        CHECK_EQ(r.set("ROM Char ROM", "char-alt.bin"), OPE_OK);
+        CHECK_EQ(g_last_b, 0x11);
+        CHECK_STR(rom_version(&r.desc, &chr), "");
     }
 
     DONE("romchoice");

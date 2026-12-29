@@ -37,7 +37,15 @@ public:
 class MemDir : public Directory {
     std::vector<std::pair<std::string, size_t>> e; size_t i = 0;
 public:
-    MemDir(FileSystem *fs, Mem *m) { for (auto &p : m->files) e.push_back({p.first, p.second.size()}); (void)fs; }
+    MemDir(FileSystem *fs, Mem *m, std::string dir = "") {        // a key that ends in '/' is a folder of the root; "d/x" lies in it
+        (void)fs;
+        for (auto &p : m->files) {
+            if (p.first.compare(0, dir.size(), dir) || p.first == dir) continue;
+            const std::string n = p.first.substr(dir.size());
+            const size_t sl = n.find('/');
+            if (sl == std::string::npos || sl + 1 == n.size()) e.push_back({n, p.second.size()});
+        }
+    }
     FileSystem *fs = 0;
     int left = -1;                               // so many entries, then the medium does not answer
     FRESULT get_entry(FileInfo &info)
@@ -46,7 +54,9 @@ public:
         left--;
         if (i >= e.size()) return FR_NO_FILE;
         snprintf(info.lfname, info.lfsize, "%s", e[i].first.c_str());
-        info.size = e[i].second; info.attrib = 0; info.fs = fs; info.extension[0] = 0;
+        info.size = e[i].second; info.attrib = 0;
+        if (size_t l = strlen(info.lfname)) if (info.lfname[l - 1] == '/') { info.lfname[l - 1] = 0; info.attrib = AM_DIR; }
+        info.fs = fs; info.extension[0] = 0;
         i++;
         return FR_OK;
     }
@@ -66,18 +76,30 @@ public:
     void release() { refs--; }
     bool is_writable() { return true; }
     void slow() { int c = ++in_call; int m = max_in_call; while (c > m && !max_in_call.compare_exchange_weak(m, c)) { } if (delay_ms) usleep(delay_ms * 1000); in_call--; }
-    FRESULT dir_open(const char *, Directory **d) { slow(); if (dir_fails) return FR_NOT_READY; MemDir *md = new MemDir(this, &mem); md->fs = this; md->left = breaks_after; *d = md; return FR_OK; }
+    FRESULT dir_open(const char *dp, Directory **d) { slow(); if (dir_fails) return FR_NOT_READY; std::string k = dp && dp[0] == '/' ? dp + 1 : dp ? dp : ""; if (k.size() && k.back() != '/') k += '/'; if (k.size() && !mem.files.count(k)) k.clear(); MemDir *md = new MemDir(this, &mem, k); md->fs = this; md->left = breaks_after; *d = md; return FR_OK; }
     FRESULT file_open(const char *p, uint8_t flags, File **f)
     {
         slow();
         std::string k = std::string(p[0] == '/' ? p + 1 : p);
+        if (k == "UI~1.TOK" && mem.files.count("ui.token")) k = "ui.token";      // as FatFs: a long name opens by its short one, which no listing shows
         if (!mem.files.count(k) && !(flags & (FA_CREATE_ANY | FA_OPEN_ALWAYS))) return FR_NO_FILE;
         if (flags & FA_CREATE_ALWAYS) mem.files[k].clear();
         *f = new MemFile(this, &mem.files[k]);
         return FR_OK;
     }
     FRESULT file_delete(const char *p) { slow(); mem.files.erase(p[0] == '/' ? p + 1 : p); return FR_OK; }
-    FRESULT file_rename(const char *a, const char *b) { slow(); auto n = mem.files.extract(a[0] == '/' ? a + 1 : a); n.key() = b[0] == '/' ? b + 1 : b; mem.files.insert(std::move(n)); return FR_OK; }
+    FRESULT file_rename(const char *a, const char *b)
+    {
+        slow();
+        const std::string x = std::string(a[0] == '/' ? a + 1 : a) + "/", y = std::string(b[0] == '/' ? b + 1 : b) + "/";
+        if (mem.files.count(x)) {                                      // a folder with what is in it
+            std::map<std::string, std::string> out;
+            for (auto &p : mem.files) out[p.first.compare(0, x.size(), x) ? p.first : y + p.first.substr(x.size())] = p.second;
+            mem.files.swap(out);
+            return FR_OK;
+        }
+        auto n = mem.files.extract(a[0] == '/' ? a + 1 : a); n.key() = b[0] == '/' ? b + 1 : b; mem.files.insert(std::move(n)); return FR_OK;
+    }
 };
 
 class Node : public CachedTreeNode {
@@ -246,7 +268,7 @@ int main()
         CHECK(!loc.mem.files.count(deep + "ui.token"));
         fm->set_private_file(0);
     }
-    // 5c. T358 review F4: the three secret files of the settings block are private wherever the settings lie (the block's own paths, SD, a deep folder, the flash, a medium that is not there)
+    // 5c. T358 review F4: the two secret files of the settings block are private wherever the settings lie (the block's own paths, SD, a deep folder, the flash, a medium that is not there)
     {
         fm->set_private_file(0);
         // settings on the card (state "there"), in a folder of the volume
@@ -257,14 +279,14 @@ int main()
         st.state = SETS_THERE;
         const char *bad = 0;
         CHECK(setloc_protect_secrets(fm, &bad) == 0);
-        const SetFile secrets[3] = { SETF_NETDRIVES_PW, SETF_TLS_SESSIONS, SETF_API_TOKEN };
+        const SetFile secrets[2] = { SETF_NETDRIVES_PW, SETF_TLS_SESSIONS };
         for (SetFile sf : secrets) {
             const SetPath p(sf);
             CHECK(strlen(p.path) > 64 && !strncmp(p.path, "/loc/TRX64/", 11));
             CHECK(fm->is_private_path(p.path));
         }
         CHECK(!fm->is_private_path(SetPath(SETF_HOST_CFG).path) && !fm->is_private_path(SetPath(SETF_NETDRIVES_CFG).path));      // the other settings are not secret
-        // the same settings in the flash drive's folder: the same three, by their flash paths
+        // the same settings in the flash drive's folder: the same two, by their flash paths
         fm->set_private_file(0);
         setloc_set_pointer(SETM_FLASH, false, 0);
         CHECK(setloc_protect_secrets(fm, &bad) == 0);
@@ -272,8 +294,10 @@ int main()
         // a medium that is not there: no path, nothing registered, nothing refused; the name rule still hides a secret in any folder trx (a card with the same serial, another board's card)
         fm->set_private_file(0);
         setloc_set_pointer(SETM_SD, true, 0x1234);
-        CHECK(setloc_protect_secrets(fm, &bad) == 0 && fm->is_private_path("/SD/trx/tls.sessions") && fm->is_private_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_private_path("/SD/MultiCore/trx/netdrives.pw"));
-        CHECK(!fm->is_private_path("/?no-medium/tls.sessions") && !fm->is_private_path("/SD/trx/host.cfg") && !fm->is_private_path("/SD/xtrx/ui.token") && !fm->is_private_path("/SD/cores/vc20/ui.token") && !fm->is_private_path("/SD/trx/my ui.token"));
+        CHECK(setloc_protect_secrets(fm, &bad) == 0 && fm->is_private_path("/SD/trx/tls.sessions") && fm->is_private_path("/USB1/Part2/a b/TRX/tls.sessions") && !fm->is_private_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_private_path("/SD/MultiCore/trx/netdrives.pw"));
+        CHECK(!fm->is_private_path("/?no-medium/tls.sessions") && !fm->is_private_path("/SD/trx/host.cfg") && !fm->is_private_path("/SD/xtrx/tls.sessions") && !fm->is_private_path("/SD/cores/vc20/tls.sessions") && !fm->is_private_path("/SD/trx/my tls.sessions"));
+        // T360 D17: the access key by the same rule of names: the host's own to change, for everybody to read
+        CHECK(fm->is_own_path("/SD/trx/ui.token") && fm->is_own_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_own_path("/SD/trx/tls.sessions") && !fm->is_own_path("/SD/xtrx/ui.token") && !fm->is_own_path("/SD/trx/host.cfg"));
         // the longest folder the pointer can name (SETLOC_FOLDER_MAX - 1 characters) on the longest volume name: every secret path still fits the list whole
         {
             static char longf[SETLOC_FOLDER_MAX];
@@ -295,6 +319,47 @@ int main()
         }
         fm->set_private_file(0);
         setloc_set_pointer(SETM_FLASH, false, 0);
+    }
+    // 5d. T360 D17: a guarded file: listed, stat'ed and read by the ordinary calls (FTP), not written, deleted, renamed or replaced by them
+    {
+        fm->set_guard_rule([](const char *p, size_t n) { return n == 13 && !strncasecmp(p, "/loc/ui.token", 13); });
+        loc.mem.files["ui.token"] = "the key";
+        loc.mem.files["b.txt"] = "other";
+        File *f = 0; FileInfo inf(128);
+        CHECK(slurp(fm, "/loc/ui.token") == "the key" && fm->fstat("/loc/ui.token", inf) == FR_OK && !fm->is_private_path("/loc/ui.token") && fm->is_own_path("/loc/ui.token"));
+        CHECK(fm->fopen("/loc/ui.token", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_DENIED && fm->fopen("/loc/ui.token", FA_READ | FA_WRITE, &f) == FR_DENIED);
+        CHECK(fm->delete_file("/loc/ui.token") == FR_DENIED && fm->rename("/loc/ui.token", "/loc/x") == FR_DENIED && fm->rename("/loc/b.txt", "/loc/ui.token") == FR_DENIED);
+        CHECK(loc.mem.files["ui.token"] == "the key");
+        // by the short name: refused; a new name with a '~' is made
+        CHECK(fm->fopen("/loc/UI~1.TOK", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_DENIED && !f && loc.mem.files["ui.token"] == "the key");
+        CHECK(fm->fopen("/loc/new~1.txt", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK && f); if (f) fm->fclose(f);
+        loc.mem.files.erase("new~1.txt");
+        // by a pattern, the walk finds the real name: refused for a write, and for a private file for reading too
+        CHECK(fm->fopen("/loc/ui.toke?", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_DENIED && fm->fopen("/loc/ui.*", FA_READ | FA_WRITE, &f) == FR_DENIED && loc.mem.files["ui.token"] == "the key");
+        CHECK(fm->set_private_file("/loc/secret.pw") && fm->fopen("/loc/secret.p?", FA_READ, &f) == FR_DENIED);
+        fm->set_private_file(0);
+        loc.mem.files.erase("ui.token");
+        CHECK(fm->create_dir("/loc/ui.token") == FR_DENIED);
+        // a folder that holds such a file, or would after the rename, keeps its name; another one goes
+        fm->set_guard_rule([](const char *p, size_t n) { return n > 13 && !strncasecmp(p + n - 13, "/trx/ui.token", 13); });
+        loc.mem.files.erase("trx");
+        loc.mem.files["d1/"] = loc.mem.files["trx/"] = loc.mem.files["d2/"] = "";
+        loc.mem.files["d1/ui.token"] = loc.mem.files["trx/ui.token"] = "k";
+        loc.mem.files["d2/a"] = "a";
+        CHECK(fm->rename("/loc/d1", "/loc/trx2") == FR_OK && fm->rename("/loc/trx2", "/loc/d1") == FR_OK);
+        CHECK(fm->rename("/loc/trx", "/loc/old") == FR_DENIED && loc.mem.files.count("trx/"));
+        loc.mem.files.erase("trx/"); loc.mem.files.erase("trx/ui.token");
+        CHECK(fm->rename("/loc/d1", "/loc/trx") == FR_DENIED && loc.mem.files.count("d1/") && fm->rename("/loc/d2", "/loc/trx") == FR_OK);
+        for (const char *n : { "d1/", "d1/ui.token", "trx/", "trx/a", "d2/", "d2/a" }) loc.mem.files.erase(n);
+        fm->set_guard_rule([](const char *p, size_t n) { return n == 13 && !strncasecmp(p, "/loc/ui.token", 13); });
+        // the host's own way from one of its names to another
+        loc.mem.files["ui.token"] = "the key";
+        CHECK(fm->rename_private("/loc/ui.token", "/loc/x") == FR_OK && fm->rename("/loc/x", "/loc/ui.token") == FR_DENIED && fm->rename_private("/loc/x", "/loc/ui.token") == FR_OK);
+        CHECK(fm->fopen_private("/loc/ui.token", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK);
+        uint32_t w = 0; f->write("new", 3, &w); fm->fclose(f);
+        CHECK(slurp(fm, "/loc/ui.token") == "new" && fm->delete_private("/loc/ui.token") == FR_OK);
+        fm->set_guard_rule(0);
+        loc.mem.files.erase("b.txt");
     }
     // 6. a folder that cannot be listed: an error on every drive (T358 review: a local one was an empty folder)
     {

@@ -1,4 +1,5 @@
 #include "rest.h"
+#include "webapi.h"
 #include "svc.h"
 #include "ops_glue.h"
 #include "wsproto.h"
@@ -32,6 +33,7 @@ static const char *reason(int status)
     case 413: return "Payload Too Large";
     case 414: return "URI Too Long";
     case 422: return "Unprocessable Entity";
+    case 429: return "Too Many Requests";
     case 431: return "Request Header Fields Too Large";
     case 500: return "Internal Server Error";
     case 501: return "Not Implemented";
@@ -402,8 +404,11 @@ const RestxApi *restx_api()
     return x && size >= sizeof(RestxApi) ? x : 0;
 }
 
-// The gates every request passes before any route, in this order: the start (T192.3), the service switch and the password (T228 R21), the token (T192.1 D-G).
-enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_PASSWORD, GATE_TOKEN };
+// The gates every request passes before any route, in this order: the start (T192.3), the service switch (T228 R21), the name in Host and the page that sent the request (T377, the host's rules:
+// uic.h), the password (T228 R21), the access key (T192.1 D-G, T360 D17) with its brake on guessing.
+// The password is not asked of the page and of the UI service it talks to: a browser cannot send X-Password with a page or a socket, and there the access key is the lock (all but hello need it).
+enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_NAME, GATE_SITE, GATE_PASSWORD, GATE_TOKEN, GATE_GUESS, GATE_UNREAD };
+static bool ui_path(const char *path) { return rest_uic && (!strcmp(path, "/") || !strncmp(path, "/v1/ui/", 7)); }
 static int gate_of(const HttpReq &q)
 {
     if (s_start_gate) {
@@ -412,16 +417,50 @@ static int gate_of(const HttpReq &q)
     if (s_hooks.enabled && !s_hooks.enabled()) {
         return GATE_OFF;
     }
-    if (s_hooks.password && !(rest_uic && !strcmp(q.path, "/v1/ui/ws"))) {
+    if (!uic_host_ok(q.host)) {
+        return GATE_NAME;
+    }
+    if ((q.ws_upgrade || strcmp(q.method, "GET") || !uic_route_public(q.method, q.path)) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
+        return GATE_SITE;
+    }
+    if (s_hooks.password && !ui_path(q.path)) {
         const char *pw = s_hooks.password();
         if (pw && pw[0] && strcmp(q.password, pw) != 0) {                // a missing header is an empty string: it never equals a set password
             return GATE_PASSWORD;
         }
     }
-    if (rest_uic && uic_gate(rest_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x) != 0) {    // S2: before every route
-        return GATE_TOKEN;
+    const int key = rest_uic ? uic_gate(rest_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x, q.peer) : 0;    // S2: before every route
+    if (key) {
+        return key == 429 ? GATE_GUESS : key == 503 ? GATE_UNREAD : GATE_TOKEN;
     }
     return GATE_OK;
+}
+
+bool rest_open(const HttpReq &q)
+{
+    const int g = gate_of(q);
+    return g == GATE_OK || g == GATE_TOKEN || g == GATE_GUESS || g == GATE_UNREAD;
+}
+
+// The table of the block web (webapi.h): null when the application is built without it.
+const WebApi *web_api()
+{
+    uint32_t size = 0;
+    const WebApi *x = (const WebApi *)libtab_export(WEB_API_NAME, 1, &size);
+    return x && size >= sizeof(WebApi) ? x : 0;
+}
+
+// A refusal of a gate: `msg` for our own clients, `errors` beside it for the Ultimate's (T268 B2).
+static int refuse(char *out, int cap, int status, const char *msg)
+{
+    char b[900];
+    int p = 0;
+    json_put(b, sizeof(b), &p, "{\"code\":%d,\"msg\":", OPE_ARG);
+    json_put_string(b, sizeof(b), &p, msg);
+    json_put(b, sizeof(b), &p, ",\"more\":false,\"errors\":[");
+    json_put_string(b, sizeof(b), &p, msg);
+    json_put(b, sizeof(b), &p, "]}");
+    return rest_respond(out, cap, status, b, p);
 }
 
 int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
@@ -453,21 +492,27 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
     if (gate == GATE_OFF) {
         return rest_respond_text(out, cap, 503, "The web remote control service is disabled");
     }
+    if (gate == GATE_NAME) {
+        return refuse(out, cap, 403, "The board does not answer to this name, for your protection against pages of the internet that borrow its address. "
+                                     "Open it by its address (http://192.168...), by a name without a dot or by a name ending in .local.");
+    }
+    if (gate == GATE_SITE) {
+        return refuse(out, cap, 403, "The request comes from another web page or site; the board answers only requests of its own page.");
+    }
     if (gate == GATE_PASSWORD) {                                          // T268 B2: trx64g's answer (FW api/routes.h:324-335), which C64RE reads as "wants its password"
         static const char forbidden[] = "{\"errors\":[\"Forbidden.\"]}";
         return rest_respond(out, cap, 403, forbidden, (int)sizeof(forbidden) - 1);
     }
     if (gate == GATE_TOKEN) {                                             // T192.1 D-G: the token gate comes before every route (S2); T268 B2: `errors` beside `msg`
         const bool is_ws_path = !strcmp(q.path, "/v1/ws") || !strcmp(q.path, "/v1/ui/ws");
-        const char *msg = is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token";
-        char b[300];
-        int p = 0;
-        json_put(b, sizeof(b), &p, "{\"code\":%d,\"msg\":", OPE_ARG);
-        json_put_string(b, sizeof(b), &p, msg);
-        json_put(b, sizeof(b), &p, ",\"more\":false,\"errors\":[");
-        json_put_string(b, sizeof(b), &p, msg);
-        json_put(b, sizeof(b), &p, "]}");
-        return rest_respond(out, cap, 401, b, p);
+        return refuse(out, cap, 401, is_ws_path ? "This needs the access key of the board: ws://host/v1/ui/ws?t=<key>. The key is in the host menu, F8, tab Network."
+                                                : "This needs the access key of the board: t=<key>, Authorization: Bearer <key> or X-Trx-Token. The key is in the host menu, F8, tab Network.");
+    }
+    if (gate == GATE_UNREAD) {
+        return refuse(out, cap, 503, UIC_KEY_UNREAD_WHY);
+    }
+    if (gate == GATE_GUESS) {
+        return refuse(out, cap, 429, "Too many wrong access keys from this device. Wait 30 seconds, then try again.");
     }
     if (rest_uic && !strcmp(q.path, "/")) {
         if (strcmp(q.method, "GET")) {
@@ -475,7 +520,7 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         }
         char b[260];
         int p = 0;
-        json_put(b, sizeof(b), &p, "{\"app\":\"TRX64 core application\",\"hello\":\"/v1/ui/hello\",\"login\":\"POST /v1/ui/grant (the first time), then t=<token>\"}");
+        json_put(b, sizeof(b), &p, "{\"app\":\"TRX64 core application\",\"hello\":\"/v1/ui/hello\",\"login\":\"t=<key>: the access key of the host menu, F8, tab Network\"}");
         return rest_respond(out, cap, 200, b, p);
     }
     if (q.ws_upgrade && !strcmp(q.method, "GET") && (!strcmp(q.path, "/v1/ws") || (rest_uic && !strcmp(q.path, "/v1/ui/ws")))) {
@@ -528,7 +573,7 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
     }
     if (rest_uic && strncmp(q.path, "/v1/ui/", 7) == 0) {
         int status = 200;
-        int n = uic_http(rest_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status, q.peer);
+        int n = uic_http(rest_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status);
         if (n >= 0) {
             return rest_respond_inplace(out, cap, status, n);
         }

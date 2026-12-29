@@ -34,6 +34,9 @@ struct HcRowsPlatform {
     void (*net_note)(const char *text, int tone);
     const char *app_version;
     const char *host_version;       // T221: the host gateware SemVer (the "host" chip); a test build ends in -dev+<sha8>
+    bool (*key_text)(char *key);    // T360 D17: the access key of the board (the service's hostapi_key_text); null: no service
+    bool (*key_unread)(void);       // ... whether there is one is not known now: its file cannot be read (hostapi_key_unread); null: known
+    bool (*pin_text)(char *pin);    // T360 D21: the PIN of the web page (hostapi_pin_text); null: no service
 };
 void hc_rows_init(const HcRowsPlatform *p);
 const char *hc_item_title(const char *page, const char *id);     // the declaration's label of a fixed row
@@ -97,7 +100,7 @@ struct HcBrowseRow {
 void hc_browse_title(char *out, int n);           // the folder, or "Copy to: <folder>" while a target is picked
 void hc_browse_empty_text(char *out, int n);      // "", "(empty)" or "No media found"
 bool hc_browse_row(int k, HcBrowseRow *r);
-const char *hc_edit_foot(void);                   // the editor footer for its selected row: "LEFT/RIGHT config of this core" only while that core has configs
+const char *hc_edit_foot(void);                   // the editor footer for its selected row: "RIGHT configs" on every row but a foreign firmware (#534)
 const char *hc_menu_foot(void);                   // the boot menu's footer for its selected row (T198 D9); hc_foot_of_view(0) is the general one
 const char *hc_browse_foot(void);                 // the footer for what is selected (T111)
 bool hc_browse_sel_file(char *path, int n);       // the selected row is a file: its path
@@ -165,7 +168,7 @@ void hc_wifi_op_poll(void);                       // the action that was under w
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
 enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH,
-       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_WEBREV, SK_CHECKALL, SK_MCFOLDER, SK_SRC0, SK_SRCEND = SK_SRC0 + 8, SK_NDADD = SK_SRCEND, SK_ND0, SK_COUNT = SK_ND0 + 8 };   // T352 (tab 5: SK_NDADD adds a network drive, SK_ND0 + i is drive i, HC_ND_MAX of them)
+       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_WEBKEY, SK_MCFOLDER, SK_WEBPIN, SK_CORECHECK, SK_SRC0, SK_SRCEND = SK_SRC0 + 8, SK_NDADD = SK_SRCEND, SK_ND0, SK_COUNT = SK_ND0 + 8 };   // T352 (tab 5: SK_NDADD adds a network drive, SK_ND0 + i is drive i, HC_ND_MAX of them)
 //   // SK_NTP: T331 P5 (#436, tab 2, after the FTP service); T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
 #define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
 #define HC_SET_TAB_ROWS_MAX 12                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
@@ -182,6 +185,9 @@ const char *hc_set_name(int kind);                // the label of a row (the dec
 const char *hc_set_id(int kind);                  // T299: its declared id ("boot": the row settings.boot)
 // The text of one row: its name, its value and its help (the line under the rows when it is selected). One function for the screen and for the service. with_help: the help of the flash
 // lock asks the chip, so the screen asks for it only for the selected row.
+// T383 D9: the settings of F8 for the logs, "name: value" a line: every row that holds a value, WiFi and the ESP32 module. The web PIN and the access key read "set" or "not set" only, a registry
+// is named without its URL, network drives are counted. Returns the length; only whole lines.
+int hc_settings_text(char *out, int cap);
 void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&help, bool with_help);
 bool hc_set_toggle_state(int kind);
 const char *hc_set_key_name(int kind);            // "settings.boot" ...
@@ -189,6 +195,9 @@ const char *hc_set_key_at(int kind, char *buf, int n);   // the key with the row
 int hc_set_kind_of(const char *key);                 // the kind of a key, also with a place ("settings.drive#1")
 int hc_wifi_row_of(const char *key);
 const char *hc_wifi_field_name(int row);
+bool hc_key_text(char *key);                      // T360 D17: the board's access key (UIC_TOKEN_LEN + 1 bytes), false when there is none; never for a log or a report
+bool hc_key_unread(void);                         // ... none in memory and its file cannot be read now: whether there is one is not known
+bool hc_pin_text(char *pin);                      // T360 D21: the PIN of the web page (UIC_PIN_LEN + 1 bytes), false when there is none; never for a log or a report
 void hc_set_report_name(const char *name);        // the file the last bug report wrote, shown on the row
 
 // ---- the header chips ----------------------------------------------------------------------------------------------------------------------------

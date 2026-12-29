@@ -264,8 +264,8 @@ bool PatchJob::run()
     if (!srcp || cfw_probe_app_only(*srcp, ci) != CFW_OK) {
         PT_REFUSE(srcp ? "The file does not hold an application on its own." : "The file cannot be read.", "");
     }
-    if (!hc_txp_has_sd()) {
-        PT_REFUSE("There is no SD card: the patches are kept on it.", "");
+    if (!hc_txp_place()) {
+        PT_REFUSE("There is no SD card and no MultiCore folder for the patch.", "");
     }
     hc_patch_file_name(path, fname, sizeof(fname));
     nent = hc_patch_cores(ent, 16);
@@ -378,7 +378,7 @@ bool PatchJob::run()
     {
         FoStat st;
         if (!hostfs_fo()->stat(HC_TXP_DIR, &st) && !hostfs_fo()->make_dir(HC_TXP_DIR)) {
-            PT_REFUSE("The folder /SD/patches could not be made on the card.", "");
+            PT_REFUSE("The patches folder could not be made. Is the medium write protected?", "");
         }
         if (hostfs_fo()->stat(dst, &st)) {                        // a patch of that file name is registered: ask
             state = HCJ_ASKING;
@@ -439,7 +439,7 @@ bool PatchJob::run()
         } else if (!existed) {
             put_wrapped(&pg, n, HCT_INK, "The new file was removed again. The firmware file is untouched.");
         } else {
-            put_wrapped(&pg, n, HCT_INK, "The patch that was there is replaced by this file. Delete it in /SD/patches and press P again.");
+            put_wrapped(&pg, n, HCT_INK, "The patch that was there is replaced by this file. Delete it in the patches folder and press P again.");
         }
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
         draw(env, pg);
@@ -447,7 +447,7 @@ bool PatchJob::run()
         HJ_WAIT_KEY(k);
         return finish(false);
     }
-    hc_cfgov_forget();                                            // the registry reads /SD/patches again and the configs are counted again: the patch is offered for the core at once
+    hc_cfgov_forget();                                            // the registry reads the patches folder again and the configs are counted again: the patch is offered for the core at once
     hp_page(&pg, HCT_OK, "Patch written");
     snprintf(l0, sizeof(l0), "%s, written and checked.", fname);
     hp_line(&pg, 0, HCT_OK, l0);
@@ -458,7 +458,7 @@ bool PatchJob::run()
     if (hc_est(ent[sel]) == ES_CHANGED) {                         // a changed file has no bitstream hash the patch can be matched against until R checks the entry
         put_wrapped(&pg, 3, HCT_WARN, "That core is marked changed: press R on it in the boot menu, then its Config menu offers the patch.");
     } else {
-        put_wrapped(&pg, 3, HCT_MUTED, "It is registered in /SD/patches: the Config menu of that core offers it.");
+        put_wrapped(&pg, 3, HCT_MUTED, "It is registered in the patches folder: the Config menu of that core offers it.");
     }
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
     draw(env, pg);

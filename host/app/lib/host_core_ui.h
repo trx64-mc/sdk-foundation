@@ -17,7 +17,7 @@
 #include "host_core_job.h"
 #include "lineedit.h"
 
-enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
+enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE, HUF_TAKE };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
 enum HcUiColors { HUC_REPORT = 1, HUC_SINGLE, HUC_MULTI };                                              // the colour test's buffer actions
 
 struct HcUiEnv {
@@ -26,6 +26,7 @@ struct HcUiEnv {
     void (*show)(void *ctx, int view);                                       // the view is up: its widgets are shown (show_view)
     void (*note_out)(void *ctx, const char *text, int tone, bool net);       // a note was set: the console line and the service (net: the WiFi pages' note)
     void (*lazy_reset)(void *ctx);                                           // every entry is read again (icons too)
+    void (*swapped)(void *ctx, int i, int j);                                // entries i and j changed places (hc_entry_move did the core's part): the screen's icons too
     void (*lazy_mark)(void *ctx, int i);                                     // entry i is read again
     void (*picture_event)(void *ctx, int ev);                                // HvEvent: the picture changed by itself or by a key (reverted, followed): sync, box, note
     void (*pq_hide)(void *ctx);                                              // the picture question's box goes
@@ -77,7 +78,8 @@ void hc_ui_web_config_none(const char *path);               // T360: the web sta
 // takes what was typed (0 done, else a status and a sentence for the entry's message line); the entry stays open on a refusal.
 void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why));
 void hc_ui_web_name(int kind, const char *path);
-void hc_ui_set_revoke(bool (*fn)(void));                 // T360: what F8 > Remove all web access calls after its question (null: no service)
+void hc_ui_set_pin(bool (*store)(const char *pin));      // T360 D21: what F8 > Web PIN calls with four digits; false: not stored, the old PIN stays
+void hc_ui_set_key(bool (*make)(void));                  // T360 D17: what F8 > Access key calls after its question: makes and stores a new key; false: not stored, the old one stays
 void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // T360: the hash of the added core in slices
 bool hc_ui_web_add(const char *path, char *msg, int cap);   // T360: the page adds the file at `path` to the boot menu as F3's A does; false with the sentence in msg
 void hc_ui_web_config(const char *path, const char *name);   // T198 S13: the config a web start hands the entry at `path` (consumed by HCA_WEB_START, "" = the entry's auto config)

@@ -64,9 +64,10 @@ static void env_waiting(void *ctx, bool on)
     w->stopped = w->stopped || (on && key);                      // a key read while the line goes up ends the wait (the progress took it from the queue)
 }
 
+static CsBuf buf;                                                // the UI task's: a start and a take-over (T382) are never in it at the same time
+
 bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why)
 {
-    static CsBuf buf;
     static char reason[160];
     static char rec[CS_PATH_MAX];
     *why = "";
@@ -137,4 +138,23 @@ bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say
         *why = reason;
     }
     return ok;
+}
+
+void cs_board_last(char *rec, int cap) { cs_rec_load(hostfs_fo(), rec, cap); }
+bool cs_board_has(const char *rec, const char *path) { return cs_has(hostfs_fo(), rec, path); }
+
+bool cs_board_take(const char *src, const char *dst, const char **why)
+{
+    static const char *const words[] = { "", "This firmware's file is not there. Nothing was changed.", "Those settings could not be read. Nothing was changed.",
+                                         "The settings could not be written. The old ones stay.", "The settings could not be put in place. The old ones stay." };
+    *why = "";
+    Flash *fl = get_flash();
+    if (!fl || guard_busy()) {                                   // the recovery copy writes for up to two minutes: the person is not held that long
+        *why = fl ? "The recovery copy is being written. Try again in a minute." : words[CST_NO_SOURCE];
+        return false;
+    }
+    const CsTake r = cs_take_over(fl, hostfs_fo(), src, dst, &buf);
+    printf("[host] settings taken over from %s into %s: %s\n", src, dst, r == CST_OK ? "done" : words[r]);
+    *why = words[r];
+    return r == CST_OK;
 }

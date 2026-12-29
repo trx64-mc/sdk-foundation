@@ -476,6 +476,8 @@ static const char *def_label(const Setting &s) { return s.def >= 0 && s.def < s.
 
 bool cm_row_present(const CmReq &r, const CmEntry *e, int n) { return row_present(r, e, n); }
 bool cm_row_parts_present(const CmRows &rows, int image, const CmEntry *e, int n) { return parts_present(rows.req, rows.n, 0, image, e, n); }
+bool cm_row_size(const CmReq &r, uint64_t size) { return size_in(r, size); }
+bool cm_row_name(const CmReq &r, int k, char *out, int len) { return !(r.flags & 4) && row_name(r, k, out, len); }
 int cm_row_takes(const CmReq &r, const char *name, uint64_t size)
 {
     char nm[CM_ROW_NAMES];

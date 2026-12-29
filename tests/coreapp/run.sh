@@ -553,9 +553,13 @@ run rest test_rest.cc $RESTSRC
 # T354 D16 (#505): the same service linked without the block ultimate_rest, as a core whose record has no_ultimate_rest is: every route of the Ultimate is 404, the rest as it was, /v1/info says so
 RESTOFF="${RESTSRC/ restx.cc restx_unit.cc/}"
 run restoff test_restoff.cc $RESTOFF
+# T377: the web page of a core is what uicore/web holds, and it leaves the image as one packed answer; one page at a time
+python3 -I "$ROOT/uicore/web/build.py" --check || exit 1
+run webpage test_webpage.cc webpage.cc
+run webstate test_webstate.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T305: Power cycle and Power off of F8 System (S1), their hotkeys (S3), the question that runs nothing but on RETURN (S5), POST /v1/ops asks (the UI service's list)
 run power test_power.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
-# TRX64U-MultiCore #426: the UI task's look at the token file waits for no medium: a task of its own reads it; a file put there, a deleted one, one miss, a grant and a read under way
+# TRX64U-MultiCore #426: the UI task's look at the token file waits for no medium: a task of its own reads it; a file put there, a deleted one, one miss
 run tokenfile test_tokenfile.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T312: a file action with `job = true` runs as the menu's job (S1: Loading <file>, the percentage, the bar, <- cancels, closes when the load is in; S2 the slot's mount; S4 cancel; S5 without job)
 run loadjob test_loadjob.cc libfiles.cc desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL

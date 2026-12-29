@@ -2,6 +2,7 @@
 // are the heap's through the NdHost table, so a back end runs on the Share's worker task without any state of the loader. A lingering task gives the image back when
 // no back end has held it for LINGER_MS: a down server, whose Share asks again every two seconds, loads it once.
 #include "netlib_board.h"
+#include "setloc.h"
 #include "netlib.h"
 #include "netlib_host.h"
 #include "appindex.h"
@@ -108,13 +109,13 @@ void linger_task(void *)
     vTaskDelete(NULL);
 }
 
-// one try at loading; g_mu held
-Status load_once(const char **line)
+// one try at loading one file; g_mu held
+Status load_file(const char *path, const char **line)
 {
     CoreFs *fs = fm_fs();
-    CoreFile *f = fs ? fs->open(NDAPP_FILE, false) : 0;
+    CoreFile *f = fs ? fs->open(path, false) : 0;
     if (!f) {
-        *line = NDAPP_FILE " is not there";
+        *line = "netdrives.u2a is not there";
         return ST_LIB_MISSING;
     }
     char err[LIB_ERR_MAX] = "";
@@ -126,9 +127,9 @@ Status load_once(const char **line)
         r = g_ld->load(&src, &h, err, sizeof(err));
     }
     fs->close(f);
-    static char buf[LIB_ERR_MAX + 40];
+    static char buf[LIB_ERR_MAX + SETLOC_PATH_MAX + 40];
     if (r != LIB_OK) {
-        snprintf(buf, sizeof(buf), NDAPP_FILE " is refused: %s", err);
+        snprintf(buf, sizeof(buf), "%s is refused: %s", path, err);
         *line = buf;
         return r == LIB_NO_ROOM ? ST_LIB_NOMEM : ST_LIB_BAD;
     }
@@ -155,7 +156,7 @@ Status load_once(const char **line)
         bad = "its configuration is of another size";
     }
     if (bad) {
-        snprintf(buf, sizeof(buf), NDAPP_FILE " does not match: %s", bad);
+        snprintf(buf, sizeof(buf), "%s does not match: %s", path, bad);
         *line = buf;
         LibLoader::Use use(g_ld);
         g_ld->release(h, err, sizeof(err));
@@ -166,6 +167,29 @@ Status load_once(const char **line)
     g_app = g_attached;
     *line = "";
     return ST_OK;
+}
+
+// T383: the MultiCore folder's file (cores/apps), then the flash's; g_mu held
+Status load_once(const char **line)
+{
+    Status st = ST_LIB_MISSING;
+    for (int k = 0; k < 2; k++) {
+        char dir[SETLOC_PATH_MAX], path[SETLOC_PATH_MAX + 16];
+        if (!setloc_app_dir(k, dir, sizeof(dir))) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "%s/netdrives.u2a", dir);
+        const char *l = "";
+        const Status r = load_file(path, &l);
+        if (r != ST_LIB_MISSING || st == ST_LIB_MISSING) {
+            st = r;
+            *line = l;
+        }
+        if (r == ST_OK || r == ST_LIB_NOMEM) {
+            break;
+        }
+    }
+    return st;
 }
 
 // F14: the repair of netdrives.u2a (regfix: it reads a .txu, inflates a member and writes the file) is more than a worker's stack of 8,192 bytes (NFS) is sized for: it runs on a task of its own with

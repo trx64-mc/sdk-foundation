@@ -63,14 +63,14 @@ struct HttpReq {
     char cd_name[HTTP_NAME_MAX];          // the file name of the request's Content-Disposition, "" none
     bool ws_upgrade;
     char ws_key[48];
-    char tok_q[40];                       // the token as `t=` of the query (cut out of `query`), as Authorization: Bearer, as X-Trx-Token (T192.1-S16)
-    char tok_bearer[40];
-    char tok_x[40];
+    char tok_q[48];                       // the token as `t=` of the query (cut out of `query`), as Authorization: Bearer, as X-Trx-Token (T192.1-S16)
+    char tok_bearer[48];                  // longer than a key (uic.h UIC_TOKEN_LEN): a text that is cut here is no key
+    char tok_x[48];
     char inm[24];                         // If-None-Match as sent (the first 23 bytes), "" none (T360: the page's icons are revalidated)
     char origin[96];                      // Origin as sent, "" none (T360 A)
     char host[64];                        // Host as sent, "" none
     char fetch_site[16];                  // Sec-Fetch-Site as sent: same-origin, same-site, cross-site, none; "" an older browser or a script
-    char peer[16];                        // the client's address as text, "" unknown (the transport fills it in; T360: the grant question names it)
+    char peer[16];                        // the client's address as text, "" unknown (the transport fills it in; T360 D17: the brake on guessing the access key counts by it)
     char password[40];                    // X-Password (T228 R21 row 58)
     char body[HTTP_BODY_MAX + 1];
     int body_len;

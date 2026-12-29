@@ -3,7 +3,7 @@
 
 The control protocol is the emulator's (one command per line, the answer ends in a line `ok` or `error ...`): key, wait, png, button. The state is
 `GET /v1/ui/state` of the application, the snapshot of the UI service (T192.1 contract 2, built by coreapp/src/uiapp.cc): JSON, read-only. The TRX64U run has no core
-folder, so the service asks for no token (uiapp.cc token_path); a core with a folder on the stick (every core of CORES) fetches the token with the first login (`_grant`).
+folder, so the service asks for no key (uiapp.cc); a core with a folder on the stick (every core of CORES) needs the board's access key: `start` puts a made-up one (KEY) into the flash.
 """
 import json
 import os
@@ -43,6 +43,7 @@ WORK = os.path.join(HERE, "work")
 OUT = os.path.join(HERE, "out")
 
 
+KEY = "trx_MadeUpKeyForTheTestsNotARealOne01234"      # T360 D17: /Flash/trx/ui.token of the emulated board, as the host stores it
 CORES = ("amiga1200", "amiga", "nes", "snes", "neogeo", "vc20", "c128", "pet", "c64scpu", "diag", "cpc")      # the cores with a test stick (fixtures.make_stick) and a profile cores/<core>/app/ue2emu.toml (no C64 in the machine)
 
 
@@ -55,7 +56,7 @@ class Emu:
         core, _, flags = core.partition("+")  # T256, T239.5 D19: "vc20+ovtest" is the vc20 profile with the SDK example's app linked with the overlay test library and the .cor of its element (tests/ui/ovtest, fixtures.make_ovtest_cor)
         self.ovtest = "ovtest" in flags.split("+")
         self.core = core                     # "amiga1200" or "nes" ... (the profiles cores/<core>/app/ue2emu.toml)
-        self.token = None
+        self.token = KEY
         self.proc = None
         self.sock = None
         self.f = None
@@ -91,6 +92,11 @@ class Emu:
         if not made:
             raise EmuError("the emulator made no volume for the SD card")
         shutil.copy(made[0], sd_img)
+        # the board's flash: the volume the run above formatted, with the access key in it
+        flash, key = os.path.join(WORK, "flash.bin"), os.path.join(WORK, "ui.token")
+        shutil.copy(os.path.join(mk, "flash.bin"), flash)
+        open(key, "w").write(KEY + "\n")
+        subprocess.run(["python3", "-I", os.path.join(ROOT, "tests", "updater", "fatwrite.py"), "put", flash, "trx/ui.token", key, "--caps", "25E40202"], stdout=subprocess.DEVNULL, check=True)
         cmd = ["nice", "-n", "15", EMU, "run", "--board", "c64u", "--caps", "25E40202", "--trx-io", "on", "--firmware", app, "--roms", ROMS,
                "--flash", os.path.join(WORK, "flash.bin"), "--c64-roms", ROMS, "--usb-dir", stick, "--usb-dir-work", os.path.join(WORK, "usbwork"), "--sd", sd_img,
                "--headless", "--speed", "max", "--control", "127.0.0.1:%d" % CTL_PORT, "--net", "user",
@@ -160,22 +166,6 @@ class Emu:
         return path
 
     # ---- the application's state ------------------------------------------------------------------------------------------------------
-    def _grant(self):
-        """The board's access token (T192.1 S14, #519): the core asks at the board, RETURN allows. The first login pays for the question."""
-        def ask():
-            req = urllib.request.Request("http://127.0.0.1:%d/v1/ui/grant" % REST_PORT, data=b'{"secret":"uitests0001"}', method="POST")
-            with urllib.request.urlopen(req, timeout=10) as r:
-                return json.loads(r.read().decode("utf-8"))
-        a = ask()
-        for _ in range(8):
-            if a.get("token"):
-                break
-            self.wait(1500)                      # the board takes no key in the first second
-            self.key("return")
-            self.wait(500)
-            a = ask()
-        self.token = a.get("token")
-
     def op(self, name, **args):
         """T256: an operation of the application over REST (POST /v1/ops/NAME), as the person's tools call it; `args` go in the query (T335: app.open app=...)."""
         import urllib.parse
@@ -188,8 +178,6 @@ class Emu:
         last = None
         for _ in range(tries):
             try:
-                if self.core in CORES and not self.token:
-                    self._grant()
                 url = "http://127.0.0.1:%d/v1/ui/state" % REST_PORT + ("?t=" + self.token if self.token else "")
                 with urllib.request.urlopen(url, timeout=10) as r:
                     return json.loads(r.read().decode("utf-8"))

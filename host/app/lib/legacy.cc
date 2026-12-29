@@ -188,8 +188,8 @@ static const char *sv_why(sv_result_t r, bool app)
     if (r == SV_READ) {
         return "cannot read the firmware file";
     }
-    return app ? "application: SHA-256 mismatch on every read: the package is damaged or the medium is unreliable"
-               : "bitstream: SHA-256 mismatch on every read: the package is damaged or the medium is unreliable";   // only a read that is hashed can mismatch
+    return app ? "Program read wrong 3 times: damaged file or medium"
+               : "Bitstream read wrong 3 times: damaged file or medium";   // only a read that is hashed can mismatch
 }
 
 // T290 D3: the copy of a stock firmware's bitstream in the flash drive gets dual SPI and the faster configuration clock, and its CRC made right
@@ -207,12 +207,14 @@ static uint8_t *patched(const CfwInfo &ci, uint8_t *bit)
     return bit;
 }
 
+static int g_wrong;                                              // T297 D17: the reads of this staging that did not match
+
 // The application, permuted into the staging area under the map (D3). from `s` at off/len, read once; sha: its SHA-256 to check it against, or NULL (not hashed: T297 D14).
 static bool stage_app(const CfwInfo &ci, CorSource &s, uint32_t off, uint32_t len, const char *sha, const char *lpath, int phase, core_progress_t cb, void *ctx,
-                      const char **why, int step = STEP_VERIFY, const char *msg = "Reading the core from the SD card...")
+                      const char **why, int step = STEP_VERIFY, const char *msg = "Reading the core from the SD card...", bool twice = false)
 {
     StageCtx sc_app = { cb, ctx, phase, len, &ci, step, msg };
-    SvJob ja = { off, len, NULL, chunk, sizeof(chunk), sha, false, stage_sink, &sc_app, 3, 1, "application", lpath };
+    SvJob ja = { off, len, NULL, chunk, sizeof(chunk), sha, twice, stage_sink, &sc_app, 3, 1, "application", lpath, &g_wrong };
     sv_result_t sr = sv_read(s, ja);
     if (sr != SV_OK) {
         *why = sv_why(sr, true);
@@ -255,8 +257,9 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
     }
 }
 
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd, bool check)
 {
+    verify = verify || check;                        // T297 D17: the setting checks what is read, for every start
     if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that rewrites the drive takes minutes)
         report(cb, ctx, STEP_VERIFY, PROGRESS_NONE, "Waiting for the flash drive (its check runs)");
     }
@@ -266,6 +269,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         return false;
     }
     g_fast_dropped = false;
+    g_wrong = 0;
     memset(p, 0, sizeof(*p));
     p->verify = verify;                              // legacy_restage_app checks the application only when the file was never hashed
     uint32_t t0 = core_cycles();
@@ -359,11 +363,13 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         *why = "no flash drive";
         return false;
     }
+    LhFound fnd;
+    bool copy_there = false;                         // D17: the record names this core, and its copy is compared below
     if (have_ident) {
         uint32_t t1 = core_cycles();
-        LhFound fnd;
         LhResult lr = cc_have(fio, ident, ci.bit_len, flash_app_len, &fnd);
-        if (lr == LH_HAVE) {
+        copy_there = lr == LH_HAVE && check;
+        if (lr == LH_HAVE && !check) {
             p->in_flash = true;
             p->app_in_ram = false;
             p->flash_addr = fv.start + fnd.bit_addr;
@@ -377,7 +383,9 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             stage_finish(p, path, t0, fv, geo);
             return true;
         }
-        printf("[host] legacy: core not in flash: %s; copying it\n", lh_result_str(lr));
+        if (!copy_there) {
+            printf("[host] legacy: core not in flash: %s; copying it\n", lh_result_str(lr));
+        }
     }
 
     // A miss copies once: each part is read from the SD card once and written to the flash drive, nothing compared before and nothing read back after. A .cor is hashed only when
@@ -394,10 +402,13 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     }
     {
         StageCtx sc_bit = { cb, ctx, LB_READ_BIT, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
-        SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), verify && ci.from_cor ? ci.bit_sha : NULL, false, stage_sink, &sc_bit, 3, 1, "bitstream", path };
+        SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), verify && ci.from_cor ? ci.bit_sha : NULL, check && !ci.from_cor, stage_sink, &sc_bit, 3, 1, "bitstream", path, &g_wrong };
         sv_result_t sr = sv_read(src, jb);
         if (sr != SV_OK) {
             *why = sv_why(sr, false);
+            if (check && sr == SV_MISMATCH) {
+                snprintf(p->check, sizeof(p->check), "the bitstream was read wrong %d times from the medium: not started", g_wrong);
+            }
             return false;
         }
     }
@@ -405,8 +416,12 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     {
         uint32_t t2 = core_cycles();
         bool ok = patch ? stage_app(ci, *psrc.s, pti.app_off, app_len, pti.app_sha, patch, LB_READ_APP, cb, ctx, why)   // a .txp is offered from its folder unregistered too: a copy checks it
-                        : stage_app(ci, src, ci.app_data, app_len, verify && ci.from_cor ? ci.app_sha : NULL, path, LB_READ_APP, cb, ctx, why);
+                        : stage_app(ci, src, ci.app_data, app_len, verify && ci.from_cor ? ci.app_sha : NULL, path, LB_READ_APP, cb, ctx, why, STEP_VERIFY,
+                                    "Reading the core from the SD card...", check && !ci.from_cor);
         if (!ok) {
+            if (check && g_wrong) {
+                snprintf(p->check, sizeof(p->check), "the core was read wrong %d times from the medium: not started", g_wrong);
+            }
             return false;
         }
         if (verify && (patch || ci.from_cor)) {
@@ -420,6 +435,37 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         return false;
     }
     const uint8_t *img = (const uint8_t *)STAGE_APP_ADDR;
+    // T297 D17: the bytes the copy in the flash holds differently from what was read (bit_at, app_at: the volume's offsets), as text; "" when it is right
+    struct Compare {
+        static bool right(const FhIo &io, uint32_t bit_at, const uint8_t *bit, uint32_t bit_len, uint32_t app_at, const uint8_t *app, uint32_t app_len, char *txt, int cap)
+        {
+            uint32_t f = 0, n = cc_differs(io, bit_at, bit, bit_len, &f);
+            const char *part = "bitstream";
+            if (!n && app_len) {
+                part = "application";
+                n = cc_differs(io, app_at, app, app_len, &f);
+            }
+            snprintf(txt, cap, n ? "%s copy wrong in %u bytes from 0x%x" : "", part, (unsigned)n, (unsigned)f);
+            return n == 0;
+        }
+    };
+    char found[72] = "no copy yet";
+    if (copy_there) {
+        report(cb, ctx, STEP_VERIFY, PROGRESS_NONE, "Checking the core copy in the flash...");
+        const uint32_t t2 = core_cycles();
+        if (Compare::right(fio, fnd.bit_addr, bit, ci.bit_len, fnd.app_addr, img, flash_app_len, found, sizeof(found))) {
+            p->in_flash = true;
+            p->app_in_ram = true;                                // read and checked above: the hand-over from here needs no second read
+            p->flash_addr = fv.start + fnd.bit_addr;
+            p->app_addr = fnd.app_addr ? fv.start + fnd.app_addr : 0;
+            p->ms_check = ms_since(t2);
+            snprintf(p->check, sizeof(p->check), "copy right, %d wrong reads from the medium", g_wrong);
+            report(cb, ctx, STEP_STAGE, 100);
+            report(cb, ctx, STEP_READY, 100);
+            stage_finish(p, path, t0, fv, geo);
+            return true;
+        }
+    }
     struct Part {
         const char *name, *path, *msg, *fail_run;
         const uint8_t *data;
@@ -462,13 +508,32 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             return true;
         }
     };
-    fast_drop();
     CcCopy cc = { have_ident ? ident : NULL, flash_app_len, bit, ci.bit_len, img, Writer::run, &pr };
     const char *rw = "";
-    CcCopyResult cr = cc_copy(fio, cc, &rw);
-    if (cr == CC_COPY_FAILED) {
-        *why = rw;
-        return false;
+    CcCopyResult cr = CC_COPY_FAILED;
+    for (int writes = 1;; writes++) {
+        fast_drop();
+        cr = cc_copy(fio, cc, &rw);
+        if (cr == CC_COPY_FAILED) {
+            *why = rw;
+            return false;
+        }
+        if (!check) {
+            break;
+        }
+        char now[72];
+        report(cb, ctx, STEP_STAGE, 100, "Checking the core copy in the flash...");
+        const bool right = Compare::right(fio, p->flash_addr - fv.start, bit, ci.bit_len, p->app_addr - fv.start, img, flash_app_len, now, sizeof(now));
+        snprintf(p->check, sizeof(p->check), "%s; written %d times, now %s; %d wrong reads", found, writes, right ? "right" : now, g_wrong);
+        if (right) {
+            break;
+        }
+        if (writes == 2) {
+            const char *dw = "";
+            cc_drop(fio, &dw);                                   // no later start believes this copy
+            *why = "the core copy in the flash is wrong after two writes: the flash drive may be damaged";
+            return false;
+        }
     }
     // the record is the last write: the files are there (both, or the bitstream alone for D16), written from what was read from the SD card
     if (have_ident) {
@@ -686,6 +751,8 @@ void legacy_fast_clear(void)
 // FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47. A record that cannot be read
 // counts as no unused one-shot; the console says so.
 #define FSR_MARK_VALUE 0x54535446u
+static const char *g_fast_text = "not looked at";
+const char *legacy_fast_text(void) { return g_fast_text; }
 bool legacy_fast_failed(void)
 {
     volatile uint32_t *m = (volatile uint32_t *)0x0000FF40u;
@@ -698,7 +765,12 @@ bool legacy_fast_failed(void)
     static uint8_t rec[FSR_MAX];
     if (fl && fw_read_faststart(fl, rec, sizeof(rec))) {
         rec_failed = faststart_oneshot_pending(rec, sizeof(rec));
+        FastStart fs;
+        bool used = false;
+        faststart_parse(rec, sizeof(rec), &fs, &used);
+        g_fast_text = rec_failed ? "NOT taken: the request is still in the flash" : bit_failed ? "taken, but it fell back to the host" : used ? "taken by the boot ROM" : "none was asked for";
     } else {
+        g_fast_text = "the request could not be read";
         printf("[host] fast start: the record could not be read (%s)\n", fl ? "flash read failed" : "no flash");
     }
     printf("[host] fast start: record unused %d, marker %d\n", rec_failed, bit_failed);

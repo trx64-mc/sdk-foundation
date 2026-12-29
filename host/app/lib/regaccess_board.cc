@@ -1,4 +1,4 @@
-// T239.4.2 D9: reg_open / reg_close on the board. registry.u2a comes from the flash drive (REGAPP_FILE) through regload.cc, placed in the FreeRTOS heap by the
+// T239.4.2 D9: reg_open / reg_close on the board. registry.u2a comes from the MultiCore folder (cores/apps) or the flash drive (T383) through regload.cc, placed in the FreeRTOS heap by the
 // board's LibHost (hostzip_board.cc); what only the host has goes to the app as RegHost (regapp.h), the export "reghost" of the library install. When the file
 // is missing or does not match this host, regfix.cc writes it from a .txu on the media first. reg_open and reg_close each log the FreeRTOS heap in one line
 // ("[registry] heap free ..."), so a run in ue2emu (the real RISC-V image) shows what the app and its client take and that the close gives it back.
@@ -55,14 +55,28 @@ public:
 RegClient *open_file(char *why, int whylen)
 {
     CoreFs *fs = fm_fs();
-    CoreFile *f = fs ? fs->open(REGAPP_FILE, false) : 0;
-    if (!f) {
-        return g_rig->open(0, rc_board_env(), why, whylen);
+    RegClient *rc = 0;
+    bool any = false;
+    for (int k = 0; k < 2 && !rc; k++) {                                 // T383: the MultiCore folder's, then the flash's
+        char dir[SETLOC_PATH_MAX], path[SETLOC_PATH_MAX + 16];
+        if (!setloc_app_dir(k, dir, sizeof(dir))) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "%s/" TXU_MEMBER_REGISTRY, dir);
+        CoreFile *f = fs ? fs->open(path, false) : 0;
+        if (!f) {
+            continue;
+        }
+        any = true;
+        printf("[registry] %s\n", path);
+        CoreFileSource src(f);
+        rc = g_rig->open(&src, rc_board_env(), why, whylen);
+        fs->close(f);
+        if (!rc && g_rig->failed() != RLF_MISMATCH) {
+            break;
+        }
     }
-    CoreFileSource src(f);
-    RegClient *rc = g_rig->open(&src, rc_board_env(), why, whylen);
-    fs->close(f);
-    return rc;
+    return rc || any ? rc : g_rig->open(0, rc_board_env(), why, whylen);
 }
 
 // T352 D1: netdrives.u2a is missing or does not match when the first network drive connects: the same self-repair as F5's, from a .txu of the media

@@ -351,6 +351,27 @@ const char *hc_fh_note(void)
     return g_note;
 }
 
+int hc_fh_report_text(char *out, int cap, bool fresh)
+{
+    int o = 0;
+    out[0] = 0;
+    if (fresh) {
+        check();
+    }
+    for (int i = 0; i < HC_FH_LINES; i++) {
+        char l[160];
+        const int n = g_valid ? snprintf(l, sizeof(l), "Flash %s: %s\n", g_v.lab[i], g_v.val[i]) : snprintf(l, sizeof(l), "Flash drive: not read yet (F8, tab 3)\n");
+        if (n > 0 && n < (int)sizeof(l) && o + n < cap && (!g_valid || g_v.lab[i][0])) {
+            memcpy(out + o, l, (size_t)n + 1);
+            o += n;
+        }
+        if (!g_valid) {
+            break;
+        }
+    }
+    return o;
+}
+
 void hc_fh_view(HcFhView *v, int cells)
 {
     if (!g_valid) {

@@ -7,6 +7,7 @@
 #include "ops_glue.h"
 #include "exec.h"
 #include "corefolder.h"
+#include "romsum.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -43,6 +44,19 @@ static void read_choices(CoreCtx *c, RomChoices *ch)
 static char g_note[ROMS_MAX][100];                // what the last scan said about each role's choice: "" or why the chosen file was not used
 static char g_loaded[ROMS_MAX][ROM_CHOICE_MAX];   // the choices the ROMs now in the machine were put for
 static uint32_t g_rom_gen;
+static char g_version[ROMS_MAX + 1][ROMSUM_LABEL]; // T378: the label of the known dump each role's file in the machine is (the last one: the ROM set's member), "" none
+
+static void note_version(const CoreDesc *d, int i, const uint8_t *data, uint32_t size)
+{
+    const char *l = data ? romsum_label(d->rom_sums, d->nrom_sums, i < ROMS_MAX ? i : ROMSUM_SET, data, size) : 0;
+    snprintf(g_version[i], sizeof(g_version[i]), "%s", l ? l : "");
+}
+
+const char *rom_version(const CoreDesc *d, const Setting *s)
+{
+    const int i = s ? rom_choice_spec(d, *s) : ROMS_MAX;
+    return i >= 0 && i <= ROMS_MAX ? g_version[i] : "";
+}
 
 // The one scan of a core's ROM files with the person's choices (T311): the start, a reload, the F8 status and the flash check all read the same choice.
 RomStatus rom_scan_chosen(CoreCtx *c, RomResult *res, char *msg, int msglen)
@@ -65,11 +79,13 @@ const char *rom_choice_note(const CoreDesc *d, const Setting &s)
 }
 
 // T311 D2: the rows of a role's list, as picklist.h reads them (value TAB label TAB right): "Auto" first (the empty value), then every file of the core's roms folder whose size is one of the
-// role's sizes, under any name. Made again when `fresh`, else the last one made is handed back.
+// role's sizes, under any name. Made again when `fresh`, else the last one made is handed back. T378: a known dump of the role shows its version before the size; the files are read for it
+// when the list is made, at most CHOICE_HASH bytes of them (a folder of many large files opens as fast as before, its last rows then show the size alone).
 #define CHOICE_CANDS 48
+#define CHOICE_HASH (1u << 20)
 const char *rom_choice_list(CoreCtx *c, int setting, bool fresh)
 {
-    static char text[CHOICE_CANDS * 140 + 32];
+    static char text[CHOICE_CANDS * 170 + 32];
     static int made = -1;
     const CoreDesc *d = c->desc;
     const int i = rom_choice_spec(d, d->settings[setting]);
@@ -81,15 +97,25 @@ const char *rom_choice_list(CoreCtx *c, int setting, bool fresh)
     }
     static RomCand cand[CHOICE_CANDS];
     char own[96];
-    const int n = rom_candidates(c->fs, d->folder, d->roms[i], c->board ? c->board->rom_dir : 0, rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0, cand, CHOICE_CANDS);
+    const bool own_dir = rom_own_dir(c->cor_path, own, sizeof(own));
+    const int n = rom_candidates(c->fs, d->folder, d->roms[i], c->board ? c->board->rom_dir : 0, own_dir ? own : 0, cand, CHOICE_CANDS);
+    uint32_t bufmax, hashed = 0;
+    uint8_t *buf = rom_scratch(&bufmax);
+    const bool sums = own_dir && romsum_has(d->rom_sums, d->nrom_sums, i);
     int w = snprintf(text, sizeof(text), "\tAuto\n");
-    for (int k = 0; k < n && w < (int)sizeof(text) - 140; k++) {
+    for (int k = 0; k < n && w < (int)sizeof(text) - 170; k++) {
         const uint32_t sz = cand[k].size;
-        char right[16];
+        char right[40], path[160];
+        const char *ver = 0;
+        if (sums && sz <= bufmax && hashed + sz <= CHOICE_HASH) {
+            hashed += sz;
+            snprintf(path, sizeof(path), "%s/%s", own, cand[k].name);
+            ver = c->fs->load(path, buf, bufmax) == (int)sz ? romsum_label(d->rom_sums, d->nrom_sums, i, buf, sz) : 0;
+        }
         if (sz && !(sz % 1024)) {
-            snprintf(right, sizeof(right), "%uK", (unsigned)(sz / 1024));
+            snprintf(right, sizeof(right), "%s%s%uK", ver ? ver : "", ver && ver[0] ? "  " : "", (unsigned)(sz / 1024));
         } else {
-            snprintf(right, sizeof(right), "%u", (unsigned)sz);
+            snprintf(right, sizeof(right), "%s%s%u", ver ? ver : "", ver && ver[0] ? "  " : "", (unsigned)sz);
         }
         char label[48];                               // a long name is cut in the middle for the row (the compact screens have room for about 44 characters); the value keeps the whole name
         const int len = (int)strlen(cand[k].name);
@@ -169,6 +195,7 @@ int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
         const RomSpec &s = d->roms[i];
         if (i < ROMS_MAX && res[i].status != ROM_MISSING) {      // T311: the machine's ROM of this role is now the one that choice names (ROM_MISSING: a role put_builtin_rom leaves alone)
             memcpy(g_loaded[i], ch.name[i], sizeof(g_loaded[i]));
+            note_version(d, i, 0, 0);
         }
         if (s.into) {                             // T258: a part is put with the image it belongs to
             continue;
@@ -191,6 +218,9 @@ int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
                 snprintf(msg, msglen, "%s: cannot read %s/%s (the medium is gone?)", s.role, res[i].hit.dir, res[i].hit.name);
             }
             return 1;
+        }
+        if (i < ROMS_MAX) {
+            note_version(d, i, rombuf, res[i].hit.size);
         }
         OpIn in = in_blob("data", rombuf, res[i].hit.size);
         OpResult r;
@@ -218,6 +248,7 @@ int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
             snprintf(msg, msglen, "%s: cannot read %s/%s", d->romset->role, hit.dir, hit.name);
             return 1;
         }
+        note_version(d, ROMS_MAX, rombuf, hit.size);
         OpIn in = in_blob("data", rombuf, hit.size);
         OpResult r;
         int rc = ops_call(c, "romset.put", &in, 1, &r);
@@ -370,7 +401,7 @@ const char *roms_extend(int slot, CoreDesc *d, Setting *store)
 
 static const RomsApi g_roms = {
     sizeof(RomsApi), roms_start, roms_reload_scan, roms_clear, boot_put_roms, roms_stale, boot_rom_choice_changed, rom_scan_chosen, rom_files_all_flash,
-    rom_choice_note, rom_choice_warning, rom_choice_list, boot_rom_generation, roms_loaded, rom_parts_one_line,
+    rom_choice_note, rom_choice_warning, rom_choice_list, boot_rom_generation, roms_loaded, rom_parts_one_line, rom_version,
 };
 
 const void *roms_table(void)

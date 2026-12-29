@@ -12,6 +12,7 @@
 //   ovtest.scr_freeze    api->screen->freeze(0): a freeze the library starts, the menu shows; ovtest.scr_freeze_take the same with SCR_FREEZE_TAKE (the picture is the library's)
 //   ovtest.scr_state     the answer says "held=H lost=N frozen=F": the state of the group for this library
 //   ovtest.hooks         the answer says "start=N closed=M": the calls of the core's hooks freeze_start and menu_closed (build.sh makes the example's library export this library's table)
+//   ovtest.put_rom       takes the image of the ROM role of ovtest.toml (T378): the menu names the version of the file
 // The element's name, place and size are the UI TOML's (ovtest.toml, [[element]] "ovtest": 160 x 40 above the bottom edge); this library only holds the surface.
 // Base 4.0 loads no library file (T239.3 D58): this is a register library, `int ovtest_register(const LibApi *, LibRecord *)`, which the test core's app links through its TOML B
 // (library.toml, appended to the core's TOML B by build.sh; the base calls it at start through LibLoader::link).
@@ -350,6 +351,14 @@ static int op_hooks(CoreCtx *, const OpArgs &, OpOut &o)
     return OPE_OK;
 }
 
+// T378 S4: the ROM role of ovtest.toml; the test core has no ROM memory, so the image is only counted
+static int op_put_rom(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    say(o, a.len(0) == 8192 ? "taken" : "wrong size");
+    return a.len(0) == 8192 ? OPE_OK : OPE_FAILED;
+}
+static const ArgSpec put_rom_args[] = { ARG_BLOB("data") };
+
 static const char *status_text(CoreCtx *) { return g_el ? "ovtest shown" : "ovtest idle"; }
 
 static const LibOpDecl ops[] = {
@@ -368,6 +377,7 @@ static const LibOpDecl ops[] = {
     { "ovtest.scr_freeze_take", 0, 0, op_scr_freeze_take },
     { "ovtest.scr_state", 0, 0, op_scr_state },
     { "ovtest.hooks", 0, 0, op_hooks },
+    { "ovtest.put_rom", put_rom_args, 1, op_put_rom },
 };
 static const LibStateDecl states[] = { { "ovtest.status", status_text } };
 

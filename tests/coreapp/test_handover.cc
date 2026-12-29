@@ -268,19 +268,6 @@ int main()
         handover_restart_request(page, "/SD/cores/x.cor", "X", "x", "");
         ((Handover *)page)->path[3] ^= 1;
         CHECK(!handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)));                    // a damaged page starts nothing
-        // #519: the token beside the request, once, whole
-        char tk[HANDOVER_TOKEN_LEN + 1];
-        CHECK(!handover_token_take(page, tk) && !tk[0]);
-        CHECK(handover_token_text_ok("0123456789abcdef0123456789abcdef\n", 33) && handover_token_text_ok("0123456789abcdef0123456789abcdef", 32));      // what a token file holds
-        CHECK(!handover_token_text_ok("", 0) && !handover_token_text_ok("0123456789abcdef0123456789ABCDEF\n", 33) && !handover_token_text_ok("0123456789abcdef0123456789abcdef0", 33));
-        handover_token_put(page, "0123456789abcdef0123456789abcdef");
-        handover_restart_request(page, "/SD/cores/x.cor", "X", "x", "");
-        CHECK(handover_restart_take(page, cor, sizeof(cor), name, sizeof(name), cfg, sizeof(cfg)));
-        CHECK(handover_token_take(page, tk) && !strcmp(tk, "0123456789abcdef0123456789abcdef"));
-        CHECK(!handover_token_take(page, tk));
-        handover_token_put(page, "0123456789abcdef0123456789abcdef");
-        ((char *)page)[HANDOVER_TOKEN_OFFSET + 20] ^= 1;
-        CHECK(!handover_token_take(page, tk));
         {   // T366 D5: the line of the start file
             char st[STARTFILE_MAX], co[HANDOVER_PATH_MAX], cf[HANDOVER_CONFIG_MAX + 2];
             bool sa, jo, re;

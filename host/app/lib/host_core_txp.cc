@@ -22,21 +22,14 @@ bool is_txp(const char *name)
     return l > 4 && !strcasecmp(name + l - 4, ".txp");
 }
 
-void load(void)
+// The patches of one folder into the registry; a name that is there already (the MultiCore folder is read first) counts once.
+void load_dir(const char *dir, bool old)
 {
-    if (g_loaded) {
-        return;
-    }
-    g_loaded = true;
-    g_nreg = 0;
-    if (!g_cm || !hc_fs()) {
-        return;
-    }
     FoStat fst;
-    if (!g_fo || !g_fo->stat(HC_TXP_DIR, &fst) || !fst.dir) {
-        return;                                                    // no card or no folder: nothing is registered, nothing is listed
+    if (!g_fo || !g_fo->stat(dir, &fst) || !fst.dir) {
+        return;                                                    // no medium or no folder: nothing is registered, nothing is listed
     }
-    int n = g_cm->list(HC_TXP_DIR, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
+    int n = g_cm->list(dir, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
     static TxpInfo ti;
     for (int i = 0; i < n && g_nreg < HC_TXP_MAX; i++) {
         char as[HC_TXP_FILE_MAX + 4];                              // the patch is an entry's default config "@<file>": a name the config rule refuses cannot be offered
@@ -44,11 +37,15 @@ void load(void)
             continue;
         }
         snprintf(as, sizeof(as), "@%s", g_ents[i].name);
-        if (!config_name_ok(as)) {
+        bool dup = !config_name_ok(as);
+        for (int k = 0; k < g_nreg; k++) {
+            dup = dup || !strcasecmp(g_reg[k].file, g_ents[i].name);
+        }
+        if (dup) {
             continue;
         }
-        char path[96];
-        if (snprintf(path, sizeof(path), "%s/%s", HC_TXP_DIR, g_ents[i].name) >= (int)sizeof(path)) {
+        char path[SETLOC_PATH_MAX + CONFIG_NAME_MAX + 2];
+        if (snprintf(path, sizeof(path), "%s/%s", dir, g_ents[i].name) >= (int)sizeof(path)) {
             continue;
         }
         CorSource *s = hc_fs()->open(path);
@@ -62,6 +59,7 @@ void load(void)
         }
         HcTxp &p = g_reg[g_nreg];
         snprintf(p.file, sizeof(p.file), "%s", g_ents[i].name);
+        p.old = old;
         p.ti = ti;
         int at = g_nreg++;
         while (at > 0 && strcasecmp(g_reg[at - 1].file, g_reg[at].file) > 0) {     // insertion sort by file name
@@ -70,6 +68,25 @@ void load(void)
             g_reg[at] = t;
             at--;
         }
+    }
+}
+
+void load(void)
+{
+    if (g_loaded) {
+        return;
+    }
+    g_loaded = true;
+    g_nreg = 0;
+    if (!g_cm || !hc_fs()) {
+        return;
+    }
+    char now[SETLOC_PATH_MAX], before[SETLOC_PATH_MAX];
+    snprintf(now, sizeof(now), "%s", HC_TXP_DIR);
+    snprintf(before, sizeof(before), "%s", HC_TXP_DIR_OLD);
+    load_dir(now, false);
+    if (strcasecmp(now, before)) {
+        load_dir(before, true);
     }
 }
 }  // namespace
@@ -83,9 +100,13 @@ void hc_txp_io(CmFs *cm, FoFs *fo)
 
 void hc_txp_forget(void) { g_loaded = false; }
 
-bool hc_txp_has_sd(void)
+bool hc_txp_place(void)
 {
     FoStat st;
+    char h[SETLOC_PATH_MAX];
+    if (setloc_home(h, sizeof(h))) {
+        return true;
+    }
     return g_fo && g_fo->stat(setloc_sd(), &st) && st.dir;
 }
 
@@ -112,7 +133,22 @@ int hc_txp_find(const char *file)
     return -1;
 }
 
-bool hc_txp_path(const char *file, char *out, int cap) { return snprintf(out, (size_t)cap, "%s/%s", HC_TXP_DIR, file) < cap; }
+bool hc_txp_path(const char *file, char *out, int cap)
+{
+    const int i = hc_txp_find(file);
+    return snprintf(out, (size_t)cap, "%s/%s", i >= 0 && hc_txp(i).old ? HC_TXP_DIR_OLD : HC_TXP_DIR, file) < cap;
+}
+void hc_txp_gone(const char *file)
+{
+    char want[CONFIG_NAME_MAX + 1];
+    snprintf(want, sizeof(want), "@%s", file);
+    for (int k = 0; k < hc_cfg().n; k++) {                      // the way the delete of a config clears its default
+        if (!strcasecmp(hc_cfg().e[k].defcfg, want)) {
+            hc_entry_defcfg(k, "");
+        }
+    }
+}
+
 bool hc_txp_name(const char *name) { return is_txp(name); }
 bool hc_txp_defcfg(const char *defcfg) { return config_name_patch(defcfg); }
 const char *hc_txp_defcfg_file(const char *defcfg) { return hc_txp_defcfg(defcfg) ? defcfg + 1 : ""; }
@@ -367,7 +403,7 @@ bool hc_patch_prepare(const char *entry_path, const char *file, TxpInfo *ti, cha
     }
     CorSource *s = hc_fs() ? hc_fs()->open(path) : 0;
     if (!s) {
-        snprintf(w, sizeof(w), "the patch %s is not in %s any more", file, HC_TXP_DIR);
+        snprintf(w, sizeof(w), "the patch %s is not in the patches folder any more", file);
         return false;
     }
     txp_result_t r = txp_probe(*s, *ti);

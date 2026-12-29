@@ -1,4 +1,5 @@
 #include "txu.h"
+#include "setloc.h"
 #include "cfw.h"
 #include "sha256.h"
 #include <string.h>
@@ -378,7 +379,7 @@ static bool file_sha(FoFs &fs, const char *path, uint32_t *size, uint8_t sha[32]
 
 int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *dir, const char **why)
 {
-    char path[96], tmp[96], stem[TXU_MEMBER_NAME + 1];
+    char path[SETLOC_PATH_MAX + TXU_MEMBER_NAME], tmp[SETLOC_PATH_MAX + TXU_MEMBER_NAME], stem[TXU_MEMBER_NAME + 1];
     snprintf(path, sizeof(path), "%s/%s", dir, m.name);
     snprintf(stem, sizeof(stem), "%s", m.name);
     if (char *dot = strrchr(stem, '.')) {
@@ -396,12 +397,12 @@ int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *d
     bool old = fs.stat(path, &st) && !st.dir;
     uint64_t have = 0;
     if (!fs.free_bytes(dir, &have)) {
-        *why = "the flash drive cannot be read";
+        *why = "the medium cannot be read";
         return TXU_MEMBER_FAILED;
     }
     if (have < (uint64_t)m.size + TXU_MEMBER_SLACK) {
         if (!old || !fs.remove(path) || !fs.free_bytes(dir, &have) || have < (uint64_t)m.size + TXU_MEMBER_SLACK) {
-            *why = "the flash drive has no room for it";
+            *why = "the medium has no room for it";
             return TXU_MEMBER_FAILED;
         }
         old = false;
@@ -443,28 +444,49 @@ int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *d
 // one member
 static int member_apply_one(FoFs *fs, CorSource &src, const TxuMember &m, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx)
 {
-    char l[200];
+    char l[SETLOC_PATH_MAX + 120];
     const char *what = !strcmp(m.name, TXU_MEMBER_REGISTRY) ? "The registry app" : "The network drive library";
     if (strcmp(m.name, TXU_MEMBER_REGISTRY) && strcmp(m.name, TXU_MEMBER_NETDRIVES)) {
         snprintf(l, sizeof(l), "[host] update: the package carries %s, which this host does not take", m.name);
     } else if (!fs) {
         snprintf(l, sizeof(l), "[host] update: no file layer, %s not written", m.name);
     } else {
-        const char *why = "";
-        int r = txu_member_write(*fs, src, m, TXU_MEMBER_DIR, &why);
-        if (r == TXU_MEMBER_SAME) {
-            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s holds the package's already", m.name);
-        } else if (r == TXU_MEMBER_WRITTEN) {
-            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s written, %u bytes, read back", m.name, (unsigned)m.size);
-            snprintf(line, n, "%s is written to the flash drive and checked.", what);
-        } else {
-            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s NOT written: %s", m.name, why);
-            snprintf(line, n, "%s could not be written: %s. %s", what, why, !strcmp(m.name, TXU_MEMBER_REGISTRY) ? "F5 tries it again." : "The first network drive tries it again.");
+        // T383: into the MultiCore folder (cores/apps). The library also into the flash until every core is built with an SDK that looks in the folder (D4); without a known folder the flash only.
+        int res = TXU_MEMBER_SAME;
+        bool folder = false;
+        for (int k = 0; k < 2; k++) {
+            char dir[SETLOC_PATH_MAX];
+            if (!setloc_app_dir(k, dir, sizeof(dir)) || (k == 1 && folder && !strcmp(m.name, TXU_MEMBER_REGISTRY))) {
+                continue;
+            }
+            const char *why = "";
+            const int r = txu_member_write(*fs, src, m, dir, &why);
+            if (r == TXU_MEMBER_SAME) {
+                snprintf(l, sizeof(l), "[host] update: %s/%s holds the package's already", dir, m.name);
+            } else if (r == TXU_MEMBER_WRITTEN) {
+                snprintf(l, sizeof(l), "[host] update: %s/%s written, %u bytes, read back", dir, m.name, (unsigned)m.size);
+                if (res == TXU_MEMBER_SAME) {
+                    snprintf(line, n, "%s is written and checked.", what);
+                    res = r;
+                }
+            } else {
+                snprintf(l, sizeof(l), "[host] update: %s/%s NOT written: %s", dir, m.name, why);
+                if (!folder) {                                    // the folder's copy counts; the flash's second one is for older cores
+                    snprintf(line, n, "%s could not be written: %s. %s", what, why, !strcmp(m.name, TXU_MEMBER_REGISTRY) ? "F5 tries it again." : "The first network drive tries it again.");
+                    res = r;
+                }
+            }
+            if (log) {
+                log(ctx, l);
+            }
+            if (r != TXU_MEMBER_FAILED && k == 0) {
+                folder = true;
+            } else if (r != TXU_MEMBER_FAILED && k == 1 && res == TXU_MEMBER_FAILED) {
+                res = r;                                          // the folder refused it, the flash has it: it is found there
+                snprintf(line, n, "%s is written to the flash drive and checked.", what);
+            }
         }
-        if (log) {
-            log(ctx, l);
-        }
-        return r;
+        return res;
     }
     if (log) {
         log(ctx, l);

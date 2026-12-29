@@ -8,15 +8,16 @@
 
 #define COR_MANIFEST_MAX  2048
 #define COR_REC_MAX       32         // a file with more records than this is refused (records skipped for an unknown type count)
-#define COR_REC_KNOWN     10         // the highest record type this reader knows; a higher one is skipped
+#define COR_REC_KNOWN     11         // the highest record type this reader knows; a higher one is skipped
 
 // COR_PART_FULL: record 5, the full bitstream of a LARGE core (manifest "kind":"large", T115 section 7); it replaces the partial.
 // COR_PART_DESC, COR_PART_LIBS: records 6 and 7, the menu description and the libraries of the core (T104.1 D9, D12); either kind of core may
 // carry them, a bundle without them has size 0 for both and is read as it always was.
 // COR_PART_PRE, COR_PART_POST: records 9 and 10, the pre and the post install hook, each a TOML text (T239.4 D12; the manifest's pre_size/pre_sha256, post_size/post_sha256).
-// A record type above COR_REC_KNOWN (10) is skipped by cor_probe when its place in the layout is valid (T239.4.4 P1).
+// COR_PART_SUMS: record 11, the checksums of the known dumps of the core's ROMs (T378, romsum.h; the manifest's sums_size/sums_sha256). A reader before T378 skips it.
+// A record type above COR_REC_KNOWN (11) is skipped by cor_probe when its place in the layout is valid (T239.4.4 P1).
 // COR_PART_FILES: record 8, the files the core installs on the SD (tools/cor_pack.py, the application's coreapp/src/instfiles.cc reads it).
-enum { COR_PART_PARTIAL = 0, COR_PART_APP = 1, COR_PART_ICON = 2, COR_PART_FULL = 3, COR_PART_DESC = 4, COR_PART_LIBS = 5, COR_PART_FILES = 6, COR_PART_PRE = 7, COR_PART_POST = 8, COR_PARTS = 9 };
+enum { COR_PART_PARTIAL = 0, COR_PART_APP = 1, COR_PART_ICON = 2, COR_PART_FULL = 3, COR_PART_DESC = 4, COR_PART_LIBS = 5, COR_PART_FILES = 6, COR_PART_PRE = 7, COR_PART_POST = 8, COR_PART_SUMS = 9, COR_PARTS = 10 };
 
 typedef enum {
     COR_OK = 0,

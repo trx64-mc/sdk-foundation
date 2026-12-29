@@ -1,0 +1,28 @@
+# N: T383 S2, S5: the library of the network drives comes out of the MultiCore folder (NOLIB=1, STICKSRC with MultiCore/cores/apps/netdrives.u2a), in the host and in a core started from a drive;
+# with IMG=img-old (a core application of the released SDK) and the library in the flash drive as well, the old core finds that one
+!sh rm -rf /srv/share/cores/diag /srv/share/trx64-start.txt; ls /srv/share/cores
+wait 21000
+key space
+wait 1500
+@tab5
+@add_nfs nfsd 10.0.2.2 /srv/share rw 0
+@test N01-test-nfs
+@add_smb smbd 10.0.2.2 data smbuser pass123 rw 0
+@test N02-test-smb
+@browse
+@drive 3
+@rep down 2
+key return
+wait 3000
+key down
+key s
+expect-console "core identified" 120000
+wait 15000
+key f3
+wait 3000
+png N10-core-library
+@rep down 3 1000
+png N11-core-drive-selected
+key return
+wait 8000
+png N12-core-drive-opened

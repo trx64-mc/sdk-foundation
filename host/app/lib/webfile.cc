@@ -300,11 +300,18 @@ public:
 
 }
 
+// The gate's refusal in words (webnet_guard: 401, 403, 429, 503).
+static const char *guard_why(int code)
+{
+    return code == 503 ? "The board cannot read its access key now. Is the card or stick with the settings in? Try again in a moment." : code == 403 ? "The request comes from another web page or site." : code == 429 ? "Too many wrong access keys from this device. Wait 30 seconds, then try again."
+                                                                                              : "This needs the access key of the board: host menu, F8, tab Network.";
+}
+
 static int plan_core(const char *query, bool chunked, long long len, int guard_code, UpSink **out, const char **why, bool dry = false)
 {
     *why = "";
     if (guard_code) {
-        *why = guard_code == 403 ? "The request comes from another web page or site." : "This route needs the access token.";
+        *why = guard_why(guard_code);
         return guard_code;
     }
     if (!g_env.fs) {
@@ -509,7 +516,7 @@ NetStream *refusal(int st, const char *why)
         return 0;
     }
     const char *name = st == 400 ? "400 Bad Request" : st == 401 ? "401 Unauthorized" : st == 403 ? "403 Forbidden" : st == 404 ? "404 Not Found" :
-                       st == 423 ? "423 Locked" : st == 503 ? "503 Service Unavailable" : "500 Internal Server Error";
+                       st == 423 ? "423 Locked" : st == 429 ? "429 Too Many Requests" : st == 503 ? "503 Service Unavailable" : "500 Internal Server Error";
     char body[200];
     int bl = snprintf(body, sizeof(body), "{\"error\":%d,\"why\":\"%s\"}", st, why);
     d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 %s\r\nServer: TRX64 host\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", name, bl, body);
@@ -524,7 +531,7 @@ NetStream *webfile_open_download(const HttpReq &q, int guard_code)
         return 0;
     }
     if (guard_code) {
-        return refusal(guard_code, guard_code == 403 ? "The request comes from another web page or site." : "This route needs the access token.");
+        return refusal(guard_code, guard_why(guard_code));
     }
     if (!g_env.fs) {
         return refusal(503, "No files on this host.");

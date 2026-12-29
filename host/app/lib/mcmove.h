@@ -27,7 +27,10 @@ struct McEnv {
     uint32_t buf_size;
     bool (*tick)(void *ctx, const char *what, uint64_t done, uint64_t total);      // true: stop (asked only while stopping changes nothing)
     void *ctx;
+    // T383 D10: what has no bytes to count (a move on the same medium): `done` of `total` in one of three phases, `total` 0 in MCP_TIDY (mc_tidy's count says it). Null: nobody looks.
+    void (*step)(void *ctx, int phase, const char *what, int done, int total);
 };
+enum McPhase { MCP_SETTINGS = 0, MCP_PATHS, MCP_TIDY };                 // the settings' copies; the paths in the cores' config files; patches, reports and updates
 
 struct McPlace {
     char vol[SETLOC_VOL_MAX];                  // "SD", "USB0", "SD/Part2"
@@ -70,8 +73,10 @@ bool mc_run(const McEnv &e, McPlan *pl);
 // The old place goes: only files whose copy is at the new one and that did not change since they were copied. After mc_run.
 void mc_delete_old(const McEnv &e, McPlan *pl);
 void mc_plan_free(McPlan *pl);
-// The folders of a plan (or of a move that is about to be planned) nobody else may write to while it runs; returns how many (at most 6).
-int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[6][SETLOC_PATH_MAX]);
+// The folders of a plan (or of a move that is about to be planned) nobody else may write to while it runs; returns how many. T383: patches, report and txu
+// beside the cores and in the root of both volumes and of the card, too: mc_tidy brings them in.
+#define MC_FOLDERS_MAX 18
+int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[MC_FOLDERS_MAX][SETLOC_PATH_MAX]);
 // A copy to another medium that was cut before the pointer: 0 none, 1 its medium is there, -1 it is not. *to: where it went.
 int mc_unfinished(const McEnv &e, McPlace *to);
 // The copy that is not complete goes (cores.new, when its medium is there), and the note about it. Whatever has the name cores there stays.
@@ -79,6 +84,18 @@ bool mc_drop_copy(const McEnv &e);
 // At the start of the host: 0 nothing to do, 1 finished (the pointer is read again by the caller), 2 a copy was cut before the pointer (the old place counts), -1 it could not be finished now,
 // 3 the pointer names the new place (the caller reads it again), but some paths in it are still the old ones: the next start goes on.
 int mc_resume(const McEnv &e);
+
+// T383: what of MultiCore lies outside its folder: patches, bug reports and host updates in the root of the SD card, of the folder's own volume and at `from` (the place a move just left, null: none), and
+// the registry app in the flash. Only files that are certainly ours (.txp, .source, .txu, the reports' and logs' own names) are counted or moved; the rest of such a folder stays. Each file on its own: a cut
+// leaves it at one place, whole, and the rest is found again. `run` false: only counted.
+struct McTidy {
+    int files;                                 // that can go into the folder (run: that went)
+    uint64_t bytes;                            // ... of them on another medium or in the flash, so copied
+    int kept;                                  // another file of that name is in the folder already, or it could not be moved
+    bool flash;                                // one of them is in the flash
+    char err[124];                             // the first one that could not be moved, in words
+};
+bool mc_tidy(const McEnv &e, const McPlace *from, const McPlace &to, bool run, McTidy *t);      // false: a folder could not be read, or a file not be moved (err)
 
 // The text with every path below `from` moved below `to` ("/SD/cores" -> "/USB0/MultiCore/cores"); the new length, -1 when it does not fit. *hits: how many.
 int mc_text(const char *in, int n, const char *from, const char *to, char *out, int cap, int *hits);

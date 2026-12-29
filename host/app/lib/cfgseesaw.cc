@@ -286,3 +286,45 @@ bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defa
     }
     return true;
 }
+
+// Two paths of one firmware file: they have the same settings file (a FAT name has no case)
+static bool same_fw(const char *a, const char *b)
+{
+    return a[0] && !strcasecmp(a, b);
+}
+
+bool cs_has(FoFs *fs, const char *rec, const char *path)
+{
+    char d[CS_PATH_MAX + 48], f[CS_PATH_MAX + 64], t[CS_PATH_MAX + 64];
+    if (!place(path, false, d, (int)sizeof(d), f, (int)sizeof(f)) || !place(path, true, d, (int)sizeof(d), t, (int)sizeof(t))) {
+        return false;
+    }
+    if (same_fw(rec, path)) {
+        return true;
+    }
+    FoStat st;
+    return fs->stat(fs->stat(f, &st) ? f : t, &st) && !st.dir && st.size == CS_BYTES;       // the same choice as cs_load
+}
+
+CsTake cs_take_over(Flash *fl, FoFs *fs, const char *src, const char *dst, CsBuf *buf)
+{
+    char rec[CS_PATH_MAX];
+    FoStat st;
+    cs_rec_load(fs, rec, (int)sizeof(rec));
+    if (!fs->stat(dst, &st) || st.dir) {
+        return CST_NO_TARGET;
+    }
+    if (same_fw(src, dst) || !(same_fw(rec, src) ? fw_read_config(fl, buf->store) : cs_load(fs, src, buf->store))) {
+        return CST_NO_SOURCE;
+    }
+    // cs_load before cs_save: a whole CS_TMP may be the only copy of dst's settings, and cs_save removes it
+    const bool same = cs_load(fs, dst, buf->file) && !memcmp(buf->file, buf->store, CS_BYTES);
+    // a cs_save that fails in its last rename has removed the old file: the next start takes the whole CS_TMP. What cs_load gives now is what counts.
+    if (!same && !cs_save(fs, dst, buf->store) && !(cs_load(fs, dst, buf->file) && !memcmp(buf->file, buf->store, CS_BYTES))) {
+        return CST_NOT_WRITTEN;
+    }
+    if (same_fw(rec, dst) && !cs_rec_save(fs, "")) {
+        return CST_RECORD;
+    }
+    return CST_OK;
+}

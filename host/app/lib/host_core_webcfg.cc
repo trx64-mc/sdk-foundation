@@ -306,10 +306,20 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
             st = 400;
             *why = "That name does not fit.";
         } else {
-            hostfs_fo()->make_dir(cdir);
-            if (!write_swap(to, text, n)) {
+            // the list above is empty after a read that failed, so it does not say that the name is free: the folder has to (cfgswap.h)
+            const int is_free = cfgswap_free(hostfs_fo(), to);
+            if (!is_free) {
+                st = 409;
+                *why = "A config of that name exists.";
+            } else if (is_free < 0) {
                 st = 500;
-                *why = "The config could not be written (the medium is read only, full or removed).";
+                *why = "The configs of this core could not be read, so nothing was written. Try again.";
+            } else {
+                hostfs_fo()->make_dir(cdir);
+                if (!write_swap(to, text, n)) {
+                    st = 500;
+                    *why = "The config could not be written (the medium is read only, full or removed).";
+                }
             }
         }
         free(text);

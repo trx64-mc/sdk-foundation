@@ -8,6 +8,7 @@
 #include "host_core_flow.h"
 #include "host_core_ui.h"
 #include "regaccess.h"
+#include "regrow.h"
 #include "regsetup.h"
 #include "listwin.h"
 #include "svcjson.h"
@@ -139,6 +140,8 @@ const char *mark_text(int m)
     case RCM_INSTALLED: return "installed";
     case RCM_UPDATE: return "update";
     case RCM_NOSOURCE: return "no source";
+    case RCM_NEEDFW: return "needs fw";
+    case RCM_NOFIT: return "no fit";
     }
     return "";
 }
@@ -148,9 +151,77 @@ int mark_tone(int m)
     switch (m) {
     case RCM_HOST: return HCT_HOST;
     case RCM_INSTALLED: return HCT_OK;
-    case RCM_UPDATE: return HCT_WARN;
+    case RCM_UPDATE:
+    case RCM_NEEDFW:
+    case RCM_NOFIT: return HCT_WARN;
     }
     return HCT_MUTED;
+}
+
+// T379: U may update patches beside cores: "core", or "entry" when one of them is a patch
+bool g_mixed;                                                     // taken when U asks: the rows change while it runs
+void mixed_now(void)
+{
+    g_mixed = false;
+    for (int i = 0; g_rc && i < g_rc->count(); i++) {
+        g_mixed = g_mixed || (g_rc->row(i).mark == RCM_UPDATE && g_rc->has_entry(i) && g_rc->entry_of(i).kind == RCK_PATCH);
+    }
+}
+const char *things(int n) { return g_mixed ? (n == 1 ? "entry" : "entries") : n == 1 ? "core" : "cores"; }
+
+// T379: why the patch of row `row` cannot start now, and what helps; "" when it fits
+void patch_needs(int row, char *t, int n)
+{
+    const RcRow &r = g_rc->row(row);
+    const RcEntry &e = g_rc->entry_of(row);
+    const char *offer = "";                                       // the version of that firmware this list offers
+    for (int i = 0; i < g_rc->count(); i++) {
+        if (g_rc->has_entry(i) && g_rc->entry_of(i).fw && !strcmp(g_rc->entry_of(i).id, e.fwid)) {
+            offer = g_rc->entry_of(i).version;
+        }
+    }
+    const bool same = !strcmp(offer, e.fwver);
+    t[0] = 0;
+    if (r.fit == RCP_NOMENU) {
+        snprintf(t, (size_t)n, "Its %s %s is installed but not in the boot menu: add it in F3.", e.fwname, e.fwver);
+    } else if (r.fit == RCP_NOFW && (same || !offer[0])) {
+        snprintf(t, (size_t)n, "It needs %s %s, which is not in the boot menu%s", e.fwname, e.fwver, same ? ": install that from this list." : ".");
+    } else if (r.fit == RCP_NOFW) {
+        snprintf(t, (size_t)n, "It needs %s %s; the maker offers %s now, which it does not fit yet.", e.fwname, e.fwver, offer);
+    } else if (r.fit == RCP_OTHER && same) {
+        snprintf(t, (size_t)n, "It needs %s %s, installed is %s: update that first.", e.fwname, e.fwver, r.fwhave[0] ? r.fwhave : "another");
+    } else if (r.fit == RCP_OTHER) {
+        snprintf(t, (size_t)n, "It does not fit yet: it needs %s %s, installed is %s.", e.fwname, e.fwver, r.fwhave[0] ? r.fwhave : "another");
+    }
+}
+
+// the version stands here too: at 480p the row's column cuts 1.2.1s2p24 before the number that counts
+void patch_help(int row, char *h, int n)
+{
+    const RcRow &r = g_rc->row(row);
+    const RcEntry &e = g_rc->entry_of(row);
+    const char *reg = g_rc->source(e.src).name;
+    char t[160];
+    patch_needs(row, t, sizeof(t));
+    if (r.flags & RCF_OTHER_SOURCE) {
+        snprintf(h, (size_t)n, "Version %s, a patch. Installed on %s from another registry: %s does not replace it.", e.version, r.medium, reg);
+    } else if ((r.flags & RCF_HOLDS) && t[0]) {
+        snprintf(h, (size_t)n, "Installed %s fits and stays. The list has %s. %s", r.installed, e.version, t);
+    } else if (r.mark == RCM_NOSOURCE) {
+        snprintf(h, (size_t)n, "On %s without a source. RETURN or I binds it to %s: the file is replaced by %s.", r.medium, reg, e.version);
+    } else if (r.flags & RCF_INSTALLED) {
+        if (t[0]) {
+            snprintf(h, (size_t)n, "Installed %s. %s DEL removes it.", r.installed, t);
+        } else if (r.mark == RCM_UPDATE) {
+            snprintf(h, (size_t)n, "Installed %s on %s; %s has %s. RETURN or I updates it.", r.installed, r.medium, reg, e.version);
+        } else {
+            snprintf(h, (size_t)n, "Installed %s. RIGHT on the boot menu's row of %s %s chooses it. DEL removes it.", r.installed, e.fwname, e.fwver);
+        }
+    } else if (t[0]) {
+        snprintf(h, (size_t)n, "Version %s, a patch. %s RETURN or I puts it on the SD card anyway.", e.version, t);
+    } else {
+        snprintf(h, (size_t)n, "Version %s, a patch for %s %s. RETURN or I installs it; RIGHT on that firmware's boot menu row then chooses it.", e.version, e.fwname, e.fwver);
+    }
 }
 
 void clamp(void)
@@ -393,6 +464,17 @@ void act(int row, int what)                                       // what: 1 ins
         }
         return;
     }
+    if (e.kind == RCK_PATCH) {                                     // T379
+        char t[160] = "";
+        for (int i = 0; i < g_rc->count(); i++) {                  // the rows were made anew
+            if (g_rc->has_entry(i) && g_rc->entry_of(i).kind == RCK_PATCH && g_rc->entry_of(i).src == e.src && !strcmp(g_rc->entry_of(i).id, e.id)) {
+                patch_needs(i, t, sizeof(t));
+            }
+        }
+        snprintf(m, sizeof(m), "%s %s %s. %s", e.name, e.version, o.replaced ? "is in place of the old one" : "installed", t[0] ? t : "RIGHT on its firmware's boot menu row chooses it.");
+        note(m, t[0] ? HCT_WARN : HCT_OK);
+        return;
+    }
     if (o.bound) {
         snprintf(m, sizeof(m), "%s bound to %s: its updates come from there", e.name, g_rc->source(e.src).name);
     } else if (o.replaced) {
@@ -421,12 +503,12 @@ void update_all(void)
     clamp();
     char m[200];
     if (o.cancelled) {
-        snprintf(m, sizeof(m), "Stopped: %d of %d core%s updated", o.updated, o.total, o.total == 1 ? "" : "s");
+        snprintf(m, sizeof(m), "Stopped: %d of %d %s updated", o.updated, o.total, things(o.total));
         note(m, HCT_MUTED);
         return;
     }
     if (!o.failed) {
-        snprintf(m, sizeof(m), "Updated %d of %d core%s", o.updated, o.total, o.total == 1 ? "" : "s");
+        snprintf(m, sizeof(m), "Updated %d of %d %s", o.updated, o.total, things(o.total));
         note(m, HCT_OK);
         return;
     }
@@ -436,7 +518,7 @@ void update_all(void)
         copy(g_failed[i].why, sizeof(g_failed[i].why), o.fail[i].why[0] ? o.fail[i].why : rc_result_str(o.fail[i].result));
     }
     g_nfailed = o.nfail;
-    snprintf(m, sizeof(m), "Updated %d of %d core%s - %d not updated", o.updated, o.total, o.total == 1 ? "" : "s", o.failed);
+    snprintf(m, sizeof(m), "Updated %d of %d %s - %d not updated", o.updated, o.total, things(o.total), o.failed);
     note(m, HCT_BAD);
 }
 
@@ -456,9 +538,17 @@ void help_of(int row, char *h, int n)
     const char *reg = e.fw ? e.site : g_rc->source(e.src).name;     // T374: a firmware comes from its maker's site
     for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
         if (!strcmp(g_failed[i].id, e.id)) {
-            snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            if (e.kind == RCK_PATCH) {                              // the version here too, as in patch_help
+                snprintf(h, (size_t)n, "Not updated by U to %s: %s. RETURN or I tries again.", e.version, g_failed[i].why);
+            } else {
+                snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            }
             return;
         }
+    }
+    if (e.kind == RCK_PATCH) {
+        patch_help(row, h, n);
+        return;
     }
     if (r.mark == RCM_HOST) {
         if (r.flags & RCF_HOST_NEWER) {
@@ -599,7 +689,7 @@ static void overlay(HcDlView *v)
         done = g_pdone;
         total = g_ptotal;
         if (g_pn) {
-            snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
+            snprintf(v->pstep, sizeof(v->pstep), "%s %d of %d", things(1), g_pk, g_pn);
         }
         if (w.all) {                                               // T374: the step is named; the bar runs over all three
             const size_t k = strlen(v->pstep);
@@ -741,7 +831,7 @@ void hc_dl_view(HcDlView *v)
         if (g_rc->has_entry(i)) {
             const RcEntry &e = g_rc->entry_of(i);
             copy(o.name, sizeof(o.name), e.name);
-            copy(o.ver, sizeof(o.ver), e.version);
+            copy(o.ver, sizeof(o.ver), rc_row_version(r, e.version));
             o.host = e.kind == RCK_HOST;
             // Alex 2026-12-18 ("1: '-', origin unknown"): the cell of a row marked no source is where the installed core came from, the registry its .source
             // record names, "-" when it has no record; every other row shows the registry that offers it (the two rows of an id installed from another source differ by it)
@@ -776,7 +866,7 @@ void hc_dl_view(HcDlView *v)
     }
     if (g_ask == HDQ_ALL) {
         const int n = g_rc->update_count();
-        snprintf(v->note, sizeof(v->note), "Update %d core%s? RETURN = yes, <- = no", n, n == 1 ? "" : "s");
+        snprintf(v->note, sizeof(v->note), "Update %d %s? RETURN = yes, <- = no", n, things(n));
         v->note_tone = HCT_WARN;
         v->foot = HCF_DL_ASK;
         return;
@@ -847,6 +937,7 @@ void hc_dl_key(int a)
             update_all();
         } else if (q == HDQ_REMOVE) {
             char name[RC_NAME_MAX];
+            const bool patch = g_rc->has_entry(g_ask_row) && g_rc->entry_of(g_ask_row).kind == RCK_PATCH;
             copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
             RcOutcome o;
             memset(&o, 0, sizeof(o));
@@ -858,7 +949,7 @@ void hc_dl_key(int a)
                 fail_note(name, r, o);
             } else {
                 char m[200];
-                snprintf(m, sizeof(m), "%s removed; its folder stays", name);
+                snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
                 note(m, HCT_OK);
             }
         }
@@ -899,6 +990,7 @@ void hc_dl_key(int a)
         break;
     case HCA_DL_ALL:                                               // T328 D21: one question with the count
         if (g_rc->update_count()) {
+            mixed_now();
             g_ask = HDQ_ALL;
         }
         break;
@@ -1190,14 +1282,19 @@ int hc_dl_web_json(char *out, int cap)
                     fail = g_failed[k].why;
                 }
             }
+            const bool patch = e && g_rc->entry_of(i).kind == RCK_PATCH;
+            char needs[160] = "";
+            if (patch) {
+                patch_needs(i, needs, sizeof(needs));
+            }
             ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, rid) && json_put(out, cap, &p, ",\"name\":") &&
-                 json_put_string(out, cap, &p, name_of(i)) && json_put(out, cap, &p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : "core") &&
+                 json_put_string(out, cap, &p, name_of(i)) && json_put(out, cap, &p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
                  json_put_string(out, cap, &p, mark_text(r.mark)) && json_put(out, cap, &p, ",\"version\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).version : "") &&
                  json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
                  json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
                  json_put(out, cap, &p, ",\"site\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).site : "") &&
-                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags) &&
-                 json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && json_put(out, cap, &p, "}");
+                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
+                 json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && (!patch || (json_put(out, cap, &p, ",\"needs\":") && json_put_string(out, cap, &p, needs))) && json_put(out, cap, &p, "}");
         }
         ok = ok && json_put(out, cap, &p, "]");
     }

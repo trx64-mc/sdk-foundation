@@ -19,7 +19,9 @@ bool hostreport_write(const WebSnapshot *s, char *name, int namelen, char *why, 
 // The clock the report is stamped with (the same one the file names use); *valid false: the clock was never set.
 uint32_t hostreport_fattime(bool *valid);
 
-// T203: writes the start log's block (startfile.h) to STARTFILE_DIR on the SD card; false when nothing could be written (no SD card, read-only).
+// T203, T383 D9: writes the start log's block (startfile.h) to report/ of the MultiCore folder, else of the SD card, else of the first USB medium that takes it; false when none does.
+// hostreport_log_dir: the folder it went to (before the first one: the one it would go to).
+const char *hostreport_log_dir(void);
 bool hostreport_startlog_store(const char *app, const char *built);
 
 // T322: the SD driver's counters for the report ("SD counters" line); the firmware registers sd_stats_text once, a bench registers nothing.

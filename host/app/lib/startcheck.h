@@ -30,11 +30,14 @@ enum EntryCheck {
     EC_MISSING,       // no such file
     EC_BAD,           // not a package (or unreadable)
     EC_PARTIAL,       // T284 S3: a partial core of 0.3.x: this host starts large cores only
-    EC_UNCHECKED      // an entry from an older boot.cfg: no mtime stored yet (startcheck_migrate stores size and mtime once)
+    EC_UNCHECKED,     // an entry from an older boot.cfg: no mtime stored yet (startcheck_migrate stores size and mtime once)
+    EC_LARGE,         // a large core: the firmware way (startcheck_firmware) goes on with it
+    EC_UNREAD         // the file is there and could not be read: a card that is just coming up, or a bad one
 };
 
-// A .cor entry that is no large core. ci receives the header (name and version of a partial core), st the directory entry. Reads the header and the manifest, nothing else.
-// EC_MISSING, EC_PARTIAL (a partial core of 0.3.x) or EC_BAD (not a package, or a large core, which is no row of this kind).
+// What a .cor entry is, in ONE look: whether the file is there and which kind it is come from the same open. Two looks can contradict each other while the card comes up, and a good
+// core was refused at power-on that way (found by DarkUni, 2026-12-26). ci receives the header (name and version of a partial core), st the directory entry. Reads the
+// header and the manifest, nothing else. EC_MISSING, EC_LARGE, EC_PARTIAL (a partial core of 0.3.x), EC_UNREAD or EC_BAD (not a package).
 EntryCheck startcheck_entry(const BootEntry &e, StartFs &fs, CorInfo &ci, FileStat &st);
 
 // A .cfw entry or a large .cor (its content is parsed by cfw.cc, not here): only the directory entry. EC_OK, EC_CHANGED, EC_MISSING or EC_UNCHECKED.

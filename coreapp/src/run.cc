@@ -41,7 +41,7 @@ extern "C" uint32_t get_fattime(void);
 extern "C" void heapcfg_report(uint32_t *start, uint32_t *size, uint32_t *word, uint32_t *reserve, uint32_t *region_end);   // heapcfg.c
 extern "C" bool rtc_time_valid(void);
 #include "libboard.h"
-#include "restsrv.h"
+#include "webapi.h"
 #include "rest.h"
 #include "uiapp.h"
 #include "bundle.h"
@@ -531,7 +531,8 @@ static void collect_rom_names(void)
     rom_names[0] = 0;
     rom_names_gen = rx_generation();
     if (ctx.desc->romset && roms_api()) {
-        snprintf(rom_names, sizeof(rom_names), "%s", roms_api()->loaded(&ctx));       // the member of the ROM set that went into the window
+        const char *file = roms_api()->loaded(&ctx), *ver = file[0] ? rx_version(ctx.desc, 0) : "";       // the member of the ROM set that went into the window, T378: and its version when it is a known dump
+        snprintf(rom_names, sizeof(rom_names), "%s%s%s%s", file, ver[0] ? " (" : "", ver, ver[0] ? ")" : "");
     }
     if (!ctx.desc->nroms) {
         return;
@@ -638,7 +639,9 @@ void coreapp_open_early(const Handover *h)
     // The port opens now, not after the start: the start can wait as long as it takes (the bundle's medium, a ROM) and FTP answers meanwhile, so the API must
     // too (board 2026-11-09). Until rest_started below it answers 503 with the step (rest.h); REST and WS reach the service only after that.
     rest_starting("Starting");
-    restsrv_start(&ctx, ip_string);               // REST and WS JSON-RPC over the same registry and executor (T104.1 D3, Q8: in the base)
+    if (const WebApi *w = web_api()) {
+        w->start(&ctx, ip_string);                // the web page, REST and WS JSON-RPC over the same registry and executor (T104.1 D3, T377)
+    }
 }
 
 void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *board)
@@ -1267,34 +1270,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             ui_render_now();
         }
     };
-    // #519: a browser asks for access: the question over the menu, every pass
-    auto grant_tick = [&]() {
-        static char t[240];
-        static bool up = false;
-        bool close = false;
-        const int g = uiapp_grant_pass(t, sizeof(t), &close);
-        if (g == GRANT_SHOW || (g == GRANT_NONE && uiapp_grant_up() && strcmp(ui_message_text(), t))) {      // drawn again when another message took its place
-            ui_grant_question(t);
-            ui_render_now();
-            up = true;
-            if (matrix_kb) {
-                matrix_kb->set_keyboard_only(true);              // the joystick is no answer to this question
-            }
-        } else if (g == GRANT_OVER) {
-            if (up && matrix_kb) {
-                matrix_kb->set_keyboard_only(joymenu_keyboard_only(g_joymenu, true));
-            }
-            up = false;
-            ui_message_clear();
-            confirm_shown = -1;                                  // the picture question that ended this one is drawn again at once
-            if (close && menu->closable()) {
-                close_menu();
-            } else if (menu_open) {
-                ui_menu_render(app_host.session() ? *app_host.session() : *menu);
-                ui_render_now();
-            }
-        }
-    };
     // T181: the hotkeys. hotkey_poll reads the physical keys (CoreIo::keys_read) and the USB keyboard's, and says which actions fired (HkDetect); hotkey_act performs them
     // with the operations the menu uses (volume and picture are settings, reset is machine.cold_reset); nothing is drawn (D4), the console says what happened.
     auto hotkey_poll = [&]() -> uint32_t { return hkx_poll(&ctx); };
@@ -1330,7 +1305,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     };
     for (;;) {
         picture_tick();
-        grant_tick();
         overlay_pass();
         if (!menu_open) {
             video->poll();
@@ -1419,7 +1393,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                 nk++;
             }
             ui_changed = nk > 0;
-            if (nk && !uiapp_grant_up()) {
+            if (nk) {
                 uint32_t t0 = ctx.io->now_ms();
                 ui_menu_render(app_host.session() ? *app_host.session() : *menu);
                 ui_dialog_render(app_host.dialog());
@@ -1431,7 +1405,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                            (unsigned)(t1 - t0), (unsigned)(ctx.io->now_ms() - t1), (unsigned)ui_inplace_moves(), (unsigned)ui_cheap_moves());
                 }
             }
-            if (ui_poll() < 0 && !uiapp_grant_up()) {
+            if (ui_poll() < 0) {
                 ui_menu_render(app_host.session() ? *app_host.session() : *menu);
                 ui_dialog_render(app_host.dialog());
                 ui_toast_render(app_host.session() ? *app_host.session() : *menu);

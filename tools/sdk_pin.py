@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T303 D5: the SDK by pin - sdk.pin at the repository root names the one SDK release of the builds repository that our core lanes and the host lane build
+"""T303 D5: the SDK by pin - sdk.pin at the repository root names the one SDK release of the SDK foundation repository (trx64-mc/sdk-foundation) that our core lanes and the host lane build
 against; nothing of the SDK is in git. The same file format and checks as the example repository's tools/sdk_pin.py (T279.1 D7), without its trial override.
 
     python3 tools/sdk_pin.py <release> [--repository R]
@@ -9,7 +9,7 @@ against; nothing of the SDK is in git. The same file format and checks as the ex
                                           .sdk/trx64-sdk-<version>/; its VERSION must equal the pin
     python3 tools/sdk_pin.py --stage DIR  --fetch, then put the tarball and archives.sha256 (the SHA-256 of the base archives in its lib/, the list the app lanes
                                           link against, tools/sdk_core_app.sh SDK_ARCHIVES_REF) into DIR: what ci/lane.sh reads as $CI_HANDOFF/sdk
-    python3 tools/sdk_pin.py --resolve    (T303 D10) the SDK release this run builds against: the newest complete `sdk-X.Y.Z` of the builds repository (find_newest: by
+    python3 tools/sdk_pin.py --resolve    (T303 D10) the SDK release this run builds against: the newest complete `sdk-X.Y.Z` of the SDK foundation repository (trx64-mc/sdk-foundation) (find_newest: by
                                           version, not by date; no draft, no pre-release, its tarball and SHA256SUMS present) when it is newer than sdk.pin's sdk_version, else
                                           the one sdk.pin names; sdk.pin is the floor and the fallback when the repository cannot be read. Prints key=value lines (sdk_pin,
                                           sdk_pin_sha256, sdk_pin_source committed|newer|offline, sdk_pin_moved yes|no, sdk_pin_note); writes nothing
@@ -19,7 +19,7 @@ against; nothing of the SDK is in git. The same file format and checks as the ex
     python3 tools/sdk_pin.py --path       print the unpacked SDK's folder (after --fetch)
     python3 tools/sdk_pin.py --built      print .sdk/BUILT.json: the SDK the last --fetch unpacked
 
-The releases live in the repository sdk_repository (the builds repository); the download is anonymous (public assets).
+The releases live in the repository sdk_repository (the foundation repository, trx64-mc/sdk-foundation, T334 D3); the download is anonymous (public assets).
 """
 import hashlib
 import json
@@ -39,7 +39,7 @@ PIN = os.path.join(ROOT, "sdk.pin")
 SDKDIR = os.path.join(ROOT, ".sdk")
 BUILT = os.path.join(SDKDIR, "BUILT.json")
 CURRENT = os.path.join(SDKDIR, "CURRENT")
-DEFAULT_REPO = "Jondalar/trx64mc-builds"
+DEFAULT_REPO = "trx64-mc/sdk-foundation"
 KEYS = ["sdk_version", "sdk_release", "sdk_repository", "sdk_tarball", "sdk_tarball_sha256", "source_commit", "base_api", "abi_major",
         "api_headers_sha256", "base_archive_sha256"]
 API = "https://api.github.com"
@@ -184,7 +184,7 @@ def api_get(url, token=""):
 
 
 def sdk_tags(repo, api=API, token=""):
-    """(T321 M2) the tags sdk-X.Y.Z of the builds repository: git matching-refs lists every tag, where the releases list gives pages of 100 in no
+    """(T321 M2) the tags sdk-X.Y.Z of the SDK foundation repository (trx64-mc/sdk-foundation): git matching-refs lists every tag, where the releases list gives pages of 100 in no
     useful order (727 releases on 2026-12-17, the first 300 of which were all this read before)"""
     out, url = [], "%s/repos/%s/git/matching-refs/tags/sdk-" % (api, repo)
     while url:
@@ -242,13 +242,13 @@ def release_sums(repo, tag):
 
 def resolve(pin, finder=find_newest, sums_of=release_sums, token=""):
     """T303 D10: the release this run builds against, as {sdk_pin, sdk_pin_sha256, sdk_pin_source, sdk_pin_moved, sdk_pin_note}; never raises: sdk.pin is the floor and the
-    answer when the builds repository cannot be read or has nothing newer"""
+    answer when the foundation repository cannot be read or has nothing newer"""
     repo = pin["sdk_repository"]
     base = {"sdk_pin": pin["sdk_release"], "sdk_pin_sha256": pin["sdk_tarball_sha256"], "sdk_pin_moved": "no"}
     try:
         best = finder(repo, token=token)
         if best is None:
-            return dict(base, sdk_pin_source="committed", sdk_pin_note="the builds repository lists no complete sdk-X.Y.Z release; sdk.pin %s stays" % pin["sdk_release"])
+            return dict(base, sdk_pin_source="committed", sdk_pin_note="the foundation repository lists no complete sdk-X.Y.Z release; sdk.pin %s stays" % pin["sdk_release"])
         tag, v = best
         if v <= vtuple(pin["sdk_version"]):
             return dict(base, sdk_pin_source="committed", sdk_pin_note="sdk.pin %s is the newest release (the repository's newest: %s)" % (pin["sdk_release"], tag))
@@ -259,7 +259,7 @@ def resolve(pin, finder=find_newest, sums_of=release_sums, token=""):
         return {"sdk_pin": tag, "sdk_pin_sha256": sha, "sdk_pin_source": "newer", "sdk_pin_moved": "yes",
                 "sdk_pin_note": "%s is newer than the committed sdk.pin %s" % (tag, pin["sdk_release"])}
     except (SystemExit, urllib.error.URLError, OSError, ValueError, KeyError) as e:
-        return dict(base, sdk_pin_source="offline", sdk_pin_note="the builds repository could not be read (%s); the committed sdk.pin %s is used" % (" ".join(str(e).split())[:120], pin["sdk_release"]))
+        return dict(base, sdk_pin_source="offline", sdk_pin_note="the foundation repository could not be read (%s); the committed sdk.pin %s is used" % (" ".join(str(e).split())[:120], pin["sdk_release"]))
 
 
 def use(release, want_sha=None, pin_path=None):

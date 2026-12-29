@@ -4,6 +4,7 @@
 #include "host_core_setov.h"
 #include "host_core_wiz.h"
 #include "setloc.h"
+#include "uic.h"
 #include "tour.h"
 #include "host_core_nav_rw.h"
 #include "hostvideo.h"
@@ -57,8 +58,19 @@ static bool g_remote_ask;
 // which counts as the previous one even when it was ignored (a held key repeats faster than that, so holding RETURN never answers). The host has no flag for a repeat.
 static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
 static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
-static bool (*g_revoke_web)(void);                    // T360: the service's revoke (hostui.cc sets it); null: no service
-void hc_ui_set_revoke(bool (*fn)(void)) { g_revoke_web = fn; }
+static bool (*g_key_new)(void);                       // T360 D17: makes a new access key (hostui.cc sets it); null: no service
+void hc_ui_set_key(bool (*make)(void)) { g_key_new = make; }
+static bool (*g_pin_set)(const char *pin);
+void hc_ui_set_pin(bool (*store)(const char *pin)) { g_pin_set = store; }
+static void pin_typed(void *, const char *text)          // the notes name no PIN: a note goes into the snapshot and the start log
+{
+    if (!uic_pin_valid(text)) {
+        hc_ui_note("A PIN is four digits. Nothing was changed.", HCT_WARN);
+        return;
+    }
+    const bool ok = g_pin_set && g_pin_set(text);
+    hc_ui_note(ok ? "Web PIN stored." : "PIN not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
+}
 static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
 static int g_web_name_kind;
 static char g_web_name_path[220];
@@ -111,6 +123,17 @@ void hc_ui_cfg_after(int r)
     if (r == HCR_SAVE_FAILED) {
         char b[96];
         hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save the boot menu"), HCT_BAD);
+    }
+}
+
+// One step of an entry in the order: the cursor goes with it.
+static void move_step(int i, int dir)
+{
+    const int r = hc_entry_move(i, dir);
+    hc_nav_sel_step(dir);
+    hc_ui_cfg_after(r);
+    if (g_env.swapped) {
+        g_env.swapped(g_env.ctx, i, i + dir);
     }
 }
 
@@ -459,6 +482,16 @@ void hc_ui_settings_change(int kind, int dir)
         hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
         break;
     }
+    case SK_CORECHECK: {                                 // T297 D17: two values, every key flips
+        bool on = !hs_core_check();
+        if (!hs_core_check_set(on)) {
+            char b[96];
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Check the core copy: host.cfg could not be written"), HCT_BAD);
+            break;
+        }
+        hc_ui_note(on ? "Check the core copy: On - every core start takes longer" : "Check the core copy: Off", HCT_HOST);
+        break;
+    }
     case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
         bool on = !hs_joystick_menu();
         if (!hs_joystick_menu_set(on)) {
@@ -515,11 +548,6 @@ void hc_ui_settings_change(int kind, int dir)
             hc_ui_note("Stopped with <- - Cores and ROMs shows nothing.", HCT_MUTED);
         }
         break;
-    case SK_CHECKALL:
-        if (dir > 0) {
-            g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);         // T372 (#380)
-        }
-        break;
     case SK_MCFOLDER:
         if (dir > 0) {
             if (const char *b = hc_fh_blocked()) {
@@ -534,10 +562,31 @@ void hc_ui_settings_change(int kind, int dir)
             hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
         }
         break;
-    case SK_WEBREV:
-        if (dir > 0) {                                  // T360: RETURN asks first; nothing runs before the answer
-            const char *q = "Remove all web access? RETURN = yes, <- = no";
+    case SK_WEBPIN:
+        if (dir > 0) {                                  // T360 D21
+            char key[UIC_TOKEN_LEN + 1];
+            if (!hc_key_text(key) && hc_key_unread()) {
+                hc_ui_note("The PIN cannot be changed now. Put the card or stick with the settings in, then try again.", HCT_WARN);
+                break;
+            }
+            if (!g_env.wifi || !g_env.job) {
+                hc_ui_note("There is no entry field on this screen.", HCT_BAD);
+                break;
+            }
+            hc_note_clear();
+            g_env.job(g_env.ctx, hc_text_entry_job(*g_env.wifi, "Web PIN", "Four digits. The web page asks for them once in each browser.", "", UIC_PIN_LEN, KEY_RETURN, pin_typed, 0));
+        }
+        break;
+    case SK_WEBKEY:
+        if (dir > 0) {                                  // T360 D17: RETURN asks first; nothing runs before the answer
+            char old[UIC_TOKEN_LEN + 1];
+            if (!hc_key_text(old) && hc_key_unread()) {
+                hc_ui_note("The access key cannot be read now. Put the card or stick with the settings in, then try again.", HCT_WARN);
+                break;
+            }
+            const char *q = hc_key_text(old) ? "Make a new access key? The old one ends at once. RETURN = yes, <- = no" : "Make an access key? RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 8;
+            g_ask_t = g_ask_ret = hc_now_ms();
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
                 g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
@@ -706,9 +755,9 @@ void power_answer(int act)
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
         return;
     }
-    if (q == 8) {                                       // T360: every browser asks for the access token again
-        const bool ok = g_revoke_web && g_revoke_web();
-        hc_ui_note(ok ? "All web access is removed." : "There was no web access to remove.", ok ? HCT_OK : HCT_MUTED);
+    if (q == 8) {                                       // T360 D17: the note names no key: a note goes into the snapshot and the start log
+        const bool ok = g_key_new && g_key_new();
+        hc_ui_note(ok ? "New access key made. Scripts need it now; browsers ask for the PIN again." : "Key not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
         return;
     }
     if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive
@@ -1078,7 +1127,7 @@ void hc_ui_cfgov_draw(bool fresh)
         HcWifiPick p;
         hc_cfgov_pick(&p);
         static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
-        const char *cbase = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
+        const char *cbase = hc_foot(hc_cfgov_on_take() ? HCF_CFG_TAKE : hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
                                                                                                                   : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
         p.keys = hc_cfgov_paged() ? hc_foot_page(cfoot, sizeof(cfoot), cbase, HCX_CFG) : cbase;       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
@@ -1094,7 +1143,7 @@ void cfgov_close(void)
     }
 }
 
-// RIGHT on a core row (F1) or on a .cor or a firmware file (F3): the overlay opens for every core. T224 D1: it holds the rescue row even with no config. A foreign firmware
+// RIGHT on a core row (F1, F7) or on a .cor or a firmware file (F3): the overlay opens for every core. T224 D1: it holds the rescue row even with no config. A foreign firmware
 // (.cfw, .ue2) has no hand-over, so neither configs nor the safe row (T271: the patches that fit it); T304 D4: it is a stock firmware, its last row "Start with default settings".
 void cfgov_open(int ctx, HcUiResult *res)
 {
@@ -1102,7 +1151,7 @@ void cfgov_open(int ctx, HcUiResult *res)
     char path[200];
     char title[BOOT_NAME_MAX + 1];
     int entry = -1;
-    if (ctx == HCX_MENU) {
+    if (ctx != HCX_BROWSE) {
         if (v.sel < 0 || v.sel >= cfg().n) {
             return;
         }
@@ -1120,7 +1169,7 @@ void cfgov_open(int ctx, HcUiResult *res)
             *dot = 0;
         }
     }
-    if (hc_cfgov_open(path, title, entry, ctx != HCX_MENU)) {
+    if (hc_cfgov_open(path, title, entry, ctx == HCX_BROWSE)) {
         hc_ui_cfgov_draw(true);
         res->redraw = true;
         g_changed = true;
@@ -1156,11 +1205,18 @@ bool cfgov_input(int act, HcUiResult *res)
         }
         break;
     case HCA_CONFIG_RENAME:
-        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_on_patch()) {
+        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_on_take() && !hc_cfgov_on_patch()) {
             g_env.flow(g_env.ctx, HUF_CFGRENAME, "", -2);
         }
         return true;
     case HCA_CONFIG_START: {
+        if (hc_cfgov_on_take()) {                     // T382: no start: the list of the other firmwares, over the overlay
+            if (hc_cfgov_take_ready()) {
+                g_env.flow(g_env.ctx, HUF_TAKE, "", 0);
+                return true;
+            }
+            break;
+        }
         char path[200], name[CONFIG_NAME_MAX + 1];
         const HcCfgOv &o = hc_cfgov();
         const int entry = o.entry;
@@ -1485,7 +1541,11 @@ void hc_ui_input(int k, HcUiResult *res)
     }
     if (act == HCA_CONFIG_LIST && ctx == HCX_BROWSE && hc_nav().bsel < hc_nav().bn && hc_nav().bl[hc_nav().bsel].dir) {
         act = HCA_BROWSE_OPEN;              // GitHub #90 (T219): RIGHT on a folder goes in, as RETURN does; ".." goes up like RETURN
-    } else if (act == HCA_CONFIG_LIST && (ctx == HCX_MENU || ctx == HCX_BROWSE)) {
+    } else if (act == HCA_CONFIG_LIST && (ctx == HCX_MENU || ctx == HCX_BROWSE || ctx == HCX_EDIT)) {
+        if (ctx == HCX_EDIT) {              // #534: any key ends an armed DEL and the editor's note
+            hc_arm_take_row();
+            hc_note_clear();
+        }
         cfgov_open(ctx, res);
         return;
     }
@@ -1548,6 +1608,19 @@ void hc_ui_input(int k, HcUiResult *res)
         }
         res->redraw = true;
         return;
+    case HCA_WEB_MOVE: {                                 // T360 D19: one drop on the web page is one change of the order, whatever the distance
+        const int to = g_web_arg;
+        int at = v.sel;
+        g_web_arg = WEB_ARG_NONE;
+        if (to < 0 || to >= cfg().n || at < 0 || at >= cfg().n || at == to) {
+            return;
+        }
+        for (const int dir = to > at ? 1 : -1; at != to; at += dir) {
+            move_step(at, dir);
+        }
+        res->redraw = true;
+        return;
+    }
     case HCA_WEB_VIDEO: {
         if (g_web_arg == WEB_ARG_NONE) {                 // no argument was handed over (a client other than the web page): nothing to apply
             return;
@@ -1610,6 +1683,16 @@ void hc_ui_input(int k, HcUiResult *res)
             hc_fo_recheck(*g_env.fo, v.sel);                    // R: the full check of the selected entry again, storing size, mtime and header digest anew
             if (g_env.lazy_mark) {
                 g_env.lazy_mark(g_env.ctx, v.sel);
+            }
+        } else if (act == HCA_ENTRY_CHECK_ALL) {                // T372 D5 (#380): SHIFT R
+            int open = 0;
+            for (int i = 0; i < cfg().n; i++) {
+                open += hc_est(i) != ES_OK;
+            }
+            if (open) {
+                g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);
+            } else {
+                hc_ui_note(cfg().n ? "All cores are ready. Nothing to check." : "The boot menu is empty.", cfg().n ? HCT_OK : HCT_MUTED);
             }
         }
         break;
@@ -1712,26 +1795,15 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_EDIT:
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_ENTRY_MOVE_UP) {
-            int r = hc_entry_move(v.sel, -1);
-            if (v.sel > 0) hc_nav_sel_step(-1);
-            hc_ui_cfg_after(r);
-            g_env.lazy_reset(g_env.ctx);
+            if (v.sel > 0) {
+                move_step(v.sel, -1);
+            }
         } else if (act == HCA_ENTRY_MOVE_DOWN) {
             if (v.sel + 1 < cfg().n) {
-                int r = hc_entry_move(v.sel, +1);
-                hc_nav_sel_step(+1);
-                hc_ui_cfg_after(r);
-                g_env.lazy_reset(g_env.ctx);
+                move_step(v.sel, +1);
             }
         } else if (act == HCA_ENTRY_DEFAULT && v.sel < cfg().n) {
             hc_ui_cfg_after(hc_entry_default(v.sel));
-        } else if ((act == HCA_ENTRY_DEFCFG_PREV || act == HCA_ENTRY_DEFCFG_NEXT) && v.sel < cfg().n) {
-            char nx[CONFIG_NAME_MAX + 1];
-            if (!hc_cfgov_cycle(cfg().e[v.sel].path, cfg().e[v.sel].defcfg, act == HCA_ENTRY_DEFCFG_PREV ? -1 : +1, nx, sizeof(nx))) {
-                hc_ui_note("This core has no configs.", HCT_MUTED);
-            } else {
-                hc_ui_cfg_after(hc_entry_defcfg(v.sel, nx));
-            }
         } else if (act == HCA_ENTRY_REMOVE && v.sel < cfg().n) {
             if (armed == v.sel) {
                 if (hc_arm_yes()) {
@@ -1747,7 +1819,7 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_SET_ASK: {
         const int q = hc_nav().pw_ask;
         const uint32_t now = hc_now_ms();
-        if (act == HCA_SET_POWER_YES && rawk >= 0 && q >= 3 && q <= 5 && now) {    // a remote intent is no key and is never held back
+        if (act == HCA_SET_POWER_YES && rawk >= 0 && ((q >= 3 && q <= 5) || q == 8) && now) {    // a remote intent is no key and is never held back
             const bool early = (uint32_t)(now - g_ask_t) < FMTC_MIN_GAP_MS;
             const bool repeat = (uint32_t)(now - g_ask_ret) < FMTC_REPEAT_MS;
             g_ask_ret = now;

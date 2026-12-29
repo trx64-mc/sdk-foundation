@@ -166,7 +166,7 @@ class FileManager
 	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
 	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
     // T358 finding 3: the folders one task holds (hold_paths): nobody else writes, renames, deletes or makes anything at or below them
-    enum { FM_HELD_MAX = 6 };
+    enum { FM_HELD_MAX = 18 };
     char held_paths[FM_HELD_MAX][FM_PRIVATE_PATH];
     int  held_n = 0;
     void *held_by = 0;
@@ -181,12 +181,16 @@ class FileManager
     }
     bool is_held(PathInfo &pathInfo, bool above = false);   // above: a folder that holds one of them counts, too (a rename or delete of it)
     bool is_written(PathInfo &pathInfo);                    // T367: a file with exactly this path is open for writing (the lock is held)
-    // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions, the API token): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
+    // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
     char private_files[FM_PRIVATE_MAX][FM_PRIVATE_PATH];
     bool (*private_rule)(const char *p, size_t n) = 0;      // beside the list: a rule over the path (set_private_rule)
     bool is_private(PathInfo &pi);
     bool is_private_name(const char *p, size_t n);          // p: a path with no slash at its end, n its length
-	FRESULT rename_impl(PathInfo &from, PathInfo &to);
+    bool (*guard_rule)(const char *p, size_t n) = 0;        // T360 D17: files everybody reads and only the host's own code changes (set_guard_rule)
+    bool is_guarded(PathInfo &pi);
+    static size_t bare(PathInfo &pi, mstring &work, const char **p);      // the path of a walk with no slash at its end, from its elements: a walk puts the names of the medium there, not in the path's own text
+	FRESULT rename_impl(PathInfo &from, PathInfo &to, bool priv = false);
+    bool own_inside(PathInfo &from, PathInfo &to);          // the folder `from` holds a file that is private or guarded there, or would be at `to`
 	FRESULT delete_file_impl(PathInfo &pathInfo, bool priv = false);
 	void release_mount_point(MountPoint *mp);
 	void discard_mounts_of_file(const char *path);
@@ -375,10 +379,15 @@ public:
     // A path (n characters, no slash at its end) for which the rule says true is private as well, wherever it lies: for files whose place is not known at the time (T358: the secrets of a
     // settings folder on a card that is not, or not certainly, this board's). Kept when the list is cleared; null: no rule.
     void set_private_rule(bool (*rule)(const char *p, size_t n)) { private_rule = rule; }
+    // T360 D17: a file for which this rule says true is listed and read by everybody; to write, delete or rename it the ordinary calls answer FR_DENIED (the board's access key). The host's own
+    // code writes it with fopen_private and removes it with delete_private, as a private one: is_own_path is true for both kinds.
+    void set_guard_rule(bool (*rule)(const char *p, size_t n)) { guard_rule = rule; }
+    bool is_own_path(const char *path);
     bool is_private_path(const char *path);
     FRESULT fopen_private(const char *path, uint8_t flags, File **);
     FRESULT fstat_private(const char *path, FileInfo &info);
     FRESULT delete_private(const char *path);
+    FRESULT rename_private(const char *old_name, const char *new_name);
     FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
     FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
 	FRESULT fopen(const char *pathname, uint8_t flags, File **);

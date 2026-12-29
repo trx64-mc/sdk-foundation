@@ -504,6 +504,20 @@ public:
             touched();
             return 0;
         }
+        if (kind == SK_CORECHECK) {                       // T297 D17: Off or On by name
+            int m = !strcasecmp(value, "off") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "on") || !strcmp(value, "1") ? 1 : -1;
+            if (m < 0) {
+                snprintf(why, n, "off or on");
+                return 1;
+            }
+            if (!hs_core_check_set(m == 1)) {
+                char b[96];
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
+                return 1;
+            }
+            touched();
+            return 0;
+        }
         if (kind == SK_JOYMENU) {                         // T287 D1: Off or On by name
             int m = !strcasecmp(value, "off") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "on") || !strcmp(value, "1") ? 1 : -1;
             if (m < 0) {

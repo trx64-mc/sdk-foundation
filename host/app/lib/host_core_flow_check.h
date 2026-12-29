@@ -1,4 +1,4 @@
-// T372 (#380): F8 "Check all cores": what R does for one entry of the boot menu (host_core_flow_fileops.h hc_fo_recheck), for all of them, as one job with a bar; at the end a page
+// T372 (#380): SHIFT R in the boot menu: what R does for one entry (host_core_flow_fileops.h hc_fo_recheck), for all that are not green (hc_est), as one job with a bar; at the end a page
 // says how many are ready and names the others with the reason. The menu is written once, at the end, and only when an entry changed. No LVGL, no FreeRTOS.
 #ifndef HOST_HOSTCORE_FLOW_CHECK_H
 #define HOST_HOSTCORE_FLOW_CHECK_H

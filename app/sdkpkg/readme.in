@@ -135,6 +135,30 @@ The menu record of each `[[library]]` with `menu` is read from the TOML B of `--
 is not in this package yet (see below). `python3 tools/cor_pack.py check mycore.cor` checks the bundle. For the other options read the head of
 `tools/cor_pack.py`.
 
+### Checksums of the known ROM dumps
+
+A `[[rom]]` and the `[romset]` of the core's `desc.toml` take an optional list of the SHA-1 of the dumps you know:
+
+```
+[[rom]]
+role = "KERNAL"
+names = ["kernal", "kernal.901486-07.bin", "kernal.901486-06.bin"]
+sizes = [8192]
+sha1 = ["ce0137ed69f003a299f43538fa9eee27898e621e 901486-07 PAL",
+        "06de7ec017a5e78bd6746d89c2ecebb646efeb19 901486-06 NTSC"]
+```
+
+- Each entry is a SHA-1 in 40 hex digits and, behind a blank, a label if you want one: at most 23 printable ASCII characters. The label is what the core's menu shows. A core states at most 128 entries.
+- The order is your preference: when the import finds two of them for one ROM, it takes the first of the list.
+- The import of the host (F8 Cores and ROMs, key `I`, host 0.4.0) finds a listed dump whatever the file is called. It copies it under one of the ROM's `names`: the one that holds the first word of
+  the label (`901486-07` above), else the first one that is free. So begin the label with the word that tells your files apart, and have that word in the `names`. For a `[romset]` it gives the file the
+  set's extension.
+- A listed dump is taken before a file that only has the right name and size. A file in a folder named as the core (`VIC-20/kernal`) is taken before both.
+- The list never refuses a file. A patched or unknown ROM works by its name and size as without the list; the menu then names no version.
+- The menu shows the label of the ROM that is in the machine in the ROM's row (`Auto (901486-07 PAL)`) and beside the files that the row lists; for a `[romset]` in the line `ROMs` of the info page.
+- `cor_pack.py pack-large --desc` puts the lists into record 11 of the `.cor` (`coreapp/src/romsum.h`), not into the description record. Hosts from 0.3.5 skip a record they do not know.
+- Take the sums from a public source and name it in a comment. Do not take them from one file that you have: that says nothing about the file.
+
 ## The app of a core
 
 There is no app image in this package. A core's app is linked from the package with the core's TOML A (its gateware, one block per register range) and its TOML B (what the
@@ -185,6 +209,13 @@ and for every core `start`, `coreloop` and `install`. A host takes none of the c
   `events`, `report`, `info` and the WebSocket stay, and so do the operations the rows call (`machine.warm_reset`, `drive.mount`, `prg.run`, ...): the menu, the RPC and the command interface reach them by name. The keys and
   joystick calls of a library (`api->io->keys_*`, `joy_*`, 4.15.20) work with and without the block. A reset by any way (the menu, a hotkey, the RPC, the command interface, REST) lets go of what REST and a library hold on keys,
   joystick lines and the mouse, at the operation `machine.warm_reset` or `machine.cold_reset` itself.
+- The web page of the running core is in the block `web` (TRX64U-MultiCore issue 515), with the server on port 80 that carries it (`restsrv.cc`: REST and the WebSockets). `http://<board>/` shows the menu of the core in the
+  design of the host's page: the areas and tabs, the media slots, the Library, the settings with their choices and "After reset", `Reset`, `Restart Core` and `Return to host menu`. Everything on it is the state the menu
+  publishes from your `desc.toml` (`GET /v1/ui/state`), so there is nothing to write for a core and nothing to switch on. Board and page show the same screen: a click moves the menu of the board. One page is open at a time.
+  A core without a network sets `no_network = true` in `[core]` of its `desc.toml`: the block is not linked (no `web` line in `sdkblocks.txt`), the core opens no port, and its image has neither the page (about 17 KB packed)
+  nor the server. The page's sources are in `uicore/web/` of the SDK's repository (`build.py` packs them into `coreapp/src/webpage_pkg.inc`).
+  The server refuses a request that a page of another site sent (`Origin`, `Sec-Fetch-Site`) and a name in `Host` that a page of the internet could borrow (403); a script that sends none of these headers, or the board's
+  address, a name without a dot or one ending in `.local` (and a few more) passes.
 - What moved out of the kernel with the cut, and what to use: `Engines::win` and `Engines::sec` (the window drives, the sector units) are `win_all()` and `sec_all()` (`winslot.h`, `sectors.h`); `Engines::rs` (the ROM set) is `romset_state()` Call `engines_of(c)` before the first of these in a function that may run first: its first call for a context empties the window drives and the sector units, and a mount made before it is lost. The ROM set is one state per run: a test that builds a second machine sets `romset_state() = RomSetState();`.
   (`romset.h`); `rom_scan_chosen`, `rom_choice_note`, `rom_choice_list`, `rom_choice_warning`, `boot_rom_generation`, `boot_rom_choice_changed`, `boot_put_roms` and `boot_put_builtin_rom` are declared in `bootroms.h` under the same names
   (`boot.h` no longer includes `romfind.h`). `rom_roots[r]` of `romfind.h` still works (an object that reads `rom_roots_list()`); new code uses `rom_roots_list()`, the null-terminated list. `engines.h` no longer includes `winslot.h`, `sectors.h`, `romset.h`, `rawkeys.h` and `writeback.h` (it gives `hkapi.h`, `wbwhy.h`, `kickstart.h` and `romsetspec.h`) and `descrec.h` no
@@ -336,14 +367,28 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
-## What is new in 0.9.1 (base API 4.6, unchanged)
+## What is new in 0.10.0 (base API 4.6, unchanged)
 
+An application needs no change, only a build with this SDK. 0.9.1 was not released; its two fixes are here.
+
+- **The web page of the running core** (Jondalar/TRX64U-MultiCore#515): `http://<board>/` shows the core's menu, drives and settings; see the block `web` above. `no_network = true` leaves it out; a host older than 0.4.0 does not know that flag and shows no ROM and settings rows of such a core in its own pages.
+- **A PIN for the page** (T360 D21): the page asks for the board's four digit PIN and gets the access key for it (`POST /v1/ui/pin`); the first visitor of the HOST's page chooses the PIN, the host's F8, tab Network, changes it. While the board has no PIN the page of a core only says so and sends the person to the host.
+  Scripts go on with the access key.
+- **One MultiCore folder** (T383): the library of the network drives, `netdrives.u2a`, is looked for in the MultiCore folder first (`cores/apps`), then in the flash drive.
+- **Checksums of the known dumps of a ROM (T378, Jondalar/TRX64U-MultiCore#517).** `sha1 = ["<40 hex digits> <label>", ...]` in a `[[rom]]` and in the `[romset]` of `desc.toml`, optional: see
+  "Checksums of the known ROM dumps" above. A core without the field is packed and runs as before; hosts from 0.3.5 read a `.cor` with it.
+- **One access key, made at the board (host 0.4.0, T360 D17).** The person makes the key in the host's F8, tab Network, row Access key, reads it there or by FTP (`ui.token` beside the settings) and gives it to scripts and tools. A core
+  reads the key and never makes one: the question "Allow web access?", `POST /v1/ui/grant` and the hand-over of a token to the host are gone, and no request without the key opens a menu or holds the machine.
+  `GET /v1/ui/hello` says `"key": true` or `false` (is there a key; `grant` and `asks` are gone). While the board cannot read the key's file (the card or stick with the settings is out) hello says `"key_unread": true` instead of `key`, and every route that needs the key answers 503, not 401. Ten different wrong keys from one address are answered with 429 for 30 seconds; a wrong key sent again is not counted. The key is `trx_` and 36 letters and digits, as other tools have it (T360 D18); a key from before (32 characters of `0-9a-f`) stays valid until a new one is made.
+  A test script puts a made-up key (either form) into `/Flash/trx/ui.token` of the emulated flash before the start (`tests/ui/emu.py` does it); with a host older than 0.4.0 the key is the token that host granted.
+  **What to know when you mix versions:** a core built with an SDK older than 0.10.0 keeps its own question, and one older than 0.9.0 a token of its own too (`ui.token` in its folder), until it is built anew. A core built with this SDK has no way to make a key:
+  under a host older than 0.4.0, which has no row Access key, its page stays closed, and its routes too unless that host has granted a token already. Its page says so: update the host first.
+  **Rebuild a core that was built with 0.9.0:** when the settings lie on the card or stick, it does not know the new form of the key; a person who allows its question "Allow web access?" lets it write a token of its own over
+  the board's key and PIN. Then make a new key and PIN in the host's F8.
 - The core's folder (`<core>/` with `roms`, `saves`, `configs`) is made for certain: the start waits for the SD card as it does for a stick, tries up to four times and
   says so in the menu when it still fails (Jondalar/TRX64U-MultiCore#541).
 - A sector read that a USB stick itself calls incomplete is no longer taken for data; the command is given again, at most three times. Sticks whose answers mean nothing are
   recognised and go on working (Jondalar/TRX64U-MultiCore#540).
-
-An application needs no change, only a build with this SDK.
 
 ## What is new in 0.9.0 (base API 4.6)
 

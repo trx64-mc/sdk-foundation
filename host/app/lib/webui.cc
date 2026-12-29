@@ -67,7 +67,7 @@ static void snap_copy(WebSnapshot *d, const WebSnapshot *s)
     memcpy(&d->app_date, &s->app_date, offsetof(WebSnapshot, size) - offsetof(WebSnapshot, app_date));
     memcpy(d->size, s->size, (size_t)n * sizeof(s->size[0]));
     memcpy(d->hash, s->hash, (size_t)n * sizeof(s->hash[0]));
-    memcpy(&d->cfgtext, &s->cfgtext, sizeof(WebSnapshot) - offsetof(WebSnapshot, cfgtext));
+    memcpy(&d->settext, &s->settext, sizeof(WebSnapshot) - offsetof(WebSnapshot, settext));
 }
 
 void web_publish(const WebSnapshot *s)
@@ -374,12 +374,13 @@ public:
     UicClient *c;
     WebnetPage page;                     // T360 D14: one page at a time
     UiWsConn() : HostWs(true), c(0) { page.epoch = page.drop = 0; page.told = false; }
-    int handle(const char *msg, int n, char *out, int cap) { return webnet_page_gone(&page) ? 0 : webnet_ui_handle(c, msg, n, out, cap); }
+    int kept(int n) { return webnet_page_gone(&page) ? 0 : n; }      // T360 D17: a new access key was made while the message was made: it may show the new key
+    int handle(const char *msg, int n, char *out, int cap) { return webnet_page_gone(&page) ? 0 : kept(webnet_ui_handle(c, msg, n, out, cap)); }
     int next(char *out, int cap)
     {
         int t = webnet_page_next(&page, out, cap);
         if (t > 0 || webnet_page_gone(&page)) return t;                // the taken-over page gets its one message and nothing after it
-        return webnet_ui_next(c, out, cap);
+        return kept(webnet_ui_next(c, out, cap));
     }
     bool done() { return webnet_page_gone(&page) || webnet_ui_done(c); }
 };

@@ -1,5 +1,5 @@
 #!/bin/sh
-# inside t352-srv: Samba (data = user smbuser/pass123 rw, ro = read only) and Ganesha NFSv3, share /srv/share
+# inside t352-srv: Samba (data = user smbuser/pass123 rw, ro = read only) and Ganesha NFSv3, share /srv/share Started as: docker run -d --init --name t352-srv --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH -v <run folder>:<the same path> -v <run folder>:/w -v <run folder>/share:/srv/share t352-env sleep infinity (/srv/share is a mount: Ganesha cannot export a folder of the overlay)
 set -x
 ROOT=/srv/share; mkdir -p $ROOT/big $ROOT/disks $ROOT/cores /var/lib/samba/private /var/run/ganesha /var/lib/nfs/ganesha
 [ -f $ROOT/.made ] || { for i in $(seq 1 1000); do head -c 300 /dev/urandom > $ROOT/big/file$(printf %04d $i).prg; done

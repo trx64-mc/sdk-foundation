@@ -28,6 +28,7 @@ struct CmEntry {
 
 struct CmRows;
 struct CmCoreRead;
+struct RomSum;
 
 struct CmFs {
     virtual ~CmFs() { }
@@ -39,6 +40,9 @@ struct CmFs {
     // The ROM needs a core states in record 6 of its .cor (T239.3 P1-6): true and *out filled (cm_rows_from_record) when the .cor carries a record with the
     // core's data sections, false when it has none or it cannot be read - then the table of the descriptors compiled into the application is asked by the core's name.
     virtual bool core_roms(const char *cor_path, CmRows *out) { (void)cor_path; (void)out; return false; }
+    // T378: the known dumps of the core's ROMs (record 11 of its .cor, coreapp/src/romsum.h) in out (room for `max`); their count, 0 when it states none or the record cannot be read. Never kept:
+    // only the ROM import asks, once per core.
+    virtual int core_sums(const char *cor_path, RomSum *out, int max) { (void)cor_path; (void)out; (void)max; return 0; }
     // T294 D2: the choice setting `key` of the .cor's record 6 has `value` among its values: true, the record's settings store in `store` and the label of the
     // setting's default in `def` (cm_setting_from_record). False when the record has no such setting, has none of the core's data sections, or cannot be read.
     virtual bool core_setting(const char *cor_path, const char *key, const char *value, char *store, int scap, char *def, int dcap)
@@ -94,6 +98,8 @@ bool cm_rows_of_core(CmFs &list, const char *cor_path, CmRows *out);
 // in the row's names (0 for a set), -1 when it is none.
 bool cm_row_present(const CmReq &r, const CmEntry *e, int n);
 int cm_row_takes(const CmReq &r, const char *name, uint64_t size);
+bool cm_row_size(const CmReq &r, uint64_t size);                             // the row takes a file of that size
+bool cm_row_name(const CmReq &r, int k, char *out, int len);                 // its k-th accepted name (no ROM set); false past the last
 bool cm_row_parts_present(const CmRows &rows, int image, const CmEntry *e, int n);      // every part of the image `image` (a row's number from 1) is there
 
 // T294 D2: the core setting `key` of a description record (section 4, the core's own settings) is a choice whose values hold `value`: true, the store of the record's

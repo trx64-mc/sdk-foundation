@@ -163,6 +163,38 @@ int main(int argc, char **argv)
     fs.put("/usb0/cores/large.cor", slurp(dir + "/large.cor"));
     fs.put("/usb0/cores/merged.cor", slurp(dir + "/merged.cor"));
 
+    // ---- T378: record 11, the known dumps of the core's ROMs, goes to the descriptor; a damaged one is left out and stops nothing
+    {
+        CoreCtx c;
+        Bytes b = slurp(dir + "/romsums.cor");
+        fs.put("/usb0/cores/romsums.cor", b);
+        ctx_for(&c, &fs, &io, "/usb0/cores/romsums.cor");
+        BundleExtras x;
+        bundle_read(&c, &x);
+        CHECK_STR(x.why, "");
+        CHECK(x.desc && x.desc->nsums == 3);
+        if (x.desc && x.desc->nsums == 3) {
+            CHECK(x.desc->sums[0].rom == 0 && x.desc->sums[1].rom == 0 && x.desc->sums[2].rom == 1);
+            CHECK_STR(x.desc->sums[0].label, "901486-07 PAL");
+            CHECK_STR(x.desc->sums[1].label, "");
+            CHECK(x.desc->sums[0].sha1[0] == 0x01 && x.desc->sums[0].sha1[19] == 0x14 && x.desc->sums[2].sha1[0] == 0xFF);
+            CoreDesc d;
+            char why[200] = "";
+            CHECK_EQ(descrec_core(x.desc, 0, &d, why, sizeof(why)), 0);
+            CHECK_STR(why, "");
+            CHECK(d.rom_sums == x.desc->sums && d.nrom_sums == 3);
+        }
+        const uint32_t at = x.ci.off[COR_PART_SUMS];
+        free_extras(&x);
+        b[at + 40] ^= 1;
+        fs.put("/usb0/cores/romsums.cor", b);
+        BundleExtras y;
+        bundle_read(&c, &y);
+        CHECK(y.desc && !y.desc->sums && !y.desc->nsums);
+        CHECK_STR(y.why, "");
+        free_extras(&y);
+    }
+
     // ---- a bundle with a description and two libraries
     {
         CoreCtx c;
@@ -494,11 +526,11 @@ int main(int argc, char **argv)
         CHECK(!w.probed && w.desc == 0);
     }
 
-    // ---- T239.4.4 S3: a bundle with a record of a type the reader does not know (11) is read as it is without it: its description and libraries come out
+    // ---- T239.4.4 S3: a bundle with a record of a type the reader does not know (12) is read as it is without it: its description and libraries come out
     {
         std::vector<uint8_t> plain = slurp(dir + "/new.cor");
         std::vector<uint8_t> more = plain;
-        const uint8_t extra[12] = { 11, 0, 0, 0, 4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD };
+        const uint8_t extra[12] = { 12, 0, 0, 0, 4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD };
         more.insert(more.end(), extra, extra + 12);
         uint32_t len = (uint32_t)more.size() - 12;
         memcpy(&more[8], &len, 4);

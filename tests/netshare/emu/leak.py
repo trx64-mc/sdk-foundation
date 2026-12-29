@@ -16,14 +16,8 @@ def get(p, method="GET", data=None, hdr=None):
         with urllib.request.urlopen(r, timeout=30) as x: return x.read()
     except Exception as e:
         return ("ERR %s" % e).encode()
-tok = b""
-for _ in range(60):                                             # the board asks: RETURN there allows it
-    g = get("/v1/ui/grant", "POST", b'{"secret":"leaktest0001"}')
-    if b'"asked"' not in g: break
-    time.sleep(1)
-print("grant:", "a token" if b'"token"' in g else g[:120])
-try: tok = json.loads(g)["token"].encode()
-except Exception: pass
+tok = os.environ.get("TRX_KEY", "").encode()                    # the board's access key (host menu, F8, tab Network; T360 D17); without it the protected outputs answer 401 and are not looked into
+print("access key:", "given" if tok else "NOT GIVEN (TRX_KEY): the state and the sockets are not looked into")
 q = ("?t=" + tok.decode()) if tok else ""
 for p in ["/", "/v1/status", "/v1/report", "/v1/ui/state" + q, "/v1/ui/", "/v1/info", "/v1/ops", "/v1/events", "/v1/log", "/v1/settings", "/index.html"]:
     ok &= check("GET " + p.split("?")[0], get(p))

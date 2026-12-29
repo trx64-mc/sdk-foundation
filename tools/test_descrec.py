@@ -695,7 +695,7 @@ class CoreSections(unittest.TestCase):
         with self.assertRaisesRegex(D.DescError, "section video"):
             D.parse_desc(bytes(b))
 
-    def test_no_ultimate_rest_is_the_seventh_flag(self):                               # T354 D16: record flag b6; the record keeps its size, the reader refuses a bit above it
+    def test_no_ultimate_rest_and_no_network_are_flags_seven_and_eight(self):                               # T354 D16: record flag b6; the record keeps its size, the reader refuses a bit above it
         import struct
         self.assertFalse(D.parse_desc(self.blob)["core"]["no_ultimate_rest"])
         b = D.compile_text(self.text.replace("[core]\n", "[core]\nno_ultimate_rest = true\n", 1))
@@ -706,7 +706,9 @@ class CoreSections(unittest.TestCase):
         at = struct.unpack_from("<I", b, D.HEADER_V5)[0] + 8                          # the first section's words: the flags are the 11th
         self.assertEqual(struct.unpack_from("<I", b, at + 4 * 10)[0], 64)
         bad = bytearray(b)
-        struct.pack_into("<I", bad, at + 4 * 10, 128)
+        struct.pack_into("<I", bad, at + 4 * 10, 128)                                  # T377: b7 is no_network
+        self.assertTrue(D.parse_desc(bytes(bad))["core"]["no_network"])
+        struct.pack_into("<I", bad, at + 4 * 10, 256)
         with self.assertRaises(D.DescError):
             D.parse_desc(bytes(bad))
 
@@ -787,6 +789,31 @@ class CoreSections(unittest.TestCase):
             D.parse_desc(bytes(b))
         with self.assertRaisesRegex(D.DescError, "note_state is for a file row"):
             D.compile_text(self.text + '\n[[core_setting]]\nkey = "Row"\nvalues = ["a", "b"]\napply = "vc20.row"\nnote_state = "vc20.note"\n')
+
+    def test_the_checksums_of_the_known_dumps(self):
+        """T378 (#517): `sha1` of a [[rom]] and of the [romset]: record 11's bytes and what is refused; the description record is the same with and without them."""
+        import struct
+        text = src("desc_romsums.toml")
+        doc = D.toml_loads(text)
+        rec = D.rom_sums(doc)
+        self.assertEqual(rec[:12], b"TRXS" + struct.pack("<II", 1, 3))
+        self.assertEqual(rec[12:60], bytes(range(1, 21)) + bytes(4) + b"901486-07 PAL".ljust(24, b"\0"))
+        self.assertEqual(D.parse_rom_sums(rec)[2], (1, "ff00112233445566778899aabbccddeeff001122", "901460-03"))
+        want = D.compile_text(text)
+        for r in doc["rom"]:
+            del r["sha1"]
+        self.assertEqual(D.compile_desc(doc), want)
+        self.assertIsNone(D.rom_sums(doc))
+        one = "11" * 20
+        self.assertEqual(D.parse_rom_sums(D.rom_sums({"romset": {"sha1": [one + " 1.3 (34.5) A500"]}})), [(D.ROMSUM_SET, one, "1.3 (34.5) A500")])
+        for bad in ([], [7], ["11" * 19], [one + "1"], [one + "x"], [one, one + " again"], [one + " " + "x" * 24], [one + " \u00e4"], one):
+            with self.assertRaises(D.DescError, msg=repr(bad)):
+                D.rom_sums({"rom": [{"role": "R", "sha1": bad}]})
+        with self.assertRaises(D.DescError):
+            D.rom_sums({"rom": [{"role": "R", "sha1": ["%040x" % i for i in range(D.ROMSUM_MAX + 1)]}]})
+        for cut in (rec[:-1], rec + b"\0", b"TRXT" + rec[4:], rec[:32] + b"\x20" + rec[33:]):
+            with self.assertRaises(D.DescError):
+                D.parse_rom_sums(cut)
 
     def test_a_rom_part_carries_its_image_and_its_offset(self):
         # T258: into = the 1-based spec whose image the file is a part of, at = its byte offset; the put word holds the offset, the flags bits 23:16 the image

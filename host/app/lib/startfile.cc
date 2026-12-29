@@ -196,14 +196,17 @@ static int trim(char *b, int len, int keep, int extra)
     }
 }
 
-bool startfile_store(const StartLogFs *fs, const char *app, const char *built, const char *clock)
+bool startfile_store(const StartLogFs *fs, const char *app, const char *built, const char *clock, const char *dir)
 {
+    if (!dir) {
+        dir = STARTFILE_DIR;
+    }
     static char buf[STARTFILE_MAX + STARTREC_BODY + 200];
-    char path[64];
-    if (!fs->make_dir(fs->ctx, STARTFILE_DIR)) {
+    char path[SETLOC_PATH_MAX + 16];
+    if (!fs->make_dir(fs->ctx, dir)) {
         return false;
     }
-    snprintf(path, sizeof(path), "%s/%s", STARTFILE_DIR, STARTFILE_NAME);
+    snprintf(path, sizeof(path), "%s/%s", dir, STARTFILE_NAME);
     int len = fs->load(fs->ctx, path, buf, STARTFILE_MAX);
     if (len < 0 || len > STARTFILE_MAX) {
         len = 0;
@@ -238,6 +241,6 @@ bool startfile_store(const StartLogFs *fs, const char *app, const char *built, c
     if (len > STARTFILE_MAX) {
         return false;
     }
-    g_stored = fs->save(fs->ctx, STARTFILE_DIR, STARTFILE_NAME, buf, len);
+    g_stored = fs->save(fs->ctx, dir, STARTFILE_NAME, buf, len);
     return g_stored;
 }

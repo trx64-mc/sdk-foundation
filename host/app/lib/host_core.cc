@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
+#include <utility>
 #include "configlist.h"
 #include "handover.h"
 #include "menurows.h"
@@ -158,6 +159,7 @@ static const HcKey KEYMAP[] = {
     LET(HCX_GLOBAL, 'v', PICTURE_STEP),
     // the old web page's commands (T106): intents no key reaches; the service queues them from the page's form (web.start / default: the row is focused first; video: the argument is hc_ui_web_arg)
     K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
+    K(HCX_GLOBAL, HC_KEY_NONE - 4, WEB_MOVE),                // T360 D19: a row dropped on the web page: the entry is focused first, the place is hc_ui_web_arg
     K(HCX_GLOBAL, HC_KEY_NONE - 3, NAV_NET),                 // T328: the old F7 page's name: the service opens F8 tab 2 Network (no key)
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
@@ -171,7 +173,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_WIFI, KEY_CBM_SPACE, FIND_OPEN), K(HCX_CORES, KEY_CBM_SPACE, FIND_OPEN), K(HCX_ETH, KEY_CBM_SPACE, FIND_OPEN),
     K(HCX_FIND, HC_KEY_ANY, FIND_KEY),
     // F1
-    K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
+    K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), K(HCX_MENU, 'r', ENTRY_RECHECK), K(HCX_MENU, 'R', ENTRY_CHECK_ALL),      // T372 D5: SHIFT R, all that are not green
     K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
     K(HCX_MENU, KEY_HOME, LIST_FIRST), K(HCX_MENU, KEY_CLEAR, LIST_FIRST),        // T372: CLR/HOME, with or without SHIFT
     K(HCX_MENU, '1', SETLOC_PICK1), K(HCX_MENU, '2', SETLOC_PICK2),            // T358 D13: the answer to "two media have your serial number"; the intent does nothing when there is no such question
@@ -197,7 +199,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_BROWSE_ASK_REG, KEY_RETURN, BROWSE_REPLACE), LET(HCX_BROWSE_ASK_REG, 'y', BROWSE_REPLACE), K(HCX_BROWSE_ASK_REG, HC_KEY_ANY, BROWSE_REPLACE_CANCEL),
     // F7
     K(HCX_EDIT, KEY_UP, CURSOR_UP), K(HCX_EDIT, KEY_DOWN, CURSOR_DOWN), K(HCX_EDIT, '+', ENTRY_MOVE_UP), K(HCX_EDIT, '=', ENTRY_MOVE_UP), K(HCX_EDIT, '-', ENTRY_MOVE_DOWN),
-    LET(HCX_EDIT, 'a', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_LEFT, ENTRY_DEFCFG_PREV), K(HCX_EDIT, KEY_RIGHT, ENTRY_DEFCFG_NEXT),
+    LET(HCX_EDIT, 'a', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_RIGHT, CONFIG_LIST),   // #534: the same list as on F1
     // F8
     K(HCX_SET, KEY_UP, CURSOR_UP), K(HCX_SET, KEY_DOWN, CURSOR_DOWN), K(HCX_SET, KEY_LEFT, SET_DEC), K(HCX_SET, KEY_RIGHT, SET_INC), K(HCX_SET, KEY_RETURN, SET_ACTIVATE),
     K(HCX_SET, KEY_SPACE, SET_INC),
@@ -337,6 +339,9 @@ void hc_key_name(int ctx, int act, char *out, int cap)
         for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
             if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY && (want != HCX_LIST || find_in(ctx, KEYMAP[i].key) == HCA_NONE)) {      // a default key the view takes for itself does not name the default
                 name_of(KEYMAP[i].key, out, cap);
+                if (act == HCA_ENTRY_CHECK_ALL) {
+                    snprintf(out, cap, "SHIFT R");                       // T372 D5: a letter whose two cases differ names its SHIFT
+                }
                 break;
             }
         }
@@ -363,9 +368,9 @@ struct Foot {
 #define SEL S2("%/% select", CURSOR_UP, CURSOR_DOWN)
 #define PIC S1("% picture", PICTURE_STEP)
 
-static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), PIC };
+static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_MENU_EMPTY[] = { S1("% download", NAV_DOWNLOAD), S1("% add", NAV_BROWSE) };   // UX review 0.3.5: no entry, so no row to select, start or check
-static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), PIC };
+static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
                                       S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BROWSE[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
@@ -397,9 +402,9 @@ static const Seg F_BR_INSPECT[] = { SEL, S1("% open folder", BROWSE_ENTER), S1("
 static const Seg F_BR_CFW[] = { SEL, S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
                                 S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
-                              S2("%/% config of this core", ENTRY_DEFCFG_PREV, ENTRY_DEFCFG_NEXT), S1("% twice removes", ENTRY_REMOVE) };
+                              S1("% configs", CONFIG_LIST), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
-                                    S1("% twice removes", ENTRY_REMOVE) };   // the same without "config of this core", for a selected row that has none
+                                    S1("% twice removes", ENTRY_REMOVE) };   // the same without "configs", for a foreign firmware
 static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
                                   S1("% update all", DL_ALL), S1("% read again", DL_READ), PIC };   // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
 static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
@@ -432,6 +437,7 @@ static const Seg F_CFG[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start
 
 static const Seg F_CFG_PATCH[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK), S1("% auto", CONFIG_DEFAULT) };   // T271 D12: a patch row has no rename and no delete
 static const Seg F_CFG_PLAIN[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK) };   // "No config": nothing to default, rename or delete
+static const Seg F_CFG_TAKE[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% choose a firmware", CONFIG_START), S1("% back", BACK) };   // T382
 
 #define FT(ctx, arr) { ctx, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0])) }
 static const Foot FOOTS[HCF_N] = {
@@ -442,6 +448,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH), FT(HCX_BROWSE_ASK_REG, F_BR_ASK_REG), FT(HCX_BROWSE, F_BR_PATCH), FT(HCX_SET_ASK, F_SET_ASK), FT(HCX_SET, F_SET_TAB), FT(HCX_ETH, F_ET),
     FT(HCX_DOWNLOAD, F_DL_NOU), FT(HCX_DL_ASK, F_DL_ASK), FT(HCX_DL_HOME, F_DL_HOME), FT(HCX_DL_GATE, F_DL_GATE), FT(HCX_DL_BUSY, F_DL_BUSY), FT(HCX_SET, F_SET_REG), FT(HCX_MENU, F_MENU_EMPTY), FT(HCX_SET, F_SET_ACT), FT(HCX_DL_BUSY, F_SET_JOB), FT(HCX_SET, F_SET_WRITE), FT(HCX_SET, F_SET_ND), FT(HCX_BROWSE, F_BR_NOMED),
     FT(HCX_BROWSE_PICK, F_BR_PICK_ROMS),
+    FT(HCX_CFG, F_CFG_TAKE),
 };
 
 #define FOOT_MAX 240
@@ -827,6 +834,11 @@ int hc_cfg_save(void)
     return cfg_store(true, false);
 }
 
+int hc_cfg_save_all(void)
+{
+    return cfg_store(true, true);
+}
+
 bool hc_cfg_readback_ok(int i)
 {
     const bool in_list = g_menu_ok && g_plat.list_load;
@@ -932,10 +944,12 @@ bool hc_cfg_try_load(int *save)
     return true;
 }
 
+namespace { void ent_swap(int i, int j); }
 // T347 D5: the order is in memory at once; the file is written when the keys have rested, when F7 is left and before a core starts. The default follows an entry (bootcfg_move).
 int hc_entry_move(int i, int dir)
 {
     bootcfg_move(&g_cfg, i, dir);
+    ent_swap(i, i + dir);                                    // T360 D20: what was read of the two rows goes with them; nothing is read again for a change of the order
     changed();
     g_edited = true;
     g_order_dirty = true;
@@ -1223,7 +1237,17 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         // T297 D14: the stamp alone decides, for every start: a core whose stamp names it and whose two flash files have the stamp's lengths in one run of clusters is used
         // as it is (nothing read from the SD card); anything else is copied once, hashed only when e.verify says it never was (a menu entry was hashed when it was added)
         // T297 D16: [Start] Core program = SD card: an own large core writes only its bitstream and hands over from here
-        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, patch ? ppath : NULL, !hs_app_flash())) {
+        const bool staged = legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, patch ? ppath : NULL, !hs_app_flash(), hs_core_check());
+        if (plan.check[0] && g_plat.log) {                      // T297 D17: what the check found, also when the start ends here
+            char ln[200];
+            snprintf(ln, sizeof(ln), "[host] core check: %s", plan.check);
+            g_plat.log(ln);
+            hc_record(ln);
+        }
+        if (!staged) {
+            if (plan.check[0] && g_plat.record_flush) {
+                g_plat.record_flush();                          // D17: the finding is on the medium although nothing was started
+            }
             return why;
         }
         out->staged = true;
@@ -1289,8 +1313,28 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return why;
         }
         hc_last_record(e.path, reccfg);
+        // T360: every start, the direct one and a core's own Restart Core as well: the core reads <core>.cfg only, not what a cut replace of it left (<core>.tmp, <core>.bak)
+        if (g_plat.settle_cfg && plan.info.from_cor && plan.info.cor_origin == COR_ORIGIN_TRX) {
+            g_plat.settle_cfg(e.path);
+        }
+        // #541 (T148 D15): the core makes its folder itself, but one attempt at a card that is not ready yet was all an older core has. Here the medium is up: the .cor was just read from it.
+        // Not for a stock firmware (it uses no such folder). A failure stops nothing.
+        if (g_plat.core_folder && plan.info.from_cor && plan.info.cor_origin == COR_ORIGIN_TRX) {
+            char failed[256];
+            if (!g_plat.core_folder(e.path, failed, sizeof(failed)) && g_plat.log) {
+                char ln[sizeof(failed) + 48];
+                snprintf(ln, sizeof(ln), "[host] core folder: cannot make %s", failed);
+                g_plat.log(ln);
+                hc_record(ln);
+            }
+        }
         // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle.
         // T297 D16: not an own core whose application comes from the SD card (plan.app_sd): it hands over from here as in 0.3.1, no record, no power cycle.
+        {
+            char ln[200];
+            snprintf(ln, sizeof(ln), "[host] start %s: %s", plan.app_sd ? "from here, no power cycle" : "by a power cycle of the ESP32 module", e.path);
+            hc_record(ln);
+        }
         if (!plan.app_sd) {
             const char *fw = "";
             write_start_file();
@@ -1353,6 +1397,18 @@ Ent &E(int i)
 }
 uint8_t g_pend[BOOT_MAX];                               // 0 done, 1 = state and icon wait, 2 = the icon waits, 3 = a cached row waits for its stat (T229)
 bool g_mig_tried[BOOT_MAX];
+void ent_swap(int i, int j)
+{
+    if (i < 0 || j < 0 || i >= g_cfg.n || j >= g_cfg.n || i == j) {
+        return;
+    }
+    Ent &a = E(i), &b = E(j);
+    if (&a != &b) {                                     // no memory for the table: both are the scratch object
+        std::swap(a, b);
+    }
+    std::swap(g_pend[i], g_pend[j]);
+    std::swap(g_mig_tried[i], g_mig_tried[j]);
+}
 
 void say(const char *line)
 {
@@ -1544,13 +1600,27 @@ static void large_version(const char *path, CorInfo &ci)
     delete s;
 }
 
+static bool g_probe_unread;
+bool hc_probe_unread(void) { return g_probe_unread; }
+
 void hc_probe_state(int i)
 {
     Ent &e = E(i);
-    e.full = hc_is_full(g_cfg.e[i].path);
+    FileStat fst;
+    fst.size = fst.mtime = 0;
+    g_probe_unread = false;
+    e.full = cfw_is_name(g_cfg.e[i].path);
+    EntryCheck ec = EC_OK;
+    if (!e.full) {                                   // one look says whether the file is there and what it is (startcheck.h)
+        ec = startcheck_entry(g_cfg.e[i], *g_plat.fs, e.info, fst);
+        const size_t l = strlen(g_cfg.e[i].path);
+        if (ec == EC_LARGE && (l < 4 || strcasecmp(g_cfg.e[i].path + l - 4, ".cor"))) {
+            ec = EC_BAD;                             // a large core goes by its name too, as in hc_is_full
+        }
+        e.full = ec == EC_LARGE;
+    }
     if (e.full) {
-        FileStat fst;
-        EntryCheck ec = startcheck_firmware(g_cfg.e[i], *g_plat.fs, fst);
+        ec = startcheck_firmware(g_cfg.e[i], *g_plat.fs, fst);
         memset(&e.info, 0, sizeof(e.info));
         e.why = 0;
         e.dsize = ec == EC_MISSING ? 0 : fst.size;
@@ -1568,6 +1638,7 @@ void hc_probe_state(int i)
             cfw_result_t why = CFW_OK;
             e.st = s ? probe_full(*s, e.info, &why) : ES_MISSING;
             e.why = (uint8_t)why;
+            g_probe_unread = s && why == CFW_ERR_IO; // an entry without a stored check (an installer wrote it) is read here
             delete s;
             large_version(g_cfg.e[i].path, e.info);
             if (e.st == ES_OK) {
@@ -1576,9 +1647,7 @@ void hc_probe_state(int i)
         }
         return;
     }
-    FileStat fst;
-    fst.size = fst.mtime = 0;
-    EntryCheck ec = startcheck_entry(g_cfg.e[i], *g_plat.fs, e.info, fst);
+    g_probe_unread = ec == EC_UNREAD;
     e.st = state_of_check(ec);
     e.dsize = ec == EC_MISSING ? 0 : fst.size;
     e.dmtime = ec == EC_MISSING ? 0 : fst.mtime;
@@ -1608,7 +1677,8 @@ void hc_lazy_mark(int i)
 
 // T223 D2: only the rows on screen are read; the default and the selected row are read first.
 static int g_win_first = 0, g_win_n = BOOT_MAX;
-void hc_lazy_window(int first, int n) { g_win_first = first; g_win_n = n; }
+static bool g_win_page;
+void hc_lazy_window(int first, int n, bool page) { g_win_first = first; g_win_n = n; g_win_page = page; }
 
 int hc_lazy_next(int sel_hint)
 {
@@ -1625,6 +1695,11 @@ int hc_lazy_next(int sel_hint)
     }
     for (int i = 0; i < g_cfg.n; i++) {                // T229 Q6: a cached row out of view is stat-checked too (one stat; no row is read that was not read before)
         if (g_pend[i] == 3) {
+            return i;
+        }
+    }
+    for (int i = 0; g_win_page && i < g_cfg.n; i++) {  // T360 D20: the web page shows the whole list: the rows out of view too; as many as the cache file holds with their icon (it takes whole rows), the rest their state
+        if (g_pend[i] == 1 || (g_pend[i] && i < MR_MAX)) {
             return i;
         }
     }

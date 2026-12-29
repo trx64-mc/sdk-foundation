@@ -5,12 +5,14 @@
 #include "hostcfg.h"
 #include "init_function.h"
 #include "gitinfo.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
 #define CFG_SETUP_WIZARD 0x01
 #define CFG_SETUP_VERSION 0x02
+#define CFG_SETUP_MOVEQ 0x03
 
 // T294 D20: the occasion whose wizard is pending. none (the default) - nothing is due; new - written by
 // the boot that makes host.cfg, whatever kind of boot it is: the setup wizard is due; update - the occasion of an update: the update flow is due (T299 S2),
@@ -19,9 +21,15 @@
 enum { WIZ_NONE = 0, WIZ_NEW, WIZ_UPDATE };
 static const char *wizard_items[] = { "none", "new", "update" };
 
+// T358 D19: the question whether the settings move from the flash to the MultiCore folder. none - an installed host that never saw an update since; open - an update found the settings in the
+// flash; answered - never again (a new installation, an answer, settings that were moved)
+enum { MOVEQ_NONE = 0, MOVEQ_OPEN, MOVEQ_ANSWERED };
+static const char *moveq_items[] = { "none", "open", "answered" };
+
 static struct t_cfg_definition setup_config[] = {
     { CFG_SETUP_WIZARD,  CFG_TYPE_ENUM,   "Wizard",  "%s", wizard_items, WIZ_NONE, WIZ_UPDATE, WIZ_NONE },
     { CFG_SETUP_VERSION, CFG_TYPE_STRING, "Version", "%s", NULL,         0,        47,         (long)"" },   // T299 D15.1: the host application that ran last
+    { CFG_SETUP_MOVEQ,   CFG_TYPE_ENUM,   "Settings question", "%s", moveq_items, MOVEQ_NONE, MOVEQ_ANSWERED, MOVEQ_NONE },
     { CFG_TYPE_END,      CFG_TYPE_END,    "",        "",   NULL,         0,        0,          0 }
 };
 
@@ -33,6 +41,7 @@ public:
         // file at the registration below, so new is its default in that boot only. Any kind of boot (the recovery program's start too, which takes no direct
         // phase): the wizard stays due until a direct phase writes none. An existing file without the section (an update) reads none here; the version check below then turns it into update.
         setup_config[0].def = hostcfg_available() && hostcfg_is_new() ? WIZ_NEW : WIZ_NONE;
+        setup_config[2].def = hostcfg_available() && hostcfg_is_new() ? MOVEQ_ANSWERED : MOVEQ_NONE;
         cfg = ConfigManager :: getConfigManager()->register_store(0x48535402, "Setup", setup_config, this);
         cfg->set_effectuated();
         // T299 D15.1: a boot that finds host.cfg with another [Setup] Version than this host's (no Version at all: written by 0.3.2 or older; a build stamp
@@ -43,11 +52,38 @@ public:
             if (!hostcfg_is_new() && cfg->get_value(CFG_SETUP_WIZARD) == WIZ_NONE) {
                 cfg->set_value(CFG_SETUP_WIZARD, WIZ_UPDATE);
             }
+            open_moveq();
             cfg->set_string(CFG_SETUP_VERSION, APP_VERSION_STRING);
             if (hostcfg_save(cfg)) {
                 cfg->set_need_flash_write(false);
             }
+        } else {
+            open_moveq();                       // the updater marked it and the version is the same: in memory only, the mark of the update flow writes it
         }
+    }
+    void open_moveq()
+    {
+        if (occasion() == 2 && cfg->get_value(CFG_SETUP_MOVEQ) == MOVEQ_NONE) {
+            cfg->set_value(CFG_SETUP_MOVEQ, setloc_medium() == SETM_FLASH ? MOVEQ_OPEN : MOVEQ_ANSWERED);
+        }
+    }
+    bool moveq_due() { return cfg && hostcfg_available() && cfg->get_value(CFG_SETUP_MOVEQ) == MOVEQ_OPEN; }
+    bool moveq_done()
+    {
+        if (!cfg) {
+            return false;
+        }
+        const int old = cfg->get_value(CFG_SETUP_MOVEQ);
+        if (old == MOVEQ_ANSWERED) {
+            return true;
+        }
+        cfg->set_value(CFG_SETUP_MOVEQ, MOVEQ_ANSWERED);
+        if (!hostcfg_save(cfg)) {
+            cfg->set_value(CFG_SETUP_MOVEQ, old);
+            return false;
+        }
+        cfg->set_need_flash_write(false);
+        return true;
     }
     // D20: the file says new (T299 S2: or update); an unreadable host.cfg: nothing can be trusted or written, no wizard
     int occasion()
@@ -79,14 +115,19 @@ bool hs_wizard_due(void) { return hostSetupConfig.due(); }
 int hs_wizard_occasion(void) { return hostSetupConfig.occasion(); }
 bool hs_wizard_mark(void) { return hostSetupConfig.mark(); }
 bool hs_wizard_mark_update(void) { return hostSetupConfig.mark_update(); }
+bool hs_move_ask_due(void) { return hostSetupConfig.moveq_due(); }
+bool hs_move_ask_done(void) { return hostSetupConfig.moveq_done(); }
 
 // T297 D16: [Start] Core program (hostsetup.h hs_app_flash): "SD card" (the default, also a host.cfg without [Start]) or "Flash".
 #define CFG_START_APP 0x01
+#define CFG_START_CHECK 0x02                                  // T297 D17: Check the core copy, "Off" (the default) or "On"
 enum { APP_SD = 0, APP_FLASH };
 static const char *app_items[] = { "SD card", "Flash" };
+static const char *check_items[] = { "Off", "On" };
 
 static struct t_cfg_definition start_config[] = {
     { CFG_START_APP, CFG_TYPE_ENUM, "Core program", "%s", app_items, APP_SD, APP_FLASH, APP_SD },
+    { CFG_START_CHECK, CFG_TYPE_ENUM, "Check the core copy", "%s", check_items, 0, 1, 0 },
     { CFG_TYPE_END,  CFG_TYPE_END,  "",             "",   NULL,      0,      0,         0 }
 };
 
@@ -98,18 +139,22 @@ public:
         cfg->set_effectuated();
     }
     bool flash() { return cfg && cfg->get_value(CFG_START_APP) == APP_FLASH; }
-    bool set(bool flash)
+    bool set(bool flash) { return put(CFG_START_APP, flash ? APP_FLASH : APP_SD); }
+    bool check() { return cfg && cfg->get_value(CFG_START_CHECK) == 1; }
+    bool set_check(bool on) { return put(CFG_START_CHECK, on ? 1 : 0); }
+private:
+    bool put(uint8_t item, int value)
     {
         if (!cfg) {
             return false;
         }
-        int old = cfg->get_value(CFG_START_APP);
-        cfg->set_value(CFG_START_APP, flash ? APP_FLASH : APP_SD);
+        int old = cfg->get_value(item);
+        cfg->set_value(item, value);
         bool ok = hostcfg_save(cfg);
         if (ok) {
             cfg->set_need_flash_write(false);
         } else {
-            cfg->set_value(CFG_START_APP, old);                 // not saved: the start keeps what host.cfg says (the row and the note say it failed)
+            cfg->set_value(item, old);                 // not saved: the start keeps what host.cfg says (the row and the note say it failed)
         }
         return ok;
     }
@@ -120,6 +165,8 @@ InitFunction init_hoststartcfg("Host start setting", [](void *, void *) { hostSt
 
 bool hs_app_flash(void) { return hostStartConfig.flash(); }
 bool hs_app_flash_set(bool flash) { return hostStartConfig.set(flash); }
+bool hs_core_check(void) { return hostStartConfig.check(); }
+bool hs_core_check_set(bool on) { return hostStartConfig.set_check(on); }
 
 // T287 D1, D2: [Input] Joystick in menus (hostsetup.h hs_joystick_menu): "Off" (the default) or "On". `mirror` is the stored value as a plain flag: the key reader asks it at every poll.
 #define CFG_INPUT_JOYMENU 0x01

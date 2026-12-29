@@ -13,6 +13,7 @@
 #include "guardnote.h"
 #include "cfw.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define FH_ROOT "/Flash"
@@ -32,6 +33,10 @@ bool flash_rd(void *ctx, uint32_t off, void *buf, uint32_t n)
 }
 
 FileManager *fm() { return FileManager :: getFileManager(); }
+
+// T327 D11: the drive holds files the ordinary calls refuse (passwords, TLS sessions: every access; the access key: every change). A rewrite moves every file, so these go the host's own way.
+FRESULT open_own(const char *p, uint8_t flags, File **f) { return fm()->is_own_path(p) ? fm()->fopen_private(p, flags, f) : fm()->fopen(p, flags, f); }
+FRESULT delete_own(const char *p) { return fm()->is_own_path(p) ? fm()->delete_private(p) : fm()->delete_file(p); }
 
 void full(char *out, int max, const char *vp) { snprintf(out, (size_t)max, FH_ROOT "%s", vp); }
 
@@ -95,14 +100,14 @@ public:
     {
         char t[FAT_PATH_MAX + 8];
         full(t, sizeof(t), p);
-        return fm()->delete_file(t) == FR_OK;
+        return delete_own(t) == FR_OK;
     }
     void *open_read(const char *p)
     {
         char t[FAT_PATH_MAX + 8];
         full(t, sizeof(t), p);
         File *f = NULL;
-        return fm()->fopen(t, FA_READ, &f) == FR_OK ? f : 0;
+        return open_own(t, FA_READ, &f) == FR_OK ? f : 0;
     }
     int read(void *h, void *buf, uint32_t n)
     {
@@ -115,7 +120,7 @@ public:
         full(t, sizeof(t), p);
         *no_run = false;
         File *f = NULL;
-        if (fm()->fopen(t, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {    // never over a file that is there (a slot the walk missed stays whole)
+        if (open_own(t, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {    // never over a file that is there (a slot the walk missed stays whole)
             return 0;
         }
         g_pdrv = fil_of(f)->obj.fs->pdrv;
@@ -125,7 +130,7 @@ public:
             FRESULT er = f_expand(fil_of(f), reserve, 1);       // one run, or FR_DENIED
             if (er != FR_OK) {
                 fm()->fclose(f);
-                fm()->delete_file(t);
+                delete_own(t);
                 *no_run = er == FR_DENIED;
                 return 0;
             }
@@ -137,7 +142,7 @@ public:
         char t[FAT_PATH_MAX + 8];
         full(t, sizeof(t), p);
         File *f = NULL;
-        return fm()->fopen(t, FA_WRITE | FA_OPEN_EXISTING, &f) == FR_OK ? f : 0;
+        return open_own(t, FA_WRITE | FA_OPEN_EXISTING, &f) == FR_OK ? f : 0;
     }
     bool write(void *h, const void *buf, uint32_t n)
     {
@@ -623,4 +628,62 @@ File *fh_board_open_slot(const char *path, uint32_t len, uint32_t at)
     }
     f_lseek(fp, at);
     return f;
+}
+
+// ff.c's own flag FA_MODIFIED: the directory entry has to be written when the file is closed
+#define FIL_MODIFIED 0x40
+
+// Makes `path` new with room for `size` bytes and leaves its directory entry and its chain written. null: no room (nothing is left behind).
+static File *cache_make(const char *path, uint32_t size)
+{
+    File *f = NULL;
+    if (fm()->fopen(path, FA_READ | FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+        return 0;
+    }
+    FIL *fp = fil_of(f);
+    if (f_lseek(fp, size) == FR_OK && f_size(fp) == size && f_sync(fp) == FR_OK) {
+        return f;
+    }
+    fm()->fclose(f);
+    fm()->delete_file(path);
+    return 0;
+}
+
+bool fh_board_cache_save(const char *path, const void *buf, uint32_t len, uint32_t reserve)
+{
+    const uint32_t S = 4096;
+    reserve = (reserve + S - 1) / S * S;
+    uint8_t *b = len <= reserve ? (uint8_t *)malloc(2 * S) : 0;
+    if (!b) {
+        return false;
+    }
+    uint8_t *want = b, *now = b + S;
+    File *f = NULL;
+    if (fm()->fopen(path, FA_READ | FA_WRITE | FA_OPEN_EXISTING, &f) == FR_OK && f && (f_size(fil_of(f)) < reserve || f_size(fil_of(f)) % S)) {
+        fm()->fclose(f);
+        f = NULL;
+    }
+    if (!f) {
+        f = cache_make(path, reserve);
+    }
+    bool ok = f != NULL;
+    for (uint32_t off = 0; ok && off < len; off += S) {
+        const uint32_t n = len - off < S ? len - off : S;
+        FIL *fp = fil_of(f);
+        UINT got = 0;
+        memcpy(want, (const uint8_t *)buf + off, n);
+        memset(want + n, 0xFF, S - n);
+        ok = f_lseek(fp, off) == FR_OK && f_read(fp, now, S, &got) == FR_OK && got == S;
+        if (!ok || !memcmp(now, want, S)) {
+            continue;                                           // the sector holds it already: not erased
+        }
+        // a whole sector at a sector's start inside the file: FatFS writes it straight to its place, no cluster is taken
+        ok = f_lseek(fp, off) == FR_OK && f_write(fp, want, S, &got) == FR_OK && got == S && f_lseek(fp, off) == FR_OK && f_read(fp, now, S, &got) == FR_OK && got == S && !memcmp(now, want, S);
+    }
+    if (f) {
+        fil_of(f)->flag &= (BYTE)~FIL_MODIFIED;                 // size and chain are as they were: the close writes no directory entry (its date stays)
+        fm()->fclose(f);
+    }
+    free(b);
+    return ok;
 }
