@@ -322,6 +322,10 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
         *why = "An upload needs its length announced (Content-Length).";
         return 411;
     }
+    if (len >= 0x7FFFFFFFLL) {                    // the request's length is a 32 bit number that stops there: a longer file would be cut and taken for whole
+        *why = "A file of 2 GB or more cannot be uploaded; copy it onto the card or the stick.";
+        return 413;
+    }
     Target t;
     char raw[220], v[8];
     int st = check_target(webapi_qfield(query, "path", raw, sizeof(raw)) ? raw : 0, &t, why, WFU_NAME);

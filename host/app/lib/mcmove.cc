@@ -1397,7 +1397,10 @@ bool mc_tidy(const McEnv &e, const McPlace *from, const McPlace &to, bool run, M
         snprintf(dst, sizeof(dst), "%s%s", c.to, strrchr(src, '/'));
         c.same_vol = false;
         t->flash = true;
-        if (there(*e.fs, dst) == 0) {
+        const int h = there(*e.fs, dst);
+        if (h < 0) {
+            tidy_kept(c, src, "the folder cannot be read now");
+        } else if (h == 0) {
             tidy_file(c, src, st.size);
         } else {                                                        // the folder has one: it is the one that is used
             t->files++;

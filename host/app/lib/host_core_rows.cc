@@ -1349,7 +1349,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_CORECHECK:
         name = hc_set_name(SK_CORECHECK);
         snprintf(v, sizeof(v), "%s", hs_core_check() ? "On" : "Off");
-        help = "On: every core start reads the core again, checks it and compares the copy in the flash. Starts take longer. For cores that freeze at the start.";
+        help = "On: every core start checks the core again and compares the copy in the flash: slower. For cores that freeze at the start.";
         break;
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
