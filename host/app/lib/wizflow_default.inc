@@ -84,7 +84,7 @@
 "text = [\n"
 "  \"The host was updated to 0.4.0.\",\n"
 "  \"\",\n"
-"  \"The host has a web page now: open the address of the board in a browser. It asks for the access key: F8, Network.\",\n"
+"  \"The host has a web page now: open the address of the board in a browser. Your first visit sets its PIN; F8, Network changes it.\",\n"
 "  \"F5 offers the firmware of Commodore and Gideon.\",\n"
 "  \"SHIFT R in the boot menu checks all cores that are not ready.\",\n"
 "  \"F8 can import ROMs from a folder and move the MultiCore folder.\",\n"
