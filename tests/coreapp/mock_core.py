@@ -3,7 +3,8 @@
 
 Serves the page as a core does (one document at /, with its policy) and a made-up machine whose state has the shape of coreapp/src/uiapp.cc: a closed menu, slots, a drive's page, a library with a sheet of actions, settings
 with choices, a text field, the search, a question, a viewer. The page's intents move it as they move the board's menu. It is a rig to see the views of the page, no test of a core: the state itself is tested in
-tests/coreapp/test_webstate.cc and in the emulator. The token is "mocktoken" (localStorage trx64-web-token); a grant is given at the third request."""
+tests/coreapp/test_webstate.cc and in the emulator. The access key is TOKEN below, made up (localStorage trx64-web-token);
+MOCK_NOKEY=1: a board without a key."""
 import base64, hashlib, json, os, struct, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -14,16 +15,18 @@ import build  # noqa: E402
 
 VER, FILES, CSP = build.served(build.CORE, build.sources(build.CORE))
 PAGE = FILES[0][2]
-TOKEN = "mocktoken"
+TOKEN = "trx_MadeUpKeyForTheTestsNotARealOne01234"
+NOKEY = bool(os.environ.get("MOCK_NOKEY"))
 lock = threading.RLock()
 SOCKS = []
 GONE = [0, 0]                                              # Return to host menu, answered yes: for 8 s nothing is answered, what came in that time never, then hello says "host" until the page has loaded again, as it must by itself
 AREAS = [("F1", "Home", [("home", "Home")]), ("F3", "Library", [("browse", "Browse"), ("search", "Search")]), ("F5", "Machine", [("machine", "Machine"), ("sound", "Sound")]),
-         ("F7", "Tools", [("tools", "Tools")]), ("F8", "System", [("system", "System"), ("about", "About")])]
+         ("F7", "Tools", [("tools", "Tools"), ("timewarp", "Timewarp"), ("terminal", "Terminal")]), ("F8", "System", [("system", "System"), ("about", "About")])]
 VIEW = ["Row %02d of a made-up text file, long enough to reach the edge of a phone and go on behind it" % i for i in range(20)]
-S = {"rev": 1, "open": False, "screen": "F1/home", "sel": 0, "page": None, "sheet": None, "modal": None, "find": None, "q": None, "job": None, "path": "/Usb1", "a": "", "b": "", "status": "", "grants": 0, "unsaved": False,
+S = {"rev": 1, "open": False, "screen": "F1/home", "sel": 0, "page": None, "sheet": None, "modal": None, "find": None, "q": None, "job": None, "path": "/Usb1", "a": "", "b": "", "status": "", "unsaved": False,
      "set": {"Machine model": "Standard", "Memory": "512 KB", "Turbo": "Off", "Name of the machine": "Workbench", "Joystick port": "Port 2"}}
 SETS = {"Machine model": (["Standard", "Expanded", "Very long name of a made-up machine model"], False), "Memory": (["256 KB", "512 KB", "1 MB"], False), "Turbo": (["Off", "On"], True), "Joystick port": (["Port 1", "Port 2"], True)}
+MARKED = ("games", "second.d64")                            # marked at the board (SPACE)
 FILES_ = [("..", 1), ("games", 1), ("demos", 1), ("A quite long name of a disk image that needs two lines on a phone.d64", 0), ("second.d64", 0), ("notes.txt", 0)]
 
 
@@ -49,7 +52,7 @@ def rows():
                {"id": "node:pause", "kind": "button", "title": "Pause", "chip": "[P]", "enabled": True}, {"id": "node:save", "kind": "button", "title": "Save the cartridge", "sub": "No cartridge is inserted", "enabled": False, "dim": True},
                {"id": "node:st", "kind": "value", "title": "Video", "value": "PAL, 50 Hz", "enabled": False}]
     if s.startswith("F3/browse"):
-        return [{"id": "fs:%d" % i, "kind": "dir" if d else "file", "title": n, "enabled": True, **({} if d else {"primary": "View" if n.endswith("txt") else "Mount", "more": True, "sub": "170 KB"})} for i, (n, d) in enumerate(FILES_)]
+        return [{"id": "fs:%d" % i, "kind": "dir" if d else "file", "title": n, "enabled": True, **({} if d else {"primary": "View" if n.endswith("txt") else "Mount", "more": True, "sub": "170 KB"}), **({"marked": True} if n in MARKED else {})} for i, (n, d) in enumerate(FILES_)]
     if s == "F5/machine":
         out = [{"id": "h:3", "kind": "heading", "title": "Model", "enabled": False}]
         for k, (ch, live) in SETS.items():
@@ -81,7 +84,7 @@ def snap():
         it[S["sel"]]["focused"] = True
     s.update(screen="F1/drive" if S["page"] else S["screen"], title="Drive " + S["page"].upper() if S["page"] else next(t for i, t in area[2] if S["screen"].endswith("/" + i)), unsaved=S["unsaved"],
              topbar={"core": "Made-up Machine", "media": S["a"] or "none", "net": "192.0.2.5", "state": "Paused", "chips": ["UNSAVED"] if S["unsaved"] else []},
-             tabs=[{"id": i, "title": t, "active": not S["page"] and S["screen"].endswith("/" + i)} for i, t in area[2]], items=it, rows={"first": 0, "total": len(it)}, status={"text": S["status"], "bad": False}, hint="Help of the row under the cursor")
+             tabs=[{"id": i, "title": t, "active": not S["page"] and S["screen"].endswith("/" + i)} for i, t in area[2]], layout={"F7/timewarp": "timeline", "F7/terminal": "terminal"}.get(S["screen"], "list"), items=it, rows={"first": 0, "total": len(it)}, status={"text": S["status"], "bad": False}, hint="Help of the row under the cursor")
     if S["screen"] == "F3/browse" and not S["sheet"]:
         s["path"] = S["path"]
         s["rows"] = {"first": 0, "total": 60}
@@ -235,7 +238,7 @@ class H(BaseHTTPRequestHandler):
             GONE[:] = [0, 0]
             return self.send(200, PAGE, "text/html; charset=utf-8", {"Content-Security-Policy": CSP})
         if u.path == "/v1/ui/hello":
-            return self.send(200, {"ui": 2, "app": "host" if GONE[1] and time.time() > GONE[1] else "core", "version": "0.0.1", "name": "Made-up Machine", "page": True, "asks": True})
+            return self.send(200, {"ui": 2, "app": "host" if GONE[1] and time.time() > GONE[1] else "core", "version": "0.0.1", "name": "Made-up Machine", "page": True, "pin": not NOKEY, "key": not NOKEY})
         if u.path == "/v1/ui/ws":
             return self.ws() if parse_qs(u.query).get("t") == [TOKEN] else self.send(401, {})
         if self.headers.get("X-Trx-Token") != TOKEN:
@@ -265,9 +268,8 @@ class H(BaseHTTPRequestHandler):
         if self.gone():
             return
         b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        if self.path == "/v1/ui/grant":
-            S["grants"] += 1
-            return self.send(200, {"token": TOKEN}) if S["grants"] % 3 == 0 else self.send(202, {"asked": True, "code": "4821"})
+        if self.path == "/v1/ui/pin":                              # T360 D21
+            return self.send(200, {"key": TOKEN}) if b.get("pin") == "1234" else self.send(403, {"error": "That is not the PIN of this board."})
         if self.headers.get("X-Trx-Token") != TOKEN:
             return self.send(401, {"error": 401})
         with lock:

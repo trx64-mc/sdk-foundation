@@ -183,13 +183,17 @@ public:
         s.mtime = mtime;
     }
     // T379: the patches
-    bool patches_dir(char *out, int cap)
+    bool patches_dir(char *out, int cap, const char *id)
     {
-        if (!hc_txp_has_sd()) {
+        if (!hc_txp_place()) {
             return false;
         }
-        snprintf(out, cap, "%s", HC_TXP_DIR);
-        return true;
+        char f[2][SETLOC_PATH_MAX + 40];
+        snprintf(f[0], sizeof(f[0]), "%s/%s.txp", HC_TXP_DIR, id);
+        snprintf(f[1], sizeof(f[1]), "%s/%s.txp", HC_TXP_DIR_OLD, id);
+        FoStat st;
+        const bool old = !hostfs_fo()->stat(f[0], &st) && hostfs_fo()->stat(f[1], &st);
+        return snprintf(out, cap, "%s", old ? HC_TXP_DIR_OLD : HC_TXP_DIR) < cap;
     }
     bool txp_info(const char *path, char *version, int vcap, char bits[65])
     {

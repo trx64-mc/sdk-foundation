@@ -1,6 +1,6 @@
 --- a/ftpd.cc
 +++ b/ftpd.cc
-@@ -298,7 +298,7 @@
+@@ -299,7 +299,7 @@
              free(path);
              path = NULL;
          }
@@ -9,7 +9,7 @@
      }
  
      // Is nobody writing the file? Waits as take() does, and claims nothing.
-@@ -716,10 +716,11 @@
+@@ -717,10 +717,11 @@
  
      send_msg(msg150);
  
@@ -22,7 +22,7 @@
  }
  
  void FTPDaemonThread::cmd_mlst(const char *arg)
-@@ -1038,7 +1039,9 @@
+@@ -1051,7 +1052,9 @@
          send_msg(msg553);
          return;
      }
@@ -33,7 +33,7 @@
          send_msg(msg553);
      } else {
          send_msg(msg257MKD, path, arg);
-@@ -1066,7 +1069,9 @@
+@@ -1079,7 +1082,9 @@
          send_msg(msg550);
          return;
      }
@@ -44,7 +44,7 @@
          send_msg(msg550);
      } else {
          send_msg(msg250);
-@@ -1524,7 +1529,9 @@
+@@ -1537,7 +1542,9 @@
          if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
              result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
          }

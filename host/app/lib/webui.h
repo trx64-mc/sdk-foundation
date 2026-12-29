@@ -8,7 +8,7 @@
 // One writer (T106 D2): the UI task alone changes the menu, the settings and the picture. A request puts a
 // command in the mailbox below (or, as an intent of the UI service, in its slots) and is answered at once;
 // the UI task picks it up on its next pass, applies it and refreshes the snapshot that the page and the JSON
-// are both rendered from. Since T360 A every route that changes anything needs the access token (webnet.cc).
+// are both rendered from. Since T360 A every route that changes anything needs the access key (webnet.cc).
 #ifndef HOST_WEBUI_H
 #define HOST_WEBUI_H
 
@@ -44,6 +44,7 @@ struct WebSnapshot {
     int boot;                 // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU
     unsigned size[BOOT_MAX];                // the bundle's size when it was added (0 = unknown)
     char hash[BOOT_MAX][65];                // ... and its SHA-256 as boot.cfg keeps it
+    char settext[1600];                     // T383 D9: the settings of F8, "name: value" a line (hc_settings_text)
     char cfgtext[512];                      // the host settings as the store writes them, without the core= lines
     // T192 D19a: a destructive form (remove) does not run: it opens a question (webnet.cc asks the service); the page shows it with Yes / No while it is open
     char q_id[12], q_text[120];

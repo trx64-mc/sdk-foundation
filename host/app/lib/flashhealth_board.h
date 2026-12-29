@@ -50,4 +50,9 @@ bool fh_board_write_slot(const char *vpath, uint32_t want_bytes, const uint8_t *
 // An open file of /Flash for FoFs::open_slot (hostfs.cc): its clusters kept, size set to len when len is not 0, positioned at `at`. null: not possible.
 File *fh_board_open_slot(const char *path, uint32_t len, uint32_t at);
 
+// T358 (D18): a file of /Flash that the host can make again (a cache). It has a fixed size, `reserve` bytes in whole sectors; a save writes only its data sectors that differ, and neither the
+// FAT nor a directory: those are erased and written in place, there is one copy of each, and a power cut inside one loses files that nobody was writing (the boot menu among them).
+// Only the first save, or one over a file that is too small, makes the file. The file's own header has to say how long its content is. false: not saved (no room, a sector that did not take it).
+bool fh_board_cache_save(const char *path, const void *buf, uint32_t len, uint32_t reserve);
+
 #endif

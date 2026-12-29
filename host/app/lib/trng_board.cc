@@ -11,6 +11,28 @@
 
 #ifndef TRNG_REG   // tests/hostapp/test_trng.cc puts a register model here
 #define TRNG_REG(o) (*(volatile uint8_t *)(0x10060920 + (o)))
+#include "FreeRTOS.h"
+#include "task.h"
+namespace {
+volatile bool g_reading;
+void turn_take(void)
+{
+    for (;;) {
+        portENTER_CRITICAL();
+        const bool mine = !g_reading;
+        g_reading = true;
+        portEXIT_CRITICAL();
+        if (mine) {
+            return;
+        }
+        vTaskDelay(1);
+    }
+}
+void turn_give(void) { g_reading = false; }
+}
+#else
+static void turn_take(void) { }
+static void turn_give(void) { }
 #endif
 
 namespace {
@@ -59,6 +81,7 @@ int trng_read(uint8_t *buf, size_t n)
     if (!trng_ok() || n > (size_t)INT_MAX || (n && !buf)) {
         return -1;
     }
+    turn_take();
     size_t done = 0;
     while (done < n) {
         sha256_t c;
@@ -67,6 +90,7 @@ int trng_read(uint8_t *buf, size_t n)
             uint32_t w;
             uint8_t st;
             if (!raw_word(&w, &st)) {
+                turn_give();
                 memset(buf, 0, n);
                 return -1;
             }
@@ -78,6 +102,7 @@ int trng_read(uint8_t *buf, size_t n)
         memcpy(buf + done, d, k);
         done += k;
     }
+    turn_give();
     return (int)n;
 }
 

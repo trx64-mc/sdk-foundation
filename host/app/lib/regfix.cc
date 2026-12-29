@@ -18,14 +18,13 @@ struct Kind {
     const char *member;       // the member's name in the .txu
     const char *app;          // the app's own name (U2a3Header)
     uint32_t major;           // the major of the app's own version
-    const char *file;         // where it is written
     const char *tag;          // the log lines begin with it
     const char *export_name;  // the export of the host the app needs, null: the base only
     uint32_t export_major;
     const char *noun;         // for the sentences
 };
-const Kind K_REG = { TXU_MEMBER_REGISTRY, REGAPP_NAME, REGAPP_MAJOR, REGAPP_FILE, "registry", REGHOST_EXPORT, REGHOST_MAJOR, "registry app" };
-const Kind K_NDL = { TXU_MEMBER_NETDRIVES, NDAPP_NAME, NDAPP_MAJOR, NDAPP_FILE, "netdrives", 0, 0, "network drive library" };
+const Kind K_REG = { TXU_MEMBER_REGISTRY, REGAPP_NAME, REGAPP_MAJOR, "registry", REGHOST_EXPORT, REGHOST_MAJOR, "registry app" };
+const Kind K_NDL = { TXU_MEMBER_NETDRIVES, NDAPP_NAME, NDAPP_MAJOR, "netdrives", 0, 0, "network drive library" };
 
 const TxuMember *pick(const TxuInfo &ci, const Kind &k)
 {
@@ -97,7 +96,7 @@ int try_txu(const Kind &k, RegFixEnv &env, const char *path)
     if (!s) {
         return 0;
     }
-    char l[240];
+    char l[SETLOC_PATH_MAX + 300];
     TxuInfo ci;
     txu_result_t r = txu_probe(*s, &ci);
     const char *why = "";
@@ -108,14 +107,21 @@ int try_txu(const Kind &k, RegFixEnv &env, const char *path)
         snprintf(l, sizeof(l), "%s: %s: %s", k.tag, path, why);
     } else {
         const TxuMember *m = pick(ci, k);
-        int w = txu_member_write(env.fs(), *s, *m, TXU_MEMBER_DIR, &why);
+        char dir[SETLOC_PATH_MAX], file[SETLOC_PATH_MAX + 32];
+        int w = TXU_MEMBER_FAILED;
+        for (int p = 0; p < 2 && w == TXU_MEMBER_FAILED; p++) {         // T383: the MultiCore folder; the flash when there is none or it refuses
+            if (setloc_app_dir(p, dir, sizeof(dir))) {
+                w = txu_member_write(env.fs(), *s, *m, dir, &why);
+            }
+        }
+        snprintf(file, sizeof(file), "%s/%s", dir, k.member);
         if (w == TXU_MEMBER_WRITTEN) {
-            snprintf(l, sizeof(l), "%s: %s written from %s, %u bytes, read back", k.tag, k.file, path, (unsigned)m->size);
+            snprintf(l, sizeof(l), "%s: %s written from %s, %u bytes, read back", k.tag, file, path, (unsigned)m->size);
             done = 1;
         } else if (w == TXU_MEMBER_SAME) {
-            snprintf(l, sizeof(l), "%s: %s carries what %s holds already", k.tag, path, k.file);
+            snprintf(l, sizeof(l), "%s: %s carries what %s holds already", k.tag, path, file);
         } else {
-            snprintf(l, sizeof(l), "%s: %s from %s NOT written: %s", k.tag, k.file, path, why);
+            snprintf(l, sizeof(l), "%s: %s from %s NOT written: %s", k.tag, file, path, why);
         }
     }
     delete s;
@@ -129,19 +135,28 @@ bool run(const Kind &k, RegFixEnv &env)
     HostDirEntry *ents = (HostDirEntry *)malloc(RF_FILES * sizeof(HostDirEntry));
     bool ok = false;
     int nm = media && ents ? env.list("/", media, RF_MEDIA) : -1;
+    bool homed = false;
     for (int m = 0; m < nm && !ok; m++) {
         if (!media[m].dir || !strcasecmp(media[m].name, "flash")) {
             continue;
         }
-        for (int pass = 0; pass < 2 && !ok; pass++) {
-            char dir[80];
-            snprintf(dir, sizeof(dir), pass ? "/%s" : "/%s/txu", media[m].name);
+        for (int pass = 0; pass < 3 && !ok; pass++) {
+            char dir[SETLOC_PATH_MAX];
+            if (pass == 0) {                                            // T383: the MultiCore folder's txu, once
+                char home[SETLOC_PATH_MAX];
+                if (homed || !setloc_home(home, sizeof(home)) || snprintf(dir, sizeof(dir), "%s/txu", home) >= (int)sizeof(dir)) {
+                    continue;
+                }
+                homed = true;
+            } else {
+                snprintf(dir, sizeof(dir), pass == 2 ? "/%s" : "/%s/txu", media[m].name);
+            }
             int n = env.txu_files(dir, ents, RF_FILES);
             for (int i = 0; i < n && !ok; i++) {
                 if (ents[i].dir || !txu_is_name(ents[i].name)) {
                     continue;
                 }
-                char path[160];
+                char path[SETLOC_PATH_MAX + 80];
                 snprintf(path, sizeof(path), "%s/%s", dir, ents[i].name);
                 ok = try_txu(k, env, path) == 1;
             }
@@ -149,7 +164,7 @@ bool run(const Kind &k, RegFixEnv &env)
     }
     if (!ok) {
         char l[160];
-        snprintf(l, sizeof(l), nm < 0 ? "%s: the media cannot be listed" : "%s: no .txu in <medium>/txu or a medium's root carries this host's %s", k.tag, k.noun);
+        snprintf(l, sizeof(l), nm < 0 ? "%s: the media cannot be listed" : "%s: no .txu in a txu folder or a medium's root carries this host's %s", k.tag, k.noun);
         env.log(l);
     }
     free(media);

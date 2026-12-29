@@ -1,6 +1,6 @@
 // The host application's side of the UI service (T192.1 MVP, T192 D21): a UicDomain that walks the declaration (hostdecl.h) over the app's model
 // (hostmodel.h). The snapshot, the ids, the intents and their routing come from the tables; the routes are the service's generic ones.
-// Pure C++11 (uicore + the declaration): the board's pieces (FreeRTOS critical sections, the token file) are handed in through HostApiPlatform.
+// Pure C++11 (uicore + the declaration): the board's pieces (FreeRTOS critical sections, the access key's file) are handed in through HostApiPlatform.
 //
 // Threads: ONE UI task calls everything on this page except what is marked "network side" in uic.h (the service's own functions). hostui.cc is the UI task.
 #ifndef HOST_HOSTDOMAIN_H
@@ -16,12 +16,11 @@ struct HostApiPlatform {
     void (*sleep_ms)(int ms);
     int (*entropy)(uint8_t *out, int n);
     uint32_t (*now_ms)(void);
-    int (*file_load)(char *buf, int cap);           // /Flash/trx/ui.token; -1 when there is none, UIC_FILE_BAD when it cannot be read; null (all three): no token, no authentication
+    int (*file_load)(char *buf, int cap);           // the access key, ui.token beside the settings; -1 when there is none, UIC_FILE_BAD when it cannot be read; null (both): no key, no authentication
     bool (*file_save)(const char *buf, int n);
-    bool (*file_remove)(void);
 };
 
-// hostapi_board.cc: FreeRTOS and the token file; call from the UI task.
+// hostapi_board.cc: FreeRTOS and the key's file; call from the UI task.
 const HostApiPlatform *hostapi_board_platform();
 
 // Registers the domain over `model` and starts the service. The snapshot buffer lives inside.
@@ -40,11 +39,12 @@ void hostapi_local_key(int k);
 // The screen tells the service that the arm with this token ended by itself (HArmEnd in hostmodel.h): the question about it closes, once, as the screen's answer.
 void hostapi_arm_end(uint32_t token, int how);
 // True while the key the screen handles now came from the board, false when it came from the API's queue.
+bool hostapi_watched();                  // a client of the UI service (the web page) is connected: it sees more than the rows on the screen
 bool hostapi_key_local();
 // The queue both paths fill and on_key / the modal waits drain. -1: none.
 int hostapi_pop_key();
 bool hostapi_push_key(int k);
-// The Network page's REST row: what the server is doing (it listens on WEB_PORT once the network has an address) and whether a token is asked.
+// The Network page's REST row: what the server is doing (it listens on WEB_PORT once the network has an address) and whether there is an access key.
 void hostapi_rest_text(bool net, char *out, int n);
 // An intent applied on the UI task now, as the service applies one that came in over the network (the old web page's commands enter here, hostui.cc's web_pump).
 void hostapi_apply(const UicIntent &in, UicReply *r);
@@ -87,14 +87,13 @@ int hostapi_name_commit(int kind, const char *path, const char *name, const char
 void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.
 // remote: the question was raised by a remote client (web.start); like every API question it answers no after 60 s. The board's own RETURN has no time-out.
-// T360 A: a browser asks for access. The UI loop shows the question with the four digit code while pending (code is the text), then reports the board's answer.
-// #519: a core that found no token and was allowed to make one leaves it in the hand-over page (handover_token_put); stored when this board has none. Once, before a core can start.
-void hostapi_token_from_core(void);
-bool hostapi_grant_pending(char code[5]);
-void hostapi_grant_from(char from[16]);                    // the address the question came from, "" unknown
-void hostapi_grant_answer(const char *code, bool yes);     // `code`: the one the person saw; an answer to a question that is gone or was replaced does nothing
-// T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
-bool hostapi_revoke_web_access();
+// T360 D17: the access key of the board. hostapi_key_new makes one and ends the old one at once (the caller lets the open sockets go: webnet_drop_pages); false: it could not be stored, the old
+// one stays. hostapi_key_text: the key, false when there is none. UI task. Never for a log or a report.
+bool hostapi_key_new();
+bool hostapi_key_text(char out[UIC_TOKEN_LEN + 1]);
+bool hostapi_pin_set(const char *pin);                       // T360 D21: the PIN of the web page (uic_pin_set, uic_pin_text). UI task. Never for a log or a report
+bool hostapi_pin_text(char out[UIC_PIN_LEN + 1]);
+bool hostapi_key_unread();              // none in memory and the file cannot be read now (uic_key_unread)
 // A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's
 // file browser reloads its rows (once per change).
 void hostapi_fs_touched();

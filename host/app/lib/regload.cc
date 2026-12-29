@@ -1,5 +1,6 @@
 // T239.4.2 D9: regload.h - registry.u2a through the base's loader, and the host's definitions of RegClient's methods (one call into the app each).
 #include "regload.h"
+#include "txu.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -71,7 +72,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
     }
     char line[LIB_ERR_MAX + 48];
     if (!file) {
-        env.log("registry: " REGAPP_FILE " is not there");
+        env.log("registry: " TXU_MEMBER_REGISTRY " is not there");
         say(why, whylen, REGLOAD_MISSING);
         fail_ = RLF_MISSING;
         return 0;
@@ -81,7 +82,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
     int h = -1;
     int r = ld_.load(file, &h, err, sizeof(err));
     if (r != LIB_OK) {
-        snprintf(line, sizeof(line), "registry: " REGAPP_FILE " is refused: %s", err);
+        snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " is refused: %s", err);
         env.log(line);
         say(why, whylen, r == LIB_NO_ROOM ? REGLOAD_NO_ROOM : REGLOAD_MISMATCH);
         fail_ = r == LIB_NO_ROOM ? RLF_NO_ROOM : RLF_MISMATCH;
@@ -114,7 +115,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         bad = detail;
     }
     if (bad) {
-        snprintf(line, sizeof(line), "registry: " REGAPP_FILE " does not match: %s", bad);
+        snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " does not match: %s", bad);
         env.log(line);
         drop();
         say(why, whylen, REGLOAD_MISMATCH);
@@ -131,7 +132,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
     }
     fail_ = RLF_NONE;
     s_live = this;
-    snprintf(line, sizeof(line), "registry: " REGAPP_FILE " loaded, %u bytes of heap", (unsigned)held());
+    snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " loaded, %u bytes of heap", (unsigned)held());
     env.log(line);
     return rc_;
 }

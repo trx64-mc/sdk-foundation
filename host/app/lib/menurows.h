@@ -44,6 +44,8 @@ int mr_encode(const MrRec *r, int n, uint32_t key, uint8_t *out, uint32_t cap);
 // Takes a file image apart: out[] gets up to max records (icon pointers into the image). A record whose own CRC fails is skipped alone;
 // a bad header or file CRC refuses everything. *n = records taken.
 MrResult mr_decode(const uint8_t *file, uint32_t len, uint32_t key, MrRec *out, int max, int *n);
+// The bytes of the file that are its content: on the flash drive the file has a fixed size and what lies behind the content is not part of it (hostfs_save_cache). `len` when the header does not say.
+uint32_t mr_content_len(const uint8_t *file, uint32_t len);
 // The CRC the header holds (for "the same file again"); false when it is no header.
 bool mr_file_crc(const uint8_t *file, uint32_t len, uint32_t *crc);
 

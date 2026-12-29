@@ -81,7 +81,7 @@ int main()
         { SETF_MENU_NEW, "/Flash/trx/menu.new" }, { SETF_MENU_BAK, "/Flash/trx/menu.bak" }, { SETF_MENU_ROWS, "/Flash/menu.rows" }, { SETF_MENU_SNAP, "/Flash/menu.snap" },
         { SETF_NETDRIVES_CFG, "/Flash/trx/netdrives.cfg" }, { SETF_NETDRIVES_PW, "/Flash/trx/netdrives.pw" }, { SETF_REG_SOURCES, "/Flash/trx/registries.txt" },
         { SETF_REG_INDEX, "/Flash/trx/registry.idx" }, { SETF_TLS_SESSIONS, "/Flash/trx/tls.sessions" }, { SETF_TXP_CFG, "/Flash/trx/txp.cfg" },
-        { SETF_SEESAW_STATE, "/Flash/trx/seesaw.state" }, { SETF_API_TOKEN, "/Flash/trx/ui.token" }, { SETF_WIZ_FLOW, "/Flash/trx/wizardFlow.toml" },
+        { SETF_SEESAW_STATE, "/Flash/trx/seesaw.state" }, { SETF_API_TOKEN, "/Flash/trx/ui.token" }, { SETF_API_TOKEN_NEW, "/Flash/trx/ui.new" }, { SETF_WIZ_FLOW, "/Flash/trx/wizardFlow.toml" },
         { SETF_WIZ_UPDATE, "/Flash/trx/updateFlow.toml" }, { SETF_RECOVERY_APP, "/Flash/trx/hostrecovery.app" }, { SETF_RECOVERY_NEW, "/Flash/trx/hostrecovery.new" },
         { SETF_RECOVERY_STAMP, "/Flash/trx/hostrecovery.stm" }, { SETF_REGISTRY_APP, "/Flash/trx/registry.u2a" }, { SETF_NETDRIVES_APP, "/Flash/trx/netdrives.u2a" },
     };
@@ -271,6 +271,10 @@ int main()
         CHECK(setloc_start(n, 500) == SETS_MISSING && n.waits == 5);                                      // the wait ends at its limit, then it is missing
         CHECK(setloc_medium() == SETM_FLASH && strstr(setloc_notice(), "MultiCore folder is missing"));  // the settings stay in the flash: they load, only the cores are missing
         CHECK(setloc_load(n, SETF_HOST_CFG, b, sizeof(b)) == -1);
+        // T351: only the MultiCore folder is on the stick, and a key (C= held for the menu) ended the wait: no news in the first seconds, and no word of a restart when it comes
+        CHECK(setloc_notice_early(3000) && !setloc_notice_early(SETLOC_FOLDER_GRACE_MS));
+        n.drives["USB0"] = 0x99; n.have.insert("/USB0");
+        CHECK(setloc_poll(n) && !setloc_notice_early(3000) && !setloc_notice()[0] && !strstr(setloc_late_notice(), "Restart"));
         // no pointer: nothing is asked beyond the one open of the pointer file, no wait, no drive
         MemIo z;
         z.have = { "/Flash" };

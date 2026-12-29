@@ -264,6 +264,29 @@ bool cc_finish(const FhIo &io, const char *ident, uint32_t app_len, const uint8_
     return ok;
 }
 
+uint32_t cc_differs(const FhIo &io, uint32_t off, const uint8_t *data, uint32_t len, uint32_t *first)
+{
+    static uint8_t b[4096];
+    uint32_t bad = 0;
+    *first = 0;
+    for (uint32_t a = 0; a < len;) {
+        const uint32_t n = len - a < sizeof(b) ? len - a : (uint32_t)sizeof(b);
+        if (!io.rd(io.rctx, off + a, b, n)) {
+            *first = 0;
+            return len;
+        }
+        if (memcmp(b, data + a, n)) {
+            for (uint32_t i = 0; i < n; i++) {
+                if (b[i] != data[a + i] && !bad++) {
+                    *first = a + i;
+                }
+            }
+        }
+        a += n;
+    }
+    return bad;
+}
+
 CcCopyResult cc_copy(const FhIo &io, const CcCopy &c, const char **why)
 {
     *why = "";

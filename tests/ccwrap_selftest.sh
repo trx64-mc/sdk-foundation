@@ -30,6 +30,7 @@ EOF
 printf 'int three(void) { return 3; }\n' > "$P/three.cc"
 printf 'x\n' > "$P/data/in.txt"
 "$CCW_CXX" -c -o "$T/three.o" "$P/three.cc"
+touch -d "1 minute ago" "$T/three.o"   # older than every run's start stamp: made in the same clock tick as the first one it counted as that run's own product, and the three manifests differed
 PATH0="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$CCW_BIN" | paste -sd: -)"
 unit() { c++ -std=gnu++11 -Wall -I"$P/a" -I"$P/b" -o "$T/prog" "$P/main.cc" "$P/one.cc" "$P/two.cc" "$T/three.o" && "$T/prog"; }
 export -f unit; export P T

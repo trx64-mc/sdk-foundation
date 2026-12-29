@@ -59,14 +59,16 @@
  #endif
      }
  
-@@ -135,9 +164,30 @@
+@@ -135,9 +164,34 @@
      }
  
  	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
 -	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **);
+-	FRESULT rename_impl(PathInfo &from, PathInfo &to);
+-	FRESULT delete_file_impl(PathInfo &pathInfo);
 +	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
 +    // T358 finding 3: the folders one task holds (hold_paths): nobody else writes, renames, deletes or makes anything at or below them
-+    enum { FM_HELD_MAX = 6 };
++    enum { FM_HELD_MAX = 18 };
 +    char held_paths[FM_HELD_MAX][FM_PRIVATE_PATH];
 +    int  held_n = 0;
 +    void *held_by = 0;
@@ -81,18 +83,21 @@
 +    }
 +    bool is_held(PathInfo &pathInfo, bool above = false);   // above: a folder that holds one of them counts, too (a rename or delete of it)
 +    bool is_written(PathInfo &pathInfo);                    // T367: a file with exactly this path is open for writing (the lock is held)
-+    // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions, the API token): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
++    // T352 D3, T358 review F4: the files only the host's own code may open (the network drives' passwords, the TLS sessions): the paths as given, none cut (set_private_file / add_private_file refuse a path that does not fit)
 +    char private_files[FM_PRIVATE_MAX][FM_PRIVATE_PATH];
 +    bool (*private_rule)(const char *p, size_t n) = 0;      // beside the list: a rule over the path (set_private_rule)
 +    bool is_private(PathInfo &pi);
 +    bool is_private_name(const char *p, size_t n);          // p: a path with no slash at its end, n its length
- 	FRESULT rename_impl(PathInfo &from, PathInfo &to);
--	FRESULT delete_file_impl(PathInfo &pathInfo);
++    bool (*guard_rule)(const char *p, size_t n) = 0;        // T360 D17: files everybody reads and only the host's own code changes (set_guard_rule)
++    bool is_guarded(PathInfo &pi);
++    static size_t bare(PathInfo &pi, mstring &work, const char **p);      // the path of a walk with no slash at its end, from its elements: a walk puts the names of the medium there, not in the path's own text
++	FRESULT rename_impl(PathInfo &from, PathInfo &to, bool priv = false);
++    bool own_inside(PathInfo &from, PathInfo &to);          // the folder `from` holds a file that is private or guarded there, or would be at `to`
 +	FRESULT delete_file_impl(PathInfo &pathInfo, bool priv = false);
  	void release_mount_point(MountPoint *mp);
  	void discard_mounts_of_file(const char *path);
  	void get_temp_directory_path(const char *category, mstring &directory_out);
-@@ -155,13 +205,91 @@
+@@ -155,13 +209,91 @@
      void lock() {
  #ifdef OS
      	xSemaphoreTakeRecursive(serializer, portMAX_DELAY);
@@ -116,8 +121,8 @@
 +            has_owner = false;
 +        }
 +        pthread_mutex_unlock(&serializer);
- #endif
-     }
++#endif
++    }
 +
 +    // T352 D2: the serializer is not held while a REMOTE drive (a network share) answers. A remote call takes the lock off for its time and
 +    // puts it back (RemoteWindow below). Only the task that holds the lock can do that, and only for a FileSystem that says is_remote(): the
@@ -147,8 +152,8 @@
 +        return d;
 +#else
 +        return 0;
-+#endif
-+    }
+ #endif
+     }
 +    void reacquire(int d) {
 +        for (int i = 0; i < d; i++) {
 +            lock();
@@ -184,7 +189,7 @@
  public:
  
      static FileManager* getFileManager() {
-@@ -184,7 +312,7 @@
+@@ -184,7 +316,7 @@
  
      	for(int i=0;i<open_file_list.get_elements();i++) {
      		File *f = open_file_list[i];
@@ -193,7 +198,7 @@
      		printf("'%s' (%s), FS=%p\n", f->get_path(), u64_dec(f->get_size(), szbuf), f->get_file_system());
      	}
  
-@@ -239,6 +367,18 @@
+@@ -239,6 +371,23 @@
      FRESULT fstat(const char *path, const char *name, FileInfo &info);
      FRESULT fstat(const char *pathname, FileInfo &info);
  
@@ -205,14 +210,19 @@
 +    // A path (n characters, no slash at its end) for which the rule says true is private as well, wherever it lies: for files whose place is not known at the time (T358: the secrets of a
 +    // settings folder on a card that is not, or not certainly, this board's). Kept when the list is cleared; null: no rule.
 +    void set_private_rule(bool (*rule)(const char *p, size_t n)) { private_rule = rule; }
++    // T360 D17: a file for which this rule says true is listed and read by everybody; to write, delete or rename it the ordinary calls answer FR_DENIED (the board's access key). The host's own
++    // code writes it with fopen_private and removes it with delete_private, as a private one: is_own_path is true for both kinds.
++    void set_guard_rule(bool (*rule)(const char *p, size_t n)) { guard_rule = rule; }
++    bool is_own_path(const char *path);
 +    bool is_private_path(const char *path);
 +    FRESULT fopen_private(const char *path, uint8_t flags, File **);
 +    FRESULT fstat_private(const char *path, FileInfo &info);
 +    FRESULT delete_private(const char *path);
++    FRESULT rename_private(const char *old_name, const char *new_name);
      FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
      FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
  	FRESULT fopen(const char *pathname, uint8_t flags, File **);
-@@ -253,9 +393,20 @@
+@@ -253,9 +402,20 @@
  	bool is_temp_auto_cleanup_enabled(void) { return temp_auto_cleanup_enabled; }
  	bool is_temp_use_cache_subfolder_enabled(void) { return temp_use_cache_subfolder_enabled; }
  
@@ -234,7 +244,7 @@
      FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);
      FRESULT rename(Path *path, const char *old_name, const char *new_name);
      FRESULT rename(const char *old_name, const char *new_name);
-@@ -268,7 +419,11 @@
+@@ -268,7 +428,11 @@
      FRESULT create_dir(const char *pathname);
  
  	FRESULT open_directory(const char *path, Directory **dir, FileInfo *info = NULL);

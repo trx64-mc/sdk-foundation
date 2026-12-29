@@ -1270,34 +1270,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             ui_render_now();
         }
     };
-    // #519: a browser asks for access: the question over the menu, every pass
-    auto grant_tick = [&]() {
-        static char t[240];
-        static bool up = false;
-        bool close = false;
-        const int g = uiapp_grant_pass(t, sizeof(t), &close);
-        if (g == GRANT_SHOW || (g == GRANT_NONE && uiapp_grant_up() && strcmp(ui_message_text(), t))) {      // drawn again when another message took its place
-            ui_grant_question(t);
-            ui_render_now();
-            up = true;
-            if (matrix_kb) {
-                matrix_kb->set_keyboard_only(true);              // the joystick is no answer to this question
-            }
-        } else if (g == GRANT_OVER) {
-            if (up && matrix_kb) {
-                matrix_kb->set_keyboard_only(joymenu_keyboard_only(g_joymenu, true));
-            }
-            up = false;
-            ui_message_clear();
-            confirm_shown = -1;                                  // the picture question that ended this one is drawn again at once
-            if (close && menu->closable()) {
-                close_menu();
-            } else if (menu_open) {
-                ui_menu_render(app_host.session() ? *app_host.session() : *menu);
-                ui_render_now();
-            }
-        }
-    };
     // T181: the hotkeys. hotkey_poll reads the physical keys (CoreIo::keys_read) and the USB keyboard's, and says which actions fired (HkDetect); hotkey_act performs them
     // with the operations the menu uses (volume and picture are settings, reset is machine.cold_reset); nothing is drawn (D4), the console says what happened.
     auto hotkey_poll = [&]() -> uint32_t { return hkx_poll(&ctx); };
@@ -1333,7 +1305,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     };
     for (;;) {
         picture_tick();
-        grant_tick();
         overlay_pass();
         if (!menu_open) {
             video->poll();
@@ -1422,7 +1393,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                 nk++;
             }
             ui_changed = nk > 0;
-            if (nk && !uiapp_grant_up()) {
+            if (nk) {
                 uint32_t t0 = ctx.io->now_ms();
                 ui_menu_render(app_host.session() ? *app_host.session() : *menu);
                 ui_dialog_render(app_host.dialog());
@@ -1434,7 +1405,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                            (unsigned)(t1 - t0), (unsigned)(ctx.io->now_ms() - t1), (unsigned)ui_inplace_moves(), (unsigned)ui_cheap_moves());
                 }
             }
-            if (ui_poll() < 0 && !uiapp_grant_up()) {
+            if (ui_poll() < 0) {
                 ui_menu_render(app_host.session() ? *app_host.session() : *menu);
                 ui_dialog_render(app_host.dialog());
                 ui_toast_render(app_host.session() ? *app_host.session() : *menu);

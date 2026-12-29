@@ -8,6 +8,7 @@
 #include "host_core_flow.h"
 #include "host_core_ui.h"
 #include "regaccess.h"
+#include "regrow.h"
 #include "regsetup.h"
 #include "listwin.h"
 #include "svcjson.h"
@@ -203,7 +204,7 @@ void patch_help(int row, char *h, int n)
     char t[160];
     patch_needs(row, t, sizeof(t));
     if (r.flags & RCF_OTHER_SOURCE) {
-        snprintf(h, (size_t)n, "Installed on %s from another registry: %s does not replace it.", r.medium, reg);
+        snprintf(h, (size_t)n, "Version %s, a patch. Installed on %s from another registry: %s does not replace it.", e.version, r.medium, reg);
     } else if ((r.flags & RCF_HOLDS) && t[0]) {
         snprintf(h, (size_t)n, "Installed %s fits and stays. The list has %s. %s", r.installed, e.version, t);
     } else if (r.mark == RCM_NOSOURCE) {
@@ -537,7 +538,11 @@ void help_of(int row, char *h, int n)
     const char *reg = e.fw ? e.site : g_rc->source(e.src).name;     // T374: a firmware comes from its maker's site
     for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
         if (!strcmp(g_failed[i].id, e.id)) {
-            snprintf(h, (size_t)n, e.kind == RCK_PATCH ? "Not updated by U: %s. RETURN or I tries again." : "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            if (e.kind == RCK_PATCH) {                              // the version here too, as in patch_help
+                snprintf(h, (size_t)n, "Not updated by U to %s: %s. RETURN or I tries again.", e.version, g_failed[i].why);
+            } else {
+                snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            }
             return;
         }
     }
@@ -826,7 +831,7 @@ void hc_dl_view(HcDlView *v)
         if (g_rc->has_entry(i)) {
             const RcEntry &e = g_rc->entry_of(i);
             copy(o.name, sizeof(o.name), e.name);
-            copy(o.ver, sizeof(o.ver), e.version);
+            copy(o.ver, sizeof(o.ver), rc_row_version(r, e.version));
             o.host = e.kind == RCK_HOST;
             // Alex 2026-12-18 ("1: '-', origin unknown"): the cell of a row marked no source is where the installed core came from, the registry its .source
             // record names, "-" when it has no record; every other row shows the registry that offers it (the two rows of an id installed from another source differ by it)
@@ -1288,7 +1293,7 @@ int hc_dl_web_json(char *out, int cap)
                  json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
                  json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
                  json_put(out, cap, &p, ",\"site\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).site : "") &&
-                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags) &&
+                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
                  json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && (!patch || (json_put(out, cap, &p, ",\"needs\":") && json_put_string(out, cap, &p, needs))) && json_put(out, cap, &p, "}");
         }
         ok = ok && json_put(out, cap, &p, "]");

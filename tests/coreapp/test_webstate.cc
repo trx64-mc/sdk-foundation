@@ -20,8 +20,7 @@ static bool g_open;
 static void pl_none(void) {}
 static bool pl_ui(void) { return true; }
 static void pl_sleep(int) {}
-static int pl_entropy(uint8_t *o, int n) { memset(o, 7, n); return n; }
-static const UiAppPlatform PLAT = { pl_none, pl_none, pl_ui, pl_sleep, pl_entropy };
+static const UiAppPlatform PLAT = { pl_none, pl_none, pl_ui, pl_sleep };
 static bool env_open(void *) { return g_open; }
 static void env_do_open(void *) { g_open = true; g_m->open(); }
 static void env_key(void *, int k) { g_m->key(k); }

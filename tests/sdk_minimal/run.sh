@@ -70,7 +70,7 @@ check_new() {
   [ -s "$o/sdkblocks.txt" ] || { bad "no sdkblocks.txt"; return; }
   # what the build took: the lines of sdkblocks.txt that name a block and a reason ("<block>: <reason>"), not the line that lists what it did not take
   local took; took="$(grep -E '^[a-z0-9_]+: ' "$o/sdkblocks.txt" | sed 's/: .*//' | sort | tr '\n' ' ')"
-  [ "$took" = "coreloop install saves start ultimate_rest " ] && echo "PASS blocks taken: $took" || bad "the blocks taken are \"$took\", not \"coreloop install saves start ultimate_rest \""
+  [ "$took" = "coreloop install saves start ultimate_rest web " ] && echo "PASS blocks taken: $took" || bad "the blocks taken are \"$took\", not \"coreloop install saves start ultimate_rest web \""
   local nt; nt="$(grep -i '^# .*Not taken' "$o/sdkblocks.txt" | head -1)"
   for b in media hotkeys roms sound freeze; do
     case "$nt" in *"$b"*) ;; *) bad "sdkblocks.txt does not say that $b was not taken: $nt" ;; esac

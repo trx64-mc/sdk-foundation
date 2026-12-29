@@ -16,7 +16,7 @@ int webnet_serve_bad(const HttpReq &q, char *out, int cap);
 // The seam for the token (T192.1 P1): asked for every /v1/ui/ request, the UI socket's upgrade included. The routes the host had before the service (the page,
 // /v1/status, /v1/report, the POST forms, /v1/ws) are open as they were; a build without the service (a bench) has no token and accepts everything.
 bool webnet_authorized(const HttpReq &q);
-int webnet_guard(const HttpReq &q);          // 0 or the refusing status (401, 403); the transport's body plan and stream ask it before any body is read
+int webnet_guard(const HttpReq &q);          // 0 or the refusing status (401, 403, 429, 503); the transport's body plan and stream ask it before any body is read
 
 // The UI service of the host (hostdomain.h); null: no /v1/ui/ routes. Set once, before the first request.
 struct UicService;
@@ -31,7 +31,6 @@ int webnet_ui_handle(UicClient *c, const char *msg, int n, char *out, int cap);
 int webnet_ui_next(UicClient *c, char *out, int cap);
 bool webnet_ui_done(UicClient *c);
 
-bool webnet_host_ok(const char *host);      // T360: the Host of a request is a name of this board that no page of the internet can take (webnet.cc)
 
 // T360 D14: ONE web page at a time. Every /v1/ui/ws session claims the page when it opens (the newest wins: a sleeping phone or a forgotten tab never locks anybody out); a session
 // that is not the newest any more is told once ({"t":"taken"}) and then closed (1001) by the transport; it takes nothing back by itself, the page offers "Use it here".
@@ -43,7 +42,7 @@ struct WebnetPage {
 void webnet_page_claim(WebnetPage *p);                    // this session is now the page
 int webnet_page_next(WebnetPage *p, char *out, int cap);  // the one message of a session that was taken over; 0 otherwise (and after it)
 bool webnet_page_gone(const WebnetPage *p);               // taken over and told, or dropped: the transport closes the connection
-void webnet_drop_pages();                                 // the web access was removed at the board: every open session of the socket ends (the token is looked at only when one opens)
+void webnet_drop_pages();                                 // a new access key was made: every open session of the socket ends (the key is looked at only when one opens)
 void webnet_set_conn_id(uint32_t (*id)());               // who serves this connection (the task); the generation of the drops seen before the token check is kept per connection until its socket claims the page
 void webnet_set_crit(void (*enter)(), void (*leave)());   // the claim is one counter touched by several client tasks: the image's critical section; a bench has none
 

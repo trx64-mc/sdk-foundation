@@ -32,6 +32,7 @@
 #include "host_core_dl.h"
 #include "host_core_fh.h"
 #include "boardinfo.h"
+#include "uic.h"
 // T223: while the menu is full the browser does not offer "A adds it"
 #define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F7 first.\n" rest : "A adds it to the boot menu\n" rest)
 
@@ -384,7 +385,7 @@ bool hc_browse_row(int k, HcBrowseRow *r)
 const char *hc_edit_foot(void)
 {
     const HcNav &v = hc_nav();
-    const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_cfgov_count(hc_cfg().e[v.sel].path) > 0;
+    const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_ecfg_ok(v.sel);      // #534: as in the boot menu
     const char *base = hc_foot(has ? HCF_EDIT : HCF_EDIT_PLAIN);
     return base;                                              // T296 D3: no paging keys in the editor's foot (Page Down / Page Up work, the manual names them; its + and - move an entry)
 }
@@ -1059,11 +1060,15 @@ void hc_wifi_texts(HcWifiTexts *t)
 }
 
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
+bool hc_key_text(char *key) { return g_pl.key_text && g_pl.key_text(key); }
+bool hc_key_unread(void) { return g_pl.key_unread && g_pl.key_unread(); }
+bool hc_pin_text(char *pin) { return g_pl.pin_text && g_pl.pin_text(pin); }
+
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webrevoke", "checkall", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1087,7 +1092,6 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
         k[n++] = SK_SETUP;                       // T294 D6
         k[n++] = SK_CORES;
-        k[n++] = SK_CHECKALL;                    // T372 (#380)
         k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
         k[n++] = SK_POWER_CYCLE;                 // T305 D1
         k[n++] = SK_POWER_OFF;
@@ -1098,13 +1102,15 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_FTP;
         k[n++] = SK_NTP;                         // T331 P5 (#436)
         k[n++] = SK_ESP;
-        k[n++] = SK_WEBREV;                      // T360: the web page's access, all of it, after a question
+        k[n++] = SK_WEBPIN;                      // T360 D21: the PIN of the web page
+        k[n++] = SK_WEBKEY;                      // T360 D17: the access key of the board; RETURN makes a new one, after a question
         break;
     case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
         k[n++] = SK_APPSLOT;                     // T327 D6
         if (HOSTAPP_FLASH_LOCK) {
             k[n++] = SK_PROTECT;                 // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
         }
+        k[n++] = SK_CORECHECK;                   // T297 D17: the copy of the last large core, checked at every start
         k[n++] = SK_FHBACKUP;                    // T327 D7
         k[n++] = SK_MCFOLDER;                    // T358 D9 (#423): what lies in the flash and what in the MultiCore folder
         k[n++] = SK_FREELOST;
@@ -1266,11 +1272,33 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
                                : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
         break;
-    case SK_WEBREV:
-        name = hc_set_name(SK_WEBREV);
-        snprintf(v, sizeof(v), "remove");
-        help = "RETURN asks first, then every browser that was allowed to change this board from its web page has to ask for access again.";
+    case SK_WEBPIN: {                                                    // T360 D21
+        name = hc_set_name(SK_WEBPIN);
+        char pin[UIC_PIN_LEN + 1], key[UIC_TOKEN_LEN + 1];
+        const bool have = hc_pin_text(pin), unread = !have && !hc_key_text(key) && hc_key_unread();
+        snprintf(v, sizeof(v), "%s", have ? pin : unread ? "cannot be read now" : "not set");
+        help = have ? "The web page asks for these four digits once in each browser. RETURN changes them; browsers that are in stay in until a new access key is made."
+                    : unread ? "The file with the PIN cannot be read now: is the card or stick with the settings in?"
+                             : "The first visit of the web page sets the four digits, or RETURN does it here.";
         break;
+    }
+    case SK_WEBKEY: {                                                    // T360 D17: the key in full, as it stands in the file
+        static char key_help[240];
+        name = hc_set_name(SK_WEBKEY);
+        char key[UIC_TOKEN_LEN + 1];
+        const bool have = hc_key_text(key), unread = !have && hc_key_unread();
+        snprintf(v, sizeof(v), "%s", have ? key : unread ? "cannot be read now" : "none");
+        if (with_help) {
+            const SetPath p(SETF_API_TOKEN);
+            const bool there = strncmp(p.path, SETLOC_NOWHERE, 2) != 0;
+            snprintf(key_help, sizeof(key_help), "%s%s%s", have ? "Your scripts need this key; the web page asks for the PIN. RETURN makes a new one; the old one ends at once."
+                                                             : unread ? "The key's file cannot be read now, so no new key is made: is the card or stick with the settings in?"
+                                                                      : "Scripts need a key. RETURN makes one; it stays until you make a new one here.",
+                     unread ? "" : " FTP: ", unread ? "" : there ? p.path : "the card or stick with the settings is not there");
+            help = key_help;
+        }
+        break;
+    }
     case SK_ETH:
         name = hc_set_name(SK_ETH);
         snprintf(v, sizeof(v), "open");
@@ -1286,15 +1314,10 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         snprintf(v, sizeof(v), "open");
         help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
         break;
-    case SK_CHECKALL:
-        name = hc_set_name(SK_CHECKALL);
-        snprintf(v, sizeof(v), "run");
-        help = "Checks every core of the boot menu, as R does for one, and says which are not ready. Use it after an update or after copying cores. RETURN starts it; <- stops it.";
-        break;
     case SK_MCFOLDER:
         name = hc_set_name(SK_MCFOLDER);
         hc_move_row(v, sizeof(v));
-        help = "RETURN moves the cores with their ROMs and saves to another medium or folder, or the settings between the flash and that folder (\"+ settings\": they are in the folder). It asks first; the board restarts at the end.";
+        help = "RETURN puts everything of MultiCore into its folder, or moves all to another medium or folder (\"+ settings\": they are in the folder). It asks first; the board restarts at the end.";
         break;
     case SK_SETUP:
         name = hc_set_name(SK_SETUP);
@@ -1304,7 +1327,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
         snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
-        help = "RETURN writes report/<date-time>.txt on the SD card, else on a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.";
+        help = "RETURN writes report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.";
         break;
     case SK_POWER_CYCLE:
         name = hc_set_name(SK_POWER_CYCLE);
@@ -1322,6 +1345,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_APPSLOT);
         snprintf(v, sizeof(v), "%u clusters (%u KiB)", (unsigned)hc_fh_app_slot(), (unsigned)hc_fh_app_slot() * 4);
         help = "The room of the application slot in " SETLOC_FLASH_TRX ": a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
+        break;
+    case SK_CORECHECK:
+        name = hc_set_name(SK_CORECHECK);
+        snprintf(v, sizeof(v), "%s", hs_core_check() ? "On" : "Off");
+        help = "On: every core start reads the core again, checks it and compares the copy in the flash. Starts take longer. For cores that freeze at the start.";
         break;
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
@@ -1403,7 +1431,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webrevoke", "settings.checkall", "settings.mcfolder",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
@@ -1774,4 +1802,58 @@ int hc_rows_dump(char *out, int cap)
         n += HC_PAGES[i].dump(out + n, cap - n);
     }
     return n;
+}
+
+// ---- T383 D9: the settings for the logs -----------------------------------------------------------------------------------------
+static void st_line(char *out, int cap, int &o, const char *name, const char *v)
+{
+    char l[160];
+    int n = snprintf(l, sizeof(l), "%s: %s\n", name, v);
+    if (n > 0 && n < (int)sizeof(l) && o + n < cap) {
+        memcpy(out + o, l, (size_t)n + 1);
+        o += n;
+    }
+}
+
+int hc_settings_text(char *out, int cap)
+{
+    int o = 0, drives = 0;
+    out[0] = 0;
+    for (int t = 0; t < HC_SET_TABS; t++) {
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
+        for (int i = 0; i < n; i++) {
+            const int s = k[i];
+            if (s >= SK_ND0) {
+                drives++;
+                continue;
+            }
+            if (hc_set_is_action(s) || s == SK_CORES || s == SK_SETUP || s == SK_REPORT || s == SK_POWER_CYCLE || s == SK_POWER_OFF || s == SK_ETH || s == SK_WIFI || s == SK_ESP
+                || s == SK_REGADD || s == SK_NDADD) {
+                continue;                                   // a row that opens a page or does something holds no setting
+            }
+            const char *name, *help;
+            char v[64];
+            hc_set_row_text(s, name, v, help, false);
+            if (s == SK_WEBPIN || s == SK_WEBKEY) {         // never the digits or the key
+                char pin[UIC_PIN_LEN + 1], key[UIC_TOKEN_LEN + 1];
+                snprintf(v, sizeof(v), "%s", (s == SK_WEBPIN ? hc_pin_text(pin) : hc_key_text(key)) ? "set" : "not set");
+                memset(pin, 0, sizeof(pin));
+                memset(key, 0, sizeof(key));
+                name = s == SK_WEBPIN ? name : "Script access";     // the report withholds the value of a name that ends in "key"
+            }
+            if (s >= SK_SRC0 && s < SK_SRCEND) {
+                char src[64];
+                snprintf(src, sizeof(src), "%s", name);
+                st_line(out, cap, o, "Registry", src);
+            } else if (name[0]) {
+                st_line(out, cap, o, name, v[0] ? v : "-");
+            }
+        }
+    }
+    char d[8];
+    snprintf(d, sizeof(d), "%d", drives);
+    st_line(out, cap, o, "Network drives", d);
+    st_line(out, cap, o, "WiFi", wifi_state_word(g_st.wifi));
+    st_line(out, cap, o, "ESP32 module", g_st.wifi.module[0] ? g_st.wifi.module : "not read yet");
+    return o;
 }

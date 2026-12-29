@@ -17,6 +17,7 @@ what ci/lib.sh hashes into that core's keys.
                                           the stages of the old pipeline read this list (ci/trxapps.sh, ci/package.sh), so a large core is not in it (T213.3 P6)
   tools/core_toml.py lanes                every core whose TOML B names a descriptor symbol, "<name> large" (a large core, cores/<name>/mono/core.toml;
                                           every core is large since T284): the core lanes of the matrix (ci/dispatch.py, ci/lane.sh; T239.5, T213.3 P5)
+  tools/core_toml.py parts <t50|t100>     the large cores in the pipeline whose flat bitstream is built for that FPGA (field `parts`; without it a core is t50 only): T53 D6
   tools/core_toml.py render              the cores whose TOML B says [app] render = true: a render build of their own (tests/coreapp/render/run.sh RENDER_CORE=<id>,
                                           step 9 of the core's lane), T239 D17
   tools/core_toml.py pre-release-only     the cores whose TOML B says [app] release = false (T239.5 D21): in every package and pre-release, left out of the release bundle
@@ -57,6 +58,9 @@ SCHEMA = {
     "delivery":     ("str",  False),
     # The environment of that flat build, "NAME=value" each (the variant: TRX_DEFS, TRX_Z80, TRX_REU, ... of build_mono.tcl).
     "mono_env":     ("list", False),
+    # T53 D6: the FPGAs the flat bitstream is built for: t50 (XC7A50T, C64 Ultimate) and/or t100 (XC7A100T). Absent = ["t50"]. The 100T build is an entry of its own
+    # (mono-<id>_100t-<key>, ci/keys.sh); the field is in no 50T key.
+    "parts":        ("list", False),
     # Files the core installs on the SD (record 8 of its .cor, tools/cor_pack.py): every file below cores/<id>/<install_dir>/ is written to the core's
     # folder at the same relative path when it is missing; cores/<id>/<install_old>/<name>.v<N>.<ext> are earlier shipped texts of <name>.<ext>, which
     # the application replaces when the file on the card is byte for byte one of them. Only the core that names the folder carries the files.
@@ -84,6 +88,7 @@ HEAP_MIN = 0x10000
 HEAP_MAX = 0xE60000                           # the application region's length (host-app/target/u64ii/riscv/coreapp/linker.x)
 APPS = ("blueprint", "ultimate", "none")
 DELIVERIES = ("cor", "cfw")
+PARTS = ("t50", "t100")
 
 
 def parse(path):
@@ -131,6 +136,11 @@ def own_app_lanes():
     """T239.5, T213.3 P5: (name, "large") of every core in the pipeline whose TOML B names a descriptor (cores/<name>/mono/core.toml, the flat build;
     T284: every core is large, there is no DFX lane)."""
     return [(n, "large") for n, _, t in large_descriptors() if in_pipeline(t) and sdk_table(n).get("desc")]
+
+
+def parts_of(table):
+    """T53 D6: the FPGAs a large core is built for."""
+    return table.get("parts", ["t50"])
 
 
 def delivery_of(table):
@@ -270,6 +280,11 @@ def check():
             bad += err("short %r is not 1 to 4 of A-Z a-z 0-9 + / ." % (t["short"],))
         if isinstance(t.get("heap"), int) and not isinstance(t.get("heap"), bool) and not (t["heap"] == 0 or (HEAP_MIN <= t["heap"] <= HEAP_MAX and t["heap"] % 16 == 0)):
             bad += err("heap 0x%x is not 0 (the region left) or a multiple of 16 between 0x%x and 0x%x" % (t["heap"], HEAP_MIN, HEAP_MAX))
+        ps = t.get("parts", ["t50"])
+        if isinstance(ps, list) and ("t50" not in ps or len(set(ps)) != len(ps) or any(p not in PARTS for p in ps)):
+            bad += err("parts %r: t50, and t100 beside it for a core that is built for the XC7A100T too" % (ps,))
+        if name == "host" or name.endswith("_100t"):      # the entry names mono-host_100t-<key> and mono-<id>_100t-<key> (ci/keys.sh)
+            bad += err("the id %r is taken by the entry names of the XC7A100T bitstreams" % name)
         if t.get("id") != name:
             bad += err("id %r is not the directory name %r" % (t.get("id"), name))
         if t.get("app") not in APPS and "app" in t:
@@ -285,6 +300,8 @@ def check():
             # carries a placeholder record (ci/package.sh)
             if t.get("app") not in ("blueprint", "none"):
                 bad += err("delivery = \"cfw\" runs the generic application (app = \"blueprint\") or none (app = \"none\")")
+        elif "parts" in t:
+            bad += err("parts belongs to delivery = \"cfw\"")
         elif "mono_env" in t:
             bad += err("mono_env belongs to delivery = \"cfw\"")
         for e in t.get("mono_env", []):
@@ -334,6 +351,8 @@ def main():
         print(" ".join(n for n in sorted(os.listdir(CORES)) if sdk_table(n).get("render") is True))
     elif a[:1] == ["lanes"]:
         print("\n".join("%s %s" % e for e in own_app_lanes()))
+    elif a[:1] == ["parts"] and len(a) == 2 and a[1] in PARTS:
+        print("\n".join(n for n, _, t in large_descriptors() if in_pipeline(t) and a[1] in parts_of(t)))
     elif a[:1] == ["sources"] and len(a) == 2:
         print("\n".join(table_of(a[1]).get("sources", [])))
     elif a[:1] == ["env"] and len(a) == 2:

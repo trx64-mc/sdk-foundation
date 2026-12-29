@@ -1,4 +1,4 @@
-// The check of all entries of the boot menu (host_core_flow_check.h).
+// The check of the entries of the boot menu that are not green (host_core_flow_check.h).
 #include "host_core_flow_check.h"
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
@@ -92,11 +92,12 @@ namespace {
 
 class CheckAllJob : public HcJob {
 public:
-    explicit CheckAllJob(const HcFoEnv &fe) : HcJob(*fe.base), fo(fe), i(0), ready(0), bad(0), changed(false), stopped(false), step_done(0), step_total(0), shown(-1)
+    explicit CheckAllJob(const HcFoEnv &fe) : HcJob(*fe.base), fo(fe), i(0), todo(0), ready(0), bad(0), changed(false), stopped(false), told(false), step_done(0), step_total(0), shown(-1)
     {
         kind = 11;
         list.clear();
         memset(old_, 0, sizeof(old_));
+        memset(open_, 0, sizeof(open_));
     }
 
 protected:
@@ -124,25 +125,26 @@ private:
     const HcFoEnv &fo;
     HcLines list;
     HcPage pg;
-    int i, ready, bad;
-    bool changed, stopped;
+    int i, todo, ready, bad;                 // todo: how many were not green when the job began
+    bool changed, stopped, told;                // told: the counts of a stopped check are in the list
     uint32_t step_done, step_total;
     int shown;
     uint8_t old_[BOOT_MAX];                  // the entries whose stored size, time or hash is new: their row is read again
+    uint8_t open_[BOOT_MAX];                 // the entries to check
 };
 
 void CheckAllJob::bar(bool force)
 {
-    const int n = hc_cfg().n > 0 ? hc_cfg().n : 1;
+    const int n = todo > 0 ? todo : 1, at = ready + bad;
     const uint32_t part = step_total ? (uint32_t)((uint64_t)step_done * 100 / step_total) : 0;
-    const int pct = (int)((i * 100u + part) / (unsigned)n);
+    const int pct = (int)((at * 100u + part) / (unsigned)n);
     if (!force && pct == shown) {
         return;
     }
     shown = pct;
     char l[124];
-    hp_page(&pg, HCT_HOST, "Check all cores");
-    snprintf(l, sizeof(l), "%d of %d: %s", i + 1, hc_cfg().n, hc_cfg().e[i].name);
+    hp_page(&pg, HCT_HOST, "Check cores");
+    snprintf(l, sizeof(l), "%d of %d: %s", at + 1, todo, hc_cfg().e[i].name);
     hp_line(&pg, 0, HCT_INK, l);
     snprintf(l, sizeof(l), "%d ready, %d not", ready, bad);
     hp_line(&pg, 1, HCT_MUTED, l);
@@ -207,7 +209,17 @@ bool CheckAllJob::run()
     HJ_BEGIN();
     state = HCJ_PROBING;
     can_cancel = true;
+    for (i = 0; i < hc_cfg().n; i++) {
+        if (hc_est(i) == ES_UNKNOWN) {
+            hc_probe_state(i);                               // a row that was never on the screen: its state first (a stat and the header), or it would count as not green
+        }
+        open_[i] = hc_est(i) != ES_OK;                       // T372 D5: a green entry is not read again
+        todo += open_[i];
+    }
     for (i = 0; i < hc_cfg().n && !stopped; i++) {
+        if (!open_[i]) {
+            continue;
+        }
         step_done = step_total = 0;
         bar(true);
         one();
@@ -219,27 +231,34 @@ bool CheckAllJob::run()
         list.add(HCT_BAD, "The boot menu could not be saved. The check counts until the next restart.");
     }
     for (int m = 0; m < hc_cfg().n; m++) {
-        if (old_[m] || !stopped) {
+        if (old_[m] || (open_[m] && !stopped)) {
+            hc_probe_state(m);                               // now, not when the row comes on the screen: the next check and the web page go by it
             fo.mark(fo.ctx, m);
         }
     }
-    snprintf(t, sizeof(t), "[host] check all: %d ready, %d not, of %d%s", ready, bad, hc_cfg().n, stopped ? ", stopped" : "");
+    snprintf(t, sizeof(t), "[host] check: %d ready, %d not, of %d not green%s", ready, bad, todo, stopped ? ", stopped" : "");
     flog(env, "%s", t);
     state = HCJ_RESULT;
     for (;;) {
         if (stopped) {
-            snprintf(t, sizeof(t), "Stopped: %d ready, %d not, %d not checked", ready, bad, hc_cfg().n - ready - bad);
-        } else if (!hc_cfg().n) {
-            snprintf(t, sizeof(t), "%s", "The boot menu is empty");
+            snprintf(t, sizeof(t), "%s", "Check stopped");
+        } else if (!todo) {
+            snprintf(t, sizeof(t), "%s", "Nothing to check");
         } else if (!bad) {
-            snprintf(t, sizeof(t), "All %d cores are ready", ready);
+            snprintf(t, sizeof(t), "%s", "All cores are ready");
         } else {
             snprintf(t, sizeof(t), "%d ready, %d not", ready, bad);
         }
-        if (!list.n) {
-            list.add(HCT_INK, !hc_cfg().n ? "Add cores in F3 or F5." : stopped ? "Run the check again to check the rest." : "Every file was read and is complete.");
+        if (stopped && !told) {
+            char c[64];
+            snprintf(c, sizeof(c), "%d ready, %d not, %d not checked.", ready, bad, todo - ready - bad);
+            list.add(HCT_INK, c);
+            told = true;
         }
-        list.draw(env, stopped || bad || !hc_cfg().n ? HCT_WARN : HCT_OK, t, "RETURN back", "Close");
+        if (!list.n || (stopped && !bad && list.n == 1)) {
+            list.add(HCT_INK, stopped ? "Run the check again to check the rest." : todo ? "Every checked file is complete." : "Every core of the menu is ready.");
+        }
+        list.draw(env, stopped || bad ? HCT_WARN : HCT_OK, t, "RETURN back", "Close");
         do {
             HJ_WAIT_KEY(k);
             if (k == KEY_RETURN || k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {

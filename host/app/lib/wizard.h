@@ -21,7 +21,8 @@
 
 typedef TourStep WzStep;
 typedef TourFlow WzFlow;
-enum { WZT_INFO = TT_INFO, WZT_PICTURE = TT_PICTURE, WZT_FOLDERS = TT_FOLDERS, WZT_ROMS = TT_ROMS, WZT_TOUR = TT_TOUR, WZT_MARK = TT_MARK, WZT_DO = TT_DO };
+enum { WZT_INFO = TT_INFO, WZT_PICTURE = TT_PICTURE, WZT_FOLDERS = TT_FOLDERS, WZT_ROMS = TT_ROMS, WZT_TOUR = TT_TOUR, WZT_MARK = TT_MARK, WZT_DO = TT_DO,
+       WZT_SETMOVE = TT_N };   // T358 D19: the question whether the settings leave the flash: the host adds it to the update flow itself, no flow file names it
 
 // T299 P11, S17: what the host knows - its intents (host_core.h HC_ACT_LIST) without the ones that cost data or start a machine, its views and declared
 // rows (hostdecl.cc) as `goto`, its anchor names. Every step type plays (TOUR_TYPES_HOST).

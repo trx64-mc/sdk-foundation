@@ -111,7 +111,7 @@ struct RcEnv {
     virtual bool link_seen(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; return false; }     // this file (this size and date) was compared before and is not the entry's: it is not read again
     virtual void link_remember(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; }              // ... kept by the host while it runs: the client lives only while F5 is up
     // T379: what the patches need; an env without them installs none
-    virtual bool patches_dir(char *out, int cap) { (void)out; (void)cap; return false; }   // the folder the boot menu takes patches from (on the SD card); false: no card
+    virtual bool patches_dir(char *out, int cap, const char *id) { (void)out; (void)cap; (void)id; return false; }   // the patches folder that holds <id>.txp, else the one a new patch goes to (T383); false: no place
     virtual bool txp_info(const char *path, char *version, int vcap, char bits[65]) { (void)path; (void)version; (void)vcap; (void)bits; return false; }   // a .txp's version and the SHA-256 of the bitstream it names for this FPGA ("" when none); false: not a usable .txp
     virtual bool bits_in_menu(const char *bits) { (void)bits; return false; }               // a boot menu entry has the bitstream of this SHA-256
     virtual bool cor_bits(const char *path, char bits[65]) { (void)path; (void)bits; return false; }   // the same SHA-256 of a .cor on a medium
@@ -364,6 +364,7 @@ private:
     void patch_clean(const RcEntry &e);
     RcResult patch_act(int row, RcOutcome *o);
     RcResult patch_remove(int row, RcOutcome *o);
+    void txu_dir(const char *medium, char *dir, int cap);                     // T383: the txu folder beside the cores folder
     void cores_dir(const char *medium, const char *id, char *dir, int cap);   // T358: the cores folder of `medium` that holds <id>.cor, else the one a new file goes to
     void list_loose();
     friend struct RcTestPeek;

@@ -33,8 +33,10 @@ public:
 
 class CoreWs : public AppWs {
 public:
-    CoreWs() : AppWs(false) { }
+    CoreWs() : AppWs(false), key_gen(rest_uic ? rest_uic->key_gen : 0) { }
     RpcSession s;
+    uint32_t key_gen;                        // T360 D17: a key that ended takes its sockets with it (the UI socket: uic_client_next)
+    bool done() { return rest_uic && rest_uic->key_gen != key_gen; }
     int handle(const char *msg, int n, char *out, int cap) { return rpc_handle(&s, msg, n, out, cap); }
     int next(char *out, int cap) { return rpc_next(&s, out, cap); }
 };

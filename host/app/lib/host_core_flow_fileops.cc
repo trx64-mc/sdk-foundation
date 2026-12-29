@@ -176,7 +176,7 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         return;
     }
     if (hc_txp_under(plan.src) || hc_txp_under(plan.dst)) {
-        hc_cfgov_forget();                                // T271: a file that came into or left /SD/patches changes what the Config menus offer (a plain copy changes nothing there)
+        hc_cfgov_forget();                                // T271: a file that came into or left a patches folder changes what the Config menus offer (a plain copy changes nothing there)
     }
     if (reg) {
         pk.reg = false;
@@ -324,14 +324,14 @@ bool hc_fo_replace_pending(void) { return pk.rp_pending; }
 bool hc_fo_replace_is_reg(void) { return pk.rp_pending && pk.reg; }
 
 // ---- register a .txp (T271 D12, D14) ------------------------------------------------------------------------------------------------------------------
-// P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to /SD/patches/ (the copy is read back), and the note says which cores
-// of the boot menu offer it; none: it is registered anyway and the note names the firmware it needs. No SD card: nothing is registered. A name that is there asks Replace? Y/N.
+// P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to the patches folder (the copy is read back), and the note says which cores
+// of the boot menu offer it; none: it is registered anyway and the note names the firmware it needs. No place for it: nothing is registered. A name that is there asks Replace? Y/N.
 void hc_fo_register_txp(const HcFoEnv &e, const char *path)
 {
     Scope flow_(e, "register", base_of(path));
     pk.reg = false;
-    if (!hc_txp_has_sd()) {
-        note(e, "Cannot register: no SD card. The patches are kept on it.", HCT_BAD);
+    if (!hc_txp_place()) {
+        note(e, "Cannot register: there is no SD card and no MultiCore folder.", HCT_BAD);
         return;
     }
     if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {
@@ -366,7 +366,7 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
     FoFs &ffs = *hostfs_fo();
     FoStat st;
     if (!ffs.stat(HC_TXP_DIR, &st) && !ffs.make_dir(HC_TXP_DIR)) {
-        note(e, "Cannot register: the folder /SD/patches could not be made on the card.", HCT_BAD);
+        note(e, "Cannot register: the patches folder could not be made.", HCT_BAD);
         return;
     }
     FoPlan plan;

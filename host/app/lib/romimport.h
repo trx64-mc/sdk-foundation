@@ -45,6 +45,7 @@ struct RiCore {
     int need, have, after;   // ROM files it must have, there now, there after the copy
     int ncopy;
     char missing[CM_MISS];   // what is still missing after it (cm_miss_text's form)
+    int left;                // files of a set that were left out: the core's Auto would start them instead of what it starts now
     char unsure[56];         // a name the folder holds more than once with different contents, "" none
     CmRows *rows;
     RomSum *sums;            // T378: the known dumps the core lists, null none

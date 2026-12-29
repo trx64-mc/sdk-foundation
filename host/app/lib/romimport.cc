@@ -397,62 +397,184 @@ static void sort_named(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
     plan_copy(p, core, row, best, p->file[best].name(), s);
 }
 
-// A set (the Kickstarts): every file the core can take, the version its Auto wants first, of one version the listed dumps first, at most as many as it reads; the same bytes once.
-static void sort_set(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
+// ---- a set (the Kickstarts) ----
+// A core lists the files of its set by name and its choice Auto starts the first one of the version it wants (app/loaders/kickstart.cc ks_pick, coreapp/src/romset.cc). So a file more in the
+// folder can change what a person's machine starts with. The rule of the import: what Auto starts today it starts after the import too.
+#define KS_AGA 39            // kickstart.h KS_VER_AGA, KS_VER_13
+#define KS_13 34
+
+struct SetName {
+    char name[56];
+    uint16_t ver;
+};
+struct SetList {
+    SetName f[RI_SET_MAX];
+    int n;
+};
+
+// 0 the version Auto wants, 1 one of the same family, 2 another Kickstart, 3 none
+static int auto_class(uint16_t ver, int want)
+{
+    return ver == want ? 0 : !ver ? 3 : (want >= KS_AGA ? ver >= KS_AGA : ver <= KS_13) ? 1 : 2;
+}
+
+// What Auto starts: the best class, in it the first name
+static int set_auto(const SetList &l, int want)
+{
+    int best = -1;
+    for (int i = 0; i < l.n; i++) {
+        const int d = best < 0 ? -1 : auto_class(l.f[i].ver, want) - auto_class(l.f[best].ver, want);
+        if (d < 0 || (d == 0 && strcasecmp(l.f[i].name, l.f[best].name) < 0)) {
+            best = i;
+        }
+    }
+    return best;
+}
+
+static bool set_add(SetList &l, const char *name, uint16_t ver)
+{
+    if (l.n >= RI_SET_MAX) {
+        return false;
+    }
+    snprintf(l.f[l.n].name, sizeof(l.f[0].name), "%s", name);
+    l.f[l.n++].ver = ver;
+    return true;
+}
+
+// The name a file of a set gets: its own; a long one, one that is taken or has not the extension: by its version, or without a version by its own name with a number
+static void set_name(const CmReq &r, const RiFile &f, bool own, const Sort &s, char *as, int cap)
+{
+    if (own && strlen(f.name()) < 40 && !in_list(s.e, s.n, f.name())) {
+        snprintf(as, (size_t)cap, "%s", f.name());
+        return;
+    }
+    int k = 0;
+    do {
+        if (!f.head) {
+            const char *dot = strrchr(f.name(), '.');
+            const int l = dot && dot > f.name() ? (int)(dot - f.name()) : (int)strlen(f.name());
+            char no[8] = "";
+            if (k) {
+                snprintf(no, sizeof(no), "-%d", k + 1);
+            }
+            char stem[31];                                        // the board's printf knows no precision from an argument
+            snprintf(stem, l < 30 ? l + 1 : sizeof(stem), "%s", f.name());
+            snprintf(as, (size_t)cap, "%s%s%s", stem, no, r.names);
+        } else if (k) {
+            snprintf(as, (size_t)cap, "kick%u-%u-%d%s", f.ver, f.rev, k + 1, r.names);
+        } else {
+            snprintf(as, (size_t)cap, "kick%u-%u%s", f.ver, f.rev, r.names);
+        }
+    } while (in_list(s.e, s.n, as) && ++k < 20);
+}
+
+// Is the file in the core's folder already, or in the plan, under any name?
+static bool set_has(FoFs &fs, const RiPlan *p, int core, RiFile &f, const Sort &s, int there)
+{
+    if (!sha_file(fs, f)) {
+        return true;                                              // not readable: nothing to copy
+    }
+    for (int k = 0; k < p->ncopies; k++) {
+        const RiFile &o = p->file[p->copy[k].file];
+        if (p->copy[k].core == core && o.hashed && !memcmp(o.sha, f.sha, 32)) {
+            return true;
+        }
+    }
+    for (int k = 0; k < there; k++) {
+        char q[CM_PATH + 70];
+        uint8_t sh[32];
+        snprintf(q, sizeof(q), "%s/roms/%s", p->core[core].dir, s.e[k].name);
+        if (s.e[k].size == f.size && (!strcmp(q, f.path) || (sha_of(fs, q, sh) && !memcmp(sh, f.sha, 32)))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// An empty folder: the file Auto shall start. The first dump of the core's list; without one the version Auto wants, its highest revision; two different files of that revision cannot be told
+// apart (3.1 (40.68) is there for the A1200, the A3000 and the A4000): none is taken and it is said. -1: none
+static int set_first(FoFs &fs, RiPlan *p, int core, int row)
 {
     const CmReq &r = p->core[core].rows->req[row];
     const int want = r.flags >> 4;
-    int have = 0;
-    const int there = s.n;
-    for (int i = 0; i < there; i++) {
-        have += cm_row_takes(r, s.e[i].name, s.e[i].size) >= 0;
+    int best = -1, rank = 0;
+    bool twice = false;
+    for (int i = 0; i < p->nfiles; i++) {
+        RiFile &f = p->file[i];
+        const int l = listed(p->core[core], row, f);
+        if ((l < 0 && cm_row_takes(r, f.name(), f.size) < 0) || (want && !f.head)) {
+            continue;
+        }
+        const int cls = want ? auto_class(f.ver, want) : 0;
+        const int rk = cls * 100000000 + (l >= 0 ? l : 10000000 - (f.ver & 127) * 65536 - (f.rev & 0xFFFF));
+        if (best < 0 || rk < rank) {
+            best = i;
+            rank = rk;
+            twice = false;
+        } else if (rk == rank && want && l < 0) {
+            RiFile &a = p->file[best];
+            twice = twice || !sha_file(fs, a) || !sha_file(fs, f) || memcmp(a.sha, f.sha, 32);
+        }
     }
-    for (int pass = 0; pass < 4; pass++) {
-        for (int i = 0; i < p->nfiles && have < RI_SET_MAX; i++) {
+    if (twice) {
+        snprintf(p->core[core].unsure, sizeof(p->core[core].unsure), "%s %u.%u", r.role, p->file[best].ver, p->file[best].rev);
+        return -1;
+    }
+    return best;
+}
+
+// First the file for Auto when the core has none, then every other one (the listed dumps before the others, the same bytes once, at most as many as the core reads) that leaves Auto as it is.
+static void sort_set(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
+{
+    const CmReq &r = p->core[core].rows->req[row];
+    const int want = r.flags >> 4, there = s.n;
+    SetList l;
+    l.n = 0;
+    for (int i = 0; i < there; i++) {
+        if (cm_row_takes(r, s.e[i].name, s.e[i].size) < 0) {
+            continue;
+        }
+        uint16_t ver = 0, rev = 0;
+        char q[CM_PATH + 70];
+        snprintf(q, sizeof(q), "%s/roms/%s", p->core[core].dir, s.e[i].name);
+        if (want && !kick_version(fs, q, &ver, &rev)) {
+            ver = 0;
+        }
+        if (!set_add(l, s.e[i].name, ver)) {
+            return;                                               // the core reads no more
+        }
+    }
+    int first = -1;
+    if (!l.n) {
+        first = set_first(fs, p, core, row);
+        if (first < 0) {
+            return;
+        }
+    }
+    for (int pass = first >= 0 ? -1 : 0; pass < 2; pass++) {
+        for (int i = 0; i < p->nfiles; i++) {
             RiFile &f = p->file[i];
             const bool named = cm_row_takes(r, f.name(), f.size) >= 0, known = listed(p->core[core], row, f) >= 0;
-            if ((!named && !known) || (want && !f.head) || (want && f.ver != want ? 2 : 0) + (known ? 0 : 1) != pass) {
-                continue;
-            }
-            bool dup = !sha_file(fs, f);
-            for (int k = 0; k < p->ncopies && !dup; k++) {
-                dup = p->copy[k].core == core && p->file[p->copy[k].file].hashed && !memcmp(p->file[p->copy[k].file].sha, f.sha, 32);
-            }
-            for (int k = 0; k < there && !dup; k++) {
-                char q[CM_PATH + 70];
-                uint8_t sh[32];
-                snprintf(q, sizeof(q), "%s/roms/%s", p->core[core].dir, s.e[k].name);
-                dup = s.e[k].size == f.size && !strcmp(q, f.path);
-                dup = dup || (s.e[k].size == f.size && sha_of(fs, q, sh) && !memcmp(sh, f.sha, 32));
-            }
-            if (dup) {
+            if ((!named && !known) || (want && !f.head) || (pass < 0 ? i != first : (known ? 0 : 1) != pass) || set_has(fs, p, core, f, s, there)) {
                 continue;
             }
             char as[48];
-            if (named && strlen(f.name()) < 40 && !in_list(s.e, s.n, f.name())) {
-                snprintf(as, sizeof(as), "%s", f.name());
-            } else {                                              // a long name, one that is taken or has not the extension: named by its version
-                int k = 0;
-                do {
-                    if (!f.head) {                                // a set without versions: by its own name
-                        const char *dot = strrchr(f.name(), '.');
-                        const int l = dot && dot > f.name() ? (int)(dot - f.name()) : (int)strlen(f.name());
-                        char no[8] = "";
-                        if (k) {
-                            snprintf(no, sizeof(no), "-%d", k + 1);
-                        }
-                        char stem[31];                            // the board's printf knows no precision from an argument
-                        snprintf(stem, l < 30 ? l + 1 : sizeof(stem), "%s", f.name());
-                        snprintf(as, sizeof(as), "%s%s%s", stem, no, r.names);
-                    } else if (k) {
-                        snprintf(as, sizeof(as), "kick%u-%u-%d%s", f.ver, f.rev, k + 1, r.names);
-                    } else {
-                        snprintf(as, sizeof(as), "kick%u-%u%s", f.ver, f.rev, r.names);
-                    }
-                } while (in_list(s.e, s.n, as) && ++k < 20);
+            SetList t;
+            bool keeps = false;
+            for (int own = named ? 1 : 0; own >= 0 && !keeps; own--) {        // its own name; when Auto would start it by that one, the name by its version
+                set_name(r, f, own != 0, s, as, sizeof(as));
+                t = l;
+                if (!set_add(t, as, f.ver)) {
+                    return;
+                }
+                keeps = !l.n || set_auto(t, want) != t.n - 1;
             }
+            if (!keeps) {
+                p->core[core].left++;                             // it stays where it is
+                continue;
+            }
+            l = t;
             plan_copy(p, core, row, i, as, s);
-            have++;
         }
     }
 }

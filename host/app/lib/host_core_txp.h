@@ -10,9 +10,11 @@
 #include "fileops.h"
 #include "configlist.h"
 
-#define HC_TXP_DIR        (setloc_sd_sub("patches"))     // on the SD card's volume (T358 D15): "/SD/patches", "/SD/Part2/patches"
-// Is `path` below the patches folder?
-static inline bool hc_txp_under(const char *path) { const char *d = HC_TXP_DIR; return !strncasecmp(path, d, strlen(d)) && path[strlen(d)] == '/'; }
+#define HC_TXP_DIR        (setloc_own_sub("patches"))    // T383: in the MultiCore folder ("/SD/MultiCore/patches", "/USB0/MultiCore/patches"); a new patch goes there
+#define HC_TXP_DIR_OLD    (setloc_sd_sub("patches"))     // before T383, in the root of the SD card: its patches are offered, too
+// Is `path` below a patches folder?
+static inline bool hc_txp_in(const char *path, const char *d) { return !strncasecmp(path, d, strlen(d)) && path[strlen(d)] == '/'; }
+static inline bool hc_txp_under(const char *path) { return hc_txp_in(path, HC_TXP_DIR) || hc_txp_in(path, HC_TXP_DIR_OLD); }
 #define HC_TXP_MAX        16                       // registered patches the host lists
 #define HC_TXP_FILE_MAX   (CONFIG_NAME_MAX - 1)    // a patch's file name: it is the default config "@<file>", so at most 31 characters
 #include "setloc.h"
@@ -21,18 +23,19 @@ static inline bool hc_txp_under(const char *path) { const char *d = HC_TXP_DIR; 
 #define HC_TXP_ROWS       8                        // patch rows one entry's Config overlay lists
 
 struct HcTxp {
-    char file[CONFIG_NAME_MAX + 1];                // the file name in /SD/patches
+    char file[CONFIG_NAME_MAX + 1];                // the file name in the patches folder
+    bool old;                                      // it lies in HC_TXP_DIR_OLD
     TxpInfo ti;
 };
 
 // The listing of /SD/patches and the SD card's presence: the board's (hostfs_cm / hostfs_fo) or a bench's. hc_cfgov_io() hands the same two over.
 void hc_txp_io(CmFs *cm, FoFs *fo);
 void hc_txp_forget(void);                          // a new generation: the folder is listed and the manifests read again at the next question (called by hc_cfgov_forget)
-bool hc_txp_has_sd(void);                          // /SD is a folder (a card is in)
+bool hc_txp_place(void);                           // there is a place for patches: the MultiCore folder, or an SD card
 int hc_txp_n(void);                                // the patches that parse (a file that does not is not offered), sorted by file name, case-insensitively
 const HcTxp &hc_txp(int i);
 int hc_txp_find(const char *file);                 // by file name (case-insensitive), -1
-bool hc_txp_path(const char *file, char *out, int cap);   // "/SD/patches/<file>"
+bool hc_txp_path(const char *file, char *out, int cap);   // "<patches folder>/<file>": the folder that holds it, else the one a new patch goes to
 void hc_txp_gone(const char *file);                // the patch was deleted (F3, F5): every entry that had it as its default starts plain (S8)
 bool hc_txp_name(const char *name);               // a file name ending in .txp (any case)
 bool hc_txp_defcfg(const char *defcfg);            // the name is a patch's ("@<file>")

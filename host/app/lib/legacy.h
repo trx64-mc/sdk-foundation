@@ -31,6 +31,7 @@ struct LegacyPlan {
     uint32_t ms_total;         // the whole staging
     uint32_t free_run;         // the longest run of free clusters in the flash drive after the staging (0: not read)
     uint32_t cluster;          // bytes per cluster of the flash drive
+    char check[150];           // T297 D17: what the check found, for the start log ("": the setting is off); set on a failure too
 };
 
 // Brings the flash drive up to date for a start (T297 D14, every start alike): when the stamp names this core and both files have the stamp's lengths and each lie in one run
@@ -44,7 +45,9 @@ struct LegacyPlan {
 // patch's application (from its manifest) is part of the stamp's identity; a copy checks the patch's application against it (a .txp is offered from its folder unregistered too).
 // app_sd (T297 D16, [Start] Core program = SD card): for an own large .cor (not a stock firmware, no patch) only the bitstream is written and stamped (app_sd in the plan);
 // the start then hands over from here with the application read from the SD card.
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0, bool app_sd = false);
+// check (T297 D17, [Start] Check the core copy = On): the record alone is not believed. The core is read from its medium against its SHA-256 (a .cfw, which has none, is read twice), up to
+// three times, and the copy in the flash is compared with it: right -> no write; wrong, or no copy yet -> written and compared, at most twice. plan.check says what was found.
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0, bool app_sd = false, bool check = false);
 
 // T297 D5, D16: the application into the staging area, for a start that found the core in the flash (app_in_ram false) and hands over from here: every SD-card start of an own
 // core whose bitstream is in the flash, and a flash-way start whose power cycle could not be done. The same patch as legacy_stage got.
@@ -62,6 +65,8 @@ void legacy_fast_clear(void);
 // call; the record is not (the caller clears it with legacy_fast_clear). T297 D15: an own core that ran and came back by an IPROG (Return to host menu) leaves the same marker
 // in DDR2; the core's menu request tells the two apart (directboot_decide).
 bool legacy_fast_failed(void);
+// T383 D9: what legacy_fast_failed found, for the start log: whether the board came up with the start that was asked for by the last power cycle.
+const char *legacy_fast_text(void);
 // A start of a large core on the flash way (menu or direct): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);
 

@@ -18,6 +18,12 @@ bool hs_wizard_mark(void);
 // the write did not land.
 bool hs_wizard_mark_update(void);
 
+// T358 D19: host.cfg [Setup] Settings question - whether the host still has to ask once if the settings move from the flash to the MultiCore folder. An update opens it (hostsetup_board.cc,
+// where the update flow gets due), a new installation is never asked, an answer or a move of the settings in F8 closes it for good. False when host.cfg could not be read.
+bool hs_move_ask_due(void);
+// The question is answered. False when the write did not land: the caller tries again, else the next start asks again.
+bool hs_move_ask_done(void);
+
 // D7: the label of the item `item` of the host's store `section` (host.cfg [section]), as the file shows it; false when the host has no such choice item.
 bool hs_item_get(const char *section, const char *item, char *out, int cap);
 // Sets it to the value labelled `label` and writes host.cfg; false when the host has no such item or the item no such value.
@@ -29,6 +35,9 @@ bool hs_item_set(const char *section, const char *item, const char *label);
 bool hs_app_flash(void);
 // Sets it and writes host.cfg; false when the write did not land.
 bool hs_app_flash_set(bool flash);
+// T297 D17: host.cfg [Start] Check the core copy - Off (the default) or On: every start of a large core reads the core from its medium against its SHA-256 and compares the copy in the flash.
+bool hs_core_check(void);
+bool hs_core_check_set(bool on);
 
 // T287 D1, D2: host.cfg [Input] Joystick in menus - Off (the default, also a host.cfg without [Input]) or On. On lets a joystick or paddle in a control port move the host menu
 // and, through the hand-over page and the start file, the menus of the cores. Off keeps every menu keyboard-only (the native matrix, P7 and USB).

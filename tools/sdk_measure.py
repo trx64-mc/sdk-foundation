@@ -596,19 +596,33 @@ def free_port():
     return p
 
 
-def rest_export(port, deadline):
+OPS_KEY = "trx_MadeUpKeyForTheTestsNotARealOne01234"      # the access key of the emulated board, made up
+
+
+def put_key(flash, key):
+    """The board's access key in the emulated flash, where the host stores it (/Flash/trx/ui.token, T360 D17); a flash that is not there yet is made, erased."""
+    import subprocess, sys
+    if not os.path.exists(flash):
+        open(flash, "wb").write(b"\xFF" * (16 << 20))
+    src = flash + ".key"
+    open(src, "w").write(key + "\n")
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "updater", "fatwrite.py")
+    subprocess.run([sys.executable, "-I", tool, "put", flash, "trx/ui.token", src], stdout=subprocess.DEVNULL, check=True)
+
+
+def rest_export(port, deadline, key):
     """The operations and states the running application registers, read through its REST service (GET /v1/ops, /v1/state, paged by "next") on the forwarded TCP 80, as the lines
     tools of the TRX64U repository (software/trx64u/tools/emu_ops.py, base/ops_trx64u.txt) write them: `op<TAB>name<TAB>arg:type:lo:hi:maxlen:label|label...`, then `state<TAB>name`, in the server's order.
-    No connection yet and 503 "starting" are waited out; a 401 is answered with a token from POST /v1/ui/grant, which waits for RETURN at the board."""
+    No connection yet and 503 "starting" are waited out; `key` is the board's access key (T360 D17), put into the flash before the run."""
     import time, urllib.request, urllib.error, http.client
-    base, tok = "http://127.0.0.1:%d" % port, [None]
+    base = "http://127.0.0.1:%d" % port
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def call(method, path):
-        url = base + path + ((("&" if "?" in path else "?") + "t=" + tok[0]) if tok[0] else "")
+        url = base + path + ("&" if "?" in path else "?") + "t=" + key
         while True:
             try:
-                with opener.open(urllib.request.Request(url, data=(b'{"secret":"sdkmeasure01"}' if path == "/v1/ui/grant" else b"") if method == "POST" else None, method=method), timeout=20) as r:
+                with opener.open(urllib.request.Request(url, data=b"" if method == "POST" else None, method=method), timeout=20) as r:
                     st, body = r.status, r.read()
             except urllib.error.HTTPError as e:
                 st, body = e.code, e.read()
@@ -618,13 +632,6 @@ def rest_export(port, deadline):
                 if time.time() > deadline:
                     raise SystemExit("rest: %s %s: %s after the deadline" % (method, path, st))
                 time.sleep(0.5)
-                continue
-            if st == 401 and tok[0] is None:
-                tok[0] = json.loads(call("POST", "/v1/ui/grant"))["token"]
-                url = base + path + ((("&" if "?" in path else "?") + "t=" + tok[0]))
-                continue
-            if st == 202 and path == "/v1/ui/grant" and time.time() < deadline:      # the board shows the question; the same request picks the answer up
-                time.sleep(1)
                 continue
             if st != 200:
                 raise SystemExit("rest: %s %s: %s %s" % (method, path, st, body[:200]))
@@ -687,6 +694,9 @@ def cmd_emu(a):
     if rport:
         base += ["--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % rport]
     if app == "host":
+        if a.ops:                                            # the key goes into a copy, not into the kit's flash
+            shutil.copyfile(a.flash, os.path.join(w, "flash.bin"))
+            a.flash = os.path.join(w, "flash.bin")
         base += ["--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", a.elf, "--roms", a.roms, "--flash", a.flash]
         ctl += ["wait 15000", "png %s/%s-first.png" % (out, app)]
         opened = "[host]"
@@ -744,8 +754,8 @@ def cmd_emu(a):
             ctl += ["expect-console \"phase boot_start returned\" 120000", "wait 3000", "png %s/%s-start.png" % (out, app)] + menu + ["expect-console \"[core] menu open\" 30000", "wait 2500", "png %s/%s-menu.png" % (out, app)]
         opened = "[core]"
     if a.ops:                                                # the list of operations: no keys, the run waits for the export and is stopped by it
-        # the first request asks for the access token: the core asks at the board, RETURN allows (#519)
-        ctl += ["expect-console \"the board asks about web access\" 3000000", "wait 1500", "key return", "wait 3000000"]
+        ctl += ["wait 3000000"]
+        put_key(os.path.join(w, "flash.bin"), OPS_KEY)
     elif a.walk:                                             # a walk of its own (one script line per line of the file; `png NAME` writes OUT/<app>-NAME.png): the hotkey walk of the block `hotkeys` is one
         for ln in open(a.walk).read().splitlines():
             ln = ln.strip()
@@ -771,7 +781,7 @@ def cmd_emu(a):
 
         def _export():
             try:
-                exp["lines"] = rest_export(rport, time.time() + 400)
+                exp["lines"] = rest_export(rport, time.time() + 400, OPS_KEY)
             except BaseException as e:
                 exp["err"] = str(e)
             pr.kill()

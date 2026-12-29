@@ -21,6 +21,7 @@ static bool sniff_read(void *ctx, uint32_t lba, uint8_t *buf)
 // (update_u2p/trx_medium_serial.cc, TRX_UPDATER): the volume list below is the one implementation of all three.
 #ifdef TRX_UPDATER
 BlockDevice *fm_updater_drive_block(const char *drive);
+bool fm_updater_drive_mounted(const char *drive);
 static BlockDevice *drive_block(const char *drive) { return fm_updater_drive_block(drive); }
 #else
 static BlockDevice *drive_block(const char *drive)
@@ -47,7 +48,7 @@ public:
 #ifdef TRX_UPDATER
         d->cacheable = false;                // the updater's own (unpatched) file manager has no counter: the drive is read at every call, into the sniffer's own buffer
         d->stamp = 0;
-        d->mounted = false;
+        d->mounted = fm_updater_drive_mounted(setloc_drive_name(i));      // a GPT stick: the sniffer names no volume, the file manager has one (serial 0)
 #else
         FileDevice *fd = FileDevice::find(setloc_drive_name(i));
         d->cacheable = fd != NULL;

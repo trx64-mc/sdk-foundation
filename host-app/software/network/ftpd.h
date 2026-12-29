@@ -128,6 +128,7 @@ class FTPDaemonThread
 	void destroy_connection();
 	void upload(const char *arg, bool append);
 	bool rest_fits(const char *arg, uint64_t start);
+	bool is_folder(const char *arg);
 	bool control_gone(void);
 	uint32_t client(void);
 public:

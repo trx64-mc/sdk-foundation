@@ -38,7 +38,7 @@ bool cs_file_path(const char *cor_path, char *out, int cap);
 bool cs_load(FoFs *fs, const char *cor_path, uint8_t *buf);
 // Writes buf as the core's settings file: the folders are made (a .cor's core folder and settings/; a .cfw's folder is its own), the temporary file is written and
 // read back, the old file is removed, the temporary one takes the name. A cut at any point leaves the old file whole or the new one whole (S6). false: the old file,
-// if any, is as it was.
+// if any, is as it was; only when the last rename failed it is gone and cs_load finds buf in the whole temporary file.
 bool cs_save(FoFs *fs, const char *cor_path, const uint8_t *buf);
 
 // The record: the path of the stock firmware that started last ("" = none, also for a record that does not parse). cs_rec_save removes the record first, then
@@ -74,6 +74,21 @@ struct CsReport {
 // written at the end leaves none (r->rec_failed): the start goes on. buf: CS_BYTES twice, the caller's (the board's is static).
 bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defaults, CsBuf *buf, CsReport *r);
 
+// T382: the settings of one stock firmware copied once into another one.
+// cs_has: `path` has settings: `rec` (cs_rec_load) names it, so they are in the store, or its settings file is there (whole, or the whole CS_TMP a cut left).
+bool cs_has(FoFs *fs, const char *rec, const char *path);
+enum CsTake {
+    CST_OK = 0,
+    CST_NO_TARGET,                              // the firmware file of dst is not there (its medium is out): nothing changed
+    CST_NO_SOURCE,                              // the settings of src cannot be read: nothing changed
+    CST_NOT_WRITTEN,                            // the settings file of dst could not be written: its old settings stay
+    CST_RECORD                                  // dst ran last and its record could not be removed: its next start saves the store over the file, so its old settings stay
+};
+// The settings of src become those of dst. src ran last: they are read from the store, which is newer than its file (and is there when its medium is out); a store that cannot be read is no
+// reason to take the older file. dst ran last: after its new file is whole the record goes, so its next start writes that file into the store and saves nothing over it. This order: a cut
+// before the record goes leaves the old settings (the store, saved again at the next start), never a loss of its last session. The store itself is not written, src is not touched.
+CsTake cs_take_over(Flash *fl, FoFs *fs, const char *src, const char *dst, CsBuf *buf);
+
 // The board (cfgseesaw_board.cc): cs_switch over get_flash() and hostfs_fo() with a static CsBuf, the console and start log line with the times. Plugged into the
 // start sequence as HcPlatform::seesaw (host_core.h). say (may be null): the start's progress, given CS_SAY once when the store is involved (a record or a stock
 // firmware now). While it waits for the medium of the recorded firmware file (at power-on) the line is "Waiting for <medium> to save the firmware settings - RUN/STOP skips", and
@@ -81,5 +96,9 @@ bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defa
 // must not.
 #define CS_SAY "Saving the firmware settings..."
 bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why);
+// T382, the same place (the config list's hooks, host_core_cfgov.h HcTakeIo): the record; does a path have settings; the copy, false with a sentence for the person.
+void cs_board_last(char *rec, int cap);
+bool cs_board_has(const char *rec, const char *path);
+bool cs_board_take(const char *src, const char *dst, const char **why);
 
 #endif

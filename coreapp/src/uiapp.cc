@@ -11,7 +11,6 @@
 #include "setloc.h"
 #include "fsif.h"
 #include "handover.h"
-#include "grantask.h"
 #include "keyboard.h"
 #include "board.h"
 #include "cores.h"
@@ -46,41 +45,42 @@ void p_sleep(void *, int ms) { g_plat.sleep_ms(ms); }
 bool p_ui(void *) { return g_plat.on_ui(); }
 void p_log(void *, const char *line) { printf("%s\n", line); }
 
-// T192.1 Q3: the raw material is the platform's (the board: timer jitter against the ticks); the core's own path joins it. The service hashes it all.
-int p_entropy(void *, uint8_t *out, int n)
+// T360 D17: one access key for the whole board. It is the host's, where the host keeps it (setloc.h SETF_API_TOKEN: the flash, or the MultiCore folder on the card or stick). A core only reads
+// it: a new one is made in the host's F8, tab Network, and nowhere else. The ui.token files that cores before SDK 0.9.0 left in their folders are not read.
+bool token_place_ok() { return setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE; }
+
+// "No file" counts only when the folder of the token answers, or the medium does and has no such folder: a card or stick that is out for a moment has not lost the token.
+bool token_folder_answers(const SetPath &p)
 {
-    int o = g_plat.entropy ? g_plat.entropy(out, n) : 0;
-    for (const char *p = g_ctx->cor_path; *p && o < n; p++) {
-        out[o++] = (uint8_t)*p;
-    }
-    return o;
+    uint64_t size;
+    bool dir;
+    return setloc_medium() == SETM_FLASH || (g_ctx->fs->stat(p.dir, &size, &dir) && dir) || g_ctx->fs->stat(setloc_root(setloc_medium()), &size, &dir);
 }
 
-// #519: one access for the whole board. The token is the host's, where the host keeps it (setloc.h SETF_API_TOKEN: the flash, or the MultiCore folder on the card or stick). A core makes one only
-// when the board has none and its person said yes at the board. Settings in the flash: a core writes nothing there (fsif.h), so the new token stays in memory (g_kept) and goes to the host with the
-// way back (handover_leave_token); a power cut before that loses it, and the browser asks again. The ui.token files that cores before SDK 0.9.0 left in their folders are not read.
-char g_kept[UIC_TOKEN_LEN + 1];
-
-bool token_place_ok() { return setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE; }
+int token_load(const char *path, char *buf, int cap)
+{
+    if (g_plat.token_load) {
+        return g_plat.token_load(path, buf, cap);
+    }
+    uint64_t size;
+    bool dir;
+    const int n = g_ctx->fs->load(path, buf, (uint32_t)cap);
+    return n < 0 && g_ctx->fs->stat(path, &size, &dir) && !dir ? UIC_FILE_BAD : n;         // there but not readable now: the key in memory stays
+}
 
 int token_read(char *buf, int cap)
 {
+    const SetPath p(SETF_API_TOKEN);                       // first: it looks the medium up again
     if (!token_place_ok()) {
-        return UIC_FILE_BAD;                               // the medium of the settings is not there: nobody knows whether there is a token
+        return UIC_FILE_BAD;                               // the medium of the settings is not there: nobody knows whether there is a key
     }
-    const SetPath p(SETF_API_TOKEN);
-    int n;
-    if (g_plat.token_load) {
-        n = g_plat.token_load(p.path, buf, cap);
-    } else {
-        uint64_t size;
-        bool dir;
-        n = g_ctx->fs->load(p.path, buf, (uint32_t)cap);
-        n = n < 0 && g_ctx->fs->stat(p.path, &size, &dir) && !dir ? UIC_FILE_BAD : n;      // there but not readable now: no reason to make a new token over it
+    int n = token_load(p.path, buf, cap);
+    if (n == -1) {                                         // the host was cut off while it changed the key: the new one lies beside (host: keyfile.h, which puts it right)
+        const SetPath q(SETF_API_TOKEN_NEW);
+        n = token_load(q.path, buf, cap);
     }
-    if (n == -1 && g_kept[0] && cap >= UIC_TOKEN_LEN) {
-        memcpy(buf, g_kept, UIC_TOKEN_LEN);
-        return UIC_TOKEN_LEN;
+    if (n == -1 && !token_folder_answers(p)) {
+        return UIC_FILE_BAD;
     }
     return n;
 }
@@ -88,12 +88,11 @@ int token_read(char *buf, int cap)
 // The token file may be on a card or a stick, and a read of it on a USB stick took about 130 ms (measured with the A1200 core, 2026-12-21). uic_service looks every two
 // seconds, on the UI task, which is also the task that flips the core's frame buffers (Video::poll): the picture stood still for six frames every two seconds
 // (TRX64U-MultiCore #426). So a task of its own reads the file: a look takes the result of the read the look before asked for, and asks for the next one. The service
-// counts the misses, one per read as before, and while it is quiet no read is asked for. A grant reads and writes the file itself; `gen` drops a read that began before the write.
+// counts the misses, one per read as before, and while it is quiet no read is asked for.
 #define TOKEN_TASK_MS 100
 struct TokenFile {
     bool bg;                                               // the task runs; false: the UI task reads the file itself
     bool want, fresh;                                      // a look asked for a read; a read's result no look has taken yet
-    uint32_t gen;
     int n;                                                 // the length, -1: no file
     char b[80];                                            // uic_svc.cc reads as much
 } g_tokf;
@@ -104,7 +103,6 @@ void token_task()
         g_plat.sleep_ms(TOKEN_TASK_MS);
         g_plat.lock();
         bool want = g_tokf.want;
-        uint32_t gen = g_tokf.gen;
         g_tokf.want = false;
         g_plat.unlock();
         if (!want) {
@@ -113,25 +111,14 @@ void token_task()
         char b[sizeof(g_tokf.b)] = { 0 };
         int n = token_read(b, sizeof(b));
         g_plat.lock();
-        if (gen == g_tokf.gen) {
-            g_tokf.n = n;
-            g_tokf.fresh = true;
-            memcpy(g_tokf.b, b, sizeof(b));
-        }
+        g_tokf.n = n;
+        g_tokf.fresh = true;
+        memcpy(g_tokf.b, b, sizeof(b));
         g_plat.unlock();
     }
 }
 
-// The UI task wrote or removed the file: what the task has read or is reading is older.
-void token_newer()
-{
-    g_plat.lock();
-    g_tokf.gen++;
-    g_tokf.fresh = false;
-    g_plat.unlock();
-}
-
-int p_load(void *, char *buf, int cap) { return token_read(buf, cap); }   // a grant's own look; a refused one must not drop the task's results (a deleted token would live on)
+int p_load(void *, char *buf, int cap) { return token_read(buf, cap); }
 
 int p_poll(void *, char *buf, int cap)
 {
@@ -147,25 +134,6 @@ int p_poll(void *, char *buf, int cap)
     g_tokf.want = true;
     g_plat.unlock();
     return n;
-}
-
-bool p_save(void *, const char *buf, int n)
-{
-    if (!token_place_ok() || n < UIC_TOKEN_LEN) {
-        return false;
-    }
-    const SetPath p(SETF_API_TOKEN);
-    bool ok = true;
-    if (fs_write_refused(p.path)) {
-        memcpy(g_kept, buf, UIC_TOKEN_LEN);
-        g_kept[UIC_TOKEN_LEN] = 0;
-        handover_leave_token() = g_kept;
-        printf("[ui] the settings are in the flash: the host stores the new token when this core goes back to it\n");
-    } else {
-        ok = g_plat.token_save ? g_plat.token_save(p.path, p.dir, buf, n) : g_ctx->fs->save(p.path, buf, (uint32_t)n);
-    }
-    token_newer();
-    return ok;
 }
 
 // ---- the keys ------------------------------------------------------------------------------------------------------------------------------
@@ -275,43 +243,12 @@ struct ReqRec {
 };
 ReqRec g_rec[2];
 
-// ---- #519: the question at the board "Allow web access?" ------------------------------------------------------------------------------------
-struct GrantQ {
-    bool open, drawn, opened_menu;
-    char code[5], from[16];
-    GrantAsk keys;
-};
-GrantQ g_grant;
-
-void grant_answer(bool yes)
-{
-    char code[5];
-    snprintf(code, sizeof(code), "%s", g_grant.code);
-    g_grant.open = false;
-    uic_grant_result(&g_svc, code, yes);
-    uic_note(&g_svc);
-}
-
-// A key of the board while the question is up is its answer and nothing else.
-bool grant_key(bool ret)
-{
-    if (!g_grant.open) {
-        return false;
-    }
-    const int a = grantask_key(&g_grant.keys, true, ret, g_ctx->io->now_ms());
-    if (a) {
-        grant_answer(a > 0);
-    }
-    return true;
-}
-
 // ---- the domain ----------------------------------------------------------------------------------------------------------------------------
 MenuCtl *act() { return g_env.active(g_env.user); }
 bool is_open() { return g_env.menu_open(g_env.user); }
 
 const char *owner_of(MenuCtl *m)
 {
-    if (g_grant.open) return "dialog";
     if (!is_open()) return "closed";
     if (g_env.picture_pending(g_env.user)) return "picture";
     if (g_env.app_dialog(g_env.user)) return "dialog";
@@ -629,32 +566,7 @@ public:
     bool page() override { return web_api() != 0; }
     const char *name() override { return g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : ""; }
     const char *version() override { return g_ctx->core_version; }
-    bool takes_rows() override { return is_open() && !g_grant.open && !picture_up() && !dialog_up() && !act()->mapping() && !act()->find_open() && ctx_of(act()) == C_PICK; }
-
-    bool grant_asks() override { return true; }
-    bool grant_begin(const char *code, const char *from) override
-    {
-        const char *own = owner_of(act());
-        const bool closed = !strcmp(own, "closed");
-        if (picture_up() || dialog_up() || (closed ? !g_ctx->started : strcmp(own, "menu") != 0)) {
-            return false;                                    // something else has the screen: the browser is told to try again
-        }
-        if (closed) {
-            g_env.open_menu(g_env.user);                     // the machine stands while the menu is open: a key meant for a game is no answer
-            if (!is_open()) {
-                return false;
-            }
-        }
-        g_grant.opened_menu = closed || (g_grant.drawn && g_grant.opened_menu);      // drawn still: the question before this one opened it and has not been taken away yet
-        g_grant.drawn = false;
-        snprintf(g_grant.code, sizeof(g_grant.code), "%s", code);
-        snprintf(g_grant.from, sizeof(g_grant.from), "%s", from);
-        grantask_open(&g_grant.keys, g_ctx->io->now_ms());
-        g_grant.open = true;
-        printf("[ui] the board asks about web access: code %s, from %s\n", code, from[0] ? from : "?");
-        return true;
-    }
-    void grant_end() override { g_grant.open = false; }
+    bool takes_rows() override { return is_open() && !picture_up() && !dialog_up() && !act()->mapping() && !act()->find_open() && ctx_of(act()) == C_PICK; }
 
     void snapshot(UicW &w) override
     {
@@ -1007,11 +919,6 @@ public:
 
     void intent(const UicIntent &in, UicReply *r) override
     {
-        if (g_grant.open) {
-            r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "the board asks about web access: answer there");
-            return;
-        }
         MenuCtl *m = act();
         switch (in.kind) {
         case UD_SELECT:
@@ -1236,7 +1143,6 @@ public:
 
     bool question(UicQuestion *q) override
     {
-        if (g_grant.open) return false;                      // no question of the service: nobody answers it from a browser
         if (picture_up()) {                                  // Q7: the mode was changed and waits to be kept or to go back; any key on the screen keeps it
             char h[96];                                      // T288 D2: the hint is fixed when the question opens (g_cf.hint_hz), so the text stays constant while it is up
             picmodes_hint_text(picture_confirm_hint_hz(), h, sizeof(h));
@@ -1390,13 +1296,11 @@ void uiapp_init(CoreCtx *c, const UiAppEnv *env, const UiAppPlatform *plat)
     }
     g_ctx = c;
     g_plat = *plat;
-    static const UicPort port = { 0, p_now, p_lock, p_unlock, p_sleep, p_ui, p_entropy, p_load, p_save, 0, p_log, p_poll };
+    static const UicPort port = { 0, p_now, p_lock, p_unlock, p_sleep, p_ui, 0, p_load, 0, p_log, p_poll };
     UicPort p = port;
     char probe[HANDOVER_PATH_MAX];
     if (!corefolder_dir(c->cor_path, probe, sizeof(probe))) {
-        p.file_save = 0;                              // not started by a host (JTAG, developer): no token, no authentication (T192.1 §5)
-        p.file_load = 0;
-        p.file_remove = 0;
+        p.file_load = 0;                              // not started by a host (JTAG, developer): no key, no authentication (T192.1 §5)
     }
     if (p.file_load && g_plat.background) {               // before the service: its first look finds the file as it is now
         g_tokf.n = token_read(g_tokf.b, sizeof(g_tokf.b));
@@ -1425,9 +1329,6 @@ void uiapp_reset_for_test()
     g_ev_dirty = -1;
     g_ev_media = 0;
     g_up = false;
-    memset(&g_grant, 0, sizeof(g_grant));
-    g_kept[0] = 0;
-    handover_leave_token() = 0;
     g_tokf.bg = false;
     g_ndest = 0;
     g_pend.used = false;
@@ -1473,7 +1374,6 @@ void uiapp_local_key(int key)
         g_env.give_key(g_env.user, key);
         return;
     }
-    if (grant_key(key == KEY_RETURN)) return;
     UicIntent in;
     memset(&in, 0, sizeof(in));
     in.kind = UD_KEY;
@@ -1504,7 +1404,6 @@ void uiapp_local_open()
         g_env.open_menu(g_env.user);
         return;
     }
-    if (grant_key(false)) return;
     UicIntent in;
     memset(&in, 0, sizeof(in));
     in.kind = UD_OPEN;
@@ -1520,7 +1419,6 @@ void uiapp_local_leave()
         g_env.leave(g_env.user);
         return;
     }
-    if (grant_key(false)) return;
     UicIntent in;
     memset(&in, 0, sizeof(in));
     in.kind = UD_KEY;
@@ -1528,26 +1426,6 @@ void uiapp_local_leave()
     snprintf(in.key, sizeof(in.key), "@%d.0.0.%d.-1", (int)MI_LEAVE, (int)KS_MAIN);
     UicReply r;
     uic_local(&g_svc, in, &r);
-}
-
-bool uiapp_grant_up() { return g_grant.open; }
-
-int uiapp_grant_pass(char *text, int n, bool *close)
-{
-    *close = false;
-    if (g_grant.open && (!is_open() || picture_up() || grantask_over(&g_grant.keys, g_ctx->io->now_ms()))) {
-        grant_answer(false);                                 // nobody answered, or a library took the menu away under it
-    }
-    if (g_grant.open == g_grant.drawn) {
-        return GRANT_NONE;
-    }
-    g_grant.drawn = g_grant.open;
-    if (!g_grant.open) {
-        *close = g_grant.opened_menu && is_open() && g_ctx->started;
-        return GRANT_OVER;
-    }
-    snprintf(text, n, "A browser%s%s asks to control this board. The page shows the code %s.\n\nRETURN allows it, any other key refuses.", g_grant.from[0] ? " at " : "", g_grant.from, g_grant.code);
-    return GRANT_SHOW;
 }
 
 int uiapp_render(char *out, int cap)

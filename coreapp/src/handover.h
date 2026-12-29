@@ -70,16 +70,6 @@ bool handover_menu_take(void *page);         // true when the marker was there; 
 void handover_restart_request(void *page, const char *cor_path, const char *core_name, const char *core_id, const char *config);
 bool handover_restart_take(void *page, char *cor, int corlen, char *name, int namelen, char *config, int cfglen);   // true when a request with a valid page was there; clears the marker
 
-// #519: the board's access token that a core made (its person allowed the first browser at the board) while the host's settings lie in the flash, which a core does not write. It goes to the host in
-// the same page when the core leaves, outside struct Handover and its sums; the host takes it at its start and stores it when it has none. Magic, 32 characters, a check word.
-#define HANDOVER_TOKEN_OFFSET 0xFC0u
-#define HANDOVER_TOKEN_MAGIC  0x4E4B4F54u    // "TOKN", little endian
-#define HANDOVER_TOKEN_LEN    32
-void handover_token_put(void *page, const char *token);          // token: HANDOVER_TOKEN_LEN characters of lower case hex
-bool handover_token_text_ok(const char *text, int n);             // what a token file holds is a token: 32 characters of lower case hex, then nothing but line ends
-bool handover_token_take(void *page, char out[HANDOVER_TOKEN_LEN + 1]);   // true when a whole one was there; the place is wiped either way
-inline const char *&handover_leave_token(void) { static const char *t = 0; return t; }      // the token to give the host when this application leaves; null: none (one object for the whole app)
-
 // Fills *h completely (the page is wiped first); strings are cut to their fields, never left unterminated.
 void handover_fill(Handover *h, const char *path, const char *core_name, const char *core_version, uint32_t host_key,
                    uint32_t video = 0, const char *core_id = 0);

@@ -40,6 +40,9 @@ int hostfs_load_sure(const char *path, char *buf, int max);
 
 // Replaces dir/name with buf; false on any error.
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len);
+// The same for a file the host can make again (a cache). On the flash drive it has the fixed size `reserve` and is written in place (fh_board_cache_save): the reader takes the length from the
+// file's own header. On a card or a stick it is a file like any other.
+bool hostfs_save_cache(const char *dir, const char *name, const void *buf, int len, int reserve);
 // T358 D13: the settings pointer, always in the flash (HcPlatform::pointer_save)
 bool hostfs_pointer_save(const char *text, int n);
 struct SetIo;

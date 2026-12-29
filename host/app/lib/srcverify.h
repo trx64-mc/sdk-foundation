@@ -24,6 +24,7 @@ struct SvJob {
     int first_try;              // the number the first read here carries in the log (2 when the caller already read and failed once)
     const char *label;          // "bitstream" / "application", for the console
     const char *path;
+    int *wrong;                 // may be NULL: counts the reads that did not match (T297 D17: for the start log)
 };
 
 sv_result_t sv_read(CorSource &src, const SvJob &j);

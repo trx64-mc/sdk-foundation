@@ -8,6 +8,13 @@
 #include <stdint.h>
 #include "wizard.h"
 
+struct HcMoveOffer {
+    char where[48];                            // "SD card", "USB stick (USB0, 7.4 GB)"; several: ""
+    bool card;                                 // an SD card, else a stick
+    bool several;                              // more than one MultiCore folder: the move asks which one
+    bool over;                                 // settings that lie there already are replaced
+};
+
 struct HcWizEnv {
     CmFs *cm;                                                                // the cores (the listing, the records)
     FoFs *fo;                                                                // the files (the folders, the .cfg)
@@ -20,6 +27,10 @@ struct HcWizEnv {
     // D7: a host.cfg choice item by its label (hostsetup.h hs_item_get / hs_item_set; set also makes the host's picture read its default again). Null: none.
     bool (*host_get)(const char *section, const char *item, char *out, int cap);
     bool (*host_set)(const char *section, const char *item, const char *label);
+    // T358 D19: the question whether the settings move to the MultiCore folder. move_offer: true when it is due and the move would be accepted now (*o says where to). move_answer: yes starts
+    // the move (null: it runs; else the sentence why not now), no is kept for good. Null: never asked.
+    bool (*move_offer)(void *ctx, HcMoveOffer *o);
+    const char *(*move_answer)(void *ctx, bool yes);
     void *ctx;
 };
 void hc_wiz_env(const HcWizEnv *e);
@@ -28,6 +39,8 @@ void hc_wiz_env(const HcWizEnv *e);
 #define HCW_PICK 0
 void hc_wiz_open(int occasion);            // reads the occasion's flow (P1: the file whose `occasion` holds it, else the built-in one), page 1; its state is allocated here
 void hc_wiz_open_tour(const char *name);   // P12: one tour by itself; it ends at its last step and writes nothing but what its do steps did (S27)
+bool hc_wiz_open_move(void);               // T358 D19: the question by itself (the medium came after the update flow, or at a later start); false: nothing to ask now
+bool hc_wiz_asks_move(void);               // the flow that is open holds the question
 void hc_wiz_close(void);                   // ... and freed here
 bool hc_wiz_is_open(void);
 uint32_t hc_wiz_rev(void);                 // moves with every change of what the page shows

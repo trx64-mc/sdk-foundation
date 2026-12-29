@@ -97,9 +97,11 @@ dialog .tools{justify-content:flex-end;margin-top:22px}
 }
 .order{padding:0 6px;white-space:nowrap}
 .grip{cursor:grab;touch-action:none;user-select:none;display:inline-block;padding:12px 8px;font-size:19px;color:#aab5cd}
-.moving{opacity:.5}
-tr.before{box-shadow:inset 0 3px var(--cyan)}
-tr.after{box-shadow:inset 0 -3px var(--cyan)}
+.sort tbody tr{cursor:grab}
+.moving{outline:1px dashed var(--cyan);outline-offset:-3px}
+.moving>*{visibility:hidden}
+.ghost{position:fixed;z-index:9;margin:0;pointer-events:none;background:#1b2440;border:1px solid var(--cyan);border-radius:8px;box-shadow:0 14px 34px #000a}
+.dragging,.dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
 .cfg{color:var(--cyan);font:12px var(--mono);padding:6px;white-space:normal;overflow-wrap:anywhere;max-width:118px}
 .layout td,.layout th{padding-inline:8px}
 .layout .machine{overflow-wrap:anywhere}
@@ -119,6 +121,7 @@ dialog.manager{width:min(650px,95vw);max-height:92dvh;overflow:auto}
 .layout .cfg{width:68px;font-size:11px;padding:5px 2px}
 .layout .statuscell{width:12px;font-size:0}.ready:before{margin-right:2px}
 .layout .start{padding:6px 4px;font-size:11px}
+.layout .machine.noicon{display:flex;flex-wrap:wrap}.regact{white-space:normal}
 .manager{padding:14px}
 }
 .info{font-size:13px;overflow-wrap:anywhere}
@@ -149,6 +152,8 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .row.ovr:hover{background:#161d30}
 .row.ovr.selected{background:#211f40;box-shadow:inset 3px 0 var(--violet)}
 .row.ovr.off .nm{color:var(--dim)}
+.row.ovr.marked{background:#211f40}.mk{color:var(--cyan);margin-right:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ovr .nm{flex:1;min-width:0}
 .ovr .nm small{display:inline;margin-left:8px;opacity:.75}
 .ovr .ov-v{color:#f4f3fc;text-align:right;overflow-wrap:anywhere}
@@ -178,3 +183,5 @@ small.under{display:block!important;margin:0!important;overflow-wrap:anywhere}.n
 .path{text-transform:none;letter-spacing:0;overflow-wrap:anywhere}.stack .ovr>.nm{min-width:38%}
 @media(max-width:980px){aside.after{grid-row:auto}}
 @media(max-width:620px){.stack .ovr .tools{flex-wrap:wrap}.stack .row{padding:10px 12px}.stack .panel>.label,.stack .panel>.plain{margin-left:12px}.stack .row .tools{gap:5px}}
+.keyform{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.keyform label{display:grid;gap:6px}.keyform input{width:8em;font:20px ui-monospace,Menlo,monospace;letter-spacing:.2em}
+.akey{font-family:ui-monospace,Menlo,monospace;user-select:all;overflow-wrap:anywhere}

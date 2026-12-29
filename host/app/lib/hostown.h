@@ -50,13 +50,35 @@ static inline int hostown_match(const char *path, const char *file)
     }
 }
 
+// T360 D17: the access key and the secrets by name in every folder trx of every volume, also outside the settings path of now (the file manager's rule, setloc_secrets.h), and by a short name too
+static inline bool hostown_named(const char *path)
+{
+    size_t n = strlen(path);
+    while (n > 1 && path[n - 1] == '/') n--;
+    size_t a = n;
+    while (a && path[a - 1] != '/') a--;                 // the name starts at a
+    size_t e = a, b;
+    while (e && path[e - 1] == '/') e--;                 // its folder ends at e
+    for (b = e; b && path[b - 1] != '/'; b--) { }
+    if (e - b != strlen(SETLOC_TRX) || strncasecmp(path + b, SETLOC_TRX, e - b)) {
+        return false;
+    }
+    for (int f = 0; f < SETF_COUNT; f++) {
+        const SetFileRow *r = setloc_row((SetFile)f);
+        if ((r->cls == SETC_SECRET || r->cls == SETC_GUARD) && hostown_seg(path + a, n - a, r->name, strlen(r->name))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // folder: a folder that holds one of the files counts too (a rename or a move would take them away)
 static inline bool hostown(const char *path, bool folder)
 {
-    if (setloc_secret_name(path, strlen(path))) {
+    if (hostown_named(path)) {
         return true;
     }
-    static const SetFile own[] = { SETF_BOOT_CFG, SETF_MENU_CFG, SETF_MENU_NEW, SETF_RECOVERY_APP, SETF_RECOVERY_NEW, SETF_RECOVERY_STAMP, SETF_TLS_SESSIONS, SETF_NETDRIVES_PW, SETF_API_TOKEN };
+    static const SetFile own[] = { SETF_BOOT_CFG, SETF_MENU_CFG, SETF_MENU_NEW, SETF_RECOVERY_APP, SETF_RECOVERY_NEW, SETF_RECOVERY_STAMP, SETF_TLS_SESSIONS, SETF_NETDRIVES_PW, SETF_API_TOKEN, SETF_API_TOKEN_NEW };
     for (unsigned i = 0; i < sizeof(own) / sizeof(own[0]); i++) {
         const SetFileRow *r = setloc_row(own[i]);
         char fl[64];

@@ -52,6 +52,9 @@ sv_result_t sv_read(CorSource &src, const SvJob &j)
         if (same) {
             return SV_OK;
         }
+        if (j.wrong) {
+            ++*j.wrong;
+        }
         {
             printf("[host] legacy: the %s read from %s differed from %s (try %d), read again\n", j.label, j.path,
                    j.expect_sha ? "its SHA-256" : "a second read", t + j.first_try - 1);

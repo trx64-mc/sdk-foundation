@@ -78,6 +78,15 @@ int mr_encode(const MrRec *r, int n, uint32_t key, uint8_t *out, uint32_t cap)
     return (int)(MR_HDR + dlen);
 }
 
+uint32_t mr_content_len(const uint8_t *file, uint32_t len)
+{
+    if (len < MR_HDR || memcmp(file, "MROW", 4)) {
+        return len;
+    }
+    const uint32_t d = get32(file + 12);
+    return d <= len - MR_HDR ? MR_HDR + d : len;
+}
+
 bool mr_file_crc(const uint8_t *file, uint32_t len, uint32_t *crc)
 {
     if (len < MR_HDR || memcmp(file, "MROW", 4)) {

@@ -193,7 +193,7 @@ def lz4_encode(data, forbidden=(), depth=48, nice=96):
         return data[p:p + 4]
 
     def insert(p):
-        if p + 4 <= n:
+        if p + 4 <= n and not in_forb(p):       # a place inside a forbidden range is no source: next_forb() names the next range, not the one p lies in
             k = key(p)
             prev[p] = head.get(k, -1)
             head[k] = p
@@ -257,6 +257,23 @@ def lz4_encode(data, forbidden=(), depth=48, nice=96):
         anchor = i
     _emit(out, data, anchor, n, 0, 0)
     return bytes(out)
+
+
+def fields_apart(blk, data, forb):
+    """The stamp fields can be patched in the packed block and change nothing else: every field gets other bytes there, and what unpacks differs in the fields only."""
+    b, want, pos = bytearray(blk), bytearray(data), 0
+    for lo, hi in forb:                                 # the fields lie in the block in the order of the application, each one literal
+        mark, new = data[lo:hi - FIELD], bytes(0x80 | (i & 0x7F) for i in range(FIELD))
+        at = b.find(mark, pos)
+        if at < 0 or hi - lo != len(mark) + FIELD:
+            return False
+        b[at + len(mark):at + len(mark) + FIELD] = new
+        want[hi - FIELD:hi] = new
+        pos = at + len(mark) + FIELD
+    try:
+        return lz4_decode(bytes(b), len(data)) == bytes(want)
+    except PackError:
+        return False
 
 
 # ---- the check words (the stub's: a Fletcher style pair over the little endian words, mod 2**32: s1 += w, s2 += s1) ---------------------------------------
@@ -347,6 +364,8 @@ def pack(app, stub, base=HOST_PACK_BASE, codec=None):
     blk = enc(data, forb)
     if dec(blk, len(data)) != data:
         raise PackError("the packed block does not unpack to the application (encoder bug)")
+    if algo == ALGO_LZ4 and not fields_apart(blk, data, forb):
+        raise PackError("a version stamp in the packed image would change more than its field (encoder bug)")
     in_off = len(stub)
     pad = -len(blk) % 4
     s, x = check_words(data, skips)
@@ -425,6 +444,11 @@ def selftest():
     assert lz4_decode(blk, len(base)) == base
     for lo, hi in forb:
         assert blk.find(base[lo:hi]) >= 0, "a stamp field is not literal"
+    assert fields_apart(blk, base, forb), "a stamp changes something else"
+    # the version's commit stands in the application a second time (the build's own commit id, run 52077834944): it is no copy of the field
+    twice = bytes(rnd.getrandbits(8) for _ in range(900)) + b"TRXHSTAMP:" + b"0.4.0-dev+f4935c00".ljust(FIELD, b"\0") + bytes(rnd.getrandbits(8) for _ in range(900)) + b"f4935c0\0" + bytes(900)
+    blk = lz4_encode(twice, _forbidden(twice, MARKERS))
+    assert lz4_decode(blk, len(twice)) == twice and fields_apart(blk, twice, _forbidden(twice, MARKERS)), "a part of a stamp field was copied from"
     for n in (0, 1, 5, 12, 13, 14, 30, 255, 256, 1000):
         for data in (b"a" * n, bytes(rnd.getrandbits(8) for _ in range(n)), (b"abcdefgh" * 400)[:n]):
             assert lz4_decode(lz4_encode(data), len(data)) == data, n

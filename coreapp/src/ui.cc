@@ -973,7 +973,7 @@ static void ui_menu_render_page(MenuCtl &m)
         return;
     }
     msg_up = false;
-    msg_text_s[0] = 0;                                               // no message stands now: the access question sees it and comes back (run.cc grant_tick)
+    msg_text_s[0] = 0;                                               // no message stands now
     g_msg_label = g_msg_panel = 0;
     if (g_look_dirty) {                                              // a new transparency or colour scheme: the frame is built again with it
         g_look_dirty = false;
@@ -2050,13 +2050,6 @@ void ui_picture_question(int left_s, const char *now, const char *prev, int hint
     ui_message("Keep this picture?", txt, false);
     g_msg_foot = 0;
     pq_up = true;
-}
-
-void ui_grant_question(const char *text)
-{
-    g_msg_foot = "RETURN ALLOWS  ANY OTHER KEY REFUSES";
-    ui_message("Allow web access?", text, false);
-    g_msg_foot = 0;
 }
 
 const char *ui_chip_say_text(void) { return chip_say; }

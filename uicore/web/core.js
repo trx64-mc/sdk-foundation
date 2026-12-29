@@ -1,6 +1,6 @@
 // The view of a running core's web page (T377). It names no core and keeps nothing it treats as true: every tab, row, value, dialog and the place of the cursor is the state the core's UI service
 // publishes from the core's description (coreapp/src/uiapp.cc), and every click is an intent of the board's own menu. So board and page always show the same (T360 D13).
-import { net, on, useHere, call, get, requestAccess, probe, starting, expectChange, openWs } from './client.js'
+import { net, on, useHere, call, get, signIn, keyView, probe, starting, expectChange, openWs } from './client.js'
 
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -35,7 +35,7 @@ async function fixed(title, place) {                                 // Reset, R
 }
 
 // ---- one row of a list ---------------------------------------------------------------------------------------------------------------------
-const text = i => `<span class="nm">${esc(i.title)}${i.chip ? ` <span class="tag">${esc(i.chip)}</span>` : ''}${i.sub ? `<small class="under">${esc(i.sub)}</small>` : ''}${i.kind === 'setting' && i.live === false ? `<small class="under">${i.dirty ? 'Changed · ' : ''}After reset</small>` : ''}</span>`
+const text = i => `<span class="nm">${i.marked ? '<span class="mk" aria-hidden="true">✓</span><span class="sr">Marked: </span>' : ''}${esc(i.title)}${i.chip ? ` <span class="tag">${esc(i.chip)}</span>` : ''}${i.sub ? `<small class="under">${esc(i.sub)}</small>` : ''}${i.kind === 'setting' && i.live === false ? `<small class="under">${i.dirty ? 'Changed · ' : ''}After reset</small>` : ''}</span>`
 function value(i) {
   const v = i.value ? `<span class="ov-v ${TONE[i.tone] || ''}">${esc(i.value)}</span>` : '', off = i.enabled === false
   if (i.toggle) return `<span class="tools">${btn('go', i.on ? 'On' : 'Off', i.id, i.on ? 'primary' : 'start', off)}</span>`
@@ -50,7 +50,7 @@ function value(i) {
   if (i.kind === 'info' || i.kind === 'value') return v
   return `<span class="tools">${v}${btn('go', i.kind === 'pick' ? 'Choose' : i.kind === 'action' ? 'Run' : 'Go', i.id, i.primary === true ? 'primary' : 'start', off)}</span>`
 }
-const row = i => `<div class="row ovr ${i.focused ? 'selected' : ''} ${i.enabled === false ? 'off' : ''}" data-row="${esc(i.id)}">${text(i)}${value(i)}</div>`
+const row = i => `<div class="row ovr ${i.focused ? 'selected' : ''} ${i.marked ? 'marked' : ''} ${i.enabled === false ? 'off' : ''}" data-row="${esc(i.id)}">${text(i)}${value(i)}</div>`
 function groups(items) {                                             // a heading of the board starts a panel of its own
   const out = []
   for (const i of items) {
@@ -68,14 +68,19 @@ function facts(s) {
 }
 function screen(s) {
   if (s.screen === 'closed') return `<section class="panel"><h2>${esc(name())} runs.</h2><p>The menu on the board is closed. A tab opens it there and here; the machine waits while it is open.</p><p>${btn('menu', 'Open the menu', '', 'primary')}</p></section>`
-  const list = s.items || [], file = list.some(i => i.kind === 'dir' || i.kind === 'file') || s.path !== undefined
+  const home = s.screen === (s.areas || [])[0]?.id + '/' + ((s.tabs || [])[0]?.id || '')
+  // Home: Reset and Restart Core are the buttons above; their rows would be the same action a second time. A row that says more than its name stays.
+  const same = i => home && i.kind === 'fixed' && !i.sub && !i.value && (s.actions || []).some(a => a.title === i.title && a.place === s.screen)
+  const list = (s.items || []).filter(i => !same(i)), file = list.some(i => i.kind === 'dir' || i.kind === 'file') || s.path !== undefined
   const more = s.rows && s.rows.total > list.length && file ? `<div class="tools pager">${btn('key', '▲', 'pgup', 'start')}<span class="meta">${s.rows.first + 1}-${s.rows.first + list.length} of ${s.rows.total}</span>${btn('key', '▼', 'pgdn', 'start')}</div>` : ''
   const tabs = (s.tabs || []).length > 1 ? `<div class="systabs">${s.tabs.map(t => btn('place', esc(t.title), s.screen.split('/')[0] + '/' + t.id, t.active ? 'active' : '')).join('')}</div>` : ''
   const back = s.items && !(s.tabs || []).some(t => t.active) ? btn('back', '← Back', '', 'plain') : ''                    // a page a row opened (a drive's, an application's): no tab of the strip is lit
   const m = s.medium ? `<section class="panel"><div class="label path">${esc(s.medium.name)}</div><div class="ovlist">${[['Size', s.medium.size], ['Contents', s.medium.contents], ['Access', s.medium.access]].filter(x => x[1]).map(x => `<div class="row"><span>${x[0]}</span><span>${esc(x[1])}</span></div>`).join('')}</div></section>` : ''
-  const body = file ? `<section class="panel"><div class="label path">${esc(s.path || '/')}</div>${s.path && s.path !== '/' && !list.some(i => i.title === '..') ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : list.length ? groups(list) : s.sheet || s.modal || s.dialog ? '' : '<section class="panel"><p>Nothing to show on this tab. The board shows it as a picture.</p></section>'
-  const main = `${tabs}${back}<div class="stack">${body}</div>${s.more ? '<p class="meta">This tab has more rows than fit here. The board shows them all.</p>' : ''}${s.hint ? `<p class="meta">${esc(s.hint)}</p>` : ''}${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}" role="status">${esc(s.status.text)}</p>` : ''}`
-  const home = s.screen === (s.areas || [])[0]?.id + '/' + ((s.tabs || [])[0]?.id || '')
+  const only = ['terminal', 'timeline'].includes(s.layout) || (!list.length && ['app', 'grid'].includes(s.layout))         // drawn by the board as a picture or a text screen: no rows to send
+  const board = `<section class="panel"><div class="label">${esc(s.title)}</div><p>This screen works at the board only.</p></section>`
+  const space = file && !s.media_level && (s.path || '/') !== '/' ? '<p class="meta">Mark files at the board (SPACE).</p>' : ''
+  const body = file ? `<section class="panel"><div class="label path">${esc(s.path || '/')}</div>${s.path && s.path !== '/' && !list.some(i => i.title === '..') ? btn('back', '← Up', '', 'plain') : ''}<div class="ovlist">${list.map(row).join('') || '<p>No files here.</p>'}</div>${more}</section>${m}` : s.sheet || s.modal || s.dialog ? groups(list) : (only ? board : '') + (list.length ? groups(list) : only || home ? '' : '<section class="panel"><p>Nothing to show on this tab.</p></section>')
+  const main = `${tabs}${back}<div class="stack">${body}</div>${space}${s.more ? '<p class="meta">This tab has more rows than fit here. The board shows them all.</p>' : ''}${s.hint ? `<p class="meta">${esc(s.hint)}</p>` : ''}${s.status?.text ? `<p class="${s.status.bad ? 'warn' : 'meta'}" role="status">${esc(s.status.text)}</p>` : ''}`
   return home ? `<div class="layout"><div>${main}</div>${facts(s)}</div>` : main
 }
 function banner(s) {
@@ -85,13 +90,12 @@ function banner(s) {
   return h
 }
 function stateView() {
-  const g = net.grant, box = h => `<section class="panel taken">${h}</section>`
+  const box = h => `<section class="panel taken">${h}</section>`
   if (net.taken) return box(`<h2>The page is open on another device.</h2><p>The board takes one page at a time. Nothing is lost; the other page keeps working.</p><p>${btn('usehere', 'Use it here', '', 'primary')}</p>`)
   if (net.conn === 'connecting') return box('<h2>Connecting…</h2>')
   if (net.conn !== 'online') return leaving ? box(`<h2>${/host/i.test(leaving) ? 'Going back to the host menu.' : 'The core starts again.'}</h2><p>This page comes back by itself.</p>`) : box(`<h2>The core does not answer.</h2><p>It may be starting, or the board is off. This page comes back by itself.</p><p>${btn('retry', 'Retry', '', 'start')}</p>`)
   if (net.token) return net.snap ? '' : box('<h2>Loading…</h2>')
-  if (g?.state === 'waiting') return box(`<h2>Waiting for the board.</h2><p>Confirm code <b>${esc(g.code)}</b> at the board: RETURN allows, any other key refuses.</p>`)
-  return box(`<h2>Access required. Request access and confirm on the board.</h2>${g?.state === 'denied' ? '<p class="warn">The board said no, or nobody answered in time.</p>' : g?.state === 'failed' ? `<p class="warn">${esc(g.why)}</p>` : ''}<p>${btn('grant', 'Request access', '', 'primary')}</p>`)
+  return box(keyView(esc, btn))
 }
 
 // ---- what stands over a screen of the board: its search, a file's actions, a picker, a text field, a viewer, an application's dialog --------------------------------------
@@ -136,7 +140,7 @@ function draw(force) {
   document.title = name() + ' · TRX64 MultiCore'
   const nav = st ? '' : (s.areas || []).map(a => btn('place', `<kbd>${esc(a.id)}</kbd>${esc(a.title)}`, a.id, a.active ? 'active' : '')).join('')
   const main = st || banner(s) + `<div class="heading"><div><h1>${esc(open ? s.title || name() : name())}</h1><small class="ready">${open ? 'Menu open' : 'Running'}${s.unsaved ? ' · Unsaved settings' : ''}</small></div><div class="tools">${open ? btn('key', 'Search', 'find', 'start') + btn('close', 'Close menu', '', 'start') : ''}${actions(s)}</div></div>` + screen(s)
-  if (!force && nav + main === last) return drawOver()
+  if ((!force || st) && nav + main === last) return drawOver()
   if (document.activeElement?.matches('main select') && !force && main !== last) { clearTimeout(draw.t); draw.t = setTimeout(draw, 700); return drawOver() }        // an open list of choices is not taken away under the finger
   last = nav + main
   const at = document.activeElement?.dataset, a = at?.a, n = at?.n, set = at?.set
@@ -163,7 +167,6 @@ async function act(a, n) {
     case 'found': { const f = net.snap?.find?.rows.findIndex(r => r.focused); for (let i = f; i !== +n && i >= 0; i += +n > i ? 1 : -1) if (!await key(+n > i ? 'down' : 'up')) return; return key('ret') }
     case 'usehere': return useHere()
     case 'retry': return probe()
-    case 'grant': return requestAccess()
   }
 }
 document.onclick = e => {
@@ -197,7 +200,8 @@ on('conn', ({ now }) => { if (now === 'online') leaving = false; draw(true) })
 on('hello', () => draw())
 on('taken', () => draw(true))
 on('auth', () => { net.snap = null; draw(true) })
-on('grant', () => draw(true))
+on('key', () => draw(true))
+document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); signIn(e.target) } })
 on('snap', () => draw())
 on('toast', m => toast(m.text))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

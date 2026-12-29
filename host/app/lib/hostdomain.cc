@@ -26,6 +26,7 @@ namespace {
 #define QMAX 320
 #define ROWS_WINDOW 24                    // rows of a list in a snapshot: the window around the cursor
 #define PICK_MAX 24
+static_assert(HC_TAKE_MAX <= PICK_MAX, "the page shows every firmware of the list of T382");
 #define CMD_BASE 0x10000                  // queue entries from CMD_BASE to CMD_BASE + CMD_N - 1 are commands; HC_ACT_KEY values (host_core.h) are intents; the rest are keys
 #define CMD_N 16
 
@@ -39,6 +40,7 @@ struct Dlg {
     char entry_title[96], entry_sub[140], entry_typed[96], entry_hint[124];
     char pick_title[96], pick_hint[124];
     char pick_label[PICK_MAX][60];
+    char pick_id[PICK_MAX][UIC_ID_MAX + 1];      // made from the label; no two rows have the same
     char pick_badge[PICK_MAX][40];
     char pick_msg[96];
     int pick_tone;                      // HcTone of pick_msg: the page takes the colour the board has
@@ -72,8 +74,6 @@ Dlg g_dlg;
 bool g_waiting;
 bool g_in_pump;
 char g_ask_text[120];
-bool g_grant_open;                          // T360 A: the service waits for the board to answer a grant question
-char g_grant_code[5], g_grant_from[16];
 int g_ask_yes, g_ask_no;
 bool g_ask_remote;
 char g_arm_text[96];
@@ -401,8 +401,8 @@ const char *owner()
     if (g_waiting && (g_dlg.kind == DK_PAGE || g_dlg.kind == DK_ENTRY)) {
         return "dialog";                           // a pick list is rows to select and activate: the menu's own kind of screen
     }
-    if (g_ask_text[0] || g_grant_open) {
-        return "dialog";                           // the question for a new browser takes the board's own keys only: what a page that is in already sends waits
+    if (g_ask_text[0]) {
+        return "dialog";
     }
     if (g_flow_on) {
         return "job";
@@ -654,8 +654,7 @@ public:
         w.kopen("items", '[');
         if (g_dlg.kind == DK_PICK) {
             for (int i = 0; i < g_dlg.pick_n; i++) {
-                char id[UIC_ID_MAX + 1];
-                make_row_id("pick:", g_dlg.pick_label[i], 0, id, sizeof(id));
+                const char *id = g_dlg.pick_id[i];
                 w.sep();
                 w.open('{');
                 w.ks("id", id);
@@ -976,9 +975,7 @@ public:
         const HPage &pg = hd_current_page(d, *g_m);
         if (g_dlg.kind == DK_PICK) {
             for (int i = 0; i < g_dlg.pick_n; i++) {
-                char id[UIC_ID_MAX + 1];
-                make_row_id("pick:", g_dlg.pick_label[i], 0, id, sizeof(id));
-                if (!strcmp(id, in.item)) {
+                if (!strcmp(g_dlg.pick_id[i], in.item)) {
                     int delta = i - g_dlg.pick_sel;
                     for (int k = 0; k < (delta < 0 ? -delta : delta) && g_qn < QMAX - 2; k++) {
                         q_push(delta < 0 ? KEY_UP : KEY_DOWN);
@@ -1250,7 +1247,7 @@ public:
         return true;
     }
 
-    // web.sys.update {path}: the host update of a .txu the page uploaded (F8's power and revoke rows are the board's own).
+    // web.sys.update {path}: the host update of a .txu the page uploaded (F8's power and access key rows are the board's own).
     bool web_sys_op(const UicIntent &in, UicReply *r)
     {
         const char *op = in.item + 8;
@@ -1385,6 +1382,29 @@ public:
             return true;
         }
         const BootCfg &c = hc_cfg();
+        if (!strcmp(op, "move")) {                                // T360 D19: {ident, row, to}: the entry of that name at that place goes to place `to`
+            char ident[96], at[12], to[12], ref[16];
+            if (!jget(in, "ident", ident, sizeof(ident)) || !jget(in, "row", at, sizeof(at)) || !jget(in, "to", to, sizeof(to)) || to[0] < '0' || to[0] > '9' || atoi(to) >= g_m->rows("entry")) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "ident, row and to are needed");
+                return true;
+            }
+            if (g_qn > 0) {                                       // one place is handed over at a time
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "keys are still waiting: try again");
+                return true;
+            }
+            snprintf(ref, sizeof(ref), "#%s", at);
+            const int row = row_by_ref("entry", ref, ident);
+            if (row < 0) {
+                r->r = UR_GONE;
+                snprintf(r->why, sizeof(r->why), "The list has changed.");
+                return true;
+            }
+            hc_ui_web_arg(atoi(to));
+            run_action_named("web.move", row, 0, r);
+            return true;
+        }
         if (!strcmp(op, "add")) {                                 // T360: add a core file to the boot menu (F3's A for a path of the page)
             char p[220], np[220];
             const char *why = "";
@@ -1673,17 +1693,6 @@ public:
         }
     }
 
-    // T360 A: a client asks for the token: the UI loop shows the question with the code (hostapi_grant_pending) and reports the answer (hostapi_grant_answer)
-    bool grant_asks() override { return true; }
-    bool grant_begin(const char *code, const char *from) override
-    {
-        snprintf(g_grant_code, sizeof(g_grant_code), "%s", code);
-        snprintf(g_grant_from, sizeof(g_grant_from), "%s", from);
-        g_grant_open = true;
-        return true;
-    }
-    void grant_end() override { g_grant_open = false; }
-
     bool cancel_job(const char *) override { return false; }
     void set_text(const char *text) override
     {
@@ -1719,7 +1728,6 @@ bool p_ui(void *) { return g_plat.on_ui(); }
 int p_entropy(void *, uint8_t *out, int n) { return g_plat.entropy ? g_plat.entropy(out, n) : 0; }
 int p_load(void *, char *b, int c) { return g_plat.file_load(b, c); }
 bool p_save(void *, const char *b, int n) { return g_plat.file_save(b, n); }
-bool p_remove(void *) { return g_plat.file_remove(); }
 
 }  // namespace
 
@@ -1738,10 +1746,9 @@ void hostapi_init(HostModel *model, const HostApiPlatform *plat)
     port.sleep_ms = p_sleep;
     port.on_ui_task = p_ui;
     port.entropy = p_entropy;
-    if (plat->file_load && plat->file_save && plat->file_remove) {
+    if (plat->file_load && plat->file_save) {
         port.file_load = p_load;
         port.file_save = p_save;
-        port.file_remove = p_remove;
     }
     uic_init(&g_svc, &port, &g_dom, g_snap, sizeof(g_snap));
     g_up = true;
@@ -2102,6 +2109,8 @@ int hostapi_pop_key()
     return -1;
 }
 
+bool hostapi_watched() { return g_svc.nclients > 0; }
+
 bool hostapi_key_local() { return g_key_local; }
 
 void hostapi_arm_end(uint32_t token, int how)
@@ -2124,13 +2133,13 @@ void hostapi_rest_text(bool net, char *out, int n)
         snprintf(out, n, "off");
     } else if (!net) {
         snprintf(out, n, "waiting for the network");
-    } else if (!g_svc.port.file_save) {
-        snprintf(out, n, "on, port %d, no token", WEB_PORT);
+    } else if (!g_svc.port.file_load) {
+        snprintf(out, n, "on, port %d, no access key asked", WEB_PORT);
     } else {
         uic_hold(&g_svc);
         bool have = g_svc.tok_have;
         uic_release(&g_svc);
-        snprintf(out, n, "on, port %d, %s", WEB_PORT, have ? "token required" : "token required, none granted yet");
+        snprintf(out, n, "on, port %d, %s", WEB_PORT, have ? "access key required" : uic_key_unread(&g_svc) ? "access key cannot be read now" : "no access key yet");
     }
 }
 
@@ -2196,6 +2205,14 @@ void hostapi_pick(const char *title, const char *const *labels, int n, int sel, 
     g_dlg.pick_n = n < PICK_MAX ? n : PICK_MAX;
     for (int i = 0; i < g_dlg.pick_n; i++) {
         snprintf(g_dlg.pick_label[i], sizeof(g_dlg.pick_label[i]), "%s", labels[i]);
+        bool taken = true;
+        for (int dup = 0; taken; dup++) {
+            make_row_id("pick:", g_dlg.pick_label[i], dup, g_dlg.pick_id[i], sizeof(g_dlg.pick_id[i]));
+            taken = false;
+            for (int k = 0; k < i; k++) {
+                taken = taken || !strcmp(g_dlg.pick_id[k], g_dlg.pick_id[i]);
+            }
+        }
     }
     g_dlg.pick_sel = sel;
     g_dlg.pick_cfg = false;
@@ -2231,29 +2248,6 @@ void hostapi_pick_end()
 
 void hostapi_set_version(const char *v) { snprintf(g_version, sizeof(g_version), "%s", v ? v : ""); }
 
-bool hostapi_grant_pending(char code[5])
-{
-    if (!g_up || !g_grant_open) {
-        return false;
-    }
-    snprintf(code, 5, "%s", g_grant_code);
-    return true;
-}
-
-void hostapi_grant_from(char from[16]) { snprintf(from, 16, "%s", g_grant_from); }
-
-void hostapi_grant_answer(const char *code, bool yes)
-{
-    if (!g_grant_open || strcmp(code, g_grant_code)) {
-        return;
-    }
-    g_grant_open = false;
-    if (g_up) {
-        uic_grant_result(&g_svc, code, yes);
-        uic_note(&g_svc);
-    }
-}
-
 static volatile uint32_t g_fs_gen;
 void hostapi_fs_touched() { g_fs_gen = g_fs_gen + 1; }
 bool hostapi_fs_changed()
@@ -2265,10 +2259,19 @@ bool hostapi_fs_changed()
     return c;
 }
 
-bool hostapi_revoke_web_access()
+bool hostapi_key_new() { return g_up && uic_key_new(&g_svc); }
+bool hostapi_key_text(char out[UIC_TOKEN_LEN + 1])
 {
-    return g_up && uic_revoke(&g_svc);
+    out[0] = 0;
+    return g_up && uic_key_text(&g_svc, out);
 }
+bool hostapi_pin_set(const char *pin) { return g_up && uic_pin_set(&g_svc, pin); }
+bool hostapi_pin_text(char out[UIC_PIN_LEN + 1])
+{
+    out[0] = 0;
+    return g_up && uic_pin_text(&g_svc, out);
+}
+bool hostapi_key_unread() { return g_up && uic_key_unread(&g_svc); }
 
 void hostapi_hold(const char *kind)
 {
@@ -2345,7 +2348,7 @@ bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable)
         return false;
     }
     g_flow_on = true;
-    uic_quiet(&g_svc, true);                                  // no token file read in the middle of a flash write
+    uic_quiet(&g_svc, true);                                  // no read of the key's file in the middle of a flash write
     g_flow_cancel_sent = false;
     g_flow_bad = false;
     g_flow_last_note[0] = 0;

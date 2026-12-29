@@ -41,6 +41,7 @@ bool g_pic_read;
 int g_pic_sel;                                 // 0 yes, 1 no
 int g_nfold;
 int g_fold_sel;                                // 0 make the missing folders, 1 leave them
+int g_move_sel;                                // T358 D19: 0 move the settings, 1 leave them in the flash
 bool g_roms_stopped;
 bool g_roms_read;                              // the ROM list was read once in this run (a coach step with $rom reads it when it was not)
 int g_rom_sel, g_rom_first, g_rom_rows = 8;
@@ -85,6 +86,8 @@ struct WizMem {
         char what[72];
     } did[6];
     int ndid;
+    HcMoveOffer offer;                         // T358 D19
+    char move_text[720], move_yes[72];
 };
 WizMem *g_m;
 
@@ -524,7 +527,7 @@ bool hc_wiz_is_open(void) { return g_open; }
 uint32_t hc_wiz_rev(void) { return g_rev; }
 
 // The state every open starts from; false: no memory (logged)
-static bool open_mem(void)
+static bool open_mem(bool cores = true)
 {
     g_note[0] = 0;
     g_note_tone = HCT_NONE;
@@ -545,8 +548,51 @@ static bool open_mem(void)
     g_npic = g_nfold = 0;
     g_rom_sel = g_rom_first = 0;
     g_roms_read = false;
-    g_ncores = g_env.cm ? wz_cores(*g_env.cm, g_m->cores, WZ_CORES, &g_cores_found) : 0;
+    g_ncores = g_env.cm && cores ? wz_cores(*g_env.cm, g_m->cores, WZ_CORES, &g_cores_found) : 0;
     find_example_core();
+    return true;
+}
+
+// T358 D19: the question whether the settings leave the flash, as a step in front of the last one (or the only one). False: not due, or the move would not be accepted now.
+static bool add_move(void)
+{
+    WzFlow &f = g_m->flow;
+    HcMoveOffer &o = g_m->offer;
+    if (!g_env.move_offer || f.n >= WZ_STEPS || !g_env.move_offer(g_env.ctx, &o)) {
+        return false;
+    }
+    const char *const med = o.several ? "card or stick" : o.card ? "card" : "stick";
+    char to[80];
+    if (o.several) {
+        snprintf(to, sizeof(to), "a card or stick you choose");
+    } else {
+        snprintf(to, sizeof(to), "the %s", o.where);
+    }
+    snprintf(g_m->move_text, sizeof(g_m->move_text),
+             "The boot menu, the settings and the saved passwords are in the flash of the board. They can move to the MultiCore folder on %s, with the patches, reports and updates.\n\n"
+             "This spares the flash, and a power cut while saving cannot damage the boot menu any more.\n"
+             "The %s must then stay in the board. Without it the board starts with defaults and says so.\n\n"
+             "F8, MultiCore folder can do this later. After a move the board restarts.", to, med);
+    if (o.several) {
+        snprintf(g_m->move_yes, sizeof(g_m->move_yes), "Move them");
+    } else {
+        snprintf(g_m->move_yes, sizeof(g_m->move_yes), "Move them to the %s", o.card ? "SD card" : "USB stick");
+    }
+    WzStep &st = f.step[f.n];
+    memset(&st, 0, sizeof(st));
+    st.type = WZT_SETMOVE;
+    st.title = "Your settings";
+    st.text = g_m->move_text;
+    st.yes = g_m->move_yes;
+    st.no = "Leave them in the flash";
+    st.rows = st.setting = st.value = st.tour = st.anchor = st.go = st.hint = st.about = "";
+    g_move_sel = 1;                                             // who only presses RETURN through the pages changes nothing
+    const int at = g_nshow > 0 ? g_nshow - 1 : 0;
+    for (int i = g_nshow; i > at; i--) {
+        g_show[i] = g_show[i - 1];
+    }
+    g_show[at] = f.n++;
+    g_nshow++;
     return true;
 }
 
@@ -608,6 +654,9 @@ void hc_wiz_open(int occasion)
             g_show[g_nshow++] = i;
         }
     }
+    if (occasion == TO_UPDATE) {
+        add_move();
+    }
     open_end();
     if (g_open) {
         go(0);
@@ -644,6 +693,33 @@ void hc_wiz_open_tour(const char *name)
         snprintf(l, sizeof(l), "[host] setup: the tour %s by itself", name);
         log_line(l);
     }
+}
+
+bool hc_wiz_open_move(void)
+{
+    if (g_open || !g_env.move_offer || !open_mem(false)) {
+        return false;
+    }
+    g_occ = TO_UPDATE;
+    g_nshow = 0;
+    if (!add_move()) {
+        g_nshow = 0;
+    }
+    open_end();
+    if (g_open) {
+        go(0);
+    }
+    return g_open;
+}
+
+bool hc_wiz_asks_move(void)
+{
+    for (int i = 0; g_open && !g_pick && i < g_nshow; i++) {
+        if (g_m->flow.step[g_show[i]].type == WZT_SETMOVE) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void hc_wiz_close(void)
@@ -760,6 +836,9 @@ void hc_wiz_key(int act)
     const WzStep &s = step();
     switch (act) {
     case HCA_BACK:
+        if (s.type == WZT_SETMOVE) {
+            g_env.move_answer(g_env.ctx, false);                // the question was read and left: that is a no
+        }
         hc_wiz_close();
         return;
     case HCA_WIZ_BACK:
@@ -770,6 +849,18 @@ void hc_wiz_key(int act)
             apply_picture();
         } else if (s.type == WZT_FOLDERS) {
             apply_folders();
+        } else if (s.type == WZT_SETMOVE) {
+            const char *why = g_env.move_answer(g_env.ctx, g_move_sel == 0);
+            if (g_move_sel == 0) {
+                if (!why) {
+                    hc_wiz_close();                             // the move runs and ends in a restart
+                    return;
+                }
+                snprintf(g_note, sizeof(g_note), "%s", why);
+                g_note_tone = HCT_WARN;
+                changed();
+                return;
+            }
         }
         next();
         return;
@@ -779,6 +870,8 @@ void hc_wiz_key(int act)
             g_pic_sel = act == HCA_CURSOR_UP ? 0 : 1;
         } else if (s.type == WZT_FOLDERS && g_nfold) {
             g_fold_sel = act == HCA_CURSOR_UP ? 0 : 1;
+        } else if (s.type == WZT_SETMOVE) {
+            g_move_sel = act == HCA_CURSOR_UP ? 0 : 1;
         } else if (s.type == WZT_ROMS && g_m->roms.n) {
             g_rom_sel = act == HCA_CURSOR_UP ? (g_rom_sel > 0 ? g_rom_sel - 1 : 0) : (g_rom_sel + 1 < g_m->roms.n ? g_rom_sel + 1 : g_rom_sel);
             listwin_fix(g_rom_sel, g_m->roms.n, g_rom_rows, &g_rom_first);
@@ -1202,16 +1295,33 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         }
         break;
     }
+    case WZT_SETMOVE: {
+        int n = 0;
+        choices(v, &n, s, g_move_sel);
+        v->nrows = v->total = n;
+        if (g_m->offer.over) {
+            snprintf(v->foot1, sizeof(v->foot1), "The move replaces settings that are in that folder already.");
+            v->foot1_tone = HCT_WARN;
+        }
+        snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
+        break;
+    }
     default:
         break;
     }
     // D12: RETURN names what it does with the selected choice; D16: the way back in only on page 1 and the last page; on the last page RETURN ends, so no ESC entry
     const char *ret = last ? (acts ? "apply and end" : "ends") : (acts ? "apply and next" : "next");
+    if (s.type == WZT_SETMOVE) {
+        ret = g_move_sel == 0 ? "moves and restarts" : last ? "ends" : "next";
+    }
     char back[32] = "";
     if (g_pos > 0) {
         snprintf(back, sizeof(back), last ? "    %s back" : "%s back    ", k_back);
     }
-    if (last) {
+    if (s.type == WZT_SETMOVE && last) {                        // the question by itself: no setup that could be started again
+        snprintf(v->title, sizeof(v->title), "%s", s.title);
+        snprintf(v->keys, sizeof(v->keys), g_move_sel == 0 ? "%s%s %s    %s ends" : "%s%s %s", sel, k_next, ret, k_end);
+    } else if (last) {
         snprintf(v->keys, sizeof(v->keys), "%s%s%s %s - F8 > Setup starts it again%s", sel, page, k_next, ret, back);
     } else {
         snprintf(v->keys, sizeof(v->keys), "%s%s%s %s    %s%s ends%s", sel, page, k_next, ret, back, k_end, g_pos == 0 ? " - F8 > Setup starts it again" : "");

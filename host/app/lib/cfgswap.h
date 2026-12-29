@@ -63,6 +63,38 @@ static inline bool cfgswap_absent(FoFs *fo, const char *path)
     }
 }
 
+// The same for a file that is looked for again and again: when the folder of the file is there, the answer costs a look-up and not a listing; so a folder with a damaged entry counts as read.
+static inline bool cfgswap_absent_quick(FoFs *fo, const char *path)
+{
+    char dir[300];
+    FoStat st;
+    snprintf(dir, sizeof(dir), "%s", path);
+    char *sl = strrchr(dir, '/');
+    if (!sl || sl == dir) {
+        return false;
+    }
+    *sl = 0;
+    return fo->stat(dir, &st) && st.dir ? !fo->stat(path, &st) : cfgswap_absent(fo, path);
+}
+
+// May a new file take this name: 1 yes, 0 there is one (also one that a cut replace left, put right here), -1 nobody knows: the folder could not be read to its end.
+static inline int cfgswap_free(FoFs *fo, const char *path)
+{
+    FoStat st;
+    cfgswap_settle(fo, path);
+    return fo->stat(path, &st) ? 0 : cfgswap_absent(fo, path) ? 1 : -1;
+}
+
+// Removes a file: 1 it is gone now, 0 there was none (for certain), -1 it is there or may be: the medium is out, busy or write protected.
+static inline int cfgswap_remove(FoFs *fo, const char *path)
+{
+    FoStat st;
+    if (fo->stat(path, &st)) {
+        return fo->remove(path) ? 1 : -1;
+    }
+    return cfgswap_absent(fo, path) ? 0 : -1;
+}
+
 // The text of a file, with a 0 behind it and `extra` bytes of room (free() it). Null: *len says why, one of the three above.
 static inline char *cfgswap_read(FoFs *fo, const char *path, int *len, int extra, uint32_t max)
 {

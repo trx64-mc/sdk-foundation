@@ -8,11 +8,11 @@
 #include <stdint.h>
 #include "directboot.h"
 
-#define STARTFILE_DIR   (setloc_sd_sub("report"))           // the folder the bug reports already use on the SD card
+#define STARTFILE_DIR   (setloc_own_sub("report"))          // the folder of the bug reports (T383: in the MultiCore folder)
 #define STARTFILE_NAME  "startlog.txt"
 #define STARTFILE_KEEP  10                     // starts kept in the file
-#define STARTFILE_MAX   8192                   // the file never grows past this; the oldest blocks go first
-#define STARTREC_BODY   1024                   // one block's text
+#define STARTFILE_MAX   16384                  // the file never grows past this; the oldest blocks go first
+#define STARTREC_BODY   1800                   // one block's text (T383 D9: the settings are in it)
 
 // The medium, as hostfs.cc has it. load returns the length or -1; a missing SD card (make_dir false) or a save that fails skips the file silently.
 struct StartLogFs {
@@ -36,7 +36,7 @@ bool startrec_decided(void);
 const char *startrec_body(void);
 
 // Writes the block: the file is read, the block replaces this start's earlier one (or is added with the next number), the oldest beyond STARTFILE_KEEP
-// go, the file is saved. False: nothing written (no SD card, read-only); the block stays in RAM and the next call tries again.
-bool startfile_store(const StartLogFs *fs, const char *app, const char *built, const char *clock);
+// go, the file is saved. False: nothing written (no medium, read-only); the block stays in RAM and the next call tries again. dir: the folder, null: STARTFILE_DIR.
+bool startfile_store(const StartLogFs *fs, const char *app, const char *built, const char *clock, const char *dir = 0);
 
 #endif

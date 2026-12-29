@@ -180,7 +180,11 @@ void RomsJob::build(bool after)
                 }
             }
             if (o.unsure[0]) {
-                snprintf(t, sizeof(t), "   %s: several different files, pick the core's own folder", o.unsure);
+                snprintf(t, sizeof(t), "   %s: several different files, pick a folder with the right one", o.unsure);
+                list.add(HCT_WARN, t);
+            }
+            if (o.left) {
+                snprintf(t, sizeof(t), "   %d left out: Auto would start %s instead of yours", o.left, o.left == 1 ? "it" : "them");
                 list.add(HCT_WARN, t);
             }
         }
