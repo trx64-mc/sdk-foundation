@@ -50,6 +50,8 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 
 // 4: the cores beside the update file
 #define TX_H_CORES      "Copy the cores?"
+#define TX_H_CORES_MV   "Move the cores?"                   // T351 D23: they lie on the medium already
+#define TX_MOVE         "They move into the chosen folder."
 #define TX_YES_ALL      "Yes, all of them"
 #define TX_NO           "No"
 #define TX_GET_LATER    "get them with F5"
@@ -79,9 +81,11 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 // 6-8: the work
 #define TX_H_SAVING     "Saving your firmware"
 #define TX_H_COPYING    "Copying the cores"
+#define TX_H_MOVING     "Moving the cores"
 #define TX_H_WRITING    "Writing the flash"
 #define TX_I_BACKUP     "Backup"
 #define TX_I_COPY       "Copy the cores"
+#define TX_I_MOVE       "Move the cores"
 #define TX_I_FLASH      "Write the flash"
 #define TX_CHECKED      "checked"
 #define TX_VERIFIED     "verified"
@@ -97,6 +101,8 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_NOW          "Now: %s"
 #define TX_READ_BACK_1  "Every file is read back and"
 #define TX_READ_BACK_2  "compared."
+#define TX_MOVE_1       "They are on this medium already:"
+#define TX_MOVE_2       "moved, not copied."
 #define TX_DO_NOT_OFF   "DO NOT SWITCH OFF!"
 #define TX_P_APP        "Application"
 #define TX_P_BIT        "Bitstream"

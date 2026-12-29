@@ -182,6 +182,7 @@ static void go_step(step s)
 
 enum work_item { IT_BACKUP, IT_COPY, IT_FLASH, IT_N };
 static struct { bool on; char value[20]; } item[IT_N];
+static bool item_moves;                                       // the cores are moved, not copied (T351 D23)
 static int it_now;                                            // the step that runs; the ones in front of it are done, IT_N = all
 
 static void item_draw(int i)
@@ -194,7 +195,7 @@ static void item_draw(int i)
     for (int k = 0; k < i; k++) {
         row += item[k].on;
     }
-    pg_item(row, i < it_now ? PG_DONE : i == it_now ? PG_NOW : PG_WAIT, name[i], item[i].value);
+    pg_item(row, i < it_now ? PG_DONE : i == it_now ? PG_NOW : PG_WAIT, i == IT_COPY && item_moves ? TX_I_MOVE : name[i], item[i].value);
 }
 
 static void items_draw(void)
@@ -2160,7 +2161,12 @@ struct bundle_file {
     bool is_src;                  // T512: <id>.source, the record of where the core <id>.cor came from: goes to <cores>/<id>/ beside nothing else, after that core is copied
     bool fresh;                   // T512: the file on the card is not the one that was there before this install
     bool placed;                  // T512: a .cor that was copied (or was there) and has its folder: its record may follow
+    char at[112];                 // T351 D23: the folder it lies in when an earlier run of this file moved it out of the package folder (MOVED_LIST), else ""
+    char from[64];                // its name there
+    uint8_t how;                  // HOW_*: what the copy step does with it (plan_moves)
 };
+
+enum { HOW_COPY, HOW_MOVE, HOW_HERE };                        // copied and read back; renamed on the same medium; it is the file at the target already
 
 #define REG_DIR  "/Flash/trx"     // where they lay before T383
 #define REG_FILE "registry.u2a"
@@ -2172,6 +2178,15 @@ static int bundle_left_out;          // T240 P2: files of the folder that matche
 static int bundle_long;              // T351: files of the folder that matched but whose names do not fit into bundle_file
 static bool bundle_cut;              // the folder could not be read to its end: files of the package may be missing in bundle[]
 static char bundle_dir[96];
+
+static const char *src_dir(const bundle_file &b) { return b.at[0] ? b.at : bundle_dir; }
+static const char *src_name(const bundle_file &b) { return b.at[0] ? b.from : b.name; }
+
+// T351 D23: the cores of a package on the chosen medium are moved, not copied. So that the next run of the same file finds them again (cancelled, a power cut, the stock firmware put back), the package folder
+// gets a list before the first move: one line per file, "<name in the package>|<path from the root of the medium>".
+#define MOVED_LIST "moved-cores.txt"
+#define MOVED_NEW  "moved-cores.new"
+static char moved_buf[BUNDLE_MAX * 192];
 
 // The bytes of this update file from the first byte of its record: the updater code in front of the manifest, then the blobs.
 static uint32_t package_image_len(void)
@@ -2242,6 +2257,77 @@ static bool read_to_end(const char *dir)
     return fr == FR_NO_FILE;
 }
 
+// The size of a file, 0 when there is none (or a folder).
+static uint32_t file_size(const char *path)
+{
+    FileInfo inf(INFO_SIZE);
+    return (FileManager::getFileManager()->fstat(path, inf) == FR_OK && !(inf.attrib & AM_DIR) && inf.size <= 0xFFFFFFF0ull) ? (uint32_t)inf.size : 0;
+}
+
+// The files that the list in dir names and that are not in dir any more, as files of the bundle: each is looked for under the root of the medium, which is dir or a folder above it.
+static void add_moved(const char *dir)
+{
+    FileManager *fm = FileManager::getFileManager();
+    File *f = NULL;
+    uint32_t got = 0;
+    if (fm->fopen(dir, MOVED_LIST, FA_READ, &f) != FR_OK && fm->fopen(dir, MOVED_NEW, FA_READ, &f) != FR_OK) {
+        return;
+    }
+    const bool ok = f->read(moved_buf, sizeof(moved_buf) - 1, &got) == FR_OK;
+    fm->fclose(f);
+    moved_buf[ok ? got : 0] = 0;
+    for (char *l = moved_buf, *next; *l; l = next) {
+        next = l + strcspn(l, "\r\n");
+        if (*next) {
+            *next++ = 0;
+        }
+        char *rel = strchr(l, '|');
+        if (!rel) {
+            continue;
+        }
+        *rel++ = 0;
+        const char *file = strrchr(rel, '/'), *dot = strrchr(l, '.');
+        bool have = !dot || !file || rel[0] != '/' || strlen(l) >= sizeof(bundle[0].name) || strlen(file + 1) >= sizeof(bundle[0].from);
+        for (int i = 0; i < bundle_n && !have; i++) {
+            have = !strcasecmp(bundle[i].name, l);            // the package folder holds it (again)
+        }
+        const bool cor = !have && !strcasecmp(dot, ".cor"), app = !have && !strcasecmp(dot, ".u2a");
+        if (have || (!cor && !app && strcasecmp(dot, ".cfw"))) {
+            continue;
+        }
+        char root[96], path[224];
+        snprintf(root, sizeof(root), "%s", dir);
+        uint32_t size = 0;
+        for (;;) {
+            snprintf(path, sizeof(path), "%s%s", root, rel);
+            size = file_size(path);
+            char *up = strrchr(root, '/');
+            if (size || !up || up == root) {
+                break;
+            }
+            *up = 0;
+        }
+        char *end = strrchr(path, '/');
+        *end = 0;
+        if (!size || strlen(path) >= sizeof(bundle[0].at)) {
+            continue;
+        }
+        if (bundle_n >= BUNDLE_MAX) {
+            bundle_left_out++;
+            continue;
+        }
+        bundle_file &b = bundle[bundle_n++];
+        memset(&b, 0, sizeof(b));
+        snprintf(b.name, sizeof(b.name), "%s", l);
+        snprintf(b.to, sizeof(b.to), "%s", l);
+        snprintf(b.at, sizeof(b.at), "%s", path);
+        snprintf(b.from, sizeof(b.from), "%s", end + 1);
+        b.size = size;
+        b.is_cor = cor;
+        b.is_app = app;
+    }
+}
+
 static bool find_bundle(const char *dir, int depth, bool *found)
 {
     if (dirs_left <= 0) {
@@ -2295,8 +2381,11 @@ static bool find_bundle(const char *dir, int depth, bool *found)
             bundle[bundle_n].is_src = src;
             bundle[bundle_n].placed = false;
             bundle[bundle_n].fresh = false;
+            bundle[bundle_n].at[0] = 0;
+            bundle[bundle_n].how = HOW_COPY;
             bundle_n++;
         }
+        add_moved(dir);
         *found = true;
     } else if (depth > 0) {
         for (int i = 0; i < ents.get_elements() && !*found; i++) {
@@ -2463,7 +2552,7 @@ static int cor_part_state(const char *dir, const bundle_file &bf)
     File *f = NULL;
     uint32_t got = 0;
     FileManager *fm = FileManager::getFileManager();
-    if (fm->fopen(dir, bf.name, FA_READ, &f) != FR_OK) {
+    if (fm->fopen(dir, src_name(bf), FA_READ, &f) != FR_OK) {
         return 0;
     }
     static char buf[1536];
@@ -2506,7 +2595,7 @@ static void bundle_sort(void)
     core_wrong_alone = 0;
     for (int i = 0; i < bundle_n; i++) {
         bundle_file &b = bundle[i];
-        int st = cor_part_state(bundle_dir, b);
+        int st = cor_part_state(src_dir(b), b);
         uint32_t stem = (st > 0) ? suffixed_stem(b.name, rg) : 0;
         b.other = b.skip = st < 0;
         core_wrong_part += b.other;
@@ -2592,6 +2681,8 @@ static struct {
     char folder[FOLDER_NAME_MAX + 2];                        // "/MultiCore" or the folder a person chose (T383 D8), "" for an installation that lies in the root already (T358 D12)
     char cores_dir[48];
     bool settings_in_mc, boot_menu, copy, have_cor;
+    bool moves;                  // T351 D23: the package lies on the chosen medium: its files are moved
+    uint64_t copy_bytes;         // the bytes the copy step really copies
     bool menu_failed;            // the boot menu could not be written and the person went on: the host starts with an empty menu
     int files, cores;            // what the copy step writes; how many of them are entries of the boot menu
     uint64_t save_work, copy_work;
@@ -2795,20 +2886,22 @@ static int record_of(const char *cor)
 static int source_failed;            // T512: records that could not be copied
 static int reg_failed;               // registry.u2a, netdrives.u2a: not on the flash drive
 
-static void copy_source_records(const char *cores)
+static int rec_written, rec_there;
+
+// k: the .cor in bundle[]. Right after the core, so that a run that ends between two cores leaves no core beside the record of another file.
+static void copy_source_record(const char *cores, int k)
 {
-    int written = 0, there = 0, failed = 0;
     FileManager *fm = FileManager::getFileManager();
-    for (int k = 0; k < bundle_n; k++) {
+    {
         if (!bundle[k].is_cor || !bundle[k].placed) {
-            continue;
+            return;
         }
         int i = record_of(bundle[k].name);
         if (i < 0) {
             i = record_of(bundle[k].to);
         }
         if (i < 0) {
-            continue;
+            return;
         }
         char id[64], to[72], folder[112];
         snprintf(id, sizeof(id), "%s", bundle[k].to);
@@ -2818,22 +2911,25 @@ static void copy_source_records(const char *cores)
         File *d = NULL;
         if (!bundle[k].fresh && fm->fopen(folder, to, FA_READ, &d) == FR_OK) {
             fm->fclose(d);
-            there++;
-            continue;
+            rec_there++;
+            return;
         }
         int r = copy_one(bundle_dir, bundle[i].name, folder, to, bundle[i].size);
         if (r > 0) {
-            written++;
+            rec_written++;
         } else if (r == 0) {
-            there++;
+            rec_there++;
         } else {
-            failed++;
+            source_failed++;
         }
     }
-    source_failed = failed;
+}
+
+static void source_records_done(void)
+{
 #ifdef TRX_EMU_TEST
     char t[48];
-    snprintf(t, sizeof(t), "Records: %d new, %d there, %d failed", written, there, failed);      // tests/updater/emu_t512.sh
+    snprintf(t, sizeof(t), "Records: %d new, %d there, %d failed", rec_written, rec_there, source_failed);      // tests/updater/emu_t512.sh
     pg_text(9, PG_GREY, t);
     wait_ms(1500);
 #endif
@@ -3098,6 +3194,136 @@ static bool put_reg(const char *cores, const bundle_file &b)
 
 static bool to_card(const bundle_file &b) { return !b.is_reg && !b.is_src && !b.skip; }
 
+// ---- T351 D23: moved, not copied, when the package lies on the chosen medium
+
+static bool on_medium(const char *path)
+{
+    const size_t l = strlen(su.root);
+    return !strncasecmp(path, su.root, l) && (path[l] == '/' || !path[l]);
+}
+
+static void target_path(const bundle_file &b, char *out, int n)
+{
+    snprintf(out, n, "%s%s/%s", su.cores_dir, b.is_app ? "/apps" : "", b.to);
+}
+
+// What the copy step does with each file, and the bytes it copies. A file that an earlier run moved is never moved again: it may belong to an installation in another folder.
+static void plan_moves(void)
+{
+    su.moves = false;
+    su.copy_bytes = 0;
+    const size_t l = strlen(bundle_dir);
+    const bool in_cores = l >= 6 && !strcasecmp(bundle_dir + l - 6, "/cores");      // the update file lies among the cores of an installation: they stay there
+    for (int i = 0; i < bundle_n; i++) {
+        bundle_file &b = bundle[i];
+        if (!to_card(b)) {
+            continue;
+        }
+        char to[192], from[192];
+        target_path(b, to, sizeof(to));
+        snprintf(from, sizeof(from), "%s/%s", src_dir(b), src_name(b));
+        b.how = !strcasecmp(from, to) ? HOW_HERE : !b.at[0] && on_medium(from) && !in_cores ? HOW_MOVE : HOW_COPY;
+        su.moves = su.moves || b.how != HOW_COPY;
+        su.copy_bytes += b.how == HOW_COPY ? b.size : 0;
+    }
+}
+
+// The list of the moved files, whole on the medium before the first of them leaves the package folder. A cut while it is replaced leaves one of the two names (add_moved).
+static bool write_moved_list(void)
+{
+    int l = 0, moves = 0;
+    for (int i = 0; i < bundle_n; i++) {
+        const bundle_file &b = bundle[i];
+        char to[192];
+        if (b.at[0]) {
+            snprintf(to, sizeof(to), "%s/%s", b.at, b.from);
+        } else if (to_card(b) && b.how == HOW_MOVE) {
+            target_path(b, to, sizeof(to));
+            moves++;
+        } else {
+            continue;
+        }
+        if (!on_medium(to)) {
+            continue;
+        }
+        const int n = snprintf(moved_buf + l, sizeof(moved_buf) - l, "%s|%s\n", b.name, to + strlen(su.root));
+        if (n >= (int)sizeof(moved_buf) - l) {
+            return false;
+        }
+        l += n;
+    }
+    if (!moves) {
+        return true;
+    }
+    FileManager *fm = FileManager::getFileManager();
+    File *f = NULL;
+    uint32_t put = 0;
+    char a[128], b[128];
+    snprintf(a, sizeof(a), "%s/%s", bundle_dir, MOVED_NEW);
+    snprintf(b, sizeof(b), "%s/%s", bundle_dir, MOVED_LIST);
+    fm->rename(a, b);                                        // a cut before left the only list under this name; refused when the other one is there
+    if (fm->fopen(bundle_dir, MOVED_NEW, FA_CREATE_ALWAYS | FA_WRITE, &f) != FR_OK) {
+        return false;
+    }
+    const bool ok = f->write(moved_buf, l, &put) == FR_OK && put == (uint32_t)l && f->sync() == FR_OK;
+    fm->fclose(f);
+    if (!ok) {
+        fm->delete_file(a);
+        return false;
+    }
+    fm->delete_file(b);
+    return fm->rename(a, b) == FR_OK;
+}
+
+// 1 = moved, -1 = not: both files are where they were, copy_one decides. An older file at the target is put aside until the new one is there. One of the same size is left to copy_one, which compares: after a
+// power cut inside a rename both names can stand for the same clusters, and deleting one of them would free the other's.
+static int move_one(const bundle_file &b)
+{
+    FileManager *fm = FileManager::getFileManager();
+    char from[192], to[192], old[200];
+    snprintf(from, sizeof(from), "%s/%s", src_dir(b), src_name(b));
+    target_path(b, to, sizeof(to));
+    snprintf(old, sizeof(old), "%s.old", to);
+    FileInfo inf(INFO_SIZE);
+    const bool there = fm->fstat(to, inf) == FR_OK;
+    if (there) {
+        if ((inf.attrib & AM_DIR) || inf.size == b.size) {
+            return -1;
+        }
+        fm->delete_file(old);
+        if (fm->rename(to, old) != FR_OK) {
+            return -1;
+        }
+    }
+    if (fm->rename(from, to) != FR_OK) {
+        if (there) {
+            fm->rename(old, to);
+        }
+        return -1;
+    }
+    if (there) {
+        fm->delete_file(old);
+    }
+    return 1;
+}
+
+// Nothing leaves the package folder without the list: then the files are copied as from another medium, and the pages and the bar say so.
+static void moves_or_copies(void)
+{
+    if (!su.copy || !su.moves || write_moved_list()) {
+        return;
+    }
+    for (int i = 0; i < bundle_n; i++) {
+        if (to_card(bundle[i]) && bundle[i].how == HOW_MOVE) {
+            bundle[i].how = HOW_COPY;
+            su.copy_bytes += bundle[i].size;
+        }
+    }
+    su.moves = item_moves = false;
+    wk_total += 2ull * su.copy_bytes - su.copy_work;
+    su.copy_work = 2ull * su.copy_bytes;
+}
+
 // "C128, C264, VIC-20, ..., 15 more": the names of the cores beside the update file in two rows
 static void core_names(char out[2][40])
 {
@@ -3108,7 +3334,7 @@ static void core_names(char out[2][40])
             continue;
         }
         char name[24];
-        core_name(bundle_dir, bundle[i].name, bundle[i].is_cor, name, sizeof(name));
+        core_name(src_dir(bundle[i]), src_name(bundle[i]), bundle[i].is_cor, name, sizeof(name));
         const int need = (int)strlen(name) + (out[row][0] ? 1 : 0) + (left > 1 ? 1 : 0);        // a blank in front, a comma behind
         if (row == 0 && (int)strlen(out[0]) + need > PG_W) {
             row = 1;
@@ -3368,6 +3594,7 @@ ask_power:
 
     // 4 the cores beside the update file
 ask_cores:
+    plan_moves();
     char what[32] = "", size[16];
     size_text(size, sizeof(size), bytes + 999999);
     if (su.cores && apps) {
@@ -3378,10 +3605,10 @@ ask_cores:
     }
     if (su.files) {
         go_step(ST_CORES);
-        if (med[fit[sel]].free < room_base() + bytes) {
+        if (med[fit[sel]].free < room_base() + su.copy_bytes) {
             const int n = su.cores ? su.cores : apps;
             char need[16];
-            size_text(need, sizeof(need), bytes + 999999);
+            size_text(need, sizeof(need), su.copy_bytes + 999999);
             snprintf(a, sizeof(a), "%d %s%s found: %s, but", n, su.cores ? "core" : "app", n == 1 ? "" : "s", need);
             snprintf(b, sizeof(b), "%s has no room for that.", su.root);
             const int r = go_on_or_cancel(TX_H_CORES_PAGE, a, b, n == 1 ? "Go on without it?" : "Go on without them?");
@@ -3400,7 +3627,7 @@ ask_cores:
             if (core_wrong_alone) {
                 snprintf(other, sizeof(other), TX_OTHER_FPGA, core_wrong_alone);
             }
-            const line t[] = { { PG_GREY, TX_FOUND }, { PG_WHITE, names[0] }, { PG_WHITE, names[1] }, { PG_GREY, "" }, { PG_GREY, other }, { PG_GREY, "" },
+            const line t[] = { { PG_GREY, TX_FOUND }, { PG_WHITE, names[0] }, { PG_WHITE, names[1] }, { PG_GREY, su.moves ? TX_MOVE : "" }, { PG_GREY, other }, { PG_GREY, "" },
                                { PG_GREY, TX_F5_1 }, { PG_GREY, TX_F5_2 } };
             static char brief[32];                             // the answer's column is narrow: the cores only, and without the word when that is still too long
             const int k = su.cores ? su.cores : apps;
@@ -3409,7 +3636,7 @@ ask_cores:
                 snprintf(brief, sizeof(brief), "%d, %s", k, size);
             }
             const answer ans[2] = { { TX_YES_ALL, NULL, brief }, { TX_NO, NULL, TX_GET_LATER } };
-            const int r = ask(PG_WHITE, TX_H_CORES, ans, 2, r_cores, t, 8);
+            const int r = ask(PG_WHITE, su.moves ? TX_H_CORES_MV : TX_H_CORES, ans, 2, r_cores, t, 8);
             if (r == ASK_BACK) {
                 GO_BACK(ST_CORES);
             }
@@ -3466,7 +3693,7 @@ ask_cores:
 
     wk_done = wk_end = wk_total = 0;
     su.save_work = sums_work() + 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0) + (su.have_cor ? 2ull * cplan.total : 0);
-    su.copy_work = su.copy ? 2ull * bytes : 0;
+    su.copy_work = su.copy ? 2ull * su.copy_bytes : 0;
     wk_total = su.save_work + su.copy_work + flash_work();
     return true;
 }
@@ -3489,10 +3716,10 @@ static void flash_value(void)                                  // what the flash
 
 static void copy_page(void)
 {
-    pg_head(PG_WHITE, TX_H_COPYING);
+    pg_head(PG_WHITE, su.moves ? TX_H_MOVING : TX_H_COPYING);
     items_draw();
-    pg_text(7, PG_GREY, TX_READ_BACK_1);
-    pg_text(8, PG_GREY, TX_READ_BACK_2);
+    pg_text(7, PG_GREY, su.moves ? TX_MOVE_1 : TX_READ_BACK_1);
+    pg_text(8, PG_GREY, su.moves ? TX_MOVE_2 : TX_READ_BACK_2);
     pg_foot(TX_FOOT_CANCEL, NULL);
 }
 
@@ -3516,6 +3743,7 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
     memset(item, 0, sizeof(item));
     item[IT_BACKUP].on = item[IT_FLASH].on = true;
     item[IT_COPY].on = su.copy;
+    item_moves = su.moves;
     it_now = IT_BACKUP;
     if (su.copy) {
         snprintf(item[IT_COPY].value, sizeof(item[IT_COPY].value), "%d file%s", su.files, su.files == 1 ? "" : "s");
@@ -3570,12 +3798,14 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
     snprintf(item[IT_BACKUP].value, sizeof(item[IT_BACKUP].value), "%s", TX_CHECKED);
     cancel_point("The backup stays on the medium.");
     if (su.copy) {
+        moves_or_copies();
         it_now = IT_COPY;
         go_step(ST_COPY);
         snprintf(item[IT_COPY].value, sizeof(item[IT_COPY].value), "0 / %d", su.files);
         copy_page();
         work_phase(su.copy_work);
     }
+    rec_written = rec_there = source_failed = 0;
     for (int i = 0; i < bundle_n && su.copy; i++) {
         if (!to_card(bundle[i])) {                           // the registry app is written to the flash drive below; a source record after the core it belongs to (T512)
             continue;
@@ -3585,7 +3815,7 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
             char n[24], t[64];
             snprintf(n, sizeof(n), "%d / %d", ++nr, su.files);
             item_value(IT_COPY, n);
-            core_name(bundle_dir, bundle[i].name, bundle[i].is_cor, n, sizeof(n));
+            core_name(src_dir(bundle[i]), src_name(bundle[i]), bundle[i].is_cor, n, sizeof(n));
             snprintf(t, sizeof(t), TX_NOW, n);
             pg_text(4, PG_WHITE, t);
             snprintf(t, sizeof(t), "%s, %d.%d MB", bundle[i].to, (int)(bundle[i].size / 1000000), (int)(bundle[i].size / 100000 % 10));
@@ -3599,7 +3829,16 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
             ok = make_dir(apps);
             to = apps;
         }
-        const int r = ok ? copy_one(bundle_dir, bundle[i].name, to, bundle[i].to, bundle[i].size) : -1;
+        int r = -1;
+        if (bundle[i].how == HOW_HERE) {
+            r = 0;
+        } else if (ok && bundle[i].how == HOW_MOVE) {
+            r = move_one(bundle[i]);
+        }
+        // a file that could not be moved had no room set aside: without room it fails here, before copy_one opens the target and takes away what lies there
+        if (r < 0 && ok && (bundle[i].how != HOW_MOVE || free_bytes(su.root) >= bundle[i].size)) {
+            r = copy_one(src_dir(bundle[i]), src_name(bundle[i]), to, bundle[i].to, bundle[i].size);
+        }
         bundle[i].fresh = r > 0;
         if (r < 0) {
             if (!failed++) {
@@ -3617,12 +3856,13 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
                 bundle[i].placed = true;
             }
             core_folders++;
+            copy_source_record(cores, i);
         }
         char en[48];
         entry_name(cores, bundle[i], en, sizeof(en));
         cfg_add(en, cores, bundle[i].to, bundle[i].size);
     }
-    copy_source_records(cores);
+    source_records_done();
     if (failed) {
         snprintf(a, sizeof(a), "%d of %d files failed, the first:", failed, su.files);
         if (go_on_or_cancel(TX_H_NOT_ALL, a, first_bad, "Nothing is in the flash yet.") != 1) {
