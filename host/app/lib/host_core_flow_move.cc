@@ -81,7 +81,7 @@ bool return_counts(ReturnGuard &g, const HcFlowEnv &e) { return !hostapi_key_loc
 // A list of the panel the WiFi page's lists use (board and web page): `result` the row, -1 cancelled
 struct PickSub {
     const HcWifiEnv *e;
-    const char *title, *sub;
+    const char *title, *sub, *keys;
     char row[HCW_PICK_MAX][40];
     int n, sel, result;
     void begin(const HcWifiEnv &en, const char *t, const char *s)
@@ -89,6 +89,7 @@ struct PickSub {
         e = &en;
         title = t;
         sub = s;
+        keys = 0;
         sel = 0;
         result = -1;
         pc = 0;
@@ -139,6 +140,9 @@ private:
             names[i] = row[i];
         }
         hc_choice_pick(&pk, title, sub, names, n, sel, first);
+        if (keys) {
+            pk.keys = keys;
+        }
         e->draw_pick(e->ctx, pk, fresh);
     }
     HcWifiPick pk;
@@ -150,7 +154,7 @@ bool same_folder(const McPlace &a, const McPlace &b) { return !strcasecmp(a.vol,
 
 class MoveJob : public HcJob {
 public:
-    MoveJob(const HcFoEnv &fe, const HcWifiEnv &w, const HcMoveGate &g, const char *a) : HcJob(*fe.base), browse(false), we(w), gate(g), closed(false), nplace(0), nvol(0), last(0), shown(-1), stopped(false), running(false), ok_run(false)
+    MoveJob(const HcFoEnv &fe, const HcWifiEnv &w, const HcMoveGate &g, const char *a) : HcJob(*fe.base), browse(false), we(w), gate(g), closed(false), pl(), nplace(0), nvol(0), last(0), shown(-1), stopped(false), running(false), ok_run(false)
     {
         kind = 13;
         snprintf(arg, sizeof(arg), "%s", a);
@@ -232,6 +236,7 @@ private:
     uint32_t last;
     int shown;
     bool stopped, running, ok_run;
+    bool copied = false;                                                 // the cores were copied to another medium: that bar is the move's only one
     bool one = false, set_too = false;                                   // T383: everything into the folder; the settings of the flash with it, as the second step
     McTidy tidy;
     McPlace was;                                                         // where MultiCore lay before the move: its patches, reports and updates come along
@@ -266,8 +271,10 @@ void MoveJob::step(void *ctx, int phase, const char *what, int done, int total)
     hp_page(&j.pg, HCT_HOST, "MultiCore folder");
     hp_line(&j.pg, 0, HCT_INK, text[phase]);
     hp_line(&j.pg, 1, HCT_MUTED, what);
-    j.pg.bar = pct;
-    fw_pct(j.pg.pct, sizeof(j.pg.pct), (unsigned)pct);
+    if (!j.copied) {                                                     // after a copy, whose bar was full: the steps name themselves, no second bar from 0
+        j.pg.bar = pct;
+        fw_pct(j.pg.pct, sizeof(j.pg.pct), (unsigned)pct);
+    }
     snprintf(j.pg.hint, sizeof(j.pg.hint), "%s", "Do not switch off");
     draw(j.env, j.pg, true);
     idle(j.env);
@@ -333,17 +340,20 @@ void MoveJob::targets()
 // T383: the question of "Put everything into the folder": what comes from where
 void MoveJob::outside()
 {
-    char a[80], l[124], x[24];
+    char a[80], l[124], x[24], hcfg[SETLOC_PATH_MAX + 16];
     int n = 0;
+    FoStat st;
+    mc_path(to, "trx/host.cfg", hcfg, sizeof(hcfg));                     // the plan so far is the cores' step: the settings' step, which would say it, is planned after the answer
+    const bool later = set_too && pl.what == MCW_ALL && me.fs->stat(hcfg, &st);
     hp_page(&pg, HCT_HOST, same_folder(from, to) ? "Put everything into the folder?" : "Put everything into /MultiCore?");
     place_text(to, a, sizeof(a));
     snprintf(l, sizeof(l), "Folder: %s", a);
     n = wrap(n, HCT_INK, l);
     if (!same_folder(from, to)) {
-        hp_line(&pg, n++, HCT_MUTED, "The whole folder cores moves (cores, ROMs, saves).");
+        n = wrap(n, HCT_MUTED, "Folder cores moves into it, with ROMs and saves.");
     }
     if (set_too) {
-        snprintf(l, sizeof(l), "Settings, passwords and keys go there too. The %s must then stay in.", !strncasecmp(to.vol, "SD", 2) ? "card" : "stick");
+        snprintf(l, sizeof(l), "Settings, passwords and keys move there from the flash. The %s must then stay in.", !strncasecmp(to.vol, "SD", 2) ? "card" : "stick");
         n = wrap(n, HCT_WARN, l);
     }
     if (tidy.files) {
@@ -351,11 +361,11 @@ void MoveJob::outside()
         snprintf(l, sizeof(l), "Also %d file%s%s%s%s: patches, reports, updates%s.", tidy.files, tidy.files == 1 ? "" : "s", tidy.bytes ? " (" : "", tidy.bytes ? x : "", tidy.bytes ? ")" : "", tidy.flash ? ", programs" : "");
         n = wrap(n, HCT_MUTED, l);
     }
-    if (pl.over) {
-        n = wrap(n, HCT_WARN, "Settings of another board are in that folder. They are replaced.");
+    if (pl.over || later) {
+        n = wrap(n, HCT_WARN, "Settings already in that folder are replaced.");
     }
-    n = wrap(n, HCT_MUTED, "Files of yours in the old folders stay there.");
-    hp_line(&pg, n++, HCT_MUTED, "The board restarts at the end.");
+    n = wrap(n, HCT_MUTED, "The board restarts at the end.");
+    n = wrap(n, HCT_MUTED, "Files of yours in the old folders stay there.");     // last: with every other line there the page is full
     snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN starts    <- cancels");
     snprintf(pg.yes, sizeof(pg.yes), "%s", "Start");
     draw(env, pg, true);
@@ -395,9 +405,9 @@ void MoveJob::question()
         hp_line(&pg, n++, HCT_WARN, "Saved passwords and keys go with them.");
     }
     if (pl.over) {
-        n = wrap(n, HCT_WARN, pl.what == MCW_TO_FOLDER ? "Settings of another board are in that folder. They are replaced." : "Older settings are in the flash. They are replaced.");
+        n = wrap(n, HCT_WARN, pl.what == MCW_TO_FOLDER ? "Settings already in that folder are replaced." : "Older settings are in the flash. They are replaced.");
     }
-    hp_line(&pg, n++, HCT_MUTED, "The board restarts at the end.");
+    n = wrap(n, HCT_MUTED, "The board restarts at the end.");
     snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN starts    <- cancels");
     snprintf(pg.yes, sizeof(pg.yes), "%s", "Start");
     draw(env, pg, true);
@@ -565,6 +575,7 @@ go:
     base = 0;
     weights = (pl.what == MCW_TO_FOLDER || pl.what == MCW_TO_FLASH || (one && set_too) || (pl.what == MCW_ALL && pl.settings_in_mc) ? STEP_WEIGHT[MCP_SETTINGS] : 0) +
               (pl.what == MCW_ALL && pl.rename ? STEP_WEIGHT[MCP_PATHS] : 0) + (ntidy ? STEP_WEIGHT[MCP_TIDY] : 0);
+    copied = pl.what == MCW_ALL && !pl.rename;
     mc_places(me, place, 4);
     if (pl.what && !mc_run(me, &pl) && !pl.switched && !pl.begun) {
         flog(env, "[host] move: %s", pl.err);
@@ -598,6 +609,7 @@ go:
         snprintf(pick.row[0], sizeof(pick.row[0]), "%s", "Keep the old copy");
         snprintf(pick.row[1], sizeof(pick.row[0]), "%s", "Delete the old copy");
         pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : pl.what == MCW_TO_FOLDER ? "Older cores still read the settings in the flash." : "The settings in the folder are not used any more.");
+        pick.keys = "UP/DOWN select    RETURN choose    <- keeps it";     // the move is done: nothing is cancelled here
         HJ_SUB(pick);
         state = HCJ_RUNNING;
         if (pick.result == 1) {

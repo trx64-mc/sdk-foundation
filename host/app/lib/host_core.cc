@@ -1211,7 +1211,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     // checked from the files as they are now, before anything is staged; the refusal says why. The patch is no config: nothing of it goes into the start file.
     bool patch = false;
     static TxpInfo pti;
-    static char ppath[96];
+    static char ppath[SETLOC_PATH_MAX + CONFIG_NAME_MAX + 2];    // the patches folder lies in the MultiCore folder, which may be deep
     if (hc_txp_defcfg(cfgname)) {
         const char *pw = NULL;
         if (!e.full) {

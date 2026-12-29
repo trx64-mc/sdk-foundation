@@ -124,7 +124,7 @@ void name_ver(const HcTakeFw &f, char *out, int cap)
     const int v = f.ver[0] && (n > cap - 1 || !strstr(f.name, f.ver)) ? (int)strlen(f.ver) + 1 : 0;
     const bool cut = n > cap - 1 - v;
     if (cut) {
-        n = cap - 1 - v - 3;
+        n = cap - 1 - v - 3 > 0 ? cap - 1 - v - 3 : 0;      // a version that fills the place alone ("3.16-6-ga7c16e895" in 20 characters)
         while (n > 0 && f.name[n - 1] == ' ') {
             n--;
         }
