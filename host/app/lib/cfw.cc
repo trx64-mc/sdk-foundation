@@ -417,7 +417,10 @@ static cfw_result_t probe_large_cor(CorSource &src, uint32_t running_idcode, Cfw
     memcpy(ci.bit_sha, c.sha[COR_PART_FULL], sizeof(ci.bit_sha));
     memcpy(ci.app_sha, c.sha[COR_PART_APP], sizeof(ci.app_sha));
     snprintf(ci.name, sizeof(ci.name), "%s", c.name);
-    snprintf(ci.part, sizeof(ci.part), "%s", c.fpga);
+    snprintf(ci.part, sizeof(ci.part), "%s", cfw_part_name(id));    // not the manifest's text: a converter before 2026-12-28 wrote xc7a50t for every FPGA (#511)
+    for (char *l = ci.part; *l; l++) {
+        *l = (*l >= 'A' && *l <= 'Z') ? *l + 32 : *l;
+    }
     snprintf(ci.id, sizeof(ci.id), "%s", c.id);
     return CFW_OK;
 }
