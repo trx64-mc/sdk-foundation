@@ -371,18 +371,20 @@ The base API stays 4.3; no public header changes.
 
 An application needs no change, only a build with this SDK. 0.9.1 was not released; its two fixes are here.
 
-- **The web page of the running core** (Jondalar/TRX64U-MultiCore#515): `http://<board>/` shows the core's menu, drives and settings; see the block `web` above. `no_network = true` leaves it out.
-- **A PIN for the page** (T360 D21): the page asks for the board's four digit PIN and gets the access key for it (`POST /v1/ui/pin`); the first visitor chooses the PIN, the host's F8, tab Network, changes it.
+- **The web page of the running core** (Jondalar/TRX64U-MultiCore#515): `http://<board>/` shows the core's menu, drives and settings; see the block `web` above. `no_network = true` leaves it out; a host older than 0.4.0 does not know that flag and shows no ROM and settings rows of such a core in its own pages.
+- **A PIN for the page** (T360 D21): the page asks for the board's four digit PIN and gets the access key for it (`POST /v1/ui/pin`); the first visitor of the HOST's page chooses the PIN, the host's F8, tab Network, changes it. While the board has no PIN the page of a core only says so and sends the person to the host.
   Scripts go on with the access key.
 - **One MultiCore folder** (T383): the library of the network drives, `netdrives.u2a`, is looked for in the MultiCore folder first (`cores/apps`), then in the flash drive.
 - **Checksums of the known dumps of a ROM (T378, Jondalar/TRX64U-MultiCore#517).** `sha1 = ["<40 hex digits> <label>", ...]` in a `[[rom]]` and in the `[romset]` of `desc.toml`, optional: see
   "Checksums of the known ROM dumps" above. A core without the field is packed and runs as before; hosts from 0.3.5 read a `.cor` with it.
-- **One access key, made at the board (host 0.4.0, T360 D17).** The person makes the key in the host's F8, tab Network, row Access key, reads it there or by FTP (`ui.token` beside the settings) and pastes it once into the page. A core
+- **One access key, made at the board (host 0.4.0, T360 D17).** The person makes the key in the host's F8, tab Network, row Access key, reads it there or by FTP (`ui.token` beside the settings) and gives it to scripts and tools. A core
   reads the key and never makes one: the question "Allow web access?", `POST /v1/ui/grant` and the hand-over of a token to the host are gone, and no request without the key opens a menu or holds the machine.
   `GET /v1/ui/hello` says `"key": true` or `false` (is there a key; `grant` and `asks` are gone). While the board cannot read the key's file (the card or stick with the settings is out) hello says `"key_unread": true` instead of `key`, and every route that needs the key answers 503, not 401. Ten different wrong keys from one address are answered with 429 for 30 seconds; a wrong key sent again is not counted. The key is `trx_` and 36 letters and digits, as other tools have it (T360 D18); a key from before (32 characters of `0-9a-f`) stays valid until a new one is made.
   A test script puts a made-up key (either form) into `/Flash/trx/ui.token` of the emulated flash before the start (`tests/ui/emu.py` does it); with a host older than 0.4.0 the key is the token that host granted.
   **What to know when you mix versions:** a core built with an SDK older than 0.10.0 keeps its own question, and one older than 0.9.0 a token of its own too (`ui.token` in its folder), until it is built anew. A core built with this SDK has no way to make a key:
-  under a host older than 0.4.0, which has no row Access key, its page and its routes stay closed unless that host has granted a token already. Its page says so: update the host first.
+  under a host older than 0.4.0, which has no row Access key, its page stays closed, and its routes too unless that host has granted a token already. Its page says so: update the host first.
+  **Rebuild a core that was built with 0.9.0:** when the settings lie on the card or stick, it does not know the new form of the key; a person who allows its question "Allow web access?" lets it write a token of its own over
+  the board's key and PIN. Then make a new key and PIN in the host's F8.
 - The core's folder (`<core>/` with `roms`, `saves`, `configs`) is made for certain: the start waits for the SD card as it does for a stick, tries up to four times and
   says so in the menu when it still fails (Jondalar/TRX64U-MultiCore#541).
 - A sector read that a USB stick itself calls incomplete is no longer taken for data; the command is given again, at most three times. Sticks whose answers mean nothing are

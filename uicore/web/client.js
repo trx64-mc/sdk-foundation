@@ -58,7 +58,7 @@ export async function call(method, path, body) {
   if (r.status === 401) { forget(); throw { status: 401, why: 'The PIN is needed again.' } }
   let j = {}
   try { j = t ? JSON.parse(t) : {} } catch (e) { j = { why: t.slice(0, 200) } }
-  if (!r.ok) throw { status: r.status, ...j, why: plain(j.why || j.reason || j.error || (r.status === 503 ? 'The board is busy; try again in a moment.' : 'Error ' + r.status)) }
+  if (!r.ok) throw { status: r.status, ...j, why: plain(j.why || j.reason || j.error || j.msg || (r.status === 503 ? 'The board is busy; try again in a moment.' : 'Error ' + r.status)) }
   return j
 }
 // The service names who has the keys; a person is told what that means and what to do.
@@ -112,7 +112,7 @@ export async function upload(path, file, progress, abort, overwrite) {
       try { j = JSON.parse(x.responseText) } catch (e) {}
       if (x.status >= 200 && x.status < 300) return ok(j)
       if (x.status === 401) forget()
-      fail({ status: x.status, why: j.why || j.reason || ('Error ' + x.status) })
+      fail({ status: x.status, why: j.why || j.reason || j.msg || ('Error ' + x.status) })
     }
     if (abort) abort.cancel = () => x.abort()
     x.send(file)
