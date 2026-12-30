@@ -5,6 +5,9 @@
 #include "host_core_ui.h"
 #include "host_core_cfgov.h"
 #include "host_core_nav.h"
+#include "host_core_fh.h"
+#include "mediaui.h"
+#include "mediaglue.h"
 #include "webapi.h"
 #include "webfile.h"
 #include "svc.h"
@@ -193,17 +196,131 @@ static int op_power_cycle(CoreCtx *, const OpArgs &, OpOut &o)
     return OPE_OK;
 }
 
+// A path of a drive: webfile_check's rules, and the file is there
+static int file_arg(const char *path, char *np, int cap, OpOut &o)
+{
+    const char *why = "";
+    FoStat st;
+    if (webfile_check(path, np, cap, &why)) {
+        SAY(o, "%s", why[0] ? why : "That is not a file of a drive.");
+        return OPE_ARG;
+    }
+    if (!hostfs_fo()->stat(np, &st) || st.dir) {
+        SAY(o, "That file is not there.");
+        return OPE_NOT_FOUND;
+    }
+    return OPE_OK;
+}
+
+static int op_restore(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    char np[240];
+    const int r = file_arg(a.s(0), np, sizeof(np), o);
+    if (r != OPE_OK) {
+        return r;
+    }
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    hc_note_clear();
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_RESTORE, np, 0);
+    return started(o, "Reading", np);
+}
+
+static int op_format(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const char *m = a.s(0)[0] == '/' ? a.s(0) + 1 : a.s(0);
+    static MediaInfo mi;
+    if (!media_info(m, &mi) || !mi.found || !mi.ready) {
+        SAY(o, "No medium of that name is in. The list media has the names.");
+        return OPE_NOT_FOUND;
+    }
+    if (!mi.formattable || mi.refuse) {
+        SAY(o, "%s is not formatted from here%s%s", m, mi.refuse ? ": " : ".", mi.refuse ? mi.refuse : "");
+        return OPE_FAILED;
+    }
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    hc_note_clear();
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_FORMAT, m, 0);
+    if (!hostapi_flow_running()) {
+        return started(o, "", "");
+    }
+    SAY(o, "Format %s: the board asks for its name.", m);
+    return OPE_OK;
+}
+
+// What F8's rows do after their question (hc_ui_power_run): the note is the result; `job`: a client sees it run
+static int board_run(int q, const char *title, const char *text, bool job, OpOut &o)
+{
+    if (!hostapi_op_confirmed(title, text)) {
+        return asks(o);
+    }
+    const bool own = job && hostapi_flow_begin("flash", title, false);
+    hc_note_clear();
+    hc_ui_power_run(q);
+    const bool ok = hc_nav().note_tone != HCT_BAD;
+    if (own) {
+        hostapi_flow_end(ok, hc_nav().note);
+    }
+    SAY(o, "%s", hc_nav().note);
+    return ok ? OPE_OK : OPE_FAILED;
+}
+
+static int op_power_off(CoreCtx *, const OpArgs &, OpOut &o) { return board_run(HCPW_OFF, "Power off", "Switch the board off?", false, o); }
+
+static bool drive_free(OpOut &o)
+{
+    if (const char *b = hc_fh_blocked()) {
+        SAY(o, "%s", b);
+        return false;
+    }
+    return true;
+}
+
+static int op_flash_format(CoreCtx *, const OpArgs &, OpOut &o)
+{
+    return drive_free(o) ? board_run(HCPW_FORMAT, "Format the flash drive", "Format /Flash? Everything on it is erased; nothing is kept.", true, o) : OPE_BUSY;
+}
+
+static int op_flash_compact(CoreCtx *, const OpArgs &, OpOut &o)
+{
+    char q[120];
+    snprintf(q, sizeof(q), "Compact /Flash? The files are backed up first (%s), then written again.", hc_fh_backup_text());
+    return drive_free(o) ? board_run(HCPW_COMPACT, "Compact the flash drive", q, true, o) : OPE_BUSY;
+}
+
+static int op_flash_delcopy(CoreCtx *, const OpArgs &, OpOut &o)
+{
+    return drive_free(o) ? board_run(HCPW_DELCOPY, "Delete the core copy", "Delete the core copy on /Flash? The next large core start writes it again.", false, o) : OPE_BUSY;
+}
+
+static int op_flash_free(CoreCtx *, const OpArgs &, OpOut &o)
+{
+    if (!drive_free(o)) {
+        return OPE_BUSY;
+    }
+    if (!hostapi_op_confirmed("Free lost clusters", "Free the lost clusters of /Flash? No file is changed.")) {
+        return asks(o);
+    }
+    return hc_fh_free_lost(o.msg, o.msglen) ? OPE_OK : OPE_FAILED;
+}
+
 static const ArgSpec A_ENTRY[] = { ARG_STRING("entry", 15) };
 static const ArgSpec A_START[] = { ARG_STRING("entry", 15), ARG_STRING("config", 95) };
 static const ArgSpec A_MOVE[] = { ARG_STRING("entry", 15), ARG_INT("to", 0, BOOT_MAX - 1) };
 static const ArgSpec A_PATH[] = { ARG_PATH("path") };
+static const ArgSpec A_MEDIUM[] = { ARG_STRING("medium", 23) };
 static const ArgSpec A_SET[] = { ARG_STRING("name", UIC_ID_MAX), ARG_STRING("value", 120) };
 
 static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } OPS[] = {
     { "menu.start", A_START, 2, op_start },       { "menu.default", A_ENTRY, 1, op_default }, { "menu.move", A_MOVE, 2, op_move },
     { "menu.add", A_PATH, 1, op_add },            { "menu.remove", A_ENTRY, 1, op_remove },   { "firmware.update", A_PATH, 1, op_update },
     { "roms.import", A_PATH, 1, op_roms },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
-    { "board.power_cycle", 0, 0, op_power_cycle },
+    { "board.power_cycle", 0, 0, op_power_cycle }, { "board.power_off", 0, 0, op_power_off },  { "firmware.restore", A_PATH, 1, op_restore },
+    { "files.format", A_MEDIUM, 1, op_format },   { "flash.format", 0, 0, op_flash_format },  { "flash.free", 0, 0, op_flash_free },
+    { "flash.compact", 0, 0, op_flash_compact },  { "flash.delete_copy", 0, 0, op_flash_delcopy },
 };
 
 static const OpDesc DESC[] = {
@@ -217,6 +334,13 @@ static const OpDesc DESC[] = {
     { "settings.set", "Change a setting", "Sets a setting of the host by its name; the list settings has the names and values.", "/set", 0, 0 },
     { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to the SD card or a USB stick.", "/report", 0, 0 },
     { "board.power_cycle", "Power cycle", "Switches the board off and on again.", "/power", 0, OD_ASKS },
+    { "board.power_off", "Power off", "Switches the board off.", "/off", 0, OD_ASKS },
+    { "firmware.restore", "Restore a firmware", "Checks a firmware file or a backup, asks twice, and writes it to the flash in place of MultiCore.", "/restore", 0, OD_JOB | OD_ASKS },
+    { "files.format", "Format a medium", "Erases a medium and makes one exFAT partition; it asks for the medium's name as a text.", "!format", 0, OD_JOB | OD_ASKS },
+    { "flash.format", "Format the flash drive", "Erases everything on the flash drive.", "/flashformat", 0, OD_JOB | OD_ASKS },
+    { "flash.free", "Free lost clusters", "Gives clusters of the flash drive back that belong to no file.", "/flashfree", 0, OD_ASKS },
+    { "flash.compact", "Compact the flash drive", "Backs the files of the flash drive up and writes them again without gaps.", "/compact", 0, OD_JOB | OD_ASKS },
+    { "flash.delete_copy", "Delete the core copy", "Deletes the core copy on the flash drive; the next large core start writes it again.", "/delcopy", 0, OD_ASKS },
 };
 
 static OpRegistry *g_reg;

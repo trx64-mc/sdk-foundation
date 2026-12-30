@@ -766,12 +766,19 @@ namespace {
 void power_answer(int act)
 {
     const int q = hc_nav().pw_ask;
-    const bool off = q == 2, format = q == 3;
     hc_ui_power_ask_end();
     if (act != HCA_SET_POWER_YES) {
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
         return;
     }
+    hc_ui_power_run(q);
+}
+
+}  // namespace
+
+void hc_ui_power_run(int q)
+{
+    const bool off = q == HCPW_OFF, format = q == HCPW_FORMAT;
     if (q == 8) {                                       // T360 D17: the note names no key: a note goes into the snapshot and the start log
         const bool ok = g_key_new && g_key_new();
         hc_ui_note(ok ? "New access key made. Scripts need it now; browsers ask for the PIN again." : "Key not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
@@ -825,6 +832,8 @@ void power_answer(int act)
         hc_ui_note(m, HCT_BAD);
     }
 }
+
+namespace {
 
 // ---- T352: F8 tab 5, the network drives. The pages are the WiFi page's (host_core_flow_wifi.cc: hc_netdrive_job), the list and the connection are the board's (host_core_nd.h)
 int g_nd_at;                                            // the drive the entry pages are for (-1: a new one)

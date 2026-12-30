@@ -131,6 +131,8 @@ const PicPage &hc_ui_pm(void);             // T187 D5: the Picture page's rows a
 void hc_ui_pm_refresh(bool keep);                 // the rows are read again (a change, a hot-plug); keep: the cursor keeps its mode
 void hc_ui_pm_open(void);                         // the Picture page opens over the settings rows (F8 > Picture, RETURN)
 void hc_ui_pm_key(int act);
+enum HcPowerAsk { HCPW_CYCLE = 1, HCPW_OFF, HCPW_FORMAT, HCPW_COMPACT, HCPW_DELCOPY };      // HcNav::pw_ask
+void hc_ui_power_run(int q);                     // the yes to that question: does it, and the note says how it went
 void hc_ui_power_ask_end(void);                  // T305: the question of Power cycle / Power off ends unanswered (nothing runs)
 bool hc_ui_picture_step(void);                    // V: opens the Picture page
 bool hc_ui_stepped_to(int hdmi);

@@ -5148,7 +5148,10 @@ static void fill_snapshot(WebSnapshot *wp, bool report)       // report: the bug
         }
         w.cfgtext[o] = 0;
     }
-    const int stn = hc_settings_text(w.settext, sizeof(w.settext));
+    int stn = hc_settings_text(w.settext, sizeof(w.settext));
+    if (report) {                                              // T389 3.7: what the register and the longer calls leave
+        stn += snprintf(w.settext + stn, sizeof(w.settext) - stn, "Memory: %u KB free\n", (unsigned)(media_free_heap() / 1024));
+    }
     hc_fh_report_text(w.settext + stn, (int)sizeof(w.settext) - stn, report);
     w.net = c_net;
     snprintf(w.ip, sizeof(w.ip), "%s", c_ip);
@@ -6234,6 +6237,8 @@ static void fh_progress(void *, int pct, const char *what)
 {
     static uint32_t drawn;
     const uint32_t t = now_ms();
+    hostapi_flow_cancelable(hc_fh_stoppable(), "The flash drive is being written: it cannot be stopped now. Do not switch the power off.");
+    hostapi_flow_progress(pct, 100, what);
     if (pct > 0 && pct < 100 && t - drawn < 150) {
         return;
     }
