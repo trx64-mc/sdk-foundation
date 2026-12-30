@@ -432,7 +432,7 @@ module layer2_c64u #(
         .iec_atn_i(drv_atn_i), .iec_clk_i(drv_clk_i), .iec_data_i(drv_data_i),
         .iec_clk_o(drva_clk_o), .iec_data_o(drva_data_o), .leds_n(drva_leds_n)
     );
-    assign drive_leds_n = drva_leds_n;
+    assign drive_leds_n = {2'b11, drva_leds_n[0]};     // floppy, no hard disk, no machine lamp; the drive's [2] is "dirty" (T385 D5)
     // the GCR codec the app's disk image code uses (0x10060500)
     c64u_gcr_l2 gcr (
         .clock(cpu_clk), .reset(cpu_rst),

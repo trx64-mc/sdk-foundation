@@ -387,6 +387,30 @@ size = 0x1
   dir = "w"
 
 
+# T385 D3: the host's choice for case LED 1 to 3 (case_leds.v): bit 7 = it counts, bit 6 inverted, bits 4:0 source; older gateware keeps plain page RAM here
+[[block]]
+name = "case_led_host"
+module = "ultimate_sys"
+owner = "base"
+address = 0x10100410
+size = 0x3
+  [[block.property]]
+  name = "led1"
+  offset = 0x0
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "led2"
+  offset = 0x1
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "led3"
+  offset = 0x2
+  width = 8
+  dir = "w"
+
+
 [[block]]
 name = "eth_stream"
 module = "ultimate_sys"

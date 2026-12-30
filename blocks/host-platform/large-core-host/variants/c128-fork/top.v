@@ -30,6 +30,7 @@
 // drawn over the scaled picture, the pixel layer (pix_layer.v) over that, and
 // the freeze menu's C64 text (c64_text.v) on top.
 //
+// The host's settings LED 1 to 3 (0x10100410 to 0x10100412, case_leds.v) win over the paragraph below, LED by LED (T385).
 // LEDs: board LED off. The case LEDs show what the app
 // selects (case_leds.v); until it does, case LED 1 on = C64 out of reset,
 // case LED 2 on = transmitters running and the picture locked to the VIC.
@@ -52,7 +53,7 @@ module top #(
     output wire       HDMI_DDC_EN,
     input  wire       HDMI_HPD,
     output wire       LED_BOARDn, LED_CASE1n, LED_CASE2n,
-    output wire       LED_CASE3n,           // third case LED line: held off (active high)
+    output wire       LED_CASE3n,           // third case LED line: off until the host gives it a source (T385)
     // expansion port and SID sockets (T16 §3.1, §13.1)
     inout  wire [15:0] SLOT_ADDR,           // A0-A11 behind the address transceiver, A12-A15 direct
     inout  wire [7:0] SLOT_DATA,
@@ -72,6 +73,7 @@ module top #(
     output wire       CIA_BUFFER_EN, CIA_PWR_EN, // C64-side port buffers and their supply
     output wire       AUDIO_MCLK, AUDIO_BCLK, AUDIO_LRCLK, AUDIO_SDI,  // I2S to the codec
     output wire       SPEAKER_DATA,         // I2S data to the speaker amplifier (same BCLK/LRCK)
+    output wire       AUDIO_SPDIF,          // optical S/PDIF in the 3.5 mm audio jack (spdif_out.v, T385 D9-D15)
     input  wire       AUDIO_SDO,            // codec ADC data (the SID sockets' audio), passed to the core (T103)
     // pins only for the cores (T103): the cassette port, the POT comparators of the joystick ports, the SID sockets' selects
     inout  wire       C2N_MOTOR, C2N_SENSE, C2N_READ, C2N_WRITE,    // direction of MOTOR unknown: released unless the core enables it; SENSE open drain; READ and WRITE released unless enabled
@@ -519,6 +521,7 @@ module top #(
     wire        bl_we, bl_irq, caseled_set, busy_any, busy_usb;
     wire [11:0] bl_addr;
     wire [7:0]  bl_wdata, bl_rdata, caseled_sel;
+    wire [23:0] caseled_host;                   // T385 D3: the host's choice for LED 1..3
     // our IO block 0x101A0000 and the EEPROM window (trx_io.v); the cartridge's
     // flash responder and GMod2 EEPROM port into cart_slot
     wire        cw_we, cw_re, cw_ack, cw_irq, cart_ee_we;
@@ -576,7 +579,7 @@ module top #(
     // serial bus (iec_bus below), '0' = line low
     wire c64_atn_o, c64_clk_o, c64_data_o, c64_atn_i, c64_clk_i, c64_data_i;
     wire drv_clk_o, drv_data_o, drv_atn_i, drv_clk_i, drv_data_i;
-    wire [2:0] drive_leds_n;                // drive A: activity, motor, dirty (cpu_clk)
+    wire [2:0] drive_leds_n;                // low = on: [0] floppy, [1] hard disk, [2] machine lamp (Amiga: audio filter); 1 = none (cpu_clk)
     wire [255:0] drive_dbg;                 // drive A status for the debug map (cpu_clk)
     reg          iec_port_off = 1'b0;       // JTAG register 0x24 bit 0 (sys_clk)
     reg          dc_jtag = 1'b0;            // JTAG register 0x29 bit 0 (sys_clk): the core is cut off for a swap (T79.1)
@@ -719,7 +722,7 @@ module top #(
         .cw_we(cw_we_u), .cw_re(cw_re_u), .cw_addr(cw_addr_u), .cw_wdata(cw_wdata_u), .cw_rdata(cw_rdata),
         .cw_ack(cw_ack),
         .cw_irq(cw_irq),
-        .caseled_sel(caseled_sel), .caseled_set(caseled_set), .busy_any(busy_any), .busy_usb(busy_usb),
+        .caseled_sel(caseled_sel), .caseled_set(caseled_set), .caseled_host(caseled_host), .busy_any(busy_any), .busy_usb(busy_usb),
         .ulpi_clock(ulpi_clk), .ulpi_nxt(ulpi_nxt), .ulpi_dir(ulpi_dir), .ulpi_stp(ulpi_stp),
         .ulpi_data_i(ulpi_data_i), .ulpi_data_o(ulpi_data_o), .ulpi_data_t(ulpi_data_t),
         .ulpi_reset_req(ulpi_reset_req), .hub_reset_n(hub_reset_n),
@@ -1459,6 +1462,9 @@ module top #(
     assign AUDIO_SDI   = i2s_data;
     assign SPEAKER_DATA = i2s_spk;
 
+    // ---- optical S/PDIF in the audio jack (T385 D9-D14): the words HDMI and the codec get, always on; muted = zeros, the stream goes on
+    spdif_out spdif (.mclk(mclk), .rst(mclk_rst), .in_l(snd_l), .in_r(snd_r), .spdif(AUDIO_SPDIF));
+
     // ---- LEDs ------------------------------------------------------------------
     reg [25:0] blink = 0;
     always @(posedge clk50) blink <= blink + 1;
@@ -1469,18 +1475,21 @@ module top #(
         cled_s1 <= {!drive_leds_n[0], gt_ready & video_locked_s, c64_leds[0]};
         cled_s2 <= cled_s1;
     end
-    wire led1n, led2n;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] cled_h1, cled_h2;   // hard disk access and the machine lamp (drive_leds_n[1] and [2], low = on)
+    always @(posedge cpu_clk) begin cled_h1 <= ~drive_leds_n[2:1]; cled_h2 <= cled_h1; end
+    wire led1n, led2n, led3n;
     case_leds cled (.clk(cpu_clk), .sel(caseled_sel), .sel_set(caseled_set),
+                    .host(caseled_host), .hd_act(cled_h2[0]), .lamp(cled_h2[1]),
                     .def1(cled_s2[0]), .def2(cled_s2[1]),
                     .a_pwr(1'b1), .b_pwr(1'b0), .a_act(cled_s2[2]), .b_act(1'b0),
                     .usb_act(busy_usb), .any_act(busy_any | cled_s2[2]), .irq_line(1'b0),
-                    .led1n(led1n), .led2n(led2n));
+                    .led1n(led1n), .led2n(led2n), .led3n(led3n));
     // The case LED pins are active high despite their names (Gideon's XDC):
     // boundary scan of his design shows H19/H17 high with the selector On and
     // low with Off (1541ultimate-tools pinmap notes, 2026-09-30).
     assign LED_CASE1n = !led1n;
     assign LED_CASE2n = !led2n;
-    assign LED_CASE3n = 1'b0;
+    assign LED_CASE3n = !led3n;       // G17: what it lights and at which level is not measured (T385 D7)
 
     // ---- T79.1 decoupler (docs/specs/T79.1-host-core-contract.md section 7), the host side of the l2 edge ----
     // core_decouple (JTAG 0x100029) is 1 while the core is being swapped: l2's outputs are undefined then,

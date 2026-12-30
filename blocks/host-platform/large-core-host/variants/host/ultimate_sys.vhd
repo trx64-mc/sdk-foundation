@@ -176,6 +176,7 @@ port (
     -- case LEDs: U64_CASELED_SELECT once the app has written it, ITU busy
     caseled_sel     : out std_logic_vector(7 downto 0);
     caseled_set     : out std_logic;
+    caseled_host    : out std_logic_vector(23 downto 0);  -- T385 D3: LED 1..3 as the host's settings choose (0x10100410..12)
     busy_any        : out std_logic;            -- USB, SD or printer busy
     busy_usb        : out std_logic;
     -- built-in speaker as the app sets it (U2PIO_SPEAKER_EN: b0 on, b4:1 volume)
@@ -315,6 +316,7 @@ architecture rtl of ultimate_sys is
     signal ddc_en_i     : std_logic := '0';
     signal caseled_sel_i: std_logic_vector(7 downto 0) := X"00";
     signal caseled_set_i: std_logic := '0';
+    signal caseled_host_i: std_logic_vector(23 downto 0) := (others => '0');
     signal busy_usb_i   : std_logic := '0';
     signal rv_pc        : std_logic_vector(31 downto 0);
     signal dc_snoop_valid : std_logic;
@@ -837,6 +839,15 @@ begin
                 caseled_sel_i <= io_req.data;
                 caseled_set_i <= '1';
             end if;
+            if io_req.write = '1' and region = r_page and page = "010" and io_req.address(7 downto 0) = X"10" then
+                caseled_host_i(7 downto 0) <= io_req.data;
+            end if;
+            if io_req.write = '1' and region = r_page and page = "010" and io_req.address(7 downto 0) = X"11" then
+                caseled_host_i(15 downto 8) <= io_req.data;
+            end if;
+            if io_req.write = '1' and region = r_page and page = "010" and io_req.address(7 downto 0) = X"12" then
+                caseled_host_i(23 downto 16) <= io_req.data;
+            end if;
             -- ITU_USB_BUSY (ITU 0x24, the third block of its splitter)
             if io_req.write = '1' and region = r_itu and io_req.address(5 downto 0) = "100100" then
                 busy_usb_i <= io_req.data(0);
@@ -875,6 +886,7 @@ begin
                 ack_r <= '0';
                 stream_ena_i <= X"00";
                 caseled_set_i <= '0';
+                caseled_host_i <= (others => '0');
                 busy_usb_i <= '0';
             end if;
         end if;
@@ -1007,6 +1019,7 @@ begin
     tick_1kHz_o   <= tick_1kHz;
     caseled_sel   <= caseled_sel_i;
     caseled_set   <= caseled_set_i;
+    caseled_host  <= caseled_host_i;
     busy_usb      <= busy_usb_i;
     video_fmt     <= video_fmt_i;
     master_vol <= master_vol_i;

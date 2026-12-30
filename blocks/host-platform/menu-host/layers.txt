@@ -57,6 +57,7 @@ host/rv_dbg.v
 host/rv_dcache.vhd
 host/rv_icache.vhd
 host/rvlite_wrapper_dc.vhd
+host/spdif_out.v
 host/tmds_rep.v
 host/top.v
 host/trng.v

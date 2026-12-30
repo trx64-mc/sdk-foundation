@@ -64,7 +64,7 @@ read_verilog -sv [list {*}[glob hdmi_enc/*.sv] hdmi_enc/hdmi.v $core/hdmi/audio_
   $core/hdmi/source_product_description_info_frame.sv]
 read_verilog top.v host_menu.v crypto_aesgcm.v crypto_ecc.v host_pins.v vic_scaler.v pal_ram.v hdmi_out.v av_rgb.v $common/av_port.v hdmi_timing.v mode_req.v cdce_mode.v tmds_rep.v mode_ctl.v c64u_keyboard.v bling_keyboard.v jtag_dbg.v ddr2_port.v ddr2_ctrl.v ddr2_lean.v cal_seq.v i2s_out.v trx_gain.v trx_tone.v \
   con_ring.v app_i2c.v overlay.v usb_phy.v pix_layer.v rv_dbg.v
-read_verilog bling_io.v esp_ctl.v ui_buttons.v case_leds.v trng.v
+read_verilog bling_io.v esp_ctl.v ui_buttons.v case_leds.v spdif_out.v trng.v
 # Gideon's RISC-V and the blocks around it (vendor/gideon), our boot ROM package for his bootrom_8k, and ultimate_sys.vhd that puts them together.
 read_vhdl -library work $gvhdl
 read_xdc ddr2_pins.xdc
