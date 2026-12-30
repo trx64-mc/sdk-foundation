@@ -138,6 +138,9 @@ extern "C" void ultimate_main(void *a)
     STARTLOG("phase USB hardware initialised (the USB task enumerates in the background)");
     board = board_detect(hw_board_probe());
     printf("[core] board: %s (%s)\n", board_name(board), board.why);
+    if (board.kind != BOARD_MONOLITH) {
+        hw_led_chain_on();                        // the monolith's gateware is TRX64-Ultimate's: its LED window is not ours to write
+    }
     libtab_init(board);                           // what the linked libraries do once the board is known (the temp RAM disk on the monolith, T228 R21)
     if (!libtab_export(MOUSE_API_NAME, 1)) {
         usb_hid_set_mouse_sink(mouse_drop_report);    // no mouse library: the USB mouse reaches nothing (T321 S11); with it, its init registered its own sink

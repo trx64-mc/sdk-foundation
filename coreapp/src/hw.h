@@ -24,6 +24,7 @@ bool hw_menu_button_pressed(void);
 // Must run once before the button is polled, and only from a task: it brings the ESP32 link up the way Gideon's
 // application does (his DmaUART and its interrupt), which is what makes the rocker's events reach the host at all.
 // It then proves the path to itself over the UART's loopback and prints the result (hw.cc, spec 5.13).
+void hw_led_chain_on(void);
 void hw_rocker_init(void);
 
 // T93 D13: reloads the FPGA from the flash at address 0 through the ICAP (IPROG with WBSTAR 0), the end state of a power cycle: the host

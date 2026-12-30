@@ -458,6 +458,13 @@ static void rocker_report_task(void *)
     vTaskDelete(NULL);
 }
 
+// The keyboard board's LED chain (power lamp, drive lamp, SHIFT LOCK): a core built from the host's own top.v (bl_app_en, MultiCore spec T290 D4) keeps it dark
+// until the application writes 0xB1 here. A core with an older copy of the host's gateware has no such gate and ignores the write (bling_io.v).
+void hw_led_chain_on(void)
+{
+    *(volatile uint8_t *)(U2P_IO_BASE + 0x09FF) = 0xB1;
+}
+
 void hw_rocker_init(void)
 {
     // The driver started in executeAll(); nothing here waits for the module.
