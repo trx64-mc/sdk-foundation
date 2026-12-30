@@ -578,7 +578,7 @@ static int serve_api(const HttpReq &q, const View *v, char *out, int cap)
         const OpDef *d = ops_of(0)->find_op(q.path + 8);
         if (!d) {
             p = svc_list_fail(b, c, &st, 404, "There is no operation of that name. GET /v1/ops names them.");
-        } else if (!svc_put_op(b, c, &p, *d)) {
+        } else if (!svc_put_op(0, b, c, &p, *d)) {
             p = -1;
         }
     } else if (!strncmp(q.path, "/v1/state/", 10)) {
