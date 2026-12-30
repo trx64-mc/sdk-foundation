@@ -2,9 +2,6 @@
 #include "opdesc.h"
 #include "mediarec.h"
 #include "picture.h"
-#include "volume.h"
-#include "tone.h"
-#include "hotkeys.h"
 #include "home.h"
 #include "power.h"
 
@@ -62,10 +59,10 @@ static const OpDesc g_ops[] = {
     INTERNAL(FOLLOW_OP),
     INTERNAL(ANALOG_OP),
     INTERNAL(AVCOL_OP),
-    INTERNAL(VOLUME_OP),
+    INTERNAL("volume.apply"),
     { "volume.change", "Louder or softer", "Changes the volume by up to two steps, up or down.", "/volume", 0, 0 },
-    INTERNAL(TONE_OP),
-    INTERNAL(HK_OP),
+    INTERNAL("tone.apply"),
+    INTERNAL("hotkeys.apply"),
     INTERNAL(HOME_OP),
     INTERNAL("base.joystick"),
     INTERNAL("base.mouse_mode"),
