@@ -626,7 +626,7 @@ void uic_apply(UicService *s, const UicIntent &in, UicReply *r)
     if (s->port.log) {
         static const char *const N[] = { "none", "select", "activate", "set", "key", "history", "back", "open", "answer", "cancel", "op", "text" };
         char line[160];
-        const char *arg = in.item[0] ? in.item : in.key[0] ? in.key : in.choice[0] ? in.choice : in.target;
+        const char *arg = in.kind == UD_ANSWER ? in.q : in.item[0] ? in.item : in.key[0] ? in.key : in.choice[0] ? in.choice : in.target;
         if (in.local && in.kind == UD_KEY) return;                // the board's own keys stay out of the log
         snprintf(line, sizeof(line), "[ui] %s%s%s%s -> %s", in.local ? "local " : "", in.kind >= 0 && in.kind <= UD_TEXT ? N[in.kind] : "?", arg[0] ? " " : "", arg,
                  uic_r_name(r->r));

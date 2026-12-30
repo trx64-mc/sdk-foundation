@@ -190,6 +190,32 @@ bool rest_args_of(const HttpReq &q, JsonObj *o, char *why, int whylen)
     return true;
 }
 
+// T389 3.4: the operation started a job. The UI task gives it its number at its next pass: waited for at most a second; without it the sentence stands alone.
+static int respond_job(uint32_t before, const OpResult &r, char *out, int cap)
+{
+    char b[700], id[8] = "";
+    for (int t = 0; t < 50 && !id[0]; t++) {
+        if (rest_uic->port.sleep_ms) {
+            rest_uic->port.sleep_ms(rest_uic->port.user, 20);
+        }
+        uic_hold(rest_uic);
+        for (int i = 0; i < UIC_JOBS; i++) {
+            const UicJob &j = rest_uic->job[i];
+            if (j.used && (int32_t)((uint32_t)atoi(j.id + 1) - before) > 0) {
+                snprintf(id, sizeof(id), "%s", j.id);
+            }
+        }
+        uic_release(rest_uic);
+    }
+    int p = 0;
+    svc_put_result(b, sizeof(b), &p, r);
+    if (id[0]) {
+        p--;                                                              // before the closing brace
+        json_put(b, sizeof(b), &p, ",\"job\":\"%s\"}", id);
+    }
+    return rest_respond(out, cap, 200, b, p);
+}
+
 // ---- routes ------------------------------------------------------------------------------------------------------------------------
 static int list_events(CoreCtx *c, char *out, int cap)
 {
@@ -554,12 +580,13 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             }
             char b[1500];
             int p = 0;
-            svc_put_op(b, sizeof(b), &p, *d);
+            svc_put_op(c, b, sizeof(b), &p, *d);
             return rest_respond(out, cap, 200, b, p);
         }
         if (!post) {
             return rest_respond_text(out, cap, 405, "GET describes an operation, POST calls it");
         }
+        // T389 §6 question 1: an answer sent with the call would be read here
         if (rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: no REST path runs a destructive operation unasked
             char b[300];
             int status = 202;
@@ -573,7 +600,12 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             svc_fail(&r, OPE_ARG, "%s", why);
             return respond_result(out, cap, r);
         }
+        const OpDesc *od = svc_desc(name);
+        const uint32_t jobs = rest_uic ? rest_uic->job_n : 0;
         svc_call(c, name, &a, &r);
+        if (r.code == OPE_OK && od && (od->flags & OD_JOB) && rest_uic) {
+            return respond_job(jobs, r, out, cap);
+        }
         return respond_result(out, cap, r);
     }
     if (!strncmp(q.path, "/v1/state/", 10)) {

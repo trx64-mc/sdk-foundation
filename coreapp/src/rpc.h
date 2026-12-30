@@ -9,7 +9,7 @@
 //
 // The methods of the protocol itself (no operation is called) are:
 //   service.ops {from}            the operations with their argument types
-//   service.state {name}          one state value; without name: the list
+//   service.state {name}          one state value; without name: the list in parts {from}, as service.ops
 //   service.subscribe {event}     notifications {"jsonrpc":"2.0","method":"<event>","params":{..}} follow; service.unsubscribe {event} ends them
 // Contract method names of T24-ui-wiring section 8 are in the alias table: they are data, the adapter has no code per operation.
 #ifndef COREAPP_RPC_H

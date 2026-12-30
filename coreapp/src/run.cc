@@ -34,6 +34,7 @@
 #include "coretour.h"
 #include "romapi.h"
 #include "ops_glue.h"
+#include "opdesc.h"
 #include "exec.h"
 #include "service.h"
 #include "coredlg.h"
@@ -879,7 +880,8 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         app_index.set_multicore(!ctx.board || ctx.board->can_return_host);                  // the predicate of the state host.multicore (diag.cc)
         // CART_APP_NEED (libfmt.h, T239.3 D40): the cartridge tools only where the running core's TOML A has the block c64cart - read from the bundle's description record, since the
         // shared app runs many cores, or from the TOML A an app of one core is linked with (trx64u)
-        app_index.set_cart_port(descrec_has_block(bundle.desc, "c64cart"));
+        core_lists_cart_port = descrec_has_block(bundle.desc, "c64cart");
+        app_index.set_cart_port(core_lists_cart_port);
         app_index.set_prg_apps(ops_of(&ctx)->find_op(PRG_APP_OP) != 0);                    // T228 R21 #14: a core that registered the operation gets "Run with App"
         app_index.scan(ctx.fs, app_folders, nf, &say_out);
         printf("[app] %d application(s) in %s\n", app_index.count(), nf ? app_folders[0] : "(no folder)");
@@ -1170,6 +1172,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         env.dialog_key_intent = [](void *, int key, DlgIntent *out) { *out = AppDlg::resolve(key); };
         env.dialog_apply = [](void *, const DlgIntent *in) { s_apps->dialog_apply(*in); };
         env.dialog_view = [](void *) { return &s_apps->dialog_view(); };
+        env.dialog = [](void *) { return &s_apps->dialog(); };
         env.picture_left_s = [](void *) { return picture_confirm_left_s(); };
         uiapp_init(&ctx, &env, uiapp_board_platform());
     }

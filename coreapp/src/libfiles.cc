@@ -46,8 +46,16 @@ struct Job {
     bool wait_del;
     uint32_t wait_t;
     char wait_src[FS_PATH_MAX], wait_dst[FS_PATH_MAX];
+    // T389: files.copy, .move, .delete name their paths
+    bool paths, many;                     // many: a folder, more than one file can be hit
+    char to[FS_PATH_MAX];                 // the full target
+    bool asking, ask_del;                 // the target is there: the answer decides (libfiles_answer)
+    int answer;                           // 0 none yet, 1 yes for this file, 2 yes to all
+    char ask_src[FS_PATH_MAX], ask_dst[FS_PATH_MAX];
 };
 static Job *g_job;
+static volatile bool s_paths_run;         // a job with paths is complete and waits for its steps
+const char *(*libfiles_busy)();
 
 static const char *base_of(const char *p)
 {
@@ -106,6 +114,7 @@ static void note_error(Job *j, const char *what, const char *path)
 
 static void job_free(void)
 {
+    s_paths_run = false;
     if (!g_job) {
         return;
     }
@@ -198,8 +207,21 @@ static bool start_copy(CoreCtx *c, Job *j, const char *src, const char *dst, boo
     uint64_t sz = 0, dsz;
     bool d = false;
     if (c->fs->stat(dst, &dsz, &d)) {
-        j->skipped++;
-        return false;
+        if (!j->paths) {
+            j->skipped++;
+            return false;
+        }
+        if (d) {
+            note_error(j, "a folder has that name", dst);
+            return false;
+        }
+        if (!j->answer) {
+            j->asking = true;
+            j->ask_del = delete_after;
+            snprintf(j->ask_src, sizeof(j->ask_src), "%s", src);
+            snprintf(j->ask_dst, sizeof(j->ask_dst), "%s", dst);
+            return true;
+        }
     }
     c->fs->stat(src, &sz, &d);
     c->fs->file_loading(true);
@@ -262,6 +284,19 @@ static void push_frame(CoreCtx *c, Job *j, const char *src, const char *dst, boo
     f.remove_after = remove_after;
 }
 
+// A folder of the target: made, or (paths) there already and filled up
+static bool make_dir(CoreCtx *c, Job *j, const char *dst)
+{
+    return (j->paths && is_dir(c, dst)) || c->fs->mkdir(dst);
+}
+
+static bool there(CoreCtx *c, const char *p)
+{
+    uint64_t sz;
+    bool d;
+    return c->fs->stat(p, &sz, &d);
+}
+
 // one item (a file or a folder, from the top list or from a folder): what its kind does with it
 static void process_item(CoreCtx *c, Job *j, const char *src, const char *dst, bool dir)
 {
@@ -277,13 +312,13 @@ static void process_item(CoreCtx *c, Job *j, const char *src, const char *dst, b
         }
         break;
     case FJ_MOVE:
-        if (c->fs->rename(src, dst)) {                      // the same medium: one rename, folder and all
+        if (!(j->paths && there(c, dst)) && c->fs->rename(src, dst)) {                      // the same medium: one rename, folder and all
             j->done_files++;
             break;
         }
         // another medium: copy, then delete
         if (dir) {
-            if (!c->fs->mkdir(dst)) {
+            if (!make_dir(c, j, dst)) {
                 note_error(j, "cannot create folder", dst);
                 break;
             }
@@ -294,7 +329,7 @@ static void process_item(CoreCtx *c, Job *j, const char *src, const char *dst, b
         break;
     default:
         if (dir) {
-            if (!c->fs->mkdir(dst)) {
+            if (!make_dir(c, j, dst)) {
                 note_error(j, "cannot create folder", dst);
                 break;
             }
@@ -319,6 +354,22 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
         snprintf(msg, msglen, "Cancelled after %d file(s)", j->done_files);
         return 1;
     }
+    if (j->asking) {
+        return 0;
+    }
+    if (j->ask_src[0]) {                                    // answered: the file is copied over the one that is there, or left out (libfiles_answer)
+        char s[FS_PATH_MAX], d[FS_PATH_MAX];
+        snprintf(s, sizeof(s), "%s", j->ask_src);
+        snprintf(d, sizeof(d), "%s", j->ask_dst);
+        j->ask_src[0] = 0;
+        if (j->answer) {
+            start_copy(c, j, s, d, j->ask_del);
+        }
+        if (j->answer == 1 && !j->waiting) {
+            j->answer = 0;
+        }
+        return 0;
+    }
     if (j->waiting) {
         if (c->io->now_ms() - j->wait_t < 300) {
             c->io->delay_ms(20);
@@ -326,6 +377,9 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
         }
         j->waiting = false;
         start_copy(c, j, j->wait_src, j->wait_dst, j->wait_del);     // still fetching: start_copy keeps the two paths as they are
+        if (j->answer == 1 && !j->waiting) {
+            j->answer = 0;
+        }
         return 0;
     }
     if (j->in) {                                            // a chunk of the file being copied
@@ -381,7 +435,9 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
             process_item(c, j, s, d, e.dir);
             return 0;
         }
-        if (f.remove_after && !c->fs->remove(f.src)) {
+        if (f.remove_after && j->paths && j->kind == FJ_MOVE && j->skipped) {
+            // a file was left out and is still in it: the folder stays
+        } else if (f.remove_after && !c->fs->remove(f.src)) {
             note_error(j, "cannot remove folder", f.src);
         } else if (f.remove_after) {
             j->done_files++;
@@ -392,8 +448,12 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
     if (j->si < j->nsrc) {                                  // the next item of the selection
         const char *s = j->srcs[j->si++];
         char d[FS_PATH_MAX];
-        join(d, sizeof(d), j->dest, base_of(s));
-        if (j->kind == FJ_COPY && !free_name(c, d, sizeof(d))) {
+        if (j->paths) {
+            snprintf(d, sizeof(d), "%s", j->to);
+        } else {
+            join(d, sizeof(d), j->dest, base_of(s));
+        }
+        if (j->kind == FJ_COPY && !j->paths && !free_name(c, d, sizeof(d))) {
             note_error(j, "no free name for", d);
             c->job_pct = j->si * 100 / j->nsrc;
             return 0;
@@ -418,6 +478,10 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
 
 static int run_job(CoreCtx *c, int kind, bool from_clip, OpOut &o)
 {
+    if (s_paths_run) {
+        snprintf(o.msg, o.msglen, "A file job is running already");
+        return OPE_BUSY;
+    }
     if (!c->job_step) {                                      // a caller that does not step: run it all
         if (job_begin(c, kind, from_clip, o.msg, o.msglen)) {
             return OPE_FAILED;
@@ -448,6 +512,108 @@ static int op_copy_job(CoreCtx *c, const OpArgs &, OpOut &o) { return run_job(c,
 static int op_move_job(CoreCtx *c, const OpArgs &, OpOut &o) { return run_job(c, FJ_MOVE, false, o); }
 static int op_delete_job(CoreCtx *c, const OpArgs &, OpOut &o) { return run_job(c, FJ_DELETE, false, o); }
 static int op_paste_job(CoreCtx *c, const OpArgs &, OpOut &o) { return run_job(c, FJ_COPY, true, o); }
+
+// ---- T389: the same three with their paths ----------------------------------------------------------------------------------------------------------
+static int job_paths(CoreCtx *c, int kind, const char *from, const char *to, OpOut &o)
+{
+    const char *why = g_job ? "A file job is running already" : libfiles_busy ? libfiles_busy() : 0;
+    if (why) {
+        snprintf(o.msg, o.msglen, "%s", why);
+        return OPE_BUSY;
+    }
+    if (from[0] != '/' || !from[1] || !strchr(from + 1, '/') || from[strlen(from) - 1] == '/') {
+        snprintf(o.msg, o.msglen, "A file or folder on a medium is wanted, with its full path");
+        return OPE_ARG;
+    }
+    if (!there(c, from)) {
+        snprintf(o.msg, o.msglen, "%s is not there", base_of(from));
+        return OPE_FAILED;
+    }
+    char dst[FS_PATH_MAX];
+    dst[0] = 0;
+    const bool dir = is_dir(c, from);
+    if (kind != FJ_DELETE) {
+        if (to[0] != '/' || !to[1] || strlen(to) + strlen(base_of(from)) + 2 > sizeof(dst)) {
+            snprintf(o.msg, o.msglen, "The target is a full path on a medium");
+            return OPE_ARG;
+        }
+        if (to[strlen(to) - 1] == '/' || is_dir(c, to)) {   // into that folder
+            join(dst, sizeof(dst), to, base_of(from));
+        } else {
+            snprintf(dst, sizeof(dst), "%s", to);
+        }
+        if (!strcasecmp(from, dst) || (dir && inside(from, dst))) {
+            snprintf(o.msg, o.msglen, "%s cannot go %s itself", base_of(from), dir ? "into" : "onto");
+            return OPE_FAILED;
+        }
+    }
+    Job *j = new Job();
+    j->kind = kind;
+    j->paths = true;
+    j->many = dir;
+    j->srcs = (char (*)[FS_PATH_MAX])malloc(FS_PATH_MAX);
+    if (!j->srcs) {
+        delete j;
+        snprintf(o.msg, o.msglen, "No memory for the job");
+        return OPE_FAILED;
+    }
+    snprintf(j->srcs[0], FS_PATH_MAX, "%s", from);
+    j->nsrc = 1;
+    snprintf(j->to, sizeof(j->to), "%s", dst);
+    g_job = j;
+    s_paths_run = true;
+    snprintf(o.msg, o.msglen, "%s %s started", kind == FJ_COPY ? "Copy of" : kind == FJ_MOVE ? "Move of" : "Delete of", base_of(from));
+    return OPE_OK;
+}
+
+static int op_copy(CoreCtx *c, const OpArgs &a, OpOut &o) { return job_paths(c, FJ_COPY, a.s(0), a.s(1), o); }
+static int op_move(CoreCtx *c, const OpArgs &a, OpOut &o) { return job_paths(c, FJ_MOVE, a.s(0), a.s(1), o); }
+static int op_delete(CoreCtx *c, const OpArgs &a, OpOut &o) { return job_paths(c, FJ_DELETE, a.s(0), "", o); }
+
+static int op_step(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    if (!s_paths_run) {
+        return OPE_OK;
+    }
+    if (!job_step(c, g_job, o.msg, o.msglen)) {
+        o.more = true;
+        return OPE_OK;
+    }
+    const bool bad = g_job->failed && !c->job_cancel;
+    job_free();
+    return bad ? OPE_FAILED : OPE_OK;
+}
+
+const char *libfiles_job()
+{
+    static const char *const n[] = { "Copying", "Moving", "Deleting" };
+    return s_paths_run ? n[g_job->kind] : 0;
+}
+
+bool libfiles_question(char *text, int n, bool *all)
+{
+    if (!s_paths_run || !g_job->asking) {
+        return false;
+    }
+    const char *p = g_job->ask_dst;
+    const int l = (int)strlen(p);
+    snprintf(text, n, "%s%s is there already. Write over it?", l > 130 ? "..." : "", l > 130 ? p + l - 130 : p);
+    *all = g_job->many;
+    return true;
+}
+
+void libfiles_answer(int a)
+{
+    if (!s_paths_run || !g_job->asking) {
+        return;
+    }
+    g_job->asking = false;
+    g_job->answer = a;
+    if (!a) {
+        g_job->ask_src[0] = 0;
+        g_job->skipped++;
+    }
+}
 
 // ---- the clipboard, marks, rename, new folder, home ------------------------------------------------------------------------------------------------
 static int op_clip(CoreCtx *c, const OpArgs &a, OpOut &o)           // value 0 copy, 1 cut
@@ -619,10 +785,15 @@ static const ArgSpec value_arg[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec rename_args[] = { ARG_PATH("path"), ARG_STRING("name", 255) };
 static const ArgSpec state_arg[] = { ARG_STRING("state", 60) };
 static const ArgSpec name_arg[] = { ARG_STRING("name", 255) };
+static const ArgSpec from_to[] = { ARG_PATH("from"), ARG_PATH("to") };
 
 void libfiles_register(OpRegistry &r)
 {
     r.contributor("files");
+    r.add_op("files.copy", from_to, 2, op_copy);
+    r.add_op("files.move", from_to, 2, op_move);
+    r.add_op("files.delete", path_arg, 1, op_delete);
+    r.add_op("files.step", 0, 0, op_step);
     r.add_op("files.copy_job", 0, 0, op_copy_job);
     r.add_op("files.move_job", 0, 0, op_move_job);
     r.add_op("files.delete_job", 0, 0, op_delete_job);

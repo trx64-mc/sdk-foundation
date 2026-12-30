@@ -3,6 +3,7 @@
 #include "listgrow.h"
 #include "keyboard.h"
 #include "ops_glue.h"
+#include "libfiles.h"
 #include "libtab.h"
 #include "diag.h"
 #include "settings_ops.h"
@@ -1126,7 +1127,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         }
         if (confirm_node_ || confirm_task_ || flow_q_ || remote_q_) {             // a question: RETURN does it, ESC does not
             snprintf(left, ln, "%s", confirm_q_);
-            snprintf(right, rn, "RETURN yes   <- no");
+            snprintf(right, rn, remote_q_ && remote_all_ ? "RETURN yes   A all   <- no" : "RETURN yes   <- no");
             if (sub && sn) {
                 snprintf(sub, sn, "Nothing happens until you answer");
             }
@@ -2795,6 +2796,7 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     busy_ = true;
     job_started_ = false;
     job_task_ = &t;
+    job_files_ = false;
     job_kind_ = JOB_TASK;                                            // start_load sets its own kind after this
     job_cancel_seen_ = false;
     job_cancel_calls_ = 0;
@@ -2819,6 +2821,15 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     }
     set_status(bare || job_node_ ? sj : t.op && !strcmp(t.op, "sectors.mount_folder") ? "Mounting the folder ... <- cancels" : "Building the image ... <- cancels", false);   // a folder mount builds no image (T128, discussion #36)
     return R_REDRAW;
+}
+
+void MenuCtl::show_files_job()
+{
+    static Task t;
+    t.label = libfiles_job();
+    t.op = "files.step";
+    start_job(t, "", true);
+    job_files_ = true;
 }
 
 // T312 S1-S4, D5: a load as the menu's job: a file action with `job` (a: the action, file: its file) or a config (a null, op CONFIG_JOB_OP, file: the config's name). The
@@ -2883,7 +2894,9 @@ void MenuCtl::job_text(char *left, int ln, char *right, int rn, char *sub, int s
         return;
     }
     const bool pct = !job_node_ || job_seen_pct_ || c_->job_pct > 0;         // a node's job shows a percentage once the operation reports one; a file written by a task always does
-    if (c_->job_path[0]) {
+    if (job_files_) {
+        snprintf(left, ln, "%s %s", job_task_->label, c_->job_path);
+    } else if (c_->job_path[0]) {
         snprintf(left, ln, "Writing %s", c_->job_path);
     } else if (c_->job_note[0]) {                                    // T143 D10: the operation says what it is doing (a ROM set read into the machine)
         snprintf(left, ln, "%s", c_->job_note);
@@ -2910,7 +2923,7 @@ void MenuCtl::job_text(char *left, int ln, char *right, int rn, char *sub, int s
 
 bool MenuCtl::tick()
 {
-    if (!busy_) {
+    if (!busy_ || remote_q_) {
         return false;
     }
     if (job_kind_ == JOB_ACTION && mx_job_dropped()) {          // T312 (self-review S4): the menu closed with the load half in and the base cancelled it (mediamounts.cc
@@ -2923,7 +2936,7 @@ bool MenuCtl::tick()
         set_status(cm, false);
         return true;
     }
-    if (!job_started_ && c_->job_cancel) {                          // cancelled before the first chunk: nothing exists yet
+    if (!job_started_ && c_->job_cancel && !job_files_) {                          // cancelled before the first chunk: nothing exists yet
         busy_ = false;
         sf_after_ = -1;
         c_->job_cancel = false;
@@ -3008,7 +3021,9 @@ bool MenuCtl::tick()
     }
     if (r.more) {
         char s[240];
-        if (c_->job_path[0]) {
+        if (job_files_) {
+            snprintf(s, sizeof(s), "%s", c_->job_cancel ? "Cancelling ..." : "<- cancels");
+        } else if (c_->job_path[0]) {
             snprintf(s, sizeof(s), "Writing %s: %d%s  (<- cancels)", c_->job_path, c_->job_pct, "%");
         } else if (c_->job_note[0]) {
             snprintf(s, sizeof(s), "%s: %d%s  (<- cancels)", c_->job_note, c_->job_pct, "%");
@@ -3032,7 +3047,7 @@ bool MenuCtl::tick()
         mx_job_end();
         return load_end(r, job_cancel_seen_ || dropped);             // self-review S2: <- in any call of the job, not only this one
     }
-    c_->lib.nmarked = c_->lib.marked_cut = 0;                                            // a job used the marks up
+    if (!job_files_) c_->lib.nmarked = c_->lib.marked_cut = 0;                                            // a job used the marks up
     if (is_browser()) {
         fm_.load_dir();
         fm_.up_while_gone();
@@ -3134,6 +3149,15 @@ bool MenuCtl::text_key(int k, Result *out)
             entry_ = false;
             *out = R_REDRAW;
             return true;
+        case 'a': case 'A':
+            *out = R_NONE;
+            if (remote_all_) {
+                remote_q_ = false;
+                remote_ans_ = 2;
+                entry_ = false;
+                *out = R_REDRAW;
+            }
+            return true;
         case KEY_ESCAPE:
             remote_q_ = false;
             remote_ans_ = 0;
@@ -3153,7 +3177,7 @@ bool MenuCtl::text_key(int k, Result *out)
             return true;
         }
     }
-    if (k == KEY_RETURN && entry_hook && !confirm_node_ && !confirm_task_ && !flow_q_ && entry_text_mode_ && entry_le_.buf[0]) {
+    if (k == KEY_RETURN && entry_hook && !entry_secret() && !confirm_node_ && !confirm_task_ && !flow_q_ && entry_text_mode_ && entry_le_.buf[0]) {
         entry_hook(entry_le_.buf);                                    // T192.1 D19d: the text the person committed goes into the session's entry history
     }
     if (flow_q_) {
@@ -5047,7 +5071,7 @@ const char *MenuCtl::dialog(char *text, int n) const
         snprintf(text, n, "%s", fm_.view_path);
         return "viewer";
     }
-    if (busy_) {
+    if (busy_ && !remote_q_) {
         snprintf(text, n, "%s", status_);
         return "busy";
     }
@@ -5078,7 +5102,7 @@ const char *MenuCtl::dialog(char *text, int n) const
             return "ask";
         }
         if (entry_text_mode_) {
-            snprintf(text, n, "%s", entry_le_.buf);
+            snprintf(text, n, "%s", entry_secret() ? "" : entry_le_.buf);
             return "text";
         }
         snprintf(text, n, "%s", entry_digits_);
@@ -5357,8 +5381,9 @@ bool MenuCtl::select_index(int i)
     return selected() == i;
 }
 
-void MenuCtl::remote_ask(const char *question)
+void MenuCtl::remote_ask(const char *question, bool all)
 {
+    remote_all_ = all;
     entry_ = true;
     entry_text_mode_ = true;
     entry_task_ = 0;
@@ -5386,6 +5411,24 @@ void MenuCtl::remote_close()
         remote_q_ = false;
         entry_ = false;
     }
+}
+
+int MenuCtl::asks(char *text, int n)
+{
+    if (busy_ || remote_q_ || find_.open || fm_.view || wizard()) {
+        return 0;
+    }
+    if (pick_) {
+        snprintf(text, n, "%s", pl_title_);
+        return pick_dyn_ && pl_mode_ != PL_LIST && !pick_new_ && !(pick_form_ && sf_edit_ >= 0) ? 3 : 0;
+    }
+    if (!entry_ || !entry_text_mode_ || learn_ >= 0 || search_edit_ || confirm_node_ || confirm_task_ || flow_q_) {
+        return 0;
+    }
+    char right[100];
+    bool act;
+    row(0, text, n, right, sizeof(right), &act);
+    return entry_secret() ? 2 : 1;
 }
 
 bool MenuCtl::replace_text(const char *text)
@@ -5438,7 +5481,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_CORE: return c_->merge && c_->merge->nkeys_all() > 0 && !app_mode_ && !busy_ && !entry_ && !pick_;      // the rows of the core's record say which tab they are for (core_row_next)
     case KS_FIND: return find_.open;
     case KS_TOUR: return tour_ != 0;
-    case KS_BUSY: return busy_;
+    case KS_BUSY: return busy_ && !remote_q_;
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0) && !pick_new_;          // the form's own text being typed is the entry's, and so is the name of a new folder
     case KS_ENTRY: return entry_;
     case KS_PAGING: return !app_mode_ && (is_browser() && !chooser_ ? !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only

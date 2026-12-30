@@ -2,3 +2,4 @@
 // for real only where the whole application is (the render bench).
 #include "appindex.h"
 int AppIndex::contributors(Contributor *, int) const { return 0; }
+int AppIndex::folders(const CoreCtx *, char (*)[APP_PATH_MAX], int) { return 0; }
