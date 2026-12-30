@@ -615,9 +615,9 @@ static int comp_path(const TcBoard *b, TcComp *o, const char *line, int nhead, i
 {
     const char *sl = strrchr(partial, '/');
     const int nd = sl ? (int)(sl - partial) + 1 : 0;
-    char dir[256], full[256], of[256];
+    char dir[256], full[221], of[256];
     snprintf(dir, sizeof(dir), "%.*s", nd, partial);
-    if (!tc_path(b->cwd, nd ? dir : ".", full, 221)) return TC_NOTHING;
+    if (!tc_path(b->cwd, nd ? dir : ".", full, sizeof(full))) return TC_NOTHING;
     if (full[1] && full[strlen(full) - 1] == '/') full[strlen(full) - 1] = 0;
     snprintf(of, sizeof(of), "path=%s", full);
     const TcList *l = list_of(b, "files", of);
