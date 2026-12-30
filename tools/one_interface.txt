@@ -92,7 +92,6 @@ browse.delete files.delete
 browse.convert firmware.convert
 browse.restore firmware.restore
 browse.update firmware.update
-browse.unzip files.unzip
 browse.mcfolder folder.use
 browse.format files.format
 set.boot settings.set
