@@ -1818,6 +1818,8 @@ public:
         g_answered = q_push(strcmp(id, "no") ? KEY_RETURN : KEY_ESCAPE);
     }
 
+    bool takes_rows() override { return g_dlg.kind == DK_PICK; }
+
     bool question(UicQuestion *q) override
     {
         if (g_answered) {

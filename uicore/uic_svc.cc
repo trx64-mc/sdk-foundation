@@ -587,7 +587,7 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
     case UD_SELECT:
     case UD_ACTIVATE:
     case UD_SET:
-        if (s->q_open) {
+        if (s->q_open && !(s->q.kind == UQ_LIST && in.kind != UD_SET && s->dom->takes_rows())) {      // a list that is a question: choosing its row is an answer
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "a question is open: answer it first");
         } else if (!menu_owner && (in.kind == UD_SET || !s->dom->takes_rows())) {
