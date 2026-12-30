@@ -580,12 +580,13 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             }
             char b[1500];
             int p = 0;
-            svc_put_op(b, sizeof(b), &p, *d);
+            svc_put_op(c, b, sizeof(b), &p, *d);
             return rest_respond(out, cap, 200, b, p);
         }
         if (!post) {
             return rest_respond_text(out, cap, 405, "GET describes an operation, POST calls it");
         }
+        // T389 §6 question 1: an answer sent with the call would be read here
         if (rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: no REST path runs a destructive operation unasked
             char b[300];
             int status = 202;

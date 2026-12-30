@@ -48,11 +48,11 @@ const OpDesc *svc_desc(const char *op)
 }
 
 // Two operations with one word: the first keeps it.
-static const OpDesc *word_owner(const char *word)
+static const OpDesc *word_owner(CoreCtx *c, const char *word)
 {
     for (int t = 0; t < s_ntab; t++) {
         for (int i = 0; i < s_ndesc[t]; i++) {
-            if (s_desc[t][i].word && !strcmp(s_desc[t][i].word, word)) {
+            if (s_desc[t][i].word && !strcmp(s_desc[t][i].word, word) && ops_of(c)->find_op(s_desc[t][i].op)) {
                 return &s_desc[t][i];
             }
         }
@@ -194,7 +194,7 @@ static bool put_arg(char *out, int cap, int *p, const ArgSpec &a, bool optional 
     return json_put(out, cap, p, "}");
 }
 
-bool svc_put_op(char *out, int cap, int *pos, const OpDef &d)
+bool svc_put_op(CoreCtx *c, char *out, int cap, int *pos, const OpDef &d)
 {
     int p = *pos;
     bool ok = json_put(out, cap, &p, "{\"name\":") && json_put_string(out, cap, &p, d.name) && json_put(out, cap, &p, ",\"owner\":") &&
@@ -206,7 +206,7 @@ bool svc_put_op(char *out, int cap, int *pos, const OpDef &d)
     ok = ok && json_put(out, cap, &p, "]");
     if (od && od->title) ok = ok && json_put(out, cap, &p, ",\"title\":") && json_put_string(out, cap, &p, od->title);
     if (od && od->help) ok = ok && json_put(out, cap, &p, ",\"help\":") && json_put_string(out, cap, &p, od->help);
-    if (od && od->word && word_owner(od->word) == od) ok = ok && json_put(out, cap, &p, ",\"word\":") && json_put_string(out, cap, &p, od->word);
+    if (od && od->word && word_owner(c, od->word) == od) ok = ok && json_put(out, cap, &p, ",\"word\":") && json_put_string(out, cap, &p, od->word);
     if ((od && (od->flags & OD_ASKS)) || (svc_asks && svc_asks(d.name))) ok = ok && json_put(out, cap, &p, ",\"asks\":true");
     if (od && (od->flags & OD_JOB)) ok = ok && json_put(out, cap, &p, ",\"job\":true");
     ok = ok && json_put(out, cap, &p, "}");
@@ -265,7 +265,7 @@ int svc_ops_page(CoreCtx *c, int from, char *body, int cap)
             continue;
         }
         int mark = p;
-        if ((!first && !json_put(body, cap - 40, &p, ",")) || !svc_put_op(body, cap - 40, &p, *reg->op_at(i))) {
+        if ((!first && !json_put(body, cap - 40, &p, ",")) || !svc_put_op(c, body, cap - 40, &p, *reg->op_at(i))) {
             p = mark;
             break;
         }

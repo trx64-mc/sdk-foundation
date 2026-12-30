@@ -173,22 +173,7 @@ int rpc_handle(RpcSession *s, const char *msg, int n, char *out, int cap)
         len = reply_error(*r, -32600, "\"jsonrpc\" has to be \"2.0\"", out, cap);
     } else if (!strcmp(m, "service.ops")) {
         const JsonVal *f = r->params.get("from");
-        int from = f && f->t == J_NUM ? f->n : 0;
-        json_put(result, sizeof(result), &rp, "{\"count\":%d,\"ops\":[", reg->nops());
-        int i = from;
-        for (; i < reg->nops(); i++) {
-            int mark = rp;
-            if ((i > from && !json_put(result, sizeof(result) - 40, &rp, ",")) || !svc_put_op(result, sizeof(result) - 40, &rp, *reg->op_at(i))) {
-                rp = mark;
-                break;
-            }
-        }
-        json_put(result, sizeof(result), &rp, "],\"next\":");
-        if (i < reg->nops() && i > from) {
-            json_put(result, sizeof(result), &rp, "%d}", i);
-        } else {
-            json_put(result, sizeof(result), &rp, "null}");
-        }
+        svc_ops_page(s->c, f && f->t == J_NUM ? f->n : 0, result, sizeof(result));
         len = r->has_id ? reply_result(*r, result, out, cap) : 0;
     } else if (!strcmp(m, "service.state")) {
         const JsonVal *nm = r->params.get("name");

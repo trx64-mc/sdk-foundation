@@ -85,7 +85,8 @@ function screen(s) {
 }
 function banner(s) {
   let h = ''
-  if (s.dialog) h += `<section class="panel q" role="alert"><b>${esc(s.dialog.text)}</b><div class="tools">${btn('answer', 'Yes', s.dialog.q + '\nyes', s.dialog.destructive ? 'warn' : 'primary')}${btn('answer', 'No', s.dialog.q + '\nno')}</div></section>`
+  const d = s.dialog                                                        // a question of another kind, and an application's dialog, is answered in its own panel (over)
+  if (d && (d.kind || 'choice') === 'choice' && !s.appdlg) h += `<section class="panel q" role="alert"><b>${esc(d.text)}</b><div class="tools">${d.choices.map(c => btn('answer', c.label, d.q + '\n' + c.id, c.id === 'yes' ? d.destructive ? 'warn' : 'primary' : '')).join('')}</div></section>`
   for (const j of s.jobs || []) if (['queued', 'running', 'asking'].includes(j.phase)) h += `<section class="panel q"><span>${esc(j.title || j.kind)} · ${esc(j.step || '')}</span> <progress ${j.total ? `value="${j.done}" max="${j.total}"` : ''}></progress>${j.cancelable ? btn('cancel', 'Cancel', j.id, 'start') : ''}</section>`
   return h
 }

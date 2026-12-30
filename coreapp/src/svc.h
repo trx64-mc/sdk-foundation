@@ -20,7 +20,7 @@ int svc_http_status(int code);
 bool svc_put_result(char *out, int cap, int *pos, const OpResult &r);
 // One operation: {"name":"..","owner":"..","args":[{"name":"..","type":"int","min":0,"max":9}, ...]} and, when it is described: "title", "help", "word", "asks", "job", and "optional" on
 // the arguments that may be left out.
-bool svc_put_op(char *out, int cap, int *pos, const OpDef &d);
+bool svc_put_op(CoreCtx *c, char *out, int cap, int *pos, const OpDef &d);
 // One state value: {"name":"..","owner":"..","value":"..","rev":3} (value null: nothing)
 bool svc_put_state(CoreCtx *c, char *out, int cap, int *pos, const StateDef &d);
 bool svc_put_event(char *out, int cap, int *pos, const EventDef &d);

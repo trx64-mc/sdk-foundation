@@ -162,11 +162,11 @@ int main()
     // ---- the descriptions
     char b[2000];
     int p = 0;
-    CHECK(svc_put_op(b, sizeof(b), &p, *r->find_op("files.copy")));
+    CHECK(svc_put_op(&c, b, sizeof(b), &p, *r->find_op("files.copy")));
     printf("%s\n", b);
     CHECK(has(b, "\"title\":\"Copy\"") && has(b, "\"word\":\"!copy\"") && has(b, "\"job\":true"));
     p = 0;
-    CHECK(svc_put_op(b, sizeof(b), &p, *r->find_op("window.mount")));
+    CHECK(svc_put_op(&c, b, sizeof(b), &p, *r->find_op("window.mount")));
     CHECK(has(b, "\"optional\":true") && has(b, "\"word\":\"/mount\""));
     std::string ops;
     for (int at = 0; at >= 0; ) {
