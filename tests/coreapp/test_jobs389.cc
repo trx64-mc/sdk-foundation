@@ -2,6 +2,7 @@
 // operation (a text, a hidden text) are answered by a client.
 #include <string>
 #include <strings.h>
+#include <unistd.h>
 #include "check.h"
 #include "fakes.h"
 #include "test_core.h"
@@ -114,7 +115,9 @@ int main()
     // the board answers: A is all
     http(&c, "POST", "/v1/ops/files.copy", "{\"from\":\"/usb0/dir\",\"to\":\"/usb1/t\"}");
     run();
+    g_ui = true;                                         // the board's keys come in on the UI task
     uiapp_local_key('a');
+    g_ui = false;
     run();
     CHECK_EQ((int)fs.files["/usb1/t/dir/one.prg"].size(), 1);
     CHECK(!libfiles_job());
@@ -133,6 +136,10 @@ int main()
     run();
     CHECK(!fs.files.count("/usb1/t/a.d64"));
 
+    fflush(stdout);
+    FILE *tmp = tmpfile();
+    const int so = dup(1);
+    dup2(fileno(tmp), 1);
     // S3: a hidden text of an operation: reported with its kind, never shown, taken from the client
     OpResult res;
     OpIn in[2] = { in_int("phase", 0), in_str("answer", "") };
@@ -143,8 +150,56 @@ int main()
     g_m->replace_text("geheim");
     CHECK(state().find("geheim") == std::string::npos);
     CHECK(has(intent("{\"do\":\"answer\",\"text\":\"s3cret/x\"}"), "taken"));
-    CHECK_STR(g_answer, "s3cret/x");
+    CHECK_STR(g_answer.c_str(), "s3cret/x");
     CHECK(state().find("s3cret") == std::string::npos);
     CHECK(has(intent("{\"do\":\"history\",\"dir\":\"prev\"}"), "gone"));
+    // no log line of the UI service and no event names the hidden text (stdout is the log: uiapp.cc p_log)
+    fflush(stdout);
+    dup2(so, 1);
+    std::string log;
+    {
+        rewind(tmp);
+        char l[2000];
+        while (fgets(l, sizeof(l), tmp)) log += l;
+        fclose(tmp);
+    }
+    printf("%s", log.c_str());
+    CHECK(log.find("[ui] answer") != std::string::npos);
+    CHECK(log.find("s3cret") == std::string::npos && log.find("geheim") == std::string::npos);
+    std::string ev;
+    for (int i = 0; i < UIC_EVENTS; i++) ev += std::string(rest_uic->ev[i].text) + "\n";
+    CHECK(ev.find("ask") != std::string::npos);
+    CHECK(ev.find("s3cret") == std::string::npos && ev.find("geheim") == std::string::npos);
+
+    // a cancel while the question is up: what was there stays as it was, nothing is left behind
+    fs.save("/usb1/t/dir/one.prg", "old", 3);
+    http(&c, "POST", "/v1/ops/files.copy", "{\"from\":\"/usb0/dir\",\"to\":\"/usb1/t\"}");
+    run();
+    CHECK(has(state(), "one.prg is there already"));
+    const size_t before = fs.files.size();
+    CHECK(has(intent("{\"do\":\"cancel\"}"), "taken"));
+    run();
+    CHECK(!libfiles_job() && !g_m->busy() && !g_m->remote_asking() && fs.open_files == 0);
+    CHECK_EQ((int)fs.files.size(), (int)before);
+    CHECK_EQ((int)fs.files["/usb1/t/dir/one.prg"].size(), 3);
+    CHECK_EQ((int)fs.files["/usb0/dir/one.prg"].size(), 1);
+
+    // the menu is closed over a running job: the job goes on to its end
+    CHECK(g_open);
+    http(&c, "POST", "/v1/ops/files.copy", "{\"from\":\"/usb0/a.d64\",\"to\":\"/usb1/again.d64\"}");
+    pump(); pump();
+    CHECK(libfiles_job() && g_m->hotkey_leaves());
+    g_m->leave();
+    g_open = false;
+    pump(); pump();
+    CHECK(libfiles_job() != 0);
+    env.open_menu(0);                                    // opened again while it runs, and closed
+    pump();
+    CHECK(libfiles_job() && g_m->busy());
+    g_m->leave();
+    g_open = false;
+    run();
+    CHECK(!libfiles_job() && !g_open);
+    CHECK_EQ((int)fs.files["/usb1/again.d64"].size(), 400000);
     DONE("test_jobs389");
 }

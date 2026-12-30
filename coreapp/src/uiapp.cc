@@ -1262,6 +1262,7 @@ public:
     void run_pending()
     {
         OpResult res;
+        g_busy = 0;                                        // what was open was this question, and it is answered
         int rc = rest_op_exec(g_ctx, g_pend.op, g_pend.query, g_pend.body, g_pend.body_len, &res);
         MenuCtl *m = act();
         m->say(res.msg[0] ? res.msg : (rc ? "failed" : "done"), rc != 0);
@@ -1358,6 +1359,7 @@ public:
             act()->remote_close();
             g_conflict = false;
         }
+        libfiles_answer(0);                                // a file job that waits for an answer waits no more
         g_ctx->job_cancel = true;                          // what the menu's key does (MI_BUSY_CANCEL)
         act()->say("Cancelling ...", false);
         return true;
