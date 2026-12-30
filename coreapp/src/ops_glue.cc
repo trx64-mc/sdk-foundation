@@ -11,7 +11,6 @@
 #include "pad_api.h"
 #include "libtab.h"
 #include "libfiles.h"
-#include "diag.h"
 // diag.cc, weakly: a core app has it (run.cc names it), the host app links this file too and has its own diag.bug_report, not diag.cc
 void diag_register(OpRegistry &r) __attribute__((weak));
 #include "coretour.h"
