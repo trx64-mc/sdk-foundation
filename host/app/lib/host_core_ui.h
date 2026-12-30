@@ -114,6 +114,8 @@ void hc_ui_go(int view);                          // the view changes (a pending
 
 // The pieces the screen's own flows and callbacks use.
 void hc_ui_cfgov_draw(bool fresh);                // the config overlay's panel (T198)
+bool hc_ui_entry_move_to(int at, int to);          // entry `at` goes to place `to`, the cursor with it
+bool hc_ui_report_write(char *msg, int cap);       // F8 > Bug report: true with the file in msg, else why not
 void hc_ui_note(const char *text, int tone);      // the feedback line (and its console line and the service's note)
 void hc_ui_net_note(const char *text, int tone);  // the WiFi pages' note
 void hc_ui_cfg_after(int r);                      // what a command that wrote the boot menu left: the note when it could not be written

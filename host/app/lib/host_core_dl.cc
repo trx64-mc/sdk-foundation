@@ -1240,12 +1240,53 @@ static int web_find_row(const char *rid)
     return -1;
 }
 
+// Row i of F5 as JSON, for the page's address and for /v1/list/cores
+bool hc_dl_web_put(int i, char *out, int cap, int *p)
+{
+    const RcRow &r = g_rc->row(i);
+    char rid[RC_ID_MAX + 8];
+    const bool e = g_rc->has_entry(i);
+    if (e) {
+        snprintf(rid, sizeof(rid), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+    } else {
+        snprintf(rid, sizeof(rid), "%s@-", g_rc->loose_of(i).id);
+    }
+    const char *fail = "";
+    for (int k = 0; k < g_nfailed; k++) {
+        if (e && !strcmp(g_failed[k].id, g_rc->entry_of(i).id)) {
+            fail = g_failed[k].why;
+        }
+    }
+    const bool patch = e && g_rc->entry_of(i).kind == RCK_PATCH;
+    char needs[160] = "";
+    if (patch) {
+        patch_needs(i, needs, sizeof(needs));
+    }
+    return json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, rid) && json_put(out, cap, p, ",\"name\":") &&
+         json_put_string(out, cap, p, name_of(i)) && json_put(out, cap, p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
+         json_put_string(out, cap, p, mark_text(r.mark)) && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
+         json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
+         json_put(out, cap, p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, p, e ? r.origin : g_rc->loose_of(i).source) &&
+         json_put(out, cap, p, ",\"site\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).site : "") &&
+         json_put(out, cap, p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
+         json_put(out, cap, p, ",\"failed\":") && json_put_string(out, cap, p, fail) && (!patch || (json_put(out, cap, p, ",\"needs\":") && json_put_string(out, cap, p, needs))) && json_put(out, cap, p, "}");
+}
+
+const char *hc_dl_web_state(int *rows, const char **why)
+{
+    *rows = g_rc && (g_state == HDL_LIST || g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd && !g_busy ? g_rc->count() : 0;
+    *why = g_why;
+    return g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
+           g_state == HDL_LOADING ? "reading" : "closed";
+}
+
 // The registry as JSON: the state, what the read is doing, every row. Returns the length, -1 when it does not fit.
 int hc_dl_web_json(char *out, int cap)
 {
     int p = 0;
-    const char *st = g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
-                     g_state == HDL_LOADING ? "reading" : "closed";
+    int rows;
+    const char *why;
+    const char *st = hc_dl_web_state(&rows, &why);
     bool ok = json_put(out, cap, &p, "{\"state\":\"%s\",\"busy\":%s,\"why\":", st, g_busy ? "true" : "false") && json_put_string(out, cap, &p, g_why);
     ok = ok && json_put(out, cap, &p, ",\"note\":") && json_put_string(out, cap, &p, g_note);
     if (g_rd) {
@@ -1268,33 +1309,7 @@ int hc_dl_web_json(char *out, int cap)
         ok = ok && json_put(out, cap, &p, "],\"rows\":[");
         (void)t;
         for (int i = 0; ok && i < g_rc->count(); i++) {
-            const RcRow &r = g_rc->row(i);
-            char rid[RC_ID_MAX + 8];
-            const bool e = g_rc->has_entry(i);
-            if (e) {
-                snprintf(rid, sizeof(rid), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
-            } else {
-                snprintf(rid, sizeof(rid), "%s@-", g_rc->loose_of(i).id);
-            }
-            const char *fail = "";
-            for (int k = 0; k < g_nfailed; k++) {
-                if (e && !strcmp(g_failed[k].id, g_rc->entry_of(i).id)) {
-                    fail = g_failed[k].why;
-                }
-            }
-            const bool patch = e && g_rc->entry_of(i).kind == RCK_PATCH;
-            char needs[160] = "";
-            if (patch) {
-                patch_needs(i, needs, sizeof(needs));
-            }
-            ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, rid) && json_put(out, cap, &p, ",\"name\":") &&
-                 json_put_string(out, cap, &p, name_of(i)) && json_put(out, cap, &p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
-                 json_put_string(out, cap, &p, mark_text(r.mark)) && json_put(out, cap, &p, ",\"version\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).version : "") &&
-                 json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
-                 json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
-                 json_put(out, cap, &p, ",\"site\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).site : "") &&
-                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
-                 json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && (!patch || (json_put(out, cap, &p, ",\"needs\":") && json_put_string(out, cap, &p, needs))) && json_put(out, cap, &p, "}");
+            ok = json_put(out, cap, &p, "%s", i ? "," : "") && hc_dl_web_put(i, out, cap, &p);
         }
         ok = ok && json_put(out, cap, &p, "]");
     }

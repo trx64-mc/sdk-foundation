@@ -137,6 +137,18 @@ static void move_step(int i, int dir)
     }
 }
 
+bool hc_ui_entry_move_to(int at, int to)
+{
+    if (to < 0 || to >= cfg().n || at < 0 || at >= cfg().n) {
+        return false;
+    }
+    hc_nav_set_sel(at);                                  // move_step takes the cursor along
+    for (const int dir = to > at ? 1 : -1; at != to; at += dir) {
+        move_step(at, dir);
+    }
+    return true;
+}
+
 void hc_ui_refuse(int cor_res, const CorInfo &ci)
 {
     char t[160];
@@ -461,6 +473,22 @@ void hc_ui_entry_remove_run(int s)
     hc_note_clear();
 }
 
+bool hc_ui_report_write(char *m, int cap)
+{
+    char nm[40], why[64] = "not on this screen";
+    if (!g_env.report || !g_env.report(g_env.ctx, nm, sizeof(nm), why, sizeof(why))) {
+        snprintf(m, (size_t)cap, "Bug report not written: %s", why);
+        return false;
+    }
+    hc_set_report_name(nm);
+    char dir[48] = "";
+    if (g_env.report_dir) {
+        g_env.report_dir(g_env.ctx, dir, sizeof(dir));
+    }
+    snprintf(m, (size_t)cap, "Bug report written: %s/%s", dir, nm);
+    return true;
+}
+
 // ---- the settings -------------------------------------------------------------------------------------------------------------------------------
 // dir: -1 LEFT, +1 RIGHT / RETURN
 void hc_ui_settings_change(int kind, int dir)
@@ -691,20 +719,9 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_REPORT:
         if (dir > 0 && g_env.report) {
-            char nm[40], why[64];
-            if (g_env.report(g_env.ctx, nm, sizeof(nm), why, sizeof(why))) {
-                hc_set_report_name(nm);
-                char m[96], dir_[48] = "";
-                if (g_env.report_dir) {
-                    g_env.report_dir(g_env.ctx, dir_, sizeof(dir_));
-                }
-                snprintf(m, sizeof(m), "Bug report written: %s/%s", dir_, nm);
-                hc_ui_note(m, HCT_OK);
-            } else {
-                char m[96];
-                snprintf(m, sizeof(m), "Bug report not written: %s", why);
-                hc_ui_note(m, HCT_BAD);
-            }
+            char m[96];
+            const bool ok = hc_ui_report_write(m, sizeof(m));
+            hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         }
         break;
     }
@@ -1610,15 +1627,10 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     case HCA_WEB_MOVE: {                                 // T360 D19: one drop on the web page is one change of the order, whatever the distance
         const int to = g_web_arg;
-        int at = v.sel;
         g_web_arg = WEB_ARG_NONE;
-        if (to < 0 || to >= cfg().n || at < 0 || at >= cfg().n || at == to) {
-            return;
+        if (v.sel != to && hc_ui_entry_move_to(v.sel, to)) {
+            res->redraw = true;
         }
-        for (const int dir = to > at ? 1 : -1; at != to; at += dir) {
-            move_step(at, dir);
-        }
-        res->redraw = true;
         return;
     }
     case HCA_WEB_VIDEO: {

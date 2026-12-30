@@ -578,6 +578,40 @@ public:
             }
             return 0;
         }
+        if (kind == SK_APPSLOT) {
+            char *e = 0;
+            const long v = strtol(value, &e, 10);
+            if (!value[0] || *e || !hc_fh_app_slot_set((uint32_t)v, why, n)) {
+                if (!why[0]) snprintf(why, n, "256 to 1024 clusters in steps of 64");
+                return 1;
+            }
+            touched();
+            return 0;
+        }
+        if (kind == SK_FHBACKUP || kind == SK_SHOWTEST) {
+            const bool fh = kind == SK_FHBACKUP;
+            bool want;
+            if (fh && (!strcasecmp(value, "ddr2") || !strcasecmp(value, "medium"))) {
+                want = !strcasecmp(value, "medium");
+            } else if (fh || !parse_bool(value, &want)) {
+                snprintf(why, n, fh ? "ddr2 or medium" : "on or off");
+                return 1;
+            }
+            char m[120];
+            if ((fh ? hc_fh_backup_medium() : hc_reg_show_test()) != want) {
+                if (fh) {
+                    hc_fh_backup_step(m, sizeof(m));
+                } else {
+                    hc_reg_show_test_toggle(m, sizeof(m));
+                }
+                if ((fh ? hc_fh_backup_medium() : hc_reg_show_test()) != want) {
+                    snprintf(why, n, "%s", m);
+                    return 1;
+                }
+                touched();
+            }
+            return 0;
+        }
         int wr = hc_wifi_row_of(key);
         if (wr == NS_RADIO || wr == NS_DHCP) {
             bool want;

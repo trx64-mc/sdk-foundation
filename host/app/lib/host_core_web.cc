@@ -4,6 +4,7 @@
 #include "coretable.h"
 #include "coremaint.h"
 #include "svcjson.h"
+#include "svc.h"
 #include "host_core_rows.h"
 #include "host_core_dl.h"
 #include "host_core_nd.h"
@@ -24,68 +25,124 @@ static bool has_name(const CmEntry *e, int n, const char *name, int len)
 }
 
 // A set of variants (flags bit 4) is present when any of its files is; a row with several names is present when one of them is.
-int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status)
-{
-    *status = 200;
-    CmFs *fs = host_cores();
-    CmRows *rows = new CmRows;
-    if (!rows) {
-        *status = 503;
-        return snprintf(out, (size_t)cap, "{\"error\":503,\"why\":\"No memory.\"}");
+// What a core needs and what lies in its roms/ folder: read once per answer
+struct RomsRead {
+    CmRows *rows;
+    CmEntry *ent;
+    int ne;
+    bool known;
+    char dir[220];
+    RomsRead(const char *cor_path) : rows(new CmRows), ent(0), ne(0), known(false)
+    {
+        CmFs *fs = host_cores();
+        known = rows && fs->core_roms(cor_path, rows);
+        char core[200];
+        snprintf(core, sizeof(core), "%s", cor_path);
+        char *dot = strrchr(core, '.');
+        if (dot) {
+            *dot = 0;
+        }
+        snprintf(dir, sizeof(dir), "%s/roms", core);
+        ent = (CmEntry *)malloc(sizeof(CmEntry) * 96);
+        ne = ent ? fs->list(dir, ent, 96) : 0;
+        if (ne < 0) {
+            ne = 0;
+        }
     }
-    const bool known = fs->core_roms(cor_path, rows);
-    char dir[200];
-    snprintf(dir, sizeof(dir), "%s", cor_path);
-    char *dot = strrchr(dir, '.');
-    if (dot) {
-        *dot = 0;
+    ~RomsRead()
+    {
+        free(ent);
+        delete rows;
     }
-    char roms[220];
-    snprintf(roms, sizeof(roms), "%s/roms", dir);
-    CmEntry *ent = (CmEntry *)malloc(sizeof(CmEntry) * 96);
-    int ne = ent ? fs->list(roms, ent, 96) : -1;
-    if (ne < 0) {
-        ne = 0;
-    }
-    int p = 0;
-    bool ok = json_put(out, cap, &p, "{\"known\":%s,\"folder\":", known ? "true" : "false") && json_put_string(out, cap, &p, roms) && json_put(out, cap, &p, ",\"rows\":[");
-    int need = 0, have = 0;
-    for (int i = 0; ok && known && i < rows->n; i++) {
-        bool present = false;
-        const char *names = rows->names[i];
-        ok = json_put(out, cap, &p, "%s{\"role\":", i ? "," : "") && json_put_string(out, cap, &p, rows->role[i]) && json_put(out, cap, &p, ",\"names\":[");
-        bool first = true;
-        for (const char *s = names; *s;) {
+    int n() const { return known ? rows->n : 0; }
+    bool required(int i) const { return (rows->req[i].flags & 1) != 0; }
+    bool put(int i, char *out, int cap, int *p, bool *present) const
+    {
+        *present = false;
+        bool ok = json_put(out, cap, p, "{\"role\":") && json_put_string(out, cap, p, rows->role[i]) && json_put(out, cap, p, ",\"names\":["), first = true;
+        for (const char *s = rows->names[i]; *s;) {
             const char *e = strchr(s, '|');
             const int len = e ? (int)(e - s) : (int)strlen(s);
             if (len > 0) {
                 if (ent && has_name(ent, ne, s, len)) {
-                    present = true;
+                    *present = true;
                 }
                 char one[64];
                 const int cut = len < 63 ? len : 63;                   // the board's printf has no "%.*s"
                 memcpy(one, s, cut);
                 one[cut] = 0;
-                ok = ok && json_put(out, cap, &p, "%s", first ? "" : ",") && json_put_string(out, cap, &p, one);
+                ok = ok && json_put(out, cap, p, "%s", first ? "" : ",") && json_put_string(out, cap, p, one);
                 first = false;
             }
             s = e ? e + 1 : s + len;
         }
-        const bool req = (rows->req[i].flags & 1) != 0;
-        if (req) {
-            need++;
-            have += present ? 1 : 0;
-        }
-        ok = ok && json_put(out, cap, &p, "],\"required\":%s,\"present\":%s}", req ? "true" : "false", present ? "true" : "false");
+        return ok && json_put(out, cap, p, "],\"required\":%s,\"present\":%s}", required(i) ? "true" : "false", *present ? "true" : "false");
+    }
+};
+
+int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status)
+{
+    *status = 200;
+    RomsRead r(cor_path);
+    if (!r.rows) {
+        *status = 503;
+        return snprintf(out, (size_t)cap, "{\"error\":503,\"why\":\"No memory.\"}");
+    }
+    int p = 0, need = 0, have = 0;
+    bool ok = json_put(out, cap, &p, "{\"known\":%s,\"folder\":", r.known ? "true" : "false") && json_put_string(out, cap, &p, r.dir) && json_put(out, cap, &p, ",\"rows\":[");
+    for (int i = 0; ok && i < r.n(); i++) {
+        bool present;
+        ok = json_put(out, cap, &p, "%s", i ? "," : "") && r.put(i, out, cap, &p, &present);
+        need += r.required(i);
+        have += r.required(i) && present;
     }
     ok = ok && json_put(out, cap, &p, "],\"need\":%d,\"have\":%d}", need, have);
-    free(ent);
-    delete rows;
     if (!ok) {
         *status = 507;
         return -1;
     }
     return p;
+}
+
+int hc_web_roms_list(const char *cor_path, int from, char *out, int cap)
+{
+    RomsRead r(cor_path);
+    ListW w(out, cap, "roms");
+    for (int i = from; r.rows && i < r.n(); i++) {
+        bool present;
+        if (!w.item() || !r.put(i, w.out, w.cap, &w.p, &present)) {
+            w.full(i);
+            break;
+        }
+    }
+    char more[320];
+    int m = 0;
+    json_put(more, sizeof(more), &m, ",\"known\":%s,\"folder\":", r.known ? "true" : "false");
+    return json_put_string(more, sizeof(more), &m, r.dir) ? w.end(more) : -1;
+}
+
+// The members of a registry (from `name` on) and of a network drive, without the braces: F8's rows and the lists `registry` and `netdrives`
+bool hc_web_put_source(int r, char *out, int cap, int *p)
+{
+    return json_put(out, cap, p, "\"name\":") && json_put_string(out, cap, p, hc_reg_name(r)) && json_put(out, cap, p, ",\"url\":") && json_put_string(out, cap, p, hc_reg_url(r)) &&
+           json_put(out, cap, p, ",\"official\":%s,\"read\":%s,\"why\":", hc_reg_official(r) ? "true" : "false", hc_reg_read_ok(r) ? "true" : "false") &&
+           json_put_string(out, cap, p, hc_reg_read_why(r));
+}
+
+bool hc_web_put_drive(int i, char *out, int cap, int *p)
+{
+    const HcNdRow *d = hc_nd_row(i);
+    char v[96];
+    v[0] = 0;
+    if (d) {
+        hc_nd_value(*d, v, sizeof(v));
+        for (char *c = v; *c; c++) {
+            if (*c == '\t') {
+                *c = '/';
+            }
+        }
+    }
+    return json_put(out, cap, p, "\"name\":") && json_put_string(out, cap, p, d ? d->name : "") && json_put(out, cap, p, ",\"value\":") && json_put_string(out, cap, p, v);
 }
 
 // F8's tab of a settings field, as the board lists it (hc_set_kinds_of_tab): the page groups the rows by the board's five tabs. A row that is on no tab in this build (Protect without
@@ -127,23 +184,9 @@ int hc_web_set_order(char *out, int cap)
                 ok = json_put(out, cap, &p, ",\"k\":\"%c\"", hc_set_letter(k[i]));                   // the key cap the board draws at the row
             }
             if (ok && k[i] >= SK_SRC0 && k[i] < SK_SRCEND) {
-                const int r = k[i] - SK_SRC0;
-                ok = json_put(out, cap, &p, ",\"name\":") && json_put_string(out, cap, &p, hc_reg_name(r)) && json_put(out, cap, &p, ",\"url\":") && json_put_string(out, cap, &p, hc_reg_url(r)) &&
-                     json_put(out, cap, &p, ",\"official\":%s,\"read\":%s,\"why\":", hc_reg_official(r) ? "true" : "false", hc_reg_read_ok(r) ? "true" : "false") &&
-                     json_put_string(out, cap, &p, hc_reg_read_why(r));
+                ok = json_put(out, cap, &p, ",") && hc_web_put_source(k[i] - SK_SRC0, out, cap, &p);
             } else if (ok && k[i] >= SK_ND0 && k[i] < SK_COUNT) {
-                const HcNdRow *d = hc_nd_row(k[i] - SK_ND0);
-                char v[96];
-                v[0] = 0;
-                if (d) {
-                    hc_nd_value(*d, v, sizeof(v));
-                    for (char *c = v; *c; c++) {
-                        if (*c == '\t') {
-                            *c = '/';
-                        }
-                    }
-                }
-                ok = json_put(out, cap, &p, ",\"name\":") && json_put_string(out, cap, &p, d ? d->name : "") && json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, v);
+                ok = json_put(out, cap, &p, ",") && hc_web_put_drive(k[i] - SK_ND0, out, cap, &p);
             }
             ok = ok && json_put(out, cap, &p, "}");
         }

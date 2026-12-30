@@ -1,0 +1,247 @@
+#include "hostlists.h"
+#include "hostdomain.h"
+#include "webapi.h"
+#include "webui.h"
+#include "host_core.h"
+#include "host_core_cfgov.h"
+#include "host_core_dl.h"
+#include "host_core_nd.h"
+#include "host_core_rows.h"
+#include "host_core_web.h"
+#include "svc.h"
+#include "netalloc.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// ---- on the task that asks -----------------------------------------------------------------------------------------------------------------------------------
+static int l_menu(CoreCtx *, const char *, int from, char *out, int cap, int *status)
+{
+    const WebSnapshot *s = web_request_snap;
+    if (!s) {
+        return svc_list_fail(out, cap, status, 503, "The boot menu is not read yet.");
+    }
+    ListW w(out, cap, "menu");
+    for (int i = from; i < s->n; i++) {
+        if (!w.item() || !webapi_put_entry(s, i, w.out, w.cap, &w.p)) {
+            w.full(i);
+            break;
+        }
+    }
+    char id[16] = "", more[80];
+    if (s->def >= 0 && s->def < s->n) {
+        webapi_make_id(s->def, s->path[s->def], id);
+    }
+    snprintf(more, sizeof(more), ",\"rev\":%u,\"auto\":\"%s\"", webapi_snap_rev(s), id);
+    return w.end(more);
+}
+
+static int l_media(CoreCtx *, const char *, int from, char *out, int cap, int *status)
+{
+    const WebFs *fs = webapi_fs();
+    HostDirEntry *e = fs ? (HostDirEntry *)NET_ALLOC(32 * sizeof(HostDirEntry)) : 0;
+    if (!e) {
+        return svc_list_fail(out, cap, status, 503, fs ? "No memory." : "No files on this host.");
+    }
+    const int n = fs->media(e, 32);
+    ListW w(out, cap, "media");
+    for (int i = from; i < n; i++) {
+        if (!w.item() || !webapi_put_volume(e[i].name, w.out, w.cap, &w.p)) {
+            w.full(i);
+            break;
+        }
+    }
+    free(e);
+    return w.end();
+}
+
+#define FILES_PAGE 100
+
+static int l_files(CoreCtx *, const char *query, int from, char *out, int cap, int *status)
+{
+    char raw[220], path[220], after[260] = "";
+    const WebFs *fs = webapi_fs();
+    if (!svc_qfield(query, "path", raw, sizeof(raw)) || !webapi_path_ok(raw, path, sizeof(path))) {
+        return svc_list_fail(out, cap, status, 400, "path= is a folder of a drive, as /SD/cores; the list media has the drives.");
+    }
+    HostPageEntry *e = fs ? (HostPageEntry *)NET_ALLOC(FILES_PAGE * sizeof(HostPageEntry)) : 0;
+    if (!e) {
+        return svc_list_fail(out, cap, status, 503, fs ? "No memory." : "No files on this host.");
+    }
+    bool adir = false, cut = false;
+    int total = 0, got = 0;
+    for (int at = 0; at <= from; at += got) {              // a folder is read behind a name: the pages before `from` are read over
+        got = 0;
+        const int want = from - at > 0 && from - at < FILES_PAGE ? from - at : FILES_PAGE;
+        got = webapi_read_folder(path, after, adir, e, want, &total, &cut);
+        if (got <= 0 || at == from) {
+            break;
+        }
+        snprintf(after, sizeof(after), "%s", e[got - 1].name);
+        adir = e[got - 1].dir;
+    }
+    if (got < 0) {
+        char why[160];
+        fs->why(path, why, sizeof(why));
+        free(e);
+        return svc_list_fail(out, cap, status, 404, why);
+    }
+    ListW w(out, cap, "files");
+    if (from + got < total && got > 0 && !cut) {
+        w.next = from + got;
+    }
+    for (int i = 0; i < got; i++) {
+        if (!w.item() || !webapi_put_file(e[i], w.out, w.cap, &w.p)) {
+            w.full(from + i);
+            break;
+        }
+    }
+    free(e);
+    char more[40];
+    snprintf(more, sizeof(more), ",\"total\":%d%s", total, cut ? ",\"cut\":true" : "");
+    return w.end(more);
+}
+
+// ---- on the UI task ------------------------------------------------------------------------------------------------------------------------------------------
+static int u_cores(const char *, int from, char *out, int cap, int *)
+{
+    int rows;
+    const char *why;
+    const char *st = hc_dl_web_state(&rows, &why);
+    ListW w(out, cap, "cores");
+    for (int i = from; i < rows; i++) {
+        if (!w.item() || !hc_dl_web_put(i, w.out, w.cap, &w.p)) {
+            w.full(i);
+            break;
+        }
+    }
+    char more[200];
+    int p = 0;
+    json_put(more, sizeof(more), &p, ",\"state\":\"%s\"", st);
+    int q = p;
+    if (!json_put(more, sizeof(more), &q, ",\"why\":") || !json_put_string(more, sizeof(more), &q, why)) {
+        more[p] = 0;
+    }
+    return w.end(more);
+}
+
+// The registries and the network drives: the members of their rows of F8
+static int u_members(const char *name, int n, bool (*put)(int, char *, int, int *), int from, char *out, int cap)
+{
+    ListW w(out, cap, name);
+    for (int i = from; i < n; i++) {
+        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{") || !put(i, w.out, w.cap, &w.p) || !json_put(w.out, w.cap, &w.p, "}")) {
+            w.full(i);
+            break;
+        }
+    }
+    return w.end();
+}
+static int u_registry(const char *, int from, char *out, int cap, int *) { return u_members("registry", hc_reg_count(), hc_web_put_source, from, out, cap); }
+static int u_netdrives(const char *, int from, char *out, int cap, int *) { return u_members("netdrives", hc_nd_count(), hc_web_put_drive, from, out, cap); }
+
+// entry=<id of the list menu>; -1: the answer is made
+static int entry_of(const char *query, char *out, int cap, int *status, int *len)
+{
+    char id[16];
+    const int i = svc_qfield(query, "entry", id, sizeof(id)) ? webapi_find(&hc_cfg(), id) : -1;
+    if (i < 0) {
+        *len = svc_list_fail(out, cap, status, 404, "entry= is the id of an entry in the list menu; that one is not there.");
+    }
+    return i;
+}
+
+static int u_roms(const char *query, int from, char *out, int cap, int *status)
+{
+    int len;
+    const int i = entry_of(query, out, cap, status, &len);
+    return i < 0 ? len : hc_web_roms_list(hc_cfg().e[i].path, from, out, cap);
+}
+
+static int u_configs(const char *query, int from, char *out, int cap, int *status)
+{
+    int len;
+    const int i = entry_of(query, out, cap, status, &len);
+    if (i < 0) {
+        return len;
+    }
+    static ConfigList l;
+    char dir[200];
+    hc_cfgov_names(hc_cfg().e[i].path, &l, dir, sizeof(dir));
+    ListW w(out, cap, "configs");
+    for (int k = from; k < l.n; k++) {
+        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, l.name[k]) ||
+            !json_put(w.out, w.cap, &w.p, ",\"auto\":%s}", strcmp(l.name[k], hc_cfg().e[i].defcfg) ? "false" : "true")) {
+            w.full(k);
+            break;
+        }
+    }
+    return w.end();
+}
+
+static int u_wifi(const char *, int from, char *out, int cap, int *)
+{
+    static WifiNetAp ap[32];
+    const int n = wifi_net_aps(ap, 32);
+    ListW w(out, cap, "wifi");
+    for (int i = from; i < n; i++) {
+        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, ap[i].name) ||
+            !json_put(w.out, w.cap, &w.p, ",\"rssi\":%d,\"auth\":\"%s\"}", ap[i].rssi, ap[i].auth < WIFI_AUTH_N ? wifi_auth_names[ap[i].auth] : "")) {
+            w.full(i);
+            break;
+        }
+    }
+    char more[80];
+    int p = 0;
+    json_put(more, sizeof(more), &p, ",\"state\":");
+    json_put_string(more, sizeof(more), &p, wifi_state_word(hc_status().wifi));
+    return w.end(more);
+}
+
+static int u_settings(const char *, int from, char *out, int cap, int *)
+{
+    ListW w(out, cap, "settings");
+    for (int i = from; i < hostapi_setting_count(); i++) {
+        if (!w.item() || !hostapi_put_setting(i, w.out, w.cap, &w.p)) {
+            w.full(i);
+            break;
+        }
+    }
+    return w.end();
+}
+
+static const struct { const char *name; int (*page)(const char *query, int from, char *out, int cap, int *status); } UI[] = {
+    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings },
+};
+
+int hostlists_now(const char *q, char *out, int cap, int *status)
+{
+    for (const auto &l : UI) {
+        const size_t n = strlen(l.name);
+        if (!strncmp(q, l.name, n) && q[n] == '|') {
+            const char *query = strchr(q + n + 1, '|');
+            return l.page(query ? query + 1 : "", atoi(q + n + 1), out, cap, status);
+        }
+    }
+    return svc_list_fail(out, cap, status, 404, "There is no list of that name.");
+}
+
+template <int K> static int l_ui(CoreCtx *, const char *query, int from, char *out, int cap, int *status)
+{
+    char q[300];
+    int n = 0;
+    snprintf(q, sizeof(q), "%s|%d|%s", UI[K].name, from, query ? query : "");
+    if (!hostapi_web_read(HWR_LIST, q, out, cap, status, &n)) {
+        return svc_list_fail(out, cap, status, 503, "The board is busy; try again in a moment.");
+    }
+    return n;
+}
+
+void hostlists_init(void)
+{
+    static const SvcList L[] = {
+        { "menu", l_menu }, { "media", l_media }, { "files", l_files }, { "cores", l_ui<0> }, { "registry", l_ui<1> }, { "netdrives", l_ui<2> }, { "roms", l_ui<3> },
+        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> },
+    };
+    svc_lists(L, (int)(sizeof(L) / sizeof(L[0])));
+}

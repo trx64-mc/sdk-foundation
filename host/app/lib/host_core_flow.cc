@@ -1000,4 +1000,45 @@ private:
 
 HcJob *hc_unlock_job(const HcFlowEnv &e, bool once) { return new UnlockJob(e, once); }
 
+namespace {
+class AskJob : public HcJob {
+public:
+    AskJob(const HcFlowEnv &e, const char *t, const char *q) : HcJob(e), k(-1)
+    {
+        kind = HCJK_ASK;
+        snprintf(title, sizeof(title), "%s", t);
+        snprintf(text, sizeof(text), "%s", q);
+    }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        state = HCJ_ASKING;
+        hp_page(&pg, HCT_WARN, title);
+        hp_line(&pg, 0, HCT_WARN, text);
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+        pg.hint_foot = true;
+        draw(env, pg);
+        for (;;) {
+            HJ_WAIT_KEY(k);
+            if (k == KEY_RETURN) {
+                return finish(true);
+            }
+            if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
+                return finish(false);
+            }
+        }
+        HJ_END();
+    }
+
+private:
+    char title[64], text[120];
+    HcPage pg;
+    int k;
+};
+}  // namespace
+
+HcJob *hc_ask_job(const HcFlowEnv &e, const char *title, const char *text) { return new AskJob(e, title, text); }
+
 bool hc_update_run(const HcFlowEnv &e, const char *path) { return hc_job_run(new UpdateJob(e, path)); }

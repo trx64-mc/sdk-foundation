@@ -2,6 +2,7 @@
 #include "boardinfo.h"
 #include "drawgate.h"
 #include "hostdomain.h"
+#include "hostops.h"
 #include "webfile.h"
 #include "hostdecl.h"
 #include "host_core.h"
@@ -4823,7 +4824,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4894,6 +4895,7 @@ static void sj_finish(void)
         fmt_active = false;
         overlay = hc_cfgov_is_open();
         break;
+    case SJ_ASK:
     case SJ_CHECKALL:
     case SJ_INSPECT:
         fm_close();
@@ -4928,6 +4930,7 @@ static void sj_finish(void)
         }
         break;
     }
+    const bool asked = sj.kind == SJ_ASK;
     delete j;
     sj.job = 0;
     delete sj.scope;                                       // the service's flow ends with the call, as the old function's scope did
@@ -4943,6 +4946,9 @@ static void sj_finish(void)
         g_once_arm = true;
         hc_dl_resume();
         g_once_arm = false;
+    }
+    if (asked) {                                           // T389: the operation runs now: this job is gone, so it may start one
+        hostapi_op_answered(ok);
     }
 }
 // One step of the running flow. Returns true when it ended (the aftermath is done).
@@ -5223,11 +5229,9 @@ static void web_pump(void)
         case WEB_DEFAULT:
             web_apply("web.default", c.a, 0);
             break;
-        case WEB_POWERCYCLE: {
-            const char *pw = "";
-            web_result(power_now(false, &pw) ? "power cycle requested" : pw);
+        case WEB_POWERCYCLE:
+            web_apply("board.power_cycle", -1, "a power cycle asks first: answer the question");
             break;
-        }
         case WEB_NONE:
             break;
         }
@@ -6256,7 +6260,14 @@ static void ue_report_dir(void *, char *out, int cap) { snprintf(out, cap, "%s",
 static void ue_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
 static void ue_history(void *, const char *value) { hostapi_history(value); }
 static void ue_web_result(void *, const char *text) { web_result(text); }
-static void ue_job(void *, HcJob *j) { sj_adopt(SJ_WIFI, j); }
+static void ue_job(void *, HcJob *j)
+{
+    if (j->kind == HCJK_ASK && !sj.job) {
+        fmt_active = true;
+        hc_ui_changed();
+    }
+    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : SJ_WIFI, j);
+}
 static bool ue_key(void *, int k) { return hostapi_push_key(k); }
 static const char *ue_footer(void *) { return have_ui && foot_label ? lv_label_get_text(foot_label) : 0; }
 static const HcUiEnv &ui_env_ref(void)
@@ -6371,6 +6382,7 @@ void hostui_run(void)
     hc_ui_set_key(web_key_new);
     hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
+    hostops_init();
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif
@@ -6903,8 +6915,10 @@ void hostui_test_ui_task(bool on) { tp_on = on; }           // the bench plays t
 void hostui_test_api_init(void)
 {
     static HostApiPlatform pl = { tp_nop, tp_nop, tp_ui, tp_sleep, 0, tp_now, 0, 0 };
+    hostops_init();
     hostapi_init(hc_model(), &pl);
 }
+void hostui_test_web_model(void) { hostapi_set_web_model(&web_model); }
 // One main-loop pass of the service: the keys that come out of the queue go to the screen. Returns how many.
 static void tp_redraw(void)
 {

@@ -90,6 +90,34 @@ static int fail(char *out, int cap, int *status, int code, const char *why)
     return json_put(out, cap, &p, "{\"error\":%d,\"why\":", code) && json_put_string(out, cap, &p, why) && json_put(out, cap, &p, "}") ? p : -1;
 }
 
+const WebFs *webapi_fs(void) { return g_fs; }
+
+bool webapi_put_entry(const WebSnapshot *s, int i, char *out, int cap, int *p)
+{
+    char id[16];
+    webapi_make_id(i, s->path[i], id);
+    const char *file = strrchr(s->path[i], '/');
+    file = file ? file + 1 : s->path[i];
+    return json_put(out, cap, p, "{\"id\":\"%s\",\"file\":", id) && json_put_string(out, cap, p, file) && json_put(out, cap, p, ",\"name\":") &&
+           json_put_string(out, cap, p, s->name[i]) && json_put(out, cap, p, ",\"path\":") && json_put_string(out, cap, p, s->path[i]) &&
+           json_put(out, cap, p, ",\"state\":") && json_put_string(out, cap, p, s->state[i][0] ? s->state[i] : "unknown") &&
+           json_put(out, cap, p, ",\"startable\":%s,\"configs\":%d}", s->startable[i] ? "true" : "false", s->configs[i]);
+}
+
+bool webapi_put_volume(const char *name, char *out, int cap, int *p)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "/%s", name);
+    return json_put(out, cap, p, "{\"name\":") && json_put_string(out, cap, p, name) && json_put(out, cap, p, ",\"path\":") && json_put_string(out, cap, p, path) && json_put(out, cap, p, "}");
+}
+
+bool webapi_put_file(const HostPageEntry &e, char *out, int cap, int *p)
+{
+    char sz[24];
+    webapi_u64(sz, e.size);                                                            // the board's printf has no %llu
+    return json_put(out, cap, p, "{\"n\":") && json_put_string(out, cap, p, e.name) && json_put(out, cap, p, ",\"dir\":%s,\"size\":%s}", e.dir ? "true" : "false", sz);
+}
+
 int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status)
 {
     int p = 0;
@@ -103,13 +131,7 @@ int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status)
     }
     ok = ok && json_put(out, cap, &p, ",\"entries\":[");
     for (int i = 0; ok && i < s->n; i++) {
-        webapi_make_id(i, s->path[i], id);
-        const char *file = strrchr(s->path[i], '/');
-        file = file ? file + 1 : s->path[i];
-        ok = json_put(out, cap, &p, "%s{\"id\":\"%s\",\"file\":", i ? "," : "", id) && json_put_string(out, cap, &p, file) && json_put(out, cap, &p, ",\"name\":") &&
-             json_put_string(out, cap, &p, s->name[i]) && json_put(out, cap, &p, ",\"path\":") && json_put_string(out, cap, &p, s->path[i]) &&
-             json_put(out, cap, &p, ",\"state\":") && json_put_string(out, cap, &p, s->state[i][0] ? s->state[i] : "unknown") &&
-             json_put(out, cap, &p, ",\"startable\":%s,\"configs\":%d}", s->startable[i] ? "true" : "false", s->configs[i]);
+        ok = json_put(out, cap, &p, "%s", i ? "," : "") && webapi_put_entry(s, i, out, cap, &p);
     }
     ok = ok && json_put(out, cap, &p, "]}");
     *status = 200;
@@ -173,10 +195,7 @@ int webapi_volumes(char *out, int cap, int *status)
     int p = 0;
     bool ok = json_put(out, cap, &p, "{\"volumes\":[");
     for (int i = 0; ok && i < n; i++) {
-        char path[64];
-        snprintf(path, sizeof(path), "/%s", e[i].name);
-        ok = json_put(out, cap, &p, "%s{\"name\":", i ? "," : "") && json_put_string(out, cap, &p, e[i].name) && json_put(out, cap, &p, ",\"path\":") &&
-             json_put_string(out, cap, &p, path) && json_put(out, cap, &p, "}");
+        ok = json_put(out, cap, &p, "%s", i ? "," : "") && webapi_put_volume(e[i].name, out, cap, &p);
     }
     ok = ok && json_put(out, cap, &p, "]}");
     free(e);
@@ -215,6 +234,18 @@ bool webapi_qfield(const char *q, const char *key, char *out, int max)
 
 #define WEBAPI_PAGE_MAX 100          // an entry of a page is a HostPageEntry (272 bytes): 27 KB at most for the request, freed with it
 
+int webapi_read_folder(const char *path, const char *after, bool adir, HostPageEntry *e, int n, int *total, bool *cut)
+{
+    int got = hostpage_part(g_fs->page(path, after, adir, e, n, total), cut);
+    bool again = false;
+    for (int i = 0; g_fs->settle && i < got; i++) {
+        char p[480];
+        snprintf(p, sizeof(p), "%s/%s", path, e[i].name);
+        again = (!e[i].dir && g_fs->settle(p)) || again;
+    }
+    return again ? hostpage_part(g_fs->page(path, after, adir, e, n, total), cut) : got;
+}
+
 int webapi_list(const char *query, char *out, int cap, int *status)
 {
     char raw[220], path[220], v[16], after[260];
@@ -242,16 +273,7 @@ int webapi_list(const char *query, char *out, int cap, int *status)
     }
     int total = 0;
     bool cut = false;
-    int got = hostpage_part(g_fs->page(path, after, adir, e, n, &total), &cut);
-    bool again = false;
-    for (int i = 0; g_fs->settle && i < got; i++) {
-        char p[480];
-        snprintf(p, sizeof(p), "%s/%s", path, e[i].name);
-        again = (!e[i].dir && g_fs->settle(p)) || again;
-    }
-    if (again) {
-        got = hostpage_part(g_fs->page(path, after, adir, e, n, &total), &cut);
-    }
+    const int got = webapi_read_folder(path, after, adir, e, n, &total, &cut);
     if (got < 0) {
         char why[160];
         g_fs->why(path, why, sizeof(why));
@@ -261,10 +283,7 @@ int webapi_list(const char *query, char *out, int cap, int *status)
     int p = 0;
     bool ok = json_put(out, cap, &p, "{\"path\":") && json_put_string(out, cap, &p, path) && json_put(out, cap, &p, ",\"total\":%d%s,\"items\":[", total, cut ? ",\"cut\":true" : "");
     for (int i = 0; ok && i < got; i++) {
-        char sz[24];
-        webapi_u64(sz, e[i].size);                                                     // the board's printf has no %llu
-        ok = json_put(out, cap, &p, "%s{\"n\":", i ? "," : "") && json_put_string(out, cap, &p, e[i].name) &&
-             json_put(out, cap, &p, ",\"dir\":%s,\"size\":%s}", e[i].dir ? "true" : "false", sz);
+        ok = json_put(out, cap, &p, "%s", i ? "," : "") && webapi_put_file(e[i], out, cap, &p);
     }
     ok = ok && json_put(out, cap, &p, "]}");
     free(e);

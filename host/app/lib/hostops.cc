@@ -1,1 +1,246 @@
-// T239.6 D17: pre-registered by step S1 in host/app/sdk.toml (library bootmenu) and tests/hostapp/srclist.sh (docs/todo/T239.6/PLAN.md section 8.2). Empty until step L writes it.
+#include "hostops.h"
+#include "hostdomain.h"
+#include "hostlists.h"
+#include "host_core.h"
+#include "host_core_ui.h"
+#include "host_core_cfgov.h"
+#include "host_core_nav.h"
+#include "webapi.h"
+#include "webfile.h"
+#include "svc.h"
+#include <stdio.h>
+#include <string.h>
+
+FoFs *hostfs_fo(void);                      // hostfs.h pulls the file layer
+
+#define SAY(o, ...) snprintf((o).msg, (size_t)(o).msglen, __VA_ARGS__)
+
+static int gone(OpOut &o)
+{
+    SAY(o, "That entry is not in the boot menu any more. Read the list menu again.");
+    return OPE_NOT_FOUND;
+}
+
+static int asks(OpOut &o)                   // the reply when nobody can be asked; else the question is the reply (hostapi_op_confirmed)
+{
+    SAY(o, "This asks at the board first, and the board cannot ask now.");
+    return OPE_BUSY;
+}
+
+// The job that the screen just began; without one its note says why not.
+static int started(OpOut &o, const char *what, const char *arg)
+{
+    if (!hostapi_flow_running()) {
+        SAY(o, "Not started. %s", hc_nav().note);
+        return OPE_BUSY;
+    }
+    const char *nm = strrchr(arg, '/');
+    SAY(o, "%s %s", what, nm && nm[1] ? nm + 1 : arg);
+    return OPE_OK;
+}
+
+static int op_start(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const int i = webapi_find(&hc_cfg(), a.s(0));
+    if (i < 0) {
+        return gone(o);
+    }
+    if (!hc_startable(i)) {
+        SAY(o, "That entry cannot be started.");
+        return OPE_FAILED;
+    }
+    const char *path = hc_cfg().e[i].path, *cfg = a.s(1);
+    if (cfg[0]) {
+        const char *why = config_name_why(cfg);
+        if (why[0]) {
+            SAY(o, "%s", why);
+            return OPE_ARG;
+        }
+        if (!hc_cfgov_exists(path, cfg)) {
+            SAY(o, "That entry has no config of that name.");
+            return OPE_NOT_FOUND;
+        }
+    }
+    hc_ui_web_config(path, cfg);
+    const int r = hostapi_action("web.start", i, o.msg, o.msglen);
+    if (r != UR_TAKEN) {
+        hc_ui_web_config("", "");
+        return hostops_ope(r);
+    }
+    SAY(o, "Starting %s", hc_cfg().e[i].name);
+    return OPE_OK;
+}
+
+static int op_default(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const int i = webapi_find(&hc_cfg(), a.s(0));
+    if (i < 0) {
+        return gone(o);
+    }
+    const int r = hc_entry_default(i);
+    hc_ui_cfg_after(r);
+    hc_ui_changed();
+    if (r != HCR_OK) {
+        SAY(o, "The boot menu could not be written.");
+        return OPE_IO;
+    }
+    SAY(o, "%s is the auto core.", hc_cfg().e[i].name);
+    return OPE_OK;
+}
+
+static int op_move(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const int i = webapi_find(&hc_cfg(), a.s(0));
+    if (i < 0) {
+        return gone(o);
+    }
+    if (!hc_ui_entry_move_to(i, a.i(1))) {
+        SAY(o, "to is a place in the menu, 0 to %d", hc_cfg().n - 1);
+        return OPE_ARG;
+    }
+    hc_ui_changed();
+    SAY(o, "%s moved.", hc_cfg().e[a.i(1)].name);
+    return OPE_OK;
+}
+
+static int op_add(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const int r = hostapi_add(a.s(0), o.msg, o.msglen);
+    return r == UR_TAKEN ? started(o, "Adding", a.s(0)) : hostops_ope(r);
+}
+
+static int op_remove(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const int i = webapi_find(&hc_cfg(), a.s(0));
+    if (i < 0) {
+        return gone(o);
+    }
+    char q[120];
+    snprintf(q, sizeof(q), "Remove %s from the boot menu?", hc_cfg().e[i].name);
+    if (!hostapi_op_confirmed("Remove from the menu", q)) {
+        return asks(o);
+    }
+    SAY(o, "%s removed from the boot menu. The file stays.", hc_cfg().e[i].name);
+    hc_ui_entry_remove_run(i);
+    hc_ui_changed();
+    return OPE_OK;
+}
+
+static int op_update(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    char np[220];
+    const char *why = "";
+    const int st = hostapi_update_check(a.s(0), np, sizeof(np), &why);
+    if (st) {
+        SAY(o, "%s", why[0] ? why : "A path is needed.");
+        return st == 400 ? OPE_ARG : st == 404 ? OPE_NOT_FOUND : OPE_FAILED;
+    }
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    hc_note_clear();
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_UPDATE, np, 0);
+    return started(o, "Installing", np);
+}
+
+static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    char probe[240], np[240];
+    const char *why = "";
+    snprintf(probe, sizeof(probe), "%s/x", a.s(0));              // webfile_check takes no drive: a name in it stands for the folder
+    const int st = strlen(a.s(0)) < 200 ? webfile_check(probe, np, sizeof(np), &why) : 400;
+    if (st) {
+        SAY(o, "%s", why[0] ? why : "That is not a folder of a drive.");
+        return st == 400 ? OPE_ARG : OPE_FAILED;
+    }
+    *strrchr(np, '/') = 0;
+    FoStat fst;
+    if (strchr(np + 1, '/') && (!hostfs_fo()->stat(np, &fst) || !fst.dir)) {
+        SAY(o, "That folder is not there.");
+        return OPE_NOT_FOUND;
+    }
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    hc_note_clear();
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_ROMS, np, 0);
+    return started(o, "Looking for ROMs in", np);
+}
+
+static int op_setting(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    o.msg[0] = 0;
+    const int r = hostapi_setting_set(a.s(0), a.s(1), o.msg, o.msglen);
+    if (r == UR_TAKEN) {
+        SAY(o, "Set.");
+    }
+    return hostops_ope(r);
+}
+
+static int op_report(CoreCtx *, const OpArgs &, OpOut &o) { return hc_ui_report_write(o.msg, o.msglen) ? OPE_OK : OPE_IO; }
+
+static int op_power_cycle(CoreCtx *, const OpArgs &, OpOut &o)
+{
+    if (!hostapi_op_confirmed("Power cycle", "Switch the board off and on again?")) {
+        return asks(o);
+    }
+    const char *why = "not on this screen";
+    if (!hc_ui_env().power || !hc_ui_env().power(hc_ui_env().ctx, false, &why)) {
+        SAY(o, "Not switched off: %s", why);
+        return OPE_FAILED;
+    }
+    SAY(o, "The board is switched off and on now.");
+    return OPE_OK;
+}
+
+static const ArgSpec A_ENTRY[] = { ARG_STRING("entry", 15) };
+static const ArgSpec A_START[] = { ARG_STRING("entry", 15), ARG_STRING("config", 95) };
+static const ArgSpec A_MOVE[] = { ARG_STRING("entry", 15), ARG_INT("to", 0, BOOT_MAX - 1) };
+static const ArgSpec A_PATH[] = { ARG_PATH("path") };
+static const ArgSpec A_SET[] = { ARG_STRING("name", UIC_ID_MAX), ARG_STRING("value", 120) };
+
+static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } OPS[] = {
+    { "menu.start", A_START, 2, op_start },       { "menu.default", A_ENTRY, 1, op_default }, { "menu.move", A_MOVE, 2, op_move },
+    { "menu.add", A_PATH, 1, op_add },            { "menu.remove", A_ENTRY, 1, op_remove },   { "firmware.update", A_PATH, 1, op_update },
+    { "roms.import", A_PATH, 1, op_roms },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
+    { "board.power_cycle", 0, 0, op_power_cycle },
+};
+
+static const OpDesc DESC[] = {
+    { "menu.start", "Start", "Starts an entry of the boot menu, with a config when one is named, else with its auto config.", "/start", 1, 0 },
+    { "menu.default", "Make auto", "Makes an entry of the boot menu the core that starts at power-on.", "/auto", 0, 0 },
+    { "menu.move", "Move", "Puts an entry of the boot menu at another place; the first place is 0.", "/order", 0, 0 },
+    { "menu.add", "Add to the boot menu", "Checks a core or firmware file and adds it to the boot menu.", "/add", 0, OD_JOB },
+    { "menu.remove", "Remove from the menu", "Takes an entry out of the boot menu; the file stays.", "/remove", 0, OD_ASKS },
+    { "firmware.update", "Install an update", "Checks an update file (.txu), asks, and writes it to the flash.", "/update", 0, OD_JOB | OD_ASKS },
+    { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder, shows what each core gets, asks, and copies them.", "/roms", 0, OD_JOB | OD_ASKS },
+    { "settings.set", "Change a setting", "Sets a setting of the host by its name; the list settings has the names and values.", "/set", 0, 0 },
+    { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to the SD card or a USB stick.", "/report", 0, 0 },
+    { "board.power_cycle", "Power cycle", "Switches the board off and on again.", "/power", 0, OD_ASKS },
+};
+
+static OpRegistry *g_reg;
+
+void hostops_init(void)
+{
+    if (g_reg) {
+        return;
+    }
+    OpRegistry *r = new OpRegistry;
+    r->contributor("host");
+    for (const auto &d : OPS) {
+        r->add_op(d.name, d.args, d.n, d.fn);
+    }
+    hoststates_add(*r);
+    svc_describe(DESC, (int)(sizeof(DESC) / sizeof(DESC[0])));
+    hostlists_init();
+    g_reg = r;
+}
+
+OpRegistry *ops_of(CoreCtx *)
+{
+    hostops_init();
+    return g_reg;
+}
+
+int ops_call(CoreCtx *c, const char *name, const OpIn *in, int nin, OpResult *r) { return ops_of(c)->call(c, name, in, nin, r); }

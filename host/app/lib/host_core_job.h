@@ -20,6 +20,8 @@ enum HcJobState {
     HCJ_DONE
 };
 
+enum { HCJK_ASK = 20 };      // HcJob::kind of hc_ask_job: the screen treats it as a flow page of its own
+
 struct HcJobIn {
     int key;                // a key for the wait the flow is at; -1: none (a wait then asks the environment's key source, as the old wait loops did). The first step starts the flow and takes none.
 };

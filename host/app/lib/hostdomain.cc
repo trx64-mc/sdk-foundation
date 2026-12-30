@@ -4,6 +4,11 @@
 #include "host_core.h"
 #include "webui.h"
 #include "webapi.h"
+#include "hostops.h"
+#include "hostlists.h"
+#include "host_core_flow_wifi.h"
+#include "svc.h"
+#include "ops_glue.h"
 #include "host_core_ui.h"
 #include "host_core_cfgov.h"
 #include "keyboard.h"
@@ -91,8 +96,18 @@ struct Pend {
     bool used;
     uint32_t token;
     char ask[120];                         // what UicQuestion::text holds
+    bool op;                               // T389: the question of an operation (g_op): its page is up as a job, token 0
+    int key;                               // ... and the key of an answer from outside, until that job took it
 };
 Pend g_pend;
+// T389: the operation that waits for its question
+struct OpAsked {
+    char name[UIC_ID_MAX + 1];
+    char args[UIC_ARGS_MAX];
+};
+OpAsked g_op;
+bool g_op_on, g_op_yes;                    // a handler runs; ... and the person said yes to it
+char g_flow_title[64];
 char g_version[24];
 // T360: a job the page asked for that outlives its intent, run by the UI loop after the reply (hostapi_pass) as a job of the service: the add of a core file to the menu (the SHA-256 of
 // a large one takes seconds), or the host update of an uploaded .txu (reg 5, addpath)
@@ -941,6 +956,12 @@ public:
             return;
         }
         case UD_BACK: {
+            if (g_pend.used && g_pend.op) {
+                answer("no");
+                uic_close(&g_svc, "remote", "no");
+                r->r = UR_TAKEN;
+                return;
+            }
             if (g_pend.used) {                                // back on a question the screen shows is its no
                 Pend p = g_pend;
                 g_pend.used = false;
@@ -1061,9 +1082,9 @@ public:
         run_action_named(pg.activate, idx, "", r);
     }
 
-    void do_set(const UicIntent &in, UicReply *r)
+    void do_set(const UicIntent &in, UicReply *r) { set_by_name(in.key[0] ? in.key : in.item, in.value, r); }
+    static void set_by_name(const char *name, const char *value, UicReply *r)
     {
-        const char *name = in.key[0] ? in.key : in.item;
         const HItem *it = find_item_any(name);
         if (!it) {
             r->r = UR_GONE;
@@ -1084,7 +1105,7 @@ public:
             return;
         }
         r->why[0] = 0;
-        int rc = g_m->field_set(it->field, in.value, r->why, sizeof(r->why));
+        int rc = g_m->field_set(it->field, value, r->why, sizeof(r->why));
         r->r = rc == 0 ? UR_TAKEN : UR_REFUSED;
     }
 
@@ -1247,6 +1268,63 @@ public:
         return true;
     }
 
+    // Adds the file at `path` to the boot menu: refused at once, or the job runs after this reply (hostapi_pass).
+    static void add_start(const char *path, UicReply *r)
+    {
+        char np[220];
+        const char *why = "";
+        if (g_wjob.pending || g_flow_on) {
+            r->r = UR_BUSY;
+            snprintf(r->why, sizeof(r->why), "Another job is running.");
+            return;
+        }
+        int st = path[0] ? webfile_check(path, np, sizeof(np), &why) : 400;
+        FoStat fst;
+        if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
+            st = 404;
+            why = "That file is not there.";
+        } else if (!st && hc_in_menu(np) >= 0) {
+            st = 409;
+            why = "That file is in the boot menu already.";
+        } else if (!st && hc_cfg().n >= BOOT_MAX) {
+            st = 409;
+            why = "The boot menu is full: remove an entry first.";
+        }
+        if (st) {
+            r->r = st == 404 ? UR_GONE : st == 400 ? UR_BAD : UR_REFUSED;
+            snprintf(r->why, sizeof(r->why), "%s", why[0] ? why : "A path is needed.");
+            return;
+        }
+        const char *nm = strrchr(np, '/');
+        char title[120];
+        snprintf(title, sizeof(title), "Adding %s", nm ? nm + 1 : np);
+        if (!hostapi_flow_begin("add", title, false)) {
+            r->r = UR_BUSY;
+            snprintf(r->why, sizeof(r->why), "Another job is running.");
+            return;
+        }
+        g_wjob.add = true;
+        snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
+        g_wjob.pending = true;
+        r->r = UR_TAKEN;
+    }
+
+    // The checks of an update file: 0 and its path in np, else the status and why
+    static int update_check(const char *path, char *np, int cap, const char **why)
+    {
+        int st = path[0] ? webfile_check(path, np, cap, why) : 400;
+        FoStat fst;
+        const size_t l = st ? 0 : strlen(np);
+        if (!st && (l < 5 || strcasecmp(np + l - 4, ".txu"))) {
+            st = 400;
+            *why = "That is not an update file (.txu).";
+        } else if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
+            st = 404;
+            *why = "That file is not there.";
+        }
+        return st;
+    }
+
     // web.sys.update {path}: the host update of a .txu the page uploaded (F8's power and access key rows are the board's own).
     bool web_sys_op(const UicIntent &in, UicReply *r)
     {
@@ -1259,16 +1337,7 @@ public:
         if (!strcmp(op, "update")) {
             char p[220], np[220];
             const char *why = "";
-            int st = jget(in, "path", p, sizeof(p)) ? webfile_check(p, np, sizeof(np), &why) : 400;
-            FoStat fst;
-            const size_t l = st ? 0 : strlen(np);
-            if (!st && (l < 5 || strcasecmp(np + l - 4, ".txu"))) {
-                st = 400;
-                why = "That is not an update file (.txu).";
-            } else if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
-                st = 404;
-                why = "That file is not there.";
-            }
+            const int st = update_check(jget(in, "path", p, sizeof(p)) ? p : "", np, sizeof(np), &why);
             if (st || !g_wm || !g_wm->update_run) {
                 r->r = st == 404 ? UR_GONE : UR_BAD;
                 snprintf(r->why, sizeof(r->why), "%s", st ? why : "This host does not offer that.");
@@ -1381,7 +1450,6 @@ public:
             snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
             return true;
         }
-        const BootCfg &c = hc_cfg();
         if (!strcmp(op, "move")) {                                // T360 D19: {ident, row, to}: the entry of that name at that place goes to place `to`
             char ident[96], at[12], to[12], ref[16];
             if (!jget(in, "ident", ident, sizeof(ident)) || !jget(in, "row", at, sizeof(at)) || !jget(in, "to", to, sizeof(to)) || to[0] < '0' || to[0] > '9' || atoi(to) >= g_m->rows("entry")) {
@@ -1406,34 +1474,10 @@ public:
             return true;
         }
         if (!strcmp(op, "add")) {                                 // T360: add a core file to the boot menu (F3's A for a path of the page)
-            char p[220], np[220];
-            const char *why = "";
-            if (g_wjob.pending || g_flow_on) {
-                r->r = UR_BUSY;
-                snprintf(r->why, sizeof(r->why), "Another job is running.");
-                return true;
-            }
-            int st = jget(in, "path", p, sizeof(p)) ? webfile_check(p, np, sizeof(np), &why) : 400;
-            FoStat fst;
-            if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
-                st = 404;
-                why = "That file is not there.";
-            } else if (!st && hc_in_menu(np) >= 0) {
-                st = 409;
-                why = "That file is in the boot menu already.";
-            } else if (!st && c.n >= BOOT_MAX) {
-                st = 409;
-                why = "The boot menu is full: remove an entry first.";
-            }
-            if (st) {
-                r->r = st == 404 ? UR_GONE : st == 400 ? UR_BAD : st == 403 ? UR_REFUSED : UR_REFUSED;
-                snprintf(r->why, sizeof(r->why), "%s", why[0] ? why : "A path is needed.");
-                return true;
-            }
-            g_wjob.add = true;
-            snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
-            g_wjob.pending = true;                              // runs after this reply, in hostapi_pass
-            r->r = UR_TAKEN;
+            char p[220];
+            p[0] = 0;
+            jget(in, "path", p, sizeof(p));
+            add_start(p, r);
             return true;
         }
         r->r = UR_GONE;
@@ -1441,8 +1485,89 @@ public:
         return true;
     }
 
+    // T389 3.5: what the person at the board is in the middle of, in words; an operation from outside waits for it
+    static bool op_busy(UicReply *r)
+    {
+        if (busy_reading(r)) {
+            return true;
+        }
+        const char *what = "", *t = "";
+        if (g_pend.used || g_svc.q_open || g_ask_text[0]) {
+            what = "A question is open: ";
+            t = g_pend.used ? g_pend.ask : g_svc.q_open ? g_svc.q.text : g_ask_text;
+        } else if (g_dlg.kind == DK_ENTRY) {
+            what = "A text field is open at the board: ";
+            t = g_dlg.entry_title;
+        } else if (g_dlg.kind == DK_PICK) {
+            what = "A list is open at the board: ";
+            t = g_dlg.pick_title;
+        } else if (g_flow_on) {
+            what = "A job is running: ";
+            t = g_flow_title;
+        } else if (g_dlg.kind == DK_PAGE) {
+            what = "The board shows: ";
+            t = g_dlg.page.title;
+        } else if (g_wjob.pending || g_op_on) {
+            what = "A job is about to start.";
+        } else if (g_m->picture_pending()) {
+            what = "The question about the picture is open.";
+        } else if (g_m->overlay_open() || hc_cfgov_is_open() || hc_setov_is_open()) {
+            what = "The board has a page open over the menu: close it there first.";
+        } else if (hc_ui_env().busy && hc_ui_env().busy(hc_ui_env().ctx)) {
+            what = "The board is busy with something else.";
+        } else if (g_qn > 0) {
+            what = "Keys are still waiting: try again.";
+        } else {
+            return false;
+        }
+        r->r = UR_BUSY;
+        snprintf(r->why, sizeof(r->why), "%s%s", what, t);
+        return true;
+    }
+
+    // Runs an operation of the register. The reply: done, the job it started, or the question it opened (hostapi_op_confirmed).
+    static void op_run(const char *name, const char *args, UicReply *r)
+    {
+        static JsonObj a;                                     // the UI task alone, one at a time (g_op_on)
+        static OpResult res;
+        a.n = a.used = 0;
+        r->why[0] = 0;
+        if (args[0] && json_parse_object(args, (int)strlen(args), &a, r->why, sizeof(r->why))) {
+            r->r = UR_BAD;
+            return;
+        }
+        const bool flow0 = g_flow_on;
+        if (!g_op_yes) {
+            snprintf(g_op.name, sizeof(g_op.name), "%s", name);
+            snprintf(g_op.args, sizeof(g_op.args), "%s", args);
+        }
+        g_op_on = true;
+        svc_call(0, name, &a, &res);
+        g_op_on = false;
+        r->r = hostops_ur(res.code);
+        snprintf(r->why, sizeof(r->why), "%s", res.msg);
+        if (g_pend.used && g_pend.op) {
+            r->r = UR_ASKED;
+            snprintf(r->q, sizeof(r->q), "%s", g_svc.q_id);
+        } else if (g_flow_on && !flow0) {
+            snprintf(r->job, sizeof(r->job), "%s", g_flow_id);
+        }
+        if (g_up) {
+            uic_note(&g_svc);
+        }
+    }
+
     void do_op(const UicIntent &in, UicReply *r)
     {
+        if (ops_of(0)->find_op(in.item)) {
+            if (in.args_cut) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "the arguments are longer than %d bytes", UIC_ARGS_MAX - 1);
+            } else if (!op_busy(r)) {
+                op_run(in.item, in.args, r);
+            }
+            return;
+        }
         if (web_op(in, r)) {
             return;
         }
@@ -1658,6 +1783,10 @@ public:
     {
         bool yes = !strcmp(choice, "yes");
         if (g_pend.used) {
+            if (g_pend.op) {                                  // the page of the question takes it as its key (tick)
+                g_pend.key = yes ? KEY_RETURN : KEY_ESCAPE;
+                return;
+            }
             Pend p = g_pend;
             g_pend.used = false;
             if (yes) {                                        // the screen runs it only while it is armed with this token
@@ -1707,6 +1836,9 @@ public:
 
     void tick(uint32_t) override
     {
+        if (g_pend.used && g_pend.op && g_pend.key && g_qn == 0) {
+            q_push(g_pend.key);
+        }
         if (g_pend.used && g_pend.token && !g_m->armed(g_pend.token)) {      // the screen lost the arm without a word: the question closes (gone)
             hostapi_arm_end(g_pend.token, HARM_END_GONE);
         }
@@ -1798,13 +1930,6 @@ static void web_add_slice(uint32_t done, uint32_t total, void *)
 static void web_add_run(const char *path)
 {
     g_add_part = 0;
-    const char *nm = strrchr(path, '/');
-    char title[120];
-    snprintf(title, sizeof(title), "Adding %s", nm ? nm + 1 : path);
-    if (!hostapi_flow_begin("add", title, false)) {
-        hostapi_note("Not started: another job is running.", true);
-        return;
-    }
     char msg[160];
     msg[0] = 0;
     g_add_last = 0;
@@ -1847,6 +1972,34 @@ static int web_err(char *out, int cap, int *status, int code, const char *why)
     return json_put(out, cap, &p, "{\"error\":%d,\"why\":", code) && json_put_string(out, cap, &p, why) && json_put(out, cap, &p, "}") ? p : -1;
 }
 
+int hostapi_setting_count(void) { return D().nitems; }
+bool hostapi_put_setting(int i, char *out, int cap, int *p)
+{
+    const HostDecl &d = D();
+    const HItem &it = d.items[i];
+    char id[UIC_ID_MAX + 1];
+    hd_item_id(it, id, sizeof(id));
+    HField f;
+    memset(&f, 0, sizeof(f));
+    g_m->field(it.field, &f);
+    bool ok = json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, id) && json_put(out, cap, p, ",\"page\":") && json_put_string(out, cap, p, it.page) &&
+         json_put(out, cap, p, ",\"kind\":%d,\"title\":", it.kind) && json_put_string(out, cap, p, it.title) && json_put(out, cap, p, ",\"value\":") && json_put_string(out, cap, p, f.value) &&
+         json_put(out, cap, p, ",\"help\":") && json_put_string(out, cap, p, f.help) &&
+         json_put(out, cap, p, ",\"enabled\":%s,\"visible\":%s,\"on\":%s,\"action\":%s", f.enabled ? "true" : "false", f.visible ? "true" : "false", f.on ? "true" : "false", it.activate ? "true" : "false");
+    int tab = -1;
+    if (ok && g_wm && g_wm->set_tab && !g_wm->set_tab(it.field, &tab)) {
+        tab = -1;
+    }
+    ok = ok && json_put(out, cap, p, ",\"tab\":%d", tab);
+    for (int k = 0; ok && it.activate && k < d.nactions; k++) {         // a choice that the board steps to the left as well names that action
+        const HAction &a = d.actions[k];
+        if (a.kind == HA_FIELD && a.field && !strcmp(a.field, it.field) && a.dir < 0) {
+            ok = json_put(out, cap, p, ",\"prev\":") && json_put_string(out, cap, p, a.name);
+        }
+    }
+    return ok && json_put(out, cap, p, "}");
+}
+
 // The settings of the host as its own declaration lists them (hostdecl.h ITEMS) with the model's field values: the page groups them by page id and lists them in declared order.
 static int web_settings_json(char *out, int cap, int *status)
 {
@@ -1859,28 +2012,7 @@ static int web_settings_json(char *out, int cap, int *status)
     ok = ok && json_put(out, cap, &p, "],\"items\":[");
     bool first = true;
     for (int i = 0; ok && i < d.nitems; i++) {
-        const HItem &it = d.items[i];
-        char id[UIC_ID_MAX + 1];
-        hd_item_id(it, id, sizeof(id));
-        HField f;
-        memset(&f, 0, sizeof(f));
-        g_m->field(it.field, &f);
-        ok = json_put(out, cap, &p, "%s{\"id\":", first ? "" : ",") && json_put_string(out, cap, &p, id) && json_put(out, cap, &p, ",\"page\":") && json_put_string(out, cap, &p, it.page) &&
-             json_put(out, cap, &p, ",\"kind\":%d,\"title\":", it.kind) && json_put_string(out, cap, &p, it.title) && json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, f.value) &&
-             json_put(out, cap, &p, ",\"help\":") && json_put_string(out, cap, &p, f.help) &&
-             json_put(out, cap, &p, ",\"enabled\":%s,\"visible\":%s,\"on\":%s,\"action\":%s", f.enabled ? "true" : "false", f.visible ? "true" : "false", f.on ? "true" : "false", it.activate ? "true" : "false");
-        int tab = -1;
-        if (ok && g_wm && g_wm->set_tab && !g_wm->set_tab(it.field, &tab)) {
-            tab = -1;
-        }
-        ok = ok && json_put(out, cap, &p, ",\"tab\":%d", tab);
-        for (int k = 0; ok && it.activate && k < d.nactions; k++) {         // a choice that the board steps to the left as well names that action
-            const HAction &a = d.actions[k];
-            if (a.kind == HA_FIELD && a.field && !strcmp(a.field, it.field) && a.dir < 0) {
-                ok = json_put(out, cap, &p, ",\"prev\":") && json_put_string(out, cap, &p, a.name);
-            }
-        }
-        ok = ok && json_put(out, cap, &p, "}");
+        ok = json_put(out, cap, &p, "%s", first ? "" : ",") && hostapi_put_setting(i, out, cap, &p);
         first = false;
     }
     ok = ok && json_put(out, cap, &p, "]");
@@ -1900,9 +2032,24 @@ static int web_settings_json(char *out, int cap, int *status)
     return ok ? p : -1;
 }
 
+static void reg_ready()
+{
+    const bool board_f5 = g_wm->view_busy && g_wm->view_busy();          // the board's own F5 owns the client: the page shows its list
+    if (!board_f5 && !g_wm->reg_is_open()) {
+        g_wm->reg_open();
+    }
+    g_reg_last = g_plat.now_ms ? g_plat.now_ms() : 0;
+}
+
 static int web_read_now(int kind, const char *q, char *out, int cap, int *status)
 {
     *status = 200;
+    if (kind == HWR_LIST) {
+        if (!strncmp(q, "cores|", 6) && g_wm && g_wm->reg_open) {
+            reg_ready();
+        }
+        return hostlists_now(q, out, cap, status);
+    }
     if (kind == HWR_SETTINGS) {
         return web_settings_json(out, cap, status);
     }
@@ -1915,11 +2062,7 @@ static int web_read_now(int kind, const char *q, char *out, int cap, int *status
     if (kind != HWR_REGISTRY || !g_wm->reg_open) {
         return web_err(out, cap, status, 404, "No such read.");
     }
-    const bool board_f5 = g_wm->view_busy && g_wm->view_busy();          // the board's own F5 owns the client: the page shows its list
-    if (!board_f5 && !g_wm->reg_is_open()) {
-        g_wm->reg_open();
-    }
-    g_reg_last = g_plat.now_ms ? g_plat.now_ms() : 0;
+    reg_ready();
     return g_wm->reg_json(out, cap);
 }
 
@@ -2024,7 +2167,7 @@ bool hostapi_pass(bool changed)
     }
     web_call_service();
     web_call_idle();
-    if (g_wjob.pending && !g_flow_on && !g_in_pump) {
+    if (g_wjob.pending && (g_wjob.add || !g_flow_on) && !g_in_pump) {      // an add began its flow with the reply
         web_job_run();
     }
     g_waiting = false;
@@ -2348,6 +2491,7 @@ bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable)
         return false;
     }
     g_flow_on = true;
+    snprintf(g_flow_title, sizeof(g_flow_title), "%s", title);
     uic_quiet(&g_svc, true);                                  // no read of the key's file in the middle of a flash write
     g_flow_cancel_sent = false;
     g_flow_bad = false;
@@ -2396,4 +2540,100 @@ void hostapi_history(const char *text)
     if (g_up) {
         uic_history_add(&g_svc, text);
     }
+}
+
+// ---- T389: what the operations (hostops.cc) need of the dispatcher -------------------------------------------------------------------------------------------
+int hostapi_setting_set(const char *name, const char *value, char *why, int n)
+{
+    UicReply r;
+    memset(&r, 0, sizeof(r));
+    HostDomain::set_by_name(name, value, &r);
+    snprintf(why, (size_t)n, "%s", r.why);
+    return r.r;
+}
+
+int hostapi_action(const char *name, int row, char *why, int n)
+{
+    UicReply r;
+    memset(&r, 0, sizeof(r));
+    g_dom.run_action_named(name, row, 0, &r);
+    snprintf(why, (size_t)n, "%s", r.why);
+    return r.r;
+}
+
+int hostapi_add(const char *path, char *why, int n)
+{
+    UicReply r;
+    memset(&r, 0, sizeof(r));
+    HostDomain::add_start(path, &r);
+    snprintf(why, (size_t)n, "%s", r.why);
+    return r.r;
+}
+
+int hostapi_update_check(const char *path, char *np, int cap, const char **why) { return HostDomain::update_check(path, np, cap, why); }
+
+bool hostapi_op_confirmed(const char *title, const char *text)
+{
+    if (g_op_yes) {                                           // T389 §6 question 1: a "yes" that comes with the call would count here
+        return true;
+    }
+    const HcUiEnv &e = hc_ui_env();
+    if (!g_up || !g_op_on || !e.job || !e.wifi || !e.wifi->base) {
+        return false;
+    }
+    UicQuestion q;
+    memset(&q, 0, sizeof(q));
+    snprintf(g_pend.ask, sizeof(g_pend.ask), "%s", text);
+    snprintf(q.text, sizeof(q.text), "%s", g_pend.ask);
+    q.destructive = true;
+    snprintf(q.def, sizeof(q.def), "no");
+    q.timeout_ms = 60000;
+    if (!uic_ask(&g_svc, q, 0)) {
+        return false;
+    }
+    g_pend.used = g_pend.op = true;
+    g_pend.token = 0;
+    g_pend.key = 0;
+    e.job(e.ctx, hc_ask_job(*e.wifi->base, title, g_pend.ask));
+    return false;
+}
+
+void hostapi_op_answered(bool yes)
+{
+    if (!g_pend.used || !g_pend.op) {
+        return;
+    }
+    g_pend.used = g_pend.op = false;
+    uic_close(&g_svc, "screen", yes ? "yes" : "no");          // answered at the board; from outside or by the clock it is closed already
+    if (!yes) {
+        hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    static UicReply r;
+    memset(&r, 0, sizeof(r));
+    g_op_yes = true;
+    HostDomain::op_run(g_op.name, g_op.args, &r);
+    g_op_yes = false;
+    if (r.why[0]) {
+        hc_ui_note(r.why, r.r == UR_TAKEN ? HCT_OK : HCT_BAD);
+    }
+}
+
+void hostapi_running(char *job, int n, char *question, int qn)
+{
+    job[0] = question[0] = 0;
+    if (!g_up) {
+        return;
+    }
+    uic_hold(&g_svc);
+    for (int i = 0; i < UIC_JOBS; i++) {
+        const UicJob &j = g_svc.job[i];
+        if (j.used && j.phase < 3) {
+            snprintf(job, (size_t)n, "%s%s%s", j.title, j.step[0] ? ": " : "", j.step);
+        }
+    }
+    if (g_svc.q_open) {
+        snprintf(question, (size_t)qn, "%s", g_svc.q.text);
+    }
+    uic_release(&g_svc);
 }

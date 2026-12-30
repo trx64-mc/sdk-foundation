@@ -120,7 +120,7 @@ struct HostWebModel {
     bool (*roms_run)(const char *folder);                                           // T373: the ROM files the page dropped into `folder` go to the cores (the board's import, its list and its question)
 };
 void hostapi_set_web_model(const HostWebModel *m);
-enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_LIST = 4 };      // HWR_LIST: hostlists.h
 // From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
 bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();
@@ -139,5 +139,18 @@ bool hostapi_flow_running();
 void hostapi_note(const char *text, bool bad);
 // A line typed and sent: kept for the history (D19d), RAM only.
 void hostapi_history(const char *text);
+
+// ---- T389: the operations of the register (hostops.cc). UI task, except hostapi_running. The int is a UicR (uic.h), `why` its words ------------------------------
+int hostapi_setting_count(void);
+bool hostapi_put_setting(int i, char *out, int cap, int *p);                       // one row of F8 as JSON; false: no room
+int hostapi_setting_set(const char *name, const char *value, char *why, int n);
+int hostapi_action(const char *name, int row, char *why, int n);                   // an action of the declaration, queued with the keys
+int hostapi_add(const char *path, char *why, int n);                               // begins the job "add"; it runs after the reply
+int hostapi_update_check(const char *path, char *np, int cap, const char **why);   // 0, or 400 / 403 / 404 / 423
+// The gate of an operation that asks (OD_ASKS). True: the person said yes, go on. False: the question is open now, at the board and outside; the handler returns and is called again,
+// with the same arguments, after the yes. (Or nobody can be asked: then no question is open and the handler's own result is the reply.)
+bool hostapi_op_confirmed(const char *title, const char *text);
+void hostapi_op_answered(bool yes);                                                // the screen: the page of that question is gone
+void hostapi_running(char *job, int n, char *question, int qn);                    // any task
 
 #endif
