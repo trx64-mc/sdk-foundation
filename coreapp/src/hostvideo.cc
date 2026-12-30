@@ -287,6 +287,13 @@ bool hv_revert(void)
     return true;
 }
 
+void hv_confirm_start(void)
+{
+    if (st.pending) {
+        st.deadline = io->ms() + HV_CONFIRM_MS;
+    }
+}
+
 int hv_seconds_left(void)
 {
     if (!st.pending) {

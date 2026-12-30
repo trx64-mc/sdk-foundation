@@ -149,5 +149,7 @@ bool hv_revert(void);
 // Called from the UI loop: the hot-plug follow (D11b) and the revert timer (Q7). The event says what the screen did.
 HvEvent hv_tick(void);
 int hv_seconds_left(void);
+// T391 D1: the 8 s run from now, while a change is pending. Called when the question is on the screen.
+void hv_confirm_start(void);
 
 #endif
