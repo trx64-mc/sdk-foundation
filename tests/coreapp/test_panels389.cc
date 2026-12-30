@@ -6,6 +6,7 @@
 #include "test_core.h"
 #include "ops_glue.h"
 #include "panels.h"
+#include "opdesc.h"
 #include "settings.h"
 
 const CoreDesc *const core_table[] = { &testcore::desc, 0 };
@@ -30,6 +31,7 @@ int main()
     FakeIo io;
     CoreCtx c;
     memset(&c, 0, sizeof(c));
+    core_describe();                                               // as uiapp.cc does at the start
     static const MediaSlot slots[] = { { "Slot:", "test.disk", 0, 0, 0 } };
     CoreDesc d = testcore::desc;
     d.media = slots;
