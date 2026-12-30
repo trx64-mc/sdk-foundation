@@ -1,0 +1,195 @@
+# The table of cases of the terminal's commands (T386 S1-S4). termcmd_cases.c runs it; the terminal for the computer runs the same file.
+#   board|computer or board|folder        op|name|word|title|flags|arg:type?:more ...        list|name|of|absent        row|name|id|title|value|flags|choices|size
+#   parse|line|call, own, need or error   tab|line|new line|candidates   mask|line|line   help|topic|lines   show|list|row|line   match|pattern|name|yes or no
+# The boards are made up: a host, a core with things nobody knows, and a core of an older SDK.
+board|computer|/USB0/games
+op|menu.start|/start|Start||entry:string config:string?
+op|menu.move|/order|Move||entry:string to:int:0..255
+op|menu.remove|/remove|Remove from the menu|asks|entry:string
+op|settings.set|/set|Change a setting||name:string value:string
+op|board.power_cycle|/power|Power cycle|asks|
+op|board.power_off|/off|Power off|asks|
+op|files.format|!format|Format a medium|job asks|medium:string
+op|flash.format|/flashformat|Format the flash drive|job asks|
+op|flash.free|/flashfree|Free lost clusters|asks|
+op|files.copy|!copy|Copy|job|from:path to:path
+op|files.move|!move|Move|job|from:path to:path
+op|files.delete|!delete|Delete|asks|path:path
+op|files.mkdir|!mkdir|New folder||name:string
+op|wifi.join|/join|Join a WiFi|job|ssid:string key:string?
+op|cores.install|/install|Install a core|job|id:string
+list|menu|
+row|alpha|e0-1a2b|Alpha Computer|ready
+row|alpha-test|e1-3c4d|Alpha Computer|ready
+row|beta_two|e2-5e6f|Beta Two|no ROMs
+row|twin|e3-0001|Twin|ready
+row|twin|e4-0002|Twin|ready
+list|configs|entry=e0-1a2b
+row|Games|
+row|My Work|
+list|settings|
+row|picture.mode||Picture|1080p||auto,720p,1080p
+row|web.pin||Web PIN|1234|secret|
+row|host_name||Name|board||
+list|media|
+row|SD|
+row|USB0|
+list|cores|
+row|gamma|gamma@0|Gamma|1.2.0
+list|wifi|
+row|home net||||
+list|files|path=/USB0/games
+row|demos||||dir||
+row|game.d64||||||174848
+row|game two.d64||||||0
+row|readme.txt||||||31
+list|files|path=/
+row|SD||||dir
+row|USB0||||dir
+parse||empty
+parse|  |empty
+parse|/start alpha|call menu.start {"entry":"e0-1a2b"}
+parse|/START ALPHA|call menu.start {"entry":"e0-1a2b"}
+parse|/start "Beta Two"|call menu.start {"entry":"e2-5e6f"}
+parse|/start beta-two|call menu.start {"entry":"e2-5e6f"}
+parse|/start alpha "my work"|call menu.start {"entry":"e0-1a2b","config":"My Work"}
+parse|/start config=Games entry=alpha|call menu.start {"entry":"e0-1a2b","config":"Games"}
+parse|/start alpha-test Games|need configs entry=e1-3c4d
+parse|/start|error entry is missing. It is: /start <entry> [config]
+parse|/start nothing|error The list menu has no "nothing". /list menu shows what there is.
+parse|/start twin|error More than one entry is called twin. Use the id; /list menu shows it.
+parse|/start e4-0002|call menu.start {"entry":"e4-0002"}
+parse|/start alpha Games now|error "now" is one word too many. It is: /start <entry> [config]. A name with blanks needs quotes.
+parse|/start entry=alpha entry=twin|error entry is there twice.
+parse|/start "alpha|error A quote is open: the second " is missing.
+parse|/order alpha 3|call menu.move {"entry":"e0-1a2b","to":3}
+parse|/order alpha three|error to is a number from 0 to 255, not "three".
+parse|/order alpha 300|error to is a number from 0 to 255.
+parse|/flash|error /flash can be more than one command: /flashformat, /flashfree.
+parse|/star|error There is no command /star. Is /start meant?
+parse|/sta|error /sta can be more than one command: /state, /start.
+parse|/nothing|error There is no command /nothing. /help lists them.
+parse|r 1000|error This core has no monitor. Commands begin with / or !
+parse|/op cores.install id=gamma|call cores.install {"id":"gamma@0"}
+parse|/op cores.nothing|error The board has no operation cores.nothing. Tab lists them.
+parse|/op|error It is: /op <operation> [name=value ...]
+parse|/install gamma|call cores.install {"id":"gamma@0"}
+parse|/set picture.mode 720P|call settings.set {"name":"picture.mode","value":"720p"}
+parse|/set Picture auto|call settings.set {"name":"picture.mode","value":"auto"}
+parse|/set host-name "my board"|call settings.set {"name":"host_name","value":"my board"}
+parse|/set picture.mode 4k|error picture.mode is one of: auto, 720p, 1080p. Not "4k".
+parse|/get picture|own /get [picture.mode]
+parse|/get nothing|error There is no setting "nothing". /get shows them.
+parse|/join "home net" secret123|call wifi.join {"ssid":"home net","key":"secret123"}
+parse|/join hidden|call wifi.join {"ssid":"hidden"}
+parse|!copy game.d64 /SD/|call files.copy {"from":"/USB0/games/game.d64","to":"/SD/"}
+parse|!copy "game two.d64" ../old|call files.copy {"from":"/USB0/games/game two.d64","to":"/USB0/old"}
+parse|!copy *.d64 /SD|call files.copy {"from":"/USB0/games/*.d64","to":"/SD"} wild 0
+parse|!delete demo?/x|error * and ? are for the last name of a path, not for a folder in it.
+parse|!delete a=b.txt|call files.delete {"path":"/USB0/games/a=b.txt"}
+parse|!mkdir new|call files.mkdir {"name":"/USB0/games/new"}
+parse|!format USB0|call files.format {"medium":"USB0"}
+parse|!cd ..|own !cd [/USB0]
+parse|!cd|own !cd
+parse|!cd ../../..|own !cd [/]
+parse|!ls /SD/a/./b//c|own !ls [/SD/a/b/c]
+parse|!put ~/x.d64 .|own !put [~/x.d64] [/USB0/games]
+parse|!put *.d64|own !put [*.d64] wild 0
+parse|!get *.d64|own !get [/USB0/games/*.d64] wild 0
+parse|!get|error It is: !get <file> [folder]
+parse|!pwd now|error !pwd takes no more words.
+parse|/help copy|own /help [copy]
+parse|/list files ../|own /list [files] [../]
+tab|/sta|/sta|/state /start
+tab|/star|/start 
+tab|/flash|/flashf|/flashformat /flashfree
+tab|/start al|/start alpha|alpha alpha-test
+tab|/start be|/start beta_two 
+tab|/start alpha m|/start alpha "My Work" 
+tab|/start twin |nothing
+tab|/start alpha-test |want configs entry=e1-3c4d
+tab|/start config=|nothing
+tab|/set pic|/set picture.mode 
+tab|/set picture.mode |/set picture.mode |auto 720p 1080p
+tab|/set picture.mode 7|/set picture.mode 720p 
+tab|/set name=picture.mode value=1|/set name=picture.mode value=1080p 
+tab|/op files.c|/op files.copy 
+tab|/op menu.|/op menu.|menu.start menu.move menu.remove
+tab|/install g|/install gamma 
+tab|/join h|/join "home net" 
+tab|/join "home net" se|nothing
+tab|!copy de|!copy demos/
+tab|!copy ga|!copy game|game.d64 game two.d64
+tab|!copy "game t|!copy "game two.d64" 
+tab|!copy game.d64 /U|!copy game.d64 /USB0/
+tab|!copy game.d64 /SD/|want files path=/SD
+tab|!cd /|!cd /|SD/ USB0/
+tab|!put ga|local
+tab|!get re|!get readme.txt 
+tab|/help sta|/help sta|state start
+tab|x|nothing
+tab||nothing
+mask|/join "home net" secret123|/join "home net" ****
+mask|/join key="my secret" ssid=home|/join key=**** ssid=home
+mask|/join home my secret|/join home **** ****
+mask|/op wifi.join home secret|/op wifi.join home ****
+mask|/set web.pin 4321|/set web.pin ****
+mask|/set picture.mode auto|/set picture.mode auto
+mask|/start alpha|/start alpha
+help|start|/start <entry> [config]/  Start/    entry           from the list menu/    config          from the list configs; may be left out/  Operation: menu.start
+help|copy|!copy <from> <to>/  Copy/    from            a file or folder of the board/    to              a file or folder of the board/  Shows its progress and can be cancelled./  Operation: files.copy
+help|op|/op <operation> [name=value ...]/  Calls any operation of the board by its name.
+help|nothing|none
+show|files|demos|<dir>          demos
+show|files|game.d64|171 KB         game.d64
+show|menu|alpha|alpha                Alpha Computer               ready
+show|settings|web.pin|web.pin              Web PIN                      ****
+show|media|SD|SD
+match|*.d64|GAME.D64|yes
+match|*.d64|game.d6|no
+match|g?me*|game two.d64|yes
+match|a_b|a-b|no
+match|*|x|yes
+
+# a core with an operation, a setting and a slot nobody knows (S2), on the board: no computer
+board|board|/
+op|warp.engage|/warp|Engage||factor:int:1..9 mode:enum:soft,hard_stop loud:bool?
+op|bay.insert|/insert|Insert||path:path bay:slot
+op|debug.line|*|Monitor||line:string
+op|settings.set|/set|Change a setting||key:string value:string
+op|board.fields|/drive|Network drive||name:string fields:string
+list|settings|
+row|Flux Rate||Flux Rate|2 MHz||2 MHz,8 MHz
+list|media|
+row|bay 1||||
+row|bay 2||||
+list|files|path=/
+row|SD||||dir
+parse|/warp 5 hard-stop on|call warp.engage {"factor":5,"mode":"hard_stop","loud":1}
+parse|/warp 5 medium|error mode is one of: soft, hard_stop. Not "medium".
+parse|/warp 5 soft maybe|error loud is one of: off, on. Not "maybe".
+parse|/insert SD/x.img "bay 2"|call bay.insert {"path":"/SD/x.img","bay":"bay 2"}
+parse|/insert SD/*.img "bay 2"|error This takes one file. * and ? are for copy, move, delete, !put and !get.
+parse|m d000 "x|call debug.line {"line":"m d000 \"x"}
+parse|/set "flux rate" "8 mhz"|call settings.set {"key":"Flux Rate","value":"8 MHz"}
+parse|!put x|error There is no command !put. /help lists them.
+tab|/w|/warp 
+tab|/warp 5 h|/warp 5 hard_stop 
+tab|/warp 5 soft |/warp 5 soft o|on off
+tab|/insert S|/insert SD/
+tab|/insert SD/x bay=b|/insert SD/x bay="bay |bay 1 bay 2
+tab|/set f|/set "Flux Rate" 
+tab|/set "Flux Rate" 8|/set "Flux Rate" "8 MHz" 
+mask|/drive nas server=x password=y|/drive nas **** ****
+help|warp|/warp <factor> <mode> [loud]/  Engage/    factor          a number from 1 to 9/    mode            soft, hard_stop/    loud            on or off; may be left out/  Operation: warp.engage
+
+# a core of an older SDK (S14): names only, no lists
+board|computer|/
+op|window.mount|||bare|path:path slot:int:0..3
+op|settings.set|||bare|key:string value:string
+list|settings||absent
+parse|/op window.mount /SD/x.d64|call window.mount {"path":"/SD/x.d64"}
+parse|/set Speed fast|call settings.set {"key":"Speed","value":"fast"}
+parse|/get Speed|own /get [Speed]
+mask|/set Speed fast|/set Speed ****
+tab|/op w|/op window.mount 

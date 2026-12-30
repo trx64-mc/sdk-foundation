@@ -1,0 +1,434 @@
+# T386 S1: each of the 172 functions of T389 (1.1 H1-H100, 1.2 C1-C72) is reached by a typed line. The names are those the inventory gives them. This proves the client's half: that a board
+# has the operation is shown by the tests of the board. H32's patch, H35 (Unzip) and C26 (look at a file) go through the application or the download the inventory names.
+board|computer|/
+op|access.key_new|||bare|
+op|access.pin|||bare|
+op|app.open|||bare|
+op|board.power_cycle|||bare|
+op|board.power_off|||bare|
+op|config.create|||bare|
+op|config.default|||bare|
+op|config.delete|||bare|
+op|config.get|||bare|
+op|config.load|||bare|
+op|config.rename|||bare|
+op|config.save|||bare|
+op|config.take|||bare|
+op|cores.download|||bare|
+op|cores.install|||bare|
+op|cores.read|||bare|
+op|cores.remove|||bare|
+op|cores.update_all|||bare|
+op|diag.bug_report|||bare|
+op|diag.clear_log|||bare|
+op|diag.save_edid|||bare|
+op|diag.save_log|||bare|
+op|disk.create|||bare|
+op|esp.inspect|||bare|
+op|files.copy|||bare|
+op|files.delete|||bare|
+op|files.format|||bare|
+op|files.info|||bare|
+op|files.mkdir|||bare|
+op|files.move|||bare|
+op|files.rename|||bare|
+op|files.set_home|||bare|
+op|files.start|||bare|
+op|firmware.convert|||bare|
+op|firmware.restore|||bare|
+op|firmware.update|||bare|
+op|flash.compact|||bare|
+op|flash.delete_copy|||bare|
+op|flash.format|||bare|
+op|flash.free|||bare|
+op|folder.move|||bare|
+op|folder.use|||bare|
+op|machine.cold_reset|||bare|
+op|machine.read_mem|||bare|
+op|machine.reload_roms|||bare|
+op|machine.restart|||bare|
+op|machine.to_host|||bare|
+op|machine.warm_reset|||bare|
+op|machine.write_mem|||bare|
+op|menu.add|||bare|
+op|menu.check|||bare|
+op|menu.check_all|||bare|
+op|menu.default|||bare|
+op|menu.move|||bare|
+op|menu.remove|||bare|
+op|menu.rename|||bare|
+op|menu.start|||bare|
+op|netdrive.add|||bare|
+op|netdrive.remove|||bare|
+op|netdrive.set|||bare|
+op|netdrive.test|||bare|
+op|pad.map|||bare|
+op|picture.test|||bare|
+op|registry.add|||bare|
+op|registry.remove|||bare|
+op|roms.clean|||bare|
+op|roms.import|||bare|
+op|sectors.mount_folder|||bare|
+op|settings.discard|||bare|
+op|settings.load_file|||bare|
+op|settings.pick_medium|||bare|
+op|settings.reset_to_host|||bare|
+op|settings.save|||bare|
+op|settings.set|||bare|
+op|setup.start|||bare|
+op|stream.start|||bare|
+op|stream.stop|||bare|
+op|tour.start|||bare|
+op|wifi.disconnect|||bare|
+op|wifi.forget|||bare|
+op|wifi.join|||bare|
+op|wifi.last|||bare|
+op|wifi.scan|||bare|
+op|wifi.toggle|||bare|
+op|window.eject|||bare|
+op|window.mount|||bare|
+op|writeback.flush|||bare|
+# H1 List the boot menu
+parse|/list menu|own /list [menu]
+# H2 Start an entry, with a config or without
+parse|/op menu.start|call menu.start {}
+# H3 Start with a patch
+parse|/op menu.start|call menu.start {}
+# H4 Start in safe mode
+parse|/op menu.start|call menu.start {}
+# H5 Start a stock firmware with its defaults
+parse|/op menu.start|call menu.start {}
+# H6 Take the settings of another stock firmware
+parse|/op config.take|call config.take {}
+# H7 Make an entry the auto entry
+parse|/op menu.default|call menu.default {}
+# H8 Move an entry
+parse|/op menu.move|call menu.move {}
+# H9 Rename an entry
+parse|/op menu.rename|call menu.rename {}
+# H10 Remove an entry
+parse|/op menu.remove|call menu.remove {}
+# H11 Check an entry
+parse|/op menu.check|call menu.check {}
+# H12 Check all that are not ready
+parse|/op menu.check_all|call menu.check_all {}
+# H13 Add a file to the menu
+parse|/op menu.add|call menu.add {}
+# H14 List the configs of a core
+parse|/list configs|own /list [configs]
+# H15 Make a config the auto config
+parse|/op config.default|call config.default {}
+# H16 Rename a config
+parse|/op config.rename|call config.rename {}
+# H17 Delete a config
+parse|/op config.delete|call config.delete {}
+# H18 Make a config
+parse|/op config.create|call config.create {}
+# H19 Read and change the settings of a core that is not running
+parse|/op config.get|call config.get {}
+# H20 Choose the medium of the settings when two fit
+parse|/op settings.pick_medium|call settings.pick_medium {}
+# H21 List the media
+parse|/list media|own /list [media]
+# H22 List a folder
+parse|/list files|own /list [files]
+# H23 Show what a file is
+parse|/op files.info|call files.info {}
+# H24 Upload
+parse|!put a|own !put [a]
+# H25 Download
+parse|!get /SD/a|own !get [/SD/a]
+# H26 Rename a file
+parse|/op files.rename|call files.rename {}
+# H27 New folder
+parse|/op files.mkdir|call files.mkdir {}
+# H28 Copy
+parse|/op files.copy|call files.copy {}
+# H29 Move
+parse|/op files.move|call files.move {}
+# H30 Delete
+parse|/op files.delete|call files.delete {}
+# H31 Start a file once
+parse|/op files.start|call files.start {}
+# H32 Convert a firmware
+parse|/op firmware.convert|call firmware.convert {}
+# H33 Restore a firmware
+parse|/op firmware.restore|call firmware.restore {}
+# H34 Install a `.txu`
+parse|/op firmware.update|call firmware.update {}
+# H35 Unzip
+parse|/op app.open|call app.open {}
+# H36 Use a folder as MultiCore folder
+parse|/op folder.use|call folder.use {}
+# H37 Format a medium
+parse|/op files.format|call files.format {}
+# H38 List the cores of the registries
+parse|/list cores|own /list [cores]
+# H39 Install or update a core
+parse|/op cores.install|call cores.install {}
+# H40 Download only
+parse|/op cores.download|call cores.download {}
+# H41 Remove an installed core
+parse|/op cores.remove|call cores.remove {}
+# H42 Update all
+parse|/op cores.update_all|call cores.update_all {}
+# H43 Read the registries again
+parse|/op cores.read|call cores.read {}
+# H44 List the registries
+parse|/list registry|own /list [registry]
+# H45 Add a registry
+parse|/op registry.add|call registry.add {}
+# H46 Remove a registry
+parse|/op registry.remove|call registry.remove {}
+# H47 List the network drives
+parse|/list netdrives|own /list [netdrives]
+# H48 Add a network drive
+parse|/op netdrive.add|call netdrive.add {}
+# H49 Change a network drive
+parse|/op netdrive.set|call netdrive.set {}
+# H50 Remove a network drive
+parse|/op netdrive.remove|call netdrive.remove {}
+# H51 Test a network drive
+parse|/op netdrive.test|call netdrive.test {}
+# H52 List the ROMs each core needs
+parse|/list roms|own /list [roms]
+# H53 Import ROMs from a folder
+parse|/op roms.import|call roms.import {}
+# H54 Import ROMs that were uploaded
+parse|/op roms.import|call roms.import {}
+# H55 Delete files that belong to no core
+parse|/op roms.clean|call roms.clean {}
+# H56 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H57 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H58 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H59 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H60 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H61 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H62 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H63 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H64 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H65 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H66 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H67 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H68 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H69 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H70 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H71 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H72 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H73 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H74 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H75 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H76 21 settings with a value
+parse|/op settings.set|call settings.set {}
+# H77 3 settings with a value and no `set`
+parse|/op settings.set|call settings.set {}
+# H78 3 settings with a value and no `set`
+parse|/op settings.set|call settings.set {}
+# H79 3 settings with a value and no `set`
+parse|/op settings.set|call settings.set {}
+# H80 Web PIN
+parse|/op access.pin|call access.pin {}
+# H81 New access key
+parse|/op access.key_new|call access.key_new {}
+# H82 Look into a file for the ESP32
+parse|/op esp.inspect|call esp.inspect {}
+# H83 MultiCore folder
+parse|/op folder.move|call folder.move {}
+# H84 Setup
+parse|/op setup.start|call setup.start {}
+# H85 Bug report
+parse|/op diag.bug_report|call diag.bug_report {}
+# H86 Power cycle
+parse|/op board.power_cycle|call board.power_cycle {}
+# H87 Power off
+parse|/op board.power_off|call board.power_off {}
+# H88 Format the flash drive
+parse|/op flash.format|call flash.format {}
+# H89 Free lost clusters
+parse|/op flash.free|call flash.free {}
+# H90 Compact
+parse|/op flash.compact|call flash.compact {}
+# H91 Delete the core copy
+parse|/op flash.delete_copy|call flash.delete_copy {}
+# H92 State of the board
+parse|/state|own /state
+# H93 State of the flash drive
+parse|/state|own /state
+# H94 WiFi
+parse|/op wifi.scan|call wifi.scan {}
+# H95 WiFi
+parse|/op wifi.join|call wifi.join {}
+# H96 WiFi
+parse|/op wifi.last|call wifi.last {}
+# H97 WiFi
+parse|/op wifi.disconnect|call wifi.disconnect {}
+# H98 WiFi
+parse|/op wifi.forget|call wifi.forget {}
+# H99 Search over everything: the client searches the lists: Tab on a word of any list
+parse|/list|own /list
+# H100 Colour test
+parse|/op picture.test|call picture.test {}
+# C1 (1.2)
+parse|/op machine.warm_reset|call machine.warm_reset {}
+# C2 (1.2)
+parse|/op machine.cold_reset|call machine.cold_reset {}
+# C3 (1.2)
+parse|/op machine.restart|call machine.restart {}
+# C4 (1.2)
+parse|/op machine.reload_roms|call machine.reload_roms {}
+# C5 (1.2)
+parse|/op board.power_cycle|call board.power_cycle {}
+# C6 (1.2)
+parse|/op board.power_off|call board.power_off {}
+# C7 (1.2)
+parse|/op machine.read_mem|call machine.read_mem {}
+# C8 (1.2)
+parse|/op machine.write_mem|call machine.write_mem {}
+# C9 (1.2)
+parse|/op machine.to_host|call machine.to_host {}
+# C10 (1.2)
+parse|/op window.mount|call window.mount {}
+# C11 (1.2)
+parse|/op window.eject|call window.eject {}
+# C12 (1.2)
+parse|/op sectors.mount_folder|call sectors.mount_folder {}
+# C13 (1.2)
+parse|/op disk.create|call disk.create {}
+# C14 (1.2)
+parse|/op writeback.flush|call writeback.flush {}
+# C15 (1.2)
+parse|/list media|own /list [media]
+# C16 (1.2)
+parse|/op config.save|call config.save {}
+# C17 (1.2)
+parse|/op config.load|call config.load {}
+# C18 (1.2)
+parse|/list configs|own /list [configs]
+# C19 (1.2)
+parse|/list files|own /list [files]
+# C20 (1.2)
+parse|/op files.copy|call files.copy {}
+# C21 (1.2)
+parse|/op files.move|call files.move {}
+# C22 (1.2)
+parse|/op files.delete|call files.delete {}
+# C23 (1.2)
+parse|/op files.mkdir|call files.mkdir {}
+# C24 (1.2)
+parse|/op files.rename|call files.rename {}
+# C25 (1.2)
+parse|/op files.set_home|call files.set_home {}
+# C26 (1.2)
+parse|!get /SD/a|own !get [/SD/a]
+# C27 (1.2)
+parse|/op app.open|call app.open {}
+# C28 (1.2)
+parse|/op settings.set|call settings.set {}
+# C29 (1.2)
+parse|/op settings.set|call settings.set {}
+# C30 (1.2)
+parse|/op settings.set|call settings.set {}
+# C31 (1.2)
+parse|/op settings.set|call settings.set {}
+# C32 (1.2)
+parse|/op settings.set|call settings.set {}
+# C33 (1.2)
+parse|/op settings.set|call settings.set {}
+# C34 (1.2)
+parse|/op settings.set|call settings.set {}
+# C35 (1.2)
+parse|/op settings.set|call settings.set {}
+# C36 (1.2)
+parse|/op settings.set|call settings.set {}
+# C37 (1.2)
+parse|/op settings.set|call settings.set {}
+# C38 (1.2)
+parse|/op settings.set|call settings.set {}
+# C39 (1.2)
+parse|/op settings.set|call settings.set {}
+# C40 (1.2)
+parse|/op settings.set|call settings.set {}
+# C41 (1.2)
+parse|/op settings.set|call settings.set {}
+# C42 (1.2)
+parse|/op settings.set|call settings.set {}
+# C43 (1.2)
+parse|/op settings.set|call settings.set {}
+# C44 (1.2)
+parse|/op settings.set|call settings.set {}
+# C45 (1.2)
+parse|/op settings.set|call settings.set {}
+# C46 (1.2)
+parse|/op settings.set|call settings.set {}
+# C47 (1.2)
+parse|/op settings.set|call settings.set {}
+# C48 (1.2)
+parse|/op settings.set|call settings.set {}
+# C49 (1.2)
+parse|/op settings.set|call settings.set {}
+# C50 (1.2)
+parse|/op settings.set|call settings.set {}
+# C51 (1.2)
+parse|/op settings.set|call settings.set {}
+# C52 (1.2)
+parse|/op settings.set|call settings.set {}
+# C53 (1.2)
+parse|/op settings.set|call settings.set {}
+# C54 (1.2)
+parse|/op settings.set|call settings.set {}
+# C55 (1.2)
+parse|/op settings.save|call settings.save {}
+# C56 (1.2)
+parse|/op settings.discard|call settings.discard {}
+# C57 (1.2)
+parse|/op settings.reset_to_host|call settings.reset_to_host {}
+# C58 (1.2)
+parse|/op settings.load_file|call settings.load_file {}
+# C59 (1.2)
+parse|/list settings|own /list [settings]
+# C60 (1.2)
+parse|/op pad.map|call pad.map {}
+# C61 (1.2)
+parse|/op app.open|call app.open {}
+# C62 (1.2)
+parse|/op stream.start|call stream.start {}
+# C63 (1.2)
+parse|/op stream.stop|call stream.stop {}
+# C64 (1.2)
+parse|/op wifi.toggle|call wifi.toggle {}
+# C65 (1.2)
+parse|/op diag.save_log|call diag.save_log {}
+# C66 (1.2)
+parse|/op diag.clear_log|call diag.clear_log {}
+# C67 (1.2)
+parse|/op diag.save_edid|call diag.save_edid {}
+# C68 (1.2)
+parse|/op diag.bug_report|call diag.bug_report {}
+# C69 (1.2)
+parse|/list apps|own /list [apps]
+# C70 (1.2)
+parse|/state|own /state
+# C71 (1.2): the client searches the lists: Tab on a word of any list
+parse|/list|own /list
+# C72 (1.2)
+parse|/op tour.start|call tour.start {}

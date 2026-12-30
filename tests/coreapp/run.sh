@@ -553,6 +553,14 @@ run rest test_rest.cc $RESTSRC
 # T354 D16 (#505): the same service linked without the block ultimate_rest, as a core whose record has no_ultimate_rest is: every route of the Ultimate is 404, the rest as it was, /v1/info says so
 RESTOFF="${RESTSRC/ restx.cc restx_unit.cc/}"
 run restoff test_restoff.cc $RESTOFF
+# T386 S1-S4: the terminal's command code reads its table of cases; plain C, built alone (the terminal for the computer runs the same files)
+if ca_in shared && ca_unit termcmd; then
+  D="$ROOT/uicore/term"
+  { ${CC:-cc} -std=c99 -Wall -Wextra -Werror -DTC_CASES_MAIN "$D/termcmd.c" "$D/termcmd_cases.c" -o "$T/termcmd" && "$T/termcmd" "$D/cases.txt" "$D/functions.txt"; } ||
+    { echo "test termcmd: FAIL" >&2; exit 1; }
+  echo "test termcmd: PASS"
+  PASS=$((PASS + 1))
+fi
 # T377: the web page of a core is what uicore/web holds, and it leaves the image as one packed answer; one page at a time
 python3 -I "$ROOT/uicore/web/build.py" --check || exit 1
 run webpage test_webpage.cc webpage.cc
