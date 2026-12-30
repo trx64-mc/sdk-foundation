@@ -1,8 +1,8 @@
-// T360: the files of the host that nobody overwrites, renames, moves or deletes from outside, by one test: the upload, the rename and the new folder of the page (webfile.cc, webfsops.cc) and
-// the copy, move and delete of the File Browser (host_core_flow_fileops.cc), which the page uses too. They are the boot menu (boot.cfg, menu.cfg and menu.new), the recovery copy of the host
+// T360: the files of the host that nobody overwrites, renames, moves or deletes from outside, by one test: the upload, the rename and the new folder of the page (webfile.cc, webfsops.cc),
+// the copy, move and delete of the File Browser (host_core_flow_fileops.cc), which the page uses too, and a core's copy, move and delete by path (libfiles.cc). They are the boot menu (boot.cfg, menu.cfg and menu.new), the recovery copy of the host
 // (hostrecovery.app, its stamp and its .new) and the secrets (setloc_secrets.h), where the settings lie now and in the flash. Reading and copying away is not refused here.
-#ifndef HOST_HOSTOWN_H
-#define HOST_HOSTOWN_H
+#ifndef COREAPP_HOSTOWN_H
+#define COREAPP_HOSTOWN_H
 
 #include "setloc.h"
 #include "setloc_secrets.h"

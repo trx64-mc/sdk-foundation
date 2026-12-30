@@ -561,6 +561,7 @@ run webstate test_webstate.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc 
 run power test_power.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T389 S3, S4, S6: the file job without the menu, its questions, a client's answers
 run jobs389 test_jobs389.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
+control fj_inplace libfiles.cc 's/!beside(c, dst, ".part", j->out_path)/!snprintf(j->out_path, FS_PATH_MAX, "%s", dst)/' test_jobs389.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T389 3.2: the lists of a core (svclists.cc) and the descriptions of the base's operations (opdesc.cc)
 run lists389 test_lists389.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
 # T389 S11: an operation with four arguments written with the declarations of SDK 0.10.0 registers through the loader and runs through svc_call

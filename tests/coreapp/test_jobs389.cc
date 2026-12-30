@@ -13,6 +13,7 @@
 #include "ops_glue.h"
 #include "rest.h"
 #include "httpreq.h"
+#include "rpc.h"
 #include "uiapp.h"
 
 static bool g_ui, g_open;
@@ -79,6 +80,7 @@ int main()
     auto intent = [&](const char *js) { return http(&c, "POST", "/v1/ui/intent", js); };
     auto state = [&] { pump(); return http(&c, "GET", "/v1/ui/state"); };
     auto run = [&] { for (int i = 0; i < 60; i++) pump(); };
+    auto answer = [&](const char *choice) { return intent(("{\"do\":\"answer\",\"q\":\"" + std::string(rest_uic->q_open ? rest_uic->q_id : "none") + "\",\"choice\":\"" + choice + "\"}").c_str()); };
 
     // S6: menu closed, the answer is a job, the progress is read, the machine is not held, a second job is busy
     std::string r = http(&c, "POST", "/v1/ops/files.copy", "{\"from\":\"/usb0/a.d64\",\"to\":\"/usb1/t\"}");
@@ -128,11 +130,15 @@ int main()
     // S4: delete asks by its name; no leaves the file, yes takes it
     r = http(&c, "POST", "/v1/ops/files.delete", "{\"path\":\"/usb1/t/a.d64\"}");
     CHECK(has(r, " 202 ") && has(state(), "Delete a.d64?"));
-    intent("{\"do\":\"answer\",\"choice\":\"no\"}");
+    // an answer that does not name the question is refused; the question stays open and nothing is deleted
+    CHECK(has(intent("{\"do\":\"answer\",\"choice\":\"yes\"}"), "names it"));
+    run();
+    CHECK(fs.files.count("/usb1/t/a.d64") && rest_uic->q_open);
+    CHECK(has(answer("no"), "taken"));
     run();
     CHECK(fs.files.count("/usb1/t/a.d64"));
     CHECK(has(http(&c, "POST", "/v1/ops/files.delete", "{\"path\":\"/usb1/t/a.d64\"}"), "asked"));
-    intent("{\"do\":\"answer\",\"choice\":\"yes\"}");
+    answer("yes");
     run();
     CHECK(!fs.files.count("/usb1/t/a.d64"));
 
@@ -201,5 +207,102 @@ int main()
     run();
     CHECK(!libfiles_job() && !g_open);
     CHECK_EQ((int)fs.files["/usb1/again.d64"].size(), 400000);
+
+    // an operation of the menu's own is not there for REST, RPC and an intent, and none of them opens a question for it
+    static const char *const own[] = { "files.step", "files.delete_job", "settings.reset_defaults", "settings.clear" };
+    static RpcSession rs;
+    rpc_open(&rs, &c);
+    for (const char *op : own) {
+        CHECK(has(http(&c, "POST", (std::string("/v1/ops/") + op).c_str(), "{}"), " 404 "));
+        CHECK(has(intent((std::string("{\"do\":\"op\",\"item\":\"") + op + "\"}").c_str()), "gone"));
+        static char out[4096];
+        const std::string m = std::string("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"") + op + "\"}";
+        const int n = rpc_handle(&rs, m.data(), (int)m.size(), out, sizeof(out));
+        CHECK(n > 0 && has(std::string(out, n), "-32601"));
+        CHECK(!rest_uic->q_open);
+    }
+    rpc_close(&rs);
+
+    // the host's own files: not written over, not moved, not deleted, also inside a folder; copied away they are
+    fs.save("/usb1/trx/ui.token", "key", 3);
+    fs.save("/flash/boot.cfg", "boot", 4);
+    fs.save("/usb0/m/trx/ui.token", "bad", 3);
+    fs.save("/usb0/m/trx/x.prg", "x", 1);
+    fs.mkdir("/usb1/trx");
+    auto call = [&](const char *op, const char *from, const char *to) {
+        const std::string b = to ? std::string("{\"from\":\"") + from + "\",\"to\":\"" + to + "\"}" : std::string("{\"path\":\"") + from + "\"}";
+        std::string a = http(&c, "POST", (std::string("/v1/ops/") + op).c_str(), b);
+        return a;
+    };
+    CHECK(has(call("files.copy", "/usb0/a.d64", "/usb1//TRX/ui.token"), "belongs to the host"));
+    CHECK(has(call("files.move", "/flash/boot.cfg", "/usb1/t/"), "belongs to the host"));
+    CHECK(has(call("files.move", "/flash", "/usb1/t/"), "full path"));
+    call("files.delete", "/usb1/trx/ui.token", 0);
+    run();
+    answer("yes");
+    run();
+    call("files.copy", "/usb0/m/trx", "/usb1/");
+    run();
+    CHECK(!libfiles_job() && !rest_uic->q_open);
+    CHECK_STR(fs.text("/usb1/trx/ui.token").c_str(), "key");
+    CHECK_STR(fs.text("/flash/boot.cfg").c_str(), "boot");
+    CHECK_STR(fs.text("/usb1/trx/x.prg").c_str(), "x");
+
+    // one file under two spellings: refused, and a move leaves it alone
+    fs.save("/usb0/longname.d64", "long", 4);
+    fs.save("/usb0/longna~1.d64", "long", 4);                    // the fake knows no short names: a file of its own stands for the medium's answer
+    static const char *const same[][2] = { { "/usb0//a.d64", "/usb0/a.d64" }, { "/usb0/a.d64", "/USB0/A.D64" }, { "/usb0/a.d64/", "/usb0/a.d64" }, { "/usb0/a.d64", "/usb0/" }, { "/usb0/a.d64", "//usb0/a.d64." },
+                                           { "/usb0/dir/", "/usb0/DIR" }, { "/usb0/longna~1.d64", "/usb0/longname.d64" } };
+    for (auto &p : same) {
+        CHECK(has(call("files.move", p[0], p[1]), "itself"));
+        CHECK(has(call("files.copy", p[0], p[1]), "itself"));
+    }
+    CHECK(has(call("files.move", "/usb0/dir/../a.d64", "/usb0/a.d64"), " 400 "));
+    CHECK_EQ((int)fs.files["/usb0/a.d64"].size(), 400000);
+
+    // a write over a file that is there: whatever goes wrong, the old file is there
+    auto left = [&] { int n = 0; for (auto &kv : fs.files) n += kv.first.find(".part") != std::string::npos || kv.first.find(".old") != std::string::npos; return n; };
+    auto begin = [&](const char *op) {
+        fs.save("/usb0/s.d64", big.data(), (uint32_t)big.size());
+        fs.save("/usb1/o.d64", "old", 3);
+        call(op, "/usb0/s.d64", "/usb1/o.d64");
+        for (int i = 0; i < 10 && !rest_uic->q_open; i++) pump();
+        CHECK(has(answer("yes"), "taken"));
+    };
+    begin("files.move");
+    pump(); pump(); pump();
+    CHECK(libfiles_job() && left() == 1);
+    CHECK(has(intent("{\"do\":\"cancel\"}"), "taken"));
+    run();
+    CHECK(!libfiles_job() && left() == 0 && fs.text("/usb1/o.d64") == "old" && fs.has("/usb0/s.d64"));
+    begin("files.move");
+    fs.write_fail_at = fs.chunks_ok + 3;
+    run();
+    fs.write_fail_at = -1;
+    CHECK(!libfiles_job() && left() == 0 && fs.text("/usb1/o.d64") == "old" && fs.has("/usb0/s.d64"));
+    begin("files.move");
+    fs.sync_fails = true;
+    run();
+    fs.sync_fails = false;
+    CHECK(!libfiles_job() && left() == 0 && fs.text("/usb1/o.d64") == "old" && fs.has("/usb0/s.d64"));
+    // the medium is full (0) or pulled (1) after every single change of the job
+    for (int mode = 0; mode < 2; mode++) {
+        bool through = false;
+        for (int cut = 0; cut < 40 && !through; cut++) {
+            begin("files.move");
+            fs.budget_mode = mode;
+            fs.mut_budget = cut;
+            run();
+            through = fs.mut_budget > 0;
+            fs.mut_budget = -1;
+            fs.gone = false;
+            const bool old = fs.text("/usb1/o.d64") == "old" || fs.text("/usb1/o.d64.old") == "old", now = fs.files["/usb1/o.d64"].size() == big.size();
+            if (!old && !now) printf("mode %d cut %d: the old file is gone\n", mode, cut);
+            CHECK(!libfiles_job() && fs.open_files == 0 && (old || now));
+            CHECK(fs.has("/usb0/s.d64") || now);
+            for (const char *f : { "/usb1/o.d64.part", "/usb1/o.d64.old" }) fs.files.erase(f);
+        }
+        CHECK(through && fs.files["/usb1/o.d64"].size() == big.size() && !fs.has("/usb0/s.d64") && left() == 0);
+    }
     DONE("test_jobs389");
 }
