@@ -411,6 +411,7 @@ void home_ask(int act, int row)
 }
 
 void act(int row, int what);
+int g_pend_what = 1;                                               // T389: what the job of the row does: 1 install, 2 download, 3 update all
 int g_pend_row = -1;                                               // #499: the row of the host update the question was asked for
 
 bool g_act_ok;                                                     // the last act did what it was asked to
@@ -903,6 +904,32 @@ const char *hc_dl_foot(const HcDlView *v)
     return hc_foot_page(buf, sizeof(buf), base, HCX_DOWNLOAD);
 }
 
+static void remove_row(int row)                                     // DEL after its question
+{
+    char name[RC_NAME_MAX];
+    const bool patch = g_rc->has_entry(row) && g_rc->entry_of(row).kind == RCK_PATCH;
+    copy(name, sizeof(name), name_of(row));                        // the rows are made again by the remove
+    RcOutcome o;
+    memset(&o, 0, sizeof(o));
+    g_cancelled = false;                                           // a cancel of an earlier download is not this remove's reason (review C7)
+    const RcResult r = g_rc->remove(row, &o);
+    g_act_ok = r == RCR_OK;
+    menu_changed();
+    clamp();
+    if (r != RCR_OK) {
+        fail_note(name, r, o);
+        return;
+    }
+    char m[200];
+    snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
+    note(m, HCT_OK);
+}
+
+static bool removable(int row)                                      // T328 D16: only an installed core of this source
+{
+    return row < g_rc->count() && (g_rc->row(row).flags & RCF_INSTALLED) && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
+}
+
 void hc_dl_key(int a)
 {
     const int ctx = hc_dl_ctx();
@@ -943,22 +970,7 @@ void hc_dl_key(int a)
         if (q == HDQ_ALL) {
             update_all();
         } else if (q == HDQ_REMOVE) {
-            char name[RC_NAME_MAX];
-            const bool patch = g_rc->has_entry(g_ask_row) && g_rc->entry_of(g_ask_row).kind == RCK_PATCH;
-            copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
-            RcOutcome o;
-            memset(&o, 0, sizeof(o));
-            g_cancelled = false;                                       // a cancel of an earlier download is not this remove's reason (review C7)
-            const RcResult r = g_rc->remove(g_ask_row, &o);
-            menu_changed();
-            clamp();
-            if (r != RCR_OK) {
-                fail_note(name, r, o);
-            } else {
-                char m[200];
-                snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
-                note(m, HCT_OK);
-            }
+            remove_row(g_ask_row);
         }
         return;
     }
@@ -989,8 +1001,8 @@ void hc_dl_key(int a)
         g_note[0] = 0;
         act(g_sel, 2);
         break;
-    case HCA_DL_REMOVE:                                            // T328 D16: after a question; only an installed core of this source
-        if (g_sel < g_rc->count() && (g_rc->row(g_sel).flags & RCF_INSTALLED) && (!g_rc->has_entry(g_sel) || g_rc->entry_of(g_sel).kind != RCK_HOST)) {
+    case HCA_DL_REMOVE:                                            // T328 D16: after a question
+        if (removable(g_sel)) {
             g_ask = HDQ_REMOVE;
             g_ask_row = g_sel;
         }
@@ -1254,14 +1266,18 @@ static int web_find_row(const char *rid)
 
 class InstallJob : public HcJob {
 public:
-    explicit InstallJob(const HcFlowEnv &en) : HcJob(en), row(g_pend_row) { }
+    explicit InstallJob(const HcFlowEnv &en) : HcJob(en), row(g_pend_row), what(g_pend_what) { g_pend_what = 1; }
 
 protected:
     bool run() override
     {
         HJ_BEGIN();
         state = HCJ_RUNNING;
-        act(row, 1);
+        if (what == 3) {
+            update_all();
+            return finish(g_note_tone == HCT_OK);
+        }
+        act(row, what);
         if (g_ask == HDQ_HOME) {                                 // S16: no medium holds cores yet
             g_ask = HDQ_NONE;
             state = HCJ_ASKING;
@@ -1287,43 +1303,118 @@ protected:
             }
             state = HCJ_RUNNING;
             g_rc->set_home(g_home[k - '1']);
-            act(row, 1);
+            act(row, what);
         }
         return finish(g_act_ok);
         HJ_END();
     }
 
 private:
-    int row, k;
+    int row, what, k;
     HcPage pg;
 };
 
 HcJob *hc_dl_install_job(const HcFlowEnv &env) { return new InstallJob(env); }
 
-int hc_dl_install_start(const char *id, char *msg, int n)
+static bool list_there(char *msg, int n)
 {
     if (!hc_dl_web_open() || g_state != HDL_LIST) {
         copy(msg, n, g_why[0] ? g_why : "The registries were not read yet.");
-        return 2;
+        return false;
+    }
+    return true;
+}
+
+bool hc_dl_op_row(const char *id, char *msg, int n, int *code)
+{
+    *code = 2;
+    if (!list_there(msg, n)) {
+        return false;
     }
     const int row = web_find_row(id);
     if (row < 0) {
+        *code = 1;
         copy(msg, n, "No such row. Read the list cores again.");
-        return 1;
-    }
-    if (!g_rc->has_entry(row)) {
-        copy(msg, n, "No registry lists this core.");
-        return 2;
+        return false;
     }
     g_note[0] = 0;
     g_sel = row;
     clamp();
+    return true;
+}
+
+static int row_start(const char *id, int what, char *msg, int n)
+{
+    int code;
+    if (!hc_dl_op_row(id, msg, n, &code)) {
+        return code;
+    }
+    const int row = g_sel;
+    if (!g_rc->has_entry(row)) {
+        copy(msg, n, "No registry lists this core.");
+        return 2;
+    }
     g_pend_row = row;
-    if (g_rc->entry_of(row).kind == RCK_HOST && g_e.locked && g_e.locked(g_e.ctx)) {
+    if (what == 1 && g_rc->entry_of(row).kind == RCK_HOST && g_e.locked && g_e.locked(g_e.ctx)) {
         return 0;                                                  // its yes goes on with the install
     }
+    g_pend_what = what;
     hc_ui_env().flow(hc_ui_env().ctx, HUF_INSTALL, name_of(row), 0);
     return 0;
+}
+
+int hc_dl_install_start(const char *id, char *msg, int n) { return row_start(id, 1, msg, n); }
+int hc_dl_download_start(const char *id, char *msg, int n) { return row_start(id, 2, msg, n); }
+
+int hc_dl_updates(char *msg, int n) { return list_there(msg, n) ? g_rc->update_count() : -1; }
+
+int hc_dl_update_all_start(char *msg, int n)
+{
+    if (!list_there(msg, n)) {
+        return 2;
+    }
+    mixed_now();
+    g_note[0] = 0;
+    g_pend_row = -1;
+    g_pend_what = 3;
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_INSTALL, "all updates", 0);
+    return 0;
+}
+
+bool hc_dl_removable(const char *id, char *name, int nn, char *msg, int n, int *code)
+{
+    if (!hc_dl_op_row(id, msg, n, code)) {
+        return false;
+    }
+    copy(name, nn, name_of(g_sel));
+    if (!removable(g_sel)) {
+        copy(msg, n, "That one is not installed.");
+        return false;
+    }
+    return true;
+}
+
+bool hc_dl_remove_run(const char *id, char *msg, int n)
+{
+    int code;
+    if (!hc_dl_op_row(id, msg, n, &code)) {
+        return false;
+    }
+    remove_row(g_sel);
+    copy(msg, n, g_note);
+    return g_act_ok;
+}
+
+bool hc_dl_read_start(char *msg, int n)
+{
+    if (!hc_dl_web_open()) {
+        copy(msg, n, g_why);
+        return false;
+    }
+    if (!g_rd) {
+        load(true);
+    }
+    return true;
 }
 
 const char *hc_dl_note(int *tone)

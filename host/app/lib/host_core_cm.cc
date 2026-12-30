@@ -321,6 +321,24 @@ void hc_cm_ask_sync(const HcCmEnv &e)
     }
 }
 
+int hc_cm_clean_scan(const HcCmEnv &e, char *msg, int n)
+{
+    if (!cm_scan(*e.cm, *e.fo, &g_rep) || g_rep.incomplete) {
+        snprintf(msg, (size_t)n, "The scan was incomplete: nothing is offered for deletion.");
+        return -1;
+    }
+    return g_rep.ndelete;
+}
+
+bool hc_cm_clean_run(const HcCmEnv &e, char *msg, int n)
+{
+    CmDelete dl;
+    int tone;
+    hc_fo_cores_delete(*e.flow, g_rep, &dl, msg, n, &tone);
+    cm_scan(*e.cm, *e.fo, &g_rep);
+    return tone == HCT_OK;
+}
+
 static void key_inner(const HcCmEnv &e, int act)
 {
     HcNav &n = hc_nav_rw();
@@ -364,11 +382,8 @@ static void key_inner(const HcCmEnv &e, int act)
         n.cm_mode = HCM_ASK2;
         return;
     }
-    CmDelete dl;
     char dmsg[HC_CM_LINE];
-    int dtone;
-    hc_fo_cores_delete(*e.flow, g_rep, &dl, dmsg, sizeof(dmsg), &dtone);
-    cm_scan(*e.cm, *e.fo, &g_rep);
+    const int dtone = hc_cm_clean_run(e, dmsg, sizeof(dmsg)) ? HCT_OK : HCT_WARN;
     n.cm_mode = HCM_LIST;
     n.cm_top = 0;
     lines_build();

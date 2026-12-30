@@ -564,11 +564,25 @@ void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a)
     }
 }
 
+bool hc_cfgov_stock(const char *path) { return cfw_is_name(path) || stock_cor(path); }
+
+bool hc_cfgov_take_has(const char *path)
+{
+    char last[200] = "";
+    if (!g_take) {
+        return false;
+    }
+    g_take->last(last, sizeof(last));
+    return g_take->has(last, path);
+}
+
+bool hc_cfgov_take_paths_run(const char *src, const char *dst, const char **why) { return g_take && g_take->take(src, dst, why); }
+
 bool hc_cfgov_take(const HcTakeFw &src)
 {
     const char *why = "";
     char s[21], m[96];                                   // short enough that the whole note fits one line at 480p
-    if (!g_take || !g_take->take(src.path, g_ov.path, &why)) {
+    if (!hc_cfgov_take_paths_run(src.path, g_ov.path, &why)) {
         setmsg(why, HCT_BAD);
         return false;
     }

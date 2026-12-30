@@ -9,6 +9,7 @@
 #include "cfw.h"
 #include "cfgfile.h"
 #include "cfgswap.h"
+#include "svcjson.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -141,6 +142,92 @@ static bool open_settings(const char *cor_path, const char *title, int entry, co
     const bool ok = hc_setov_start(rec, d, text, n >= 0 ? n : 0, ro, cor_path, title, entry, config, so_write, why);
     free(text);
     return ok;
+}
+
+int hc_web_cfg_rows(const char *cor_path, const char *config, HcCfgRows *r, const char **why)
+{
+    static ConfigList l;
+    char dir[200], file[300], w[120];
+    memset(r, 0, sizeof(*r));
+    r->ro = "";
+    *why = "This core file has no settings here.";
+    if (is_firmware(cor_path) || !hc_cfgov_names(cor_path, &l, dir, sizeof(dir))) {
+        return 404;
+    }
+    bool legacy = false;
+    if (!target_file(cor_path, config, l, file, sizeof(file), &legacy)) {
+        *why = "That config is not there.";
+        return 404;
+    }
+    uint32_t rn = 0;
+    uint8_t *rec = read_record(cor_path, &rn);
+    DescRecord *d = rec ? new DescRecord : 0;
+    r->rec = rec;
+    r->d = d;
+    if (!d || descrec_parse(rec, rn, d, w, sizeof(w)) != 0) {
+        hc_web_cfg_rows_end(r);
+        *why = "This core file carries no description of its settings.";
+        return 404;
+    }
+    int n = 0;
+    char *text = legacy ? 0 : read_text(file, &n, 0);
+    r->ro = legacy ? "This config is a set of media only: it holds no settings." : !text && n != CFGSWAP_ABSENT ? "The settings file could not be read." : "";
+    WebCsetVal *v = d->ncsettings > 0 ? new WebCsetVal[d->ncsettings] : 0;
+    r->v = v;
+    r->n = v ? webcset_values(*d, text, text ? n : 0, v) : 0;
+    free(text);
+    if (r->n <= 0) {
+        hc_web_cfg_rows_end(r);
+        *why = "This core describes no settings.";
+        return 404;
+    }
+    *why = "";
+    return 0;
+}
+
+void hc_web_cfg_rows_end(HcCfgRows *r)
+{
+    delete[] (WebCsetVal *)r->v;
+    delete (DescRecord *)r->d;
+    free(r->rec);
+    r->v = r->d = r->rec = 0;
+    r->n = 0;
+}
+
+bool hc_web_cfg_put(const HcCfgRows &r, int i, char *out, int cap, int *p)
+{
+    const Setting &s = ((const DescRecord *)r.d)->csettings[i];
+    char t[120];
+    webcset_show(s, ((const WebCsetVal *)r.v)[i], t, sizeof(t));
+    if (!json_put(out, cap, p, "{\"name\":") || !json_put_string(out, cap, p, s.key ? s.key : "") || !json_put(out, cap, p, ",\"value\":") || !json_put_string(out, cap, p, t)) {
+        return false;
+    }
+    if (s.label && (!json_put(out, cap, p, ",\"title\":") || !json_put_string(out, cap, p, s.label))) {
+        return false;
+    }
+    if (!s.kind) {
+        for (int k = 0; k < s.nvalues; k++) {
+            if (!json_put(out, cap, p, k ? "," : ",\"choices\":[") || !json_put_string(out, cap, p, s.values[k])) {
+                return false;
+            }
+        }
+        if (s.nvalues > 0 && !json_put(out, cap, p, "]")) {
+            return false;
+        }
+    }
+    return json_put(out, cap, p, ",\"note\":") && json_put_string(out, cap, p, webcset_note(s, r.ro)) && json_put(out, cap, p, "}");
+}
+
+bool hc_web_cfg_value(const HcCfgRows &r, const char *key, char *out, int cap)
+{
+    const DescRecord &d = *(const DescRecord *)r.d;
+    for (int i = 0; i < r.n; i++) {
+        if (d.csettings[i].key && !strcmp(d.csettings[i].key, key)) {
+            webcset_show(d.csettings[i], ((const WebCsetVal *)r.v)[i], out, cap);
+            return true;
+        }
+    }
+    return false;
 }
 
 // Where the settings were opened from: the config list of the core (its state at that moment), so that closing them returns to it, on the board and in the page.

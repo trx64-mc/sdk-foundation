@@ -1,5 +1,6 @@
 // The WiFi page's actions and modals as the core runs them (host_core_flow_wifi.h). The text of every note, title and key line is the old hostui.cc's, word for word.
 #include "host_core_flow_wifi.h"
+#include "hostops.h"
 #include "host_core_nd.h"
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
@@ -899,19 +900,36 @@ int hc_wifi_key(const HcWifiEnv &e, int act, int nsel, int rawk, bool armed, HcJ
             return run_modal(e, job, WM_MANUAL, 0, rawk);
         }
     } else if (act == HCA_WIFI_LAST) {
-        start(e, "Connecting to the last access point", JOB_LAST);
+        hostops_board("wifi.last");
     } else if (act == HCA_WIFI_DISCONNECT) {
-        start(e, "Disconnecting", JOB_DISCONNECT);
+        hostops_board("wifi.disconnect");
     } else if (act == HCA_WIFI_FORGET) {
         if (armed) {
             if (e.arm_yes(e.ctx)) {
-                start(e, "Forgetting the stored access points", JOB_FORGET);
+                hostops_board("wifi.forget");
             }
         } else {
             return HCW_FORGET_ARM;
         }
     }
     return HCW_NONE;
+}
+
+bool hc_wifi_action(const HcWifiEnv &e, int act, char *why, int n)
+{
+    status_now(e);
+    if (const char *reason = hc_wifi_unavailable(*e.st)) {
+        note(e, reason, HCT_WARN);
+        snprintf(why, (size_t)n, "%s", reason);
+        return false;
+    }
+    if (!(act == HCA_WIFI_LAST ? start(e, "Connecting to the last access point", JOB_LAST) : act == HCA_WIFI_DISCONNECT ? start(e, "Disconnecting", JOB_DISCONNECT)
+                               : start(e, "Forgetting the stored access points", JOB_FORGET))) {
+        snprintf(why, (size_t)n, "The module is busy with the last action");
+        return false;
+    }
+    snprintf(why, (size_t)n, "%s", wf_op);
+    return true;
 }
 
 bool hc_wifi_forget_confirm(const HcWifiEnv &e, char *why, int n)

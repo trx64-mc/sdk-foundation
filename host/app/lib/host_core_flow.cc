@@ -1081,6 +1081,42 @@ private:
 };
 }  // namespace
 
+namespace {
+class CallJob : public HcJob {
+public:
+    CallJob(const HcFlowEnv &e, const char *t, bool (*f)(const char *, char *, int), const char *a) : HcJob(e), fn(f)
+    {
+        kind = HCJK_CALL;
+        can_cancel = false;
+        msg[0] = 0;
+        snprintf(title, sizeof(title), "%s", t);
+        snprintf(arg, sizeof(arg), "%s", a);
+    }
+    char title[72];
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        state = HCJ_RUNNING;
+        HJ_YIELD();
+        ok = fn(arg, msg, sizeof(msg));
+        if (msg[0] && env.note) {
+            env.note(env.ctx, msg, ok ? HCT_OK : HCT_BAD);
+        }
+        return finish(ok);
+        HJ_END();
+    }
+
+private:
+    bool (*fn)(const char *, char *, int);
+    char arg[240], msg[200];
+};
+}  // namespace
+
+HcJob *hc_call_job(const HcFlowEnv &e, const char *title, bool (*fn)(const char *arg, char *msg, int n), const char *arg) { return new CallJob(e, title, fn, arg); }
+const char *hc_call_title(const HcJob *j) { return static_cast<const CallJob *>(j)->title; }
+
 HcJob *hc_ask_job(const HcFlowEnv &e, const char *title, const char *text) { return new AskJob(e, title, text); }
 
 bool hc_update_run(const HcFlowEnv &e, const char *path) { return hc_job_run(new UpdateJob(e, path)); }

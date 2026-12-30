@@ -8,6 +8,10 @@
 
 void hostops_init(void);                    // makes the register, the description, the states and the lists; before the service and the web server start
 CoreCtx *hostops_ctx(void);                 // what svc.h's calls take: a context that holds the register and nothing else
+// A key or a row of the board calls an operation, its arguments as text in the order of its description. The board has asked its question already, in the screen's own way, and shows
+// the result itself: `msg` is the operation's sentence (null: not wanted). Returns the OpErr.
+int hostops_board(const char *op, char *msg = 0, int n = 0, const char *a = 0, const char *b = 0, const char *c = 0, const char *d = 0);
+int hostops_board_entry(const char *op, int i, char *msg = 0, int n = 0, const char *b = 0, const char *c = 0, const char *d = 0);     // the first argument is entry i of the boot menu
 void hoststates_add(OpRegistry &r);         // hoststates.cc
 
 // An operation's code and the service's word for it. A question and a job are done as far as the call goes.

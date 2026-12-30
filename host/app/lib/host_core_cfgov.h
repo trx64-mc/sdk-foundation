@@ -74,6 +74,9 @@ struct HcTakeIo {
     bool (*has)(const char *last, const char *path);     // `path` has settings
     bool (*take)(const char *src, const char *dst, const char **why);
 };
+bool hc_cfgov_stock(const char *path);                    // a stock firmware: it starts with default settings too, and takes the settings of another one
+bool hc_cfgov_take_has(const char *path);                 // the entry at `path` has settings to take
+bool hc_cfgov_take_paths_run(const char *src, const char *dst, const char **why);     // takes them; the overlay's row and config.take end here
 void hc_cfgov_take_io(const HcTakeIo *io);
 struct HcTakeFw {
     char path[BOOT_PATH_MAX + 1];

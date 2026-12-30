@@ -84,6 +84,9 @@ bool hc_update_run(const HcFlowEnv &env, const char *path);
 class HcJob;
 HcJob *hc_update_job(const HcFlowEnv &env, const char *path);
 HcJob *hc_unlock_job(const HcFlowEnv &env, bool once);                        // #499: only the question "the flash is protected, deactivate and reboot?" (once: "deactivate once and update?"; ok when the person said yes to that one) (the F5 host update asks before it downloads)     // the same as a job: the caller steps it (host_core_job.h) and deletes it
+// T389: one call that takes seconds, after the reply of its operation: fn(arg) runs in the second step; msg is the note and how the job ended
+HcJob *hc_call_job(const HcFlowEnv &env, const char *title, bool (*fn)(const char *arg, char *msg, int n), const char *arg);
+const char *hc_call_title(const HcJob *j);
 HcJob *hc_ask_job(const HcFlowEnv &env, const char *title, const char *text);    // T389: the question of an operation (RETURN yes, <- no); ok = yes
 int hc_update_writes(void);                  // writes started (the bench's counter)
 

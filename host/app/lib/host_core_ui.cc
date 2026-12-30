@@ -31,6 +31,7 @@
 #include "host_core_fh.h"
 #include "host_core_flow_wifi.h"
 #include "regclient.h"
+#include "hostops.h"
 
 namespace {
 
@@ -62,14 +63,17 @@ static bool (*g_key_new)(void);                       // T360 D17: makes a new a
 void hc_ui_set_key(bool (*make)(void)) { g_key_new = make; }
 static bool (*g_pin_set)(const char *pin);
 void hc_ui_set_pin(bool (*store)(const char *pin)) { g_pin_set = store; }
+bool hc_ui_pin_store(const char *pin, char *msg, int n)
+{
+    const bool valid = uic_pin_valid(pin), ok = valid && g_pin_set && g_pin_set(pin);
+    snprintf(msg, (size_t)n, "%s", ok ? "Web PIN stored." : valid ? "PIN not stored (is the card or stick out?). Nothing was changed." : "A PIN is four digits. Nothing was changed.");
+    return ok;
+}
 static void pin_typed(void *, const char *text)          // the notes name no PIN: a note goes into the snapshot and the start log
 {
-    if (!uic_pin_valid(text)) {
-        hc_ui_note("A PIN is four digits. Nothing was changed.", HCT_WARN);
-        return;
-    }
-    const bool ok = g_pin_set && g_pin_set(text);
-    hc_ui_note(ok ? "Web PIN stored." : "PIN not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
+    char m[120];
+    const int r = hostops_board("access.pin", m, sizeof(m), text);
+    hc_ui_note(m, r == OPE_OK ? HCT_OK : r == OPE_ARG ? HCT_WARN : HCT_BAD);
 }
 static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
 static int g_web_name_kind;
@@ -408,7 +412,7 @@ void hc_ui_delete_arm(const char *path)
 }
 
 // The second DEL: the row is deleted.
-void hc_ui_delete_run(const char *path) { hc_fo_delete_run(*g_env.fo, fo_row(), path); }
+void hc_ui_delete_run(const char *path) { hostops_board("files.delete", 0, 0, path); }
 
 void hc_ui_browse_add(void)
 {
@@ -487,6 +491,40 @@ bool hc_ui_report_write(char *m, int cap)
     }
     snprintf(m, (size_t)cap, "Bug report written: %s/%s", dir, nm);
     return true;
+}
+
+void hc_ui_start_run(const HcUiStart &s)
+{
+    hc_start_config_set(s.config);
+    hc_start_safe_set(s.safe);
+    hc_start_defaults_set(s.defaults);
+    if (s.entry >= 0 && s.entry < cfg().n) {
+        const BootEntry &e = cfg().e[s.entry];
+        if (hc_startable(s.entry)) {
+            g_env.start_any(g_env.ctx, e.path, e.name, &e, true);
+        }
+    } else if (s.entry < 0) {
+        g_env.start_any(g_env.ctx, s.path, s.title, 0, true);
+    }
+    hc_start_config_set("");                             // a start that came back leaves nothing armed
+    hc_start_safe_set(false);
+    hc_start_defaults_set(false);
+}
+
+void hc_ui_rows_changed(void)
+{
+    int kinds[HC_SET_KINDS_CAP];
+    hc_nav_clamp_ssel(hc_set_kinds(kinds));
+    g_changed = true;
+}
+
+static HcUiStart g_later;
+static bool g_later_set;
+bool hc_ui_start_later(const HcUiStart &s)
+{
+    g_later = s;
+    g_later_set = g_env.key && g_env.key(g_env.ctx, HC_ACT_KEY(HCA_WEB_START));
+    return g_later_set;
 }
 
 // ---- the settings -------------------------------------------------------------------------------------------------------------------------------
@@ -745,7 +783,7 @@ static int g_nd_ask;                                    // T352: the network dri
 static void reg_added(void *, const char *text)
 {
     char m[200];
-    const bool ok = hc_reg_add(text, m, sizeof(m));
+    const bool ok = hostops_board("registry.add", m, sizeof(m), text) == OPE_OK;
     hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
 }
 
@@ -792,9 +830,10 @@ void hc_ui_power_run(int q)
         } else if (q == 5) {
             ok = hc_fh_delete_copy(m, sizeof(m));
         } else if (q == 7) {
-            ok = hc_nd_remove(g_nd_ask, m, sizeof(m));
+            const HcNdRow *r = hc_nd_row(g_nd_ask);
+            ok = hostops_board("netdrive.remove", m, sizeof(m), r ? r->name : "") == OPE_OK;
         } else {
-            ok = hc_reg_remove(g_reg_ask, m, sizeof(m));
+            ok = hostops_board("registry.remove", m, sizeof(m), hc_reg_url(g_reg_ask)) == OPE_OK;
         }
         int kinds[HC_SET_KINDS_CAP];
         const int was = hc_nav().ssel;
@@ -896,7 +935,7 @@ void nd_key(int act, int rawk)
         if (at < 0) {
             hc_ui_note("Select a drive first.", HCT_MUTED);
         } else {
-            const bool ok = hc_nd_test(at, m, sizeof(m));
+            const bool ok = hostops_board("netdrive.test", m, sizeof(m), hc_nd_row(at) ? hc_nd_row(at)->name : "") == OPE_OK;
             hc_ui_note(m, ok ? HCT_HOST : HCT_BAD);
         }
     }
@@ -1257,22 +1296,16 @@ bool cfgov_input(int act, HcUiResult *res)
             g_changed = true;
             return true;
         }
-        char title[96];
-        snprintf(title, sizeof(title), "%s", o.title);
         cfgov_close();
         res->redraw = true;
         g_changed = true;
-        hc_start_config_set(name);
-        hc_start_safe_set(safe);                      // T224 D2: the rescue start, this start only (plain start, no config)
-        hc_start_defaults_set(defaults);              // T304 D3: the stock firmware starts with its config store erased (plain start, no config)
-        if (entry >= 0 && entry < cfg().n && hc_startable(entry)) {
-            g_env.start_any(g_env.ctx, cfg().e[entry].path, cfg().e[entry].name, &cfg().e[entry], true);
-        } else if (entry < 0) {
-            g_env.start_any(g_env.ctx, path, title, 0, true);       // a file of the File Browser that is no menu entry: a firmware or a large core
+        const char *mode = safe ? "safe" : defaults ? "defaults" : name[0] ? "" : "plain";
+        const char *patch = name[0] == '@' ? name : "", *config = name[0] == '@' ? "" : name;
+        if (entry >= 0) {
+            hostops_board_entry("menu.start", entry, 0, 0, config, patch, mode);
+        } else {
+            hostops_board("files.start", 0, 0, path, config, patch, mode);       // a file of the File Browser that is no menu entry: a firmware or a large core
         }
-        hc_start_config_set("");                      // a start that came back (refused, aborted) leaves nothing armed
-        hc_start_safe_set(false);
-        hc_start_defaults_set(false);
         return true;
     }
     default:
@@ -1598,6 +1631,14 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
     // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
     case HCA_WEB_START:
+        if (g_later_set) {
+            g_later_set = false;
+            g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
+            hc_ui_start_run(g_later);
+            g_remote_ask = false;
+            res->redraw = true;
+            return;
+        }
         if (v.sel >= 0 && v.sel < cfg().n && hc_startable(v.sel)) {
             if (g_env.web_result) {
                 g_env.web_result(g_env.ctx, cfw_is_name(cfg().e[v.sel].path) ? "start requested; foreign firmware asks first (answer on the screen or by the service)" : "starting");
@@ -1680,11 +1721,7 @@ void hc_ui_input(int k, HcUiResult *res)
         else if (act == HCA_ENTRY_START) {
             if (v.sel < 0 || v.sel >= cfg().n) {
             } else if (hc_startable(v.sel)) {
-                char dc[CONFIG_NAME_MAX + 1];
-                hc_entry_start_config(v.sel, dc, sizeof(dc));
-                hc_start_config_set(dc);                       // T290 D8 (replaces T198 D1/D8): RETURN on a row starts the entry with its auto config; RIGHT's list has "No config"
-                g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);
-                hc_start_config_set("");                       // a start that came back (refused, answered no) leaves nothing armed
+                hostops_board_entry("menu.start", v.sel);       // T290 D8: with its auto config; RIGHT's list has "No config"
             } else if (hc_est(v.sel) == ES_PARTIAL) {
                 hc_ui_note(cor_result_str(COR_ERR_PARTIAL), HCT_WARN);   // T284 S3: the reason and the way out, the File Browser's words
             } else if (hc_est(v.sel) == ES_FWBAD && hc_ewhy(v.sel) == CFW_ERR_NO_50T) {
@@ -1701,17 +1738,14 @@ void hc_ui_input(int k, HcUiResult *res)
             }
             g_changed = true;
         } else if (act == HCA_ENTRY_RECHECK) {
-            hc_fo_recheck(*g_env.fo, v.sel);                    // R: the full check of the selected entry again, storing size, mtime and header digest anew
-            if (g_env.lazy_mark) {
-                g_env.lazy_mark(g_env.ctx, v.sel);
-            }
+            hostops_board_entry("menu.check", v.sel);           // R: the full check of the selected entry again, storing size, mtime and header digest anew
         } else if (act == HCA_ENTRY_CHECK_ALL) {                // T372 D5 (#380): SHIFT R
             int open = 0;
             for (int i = 0; i < cfg().n; i++) {
                 open += hc_est(i) != ES_OK;
             }
             if (open) {
-                g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);
+                hostops_board("menu.check_all");
             } else {
                 hc_ui_note(cfg().n ? "All cores are ready. Nothing to check." : "The boot menu is empty.", cfg().n ? HCT_OK : HCT_MUTED);
             }
@@ -1734,7 +1768,7 @@ void hc_ui_input(int k, HcUiResult *res)
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_BROWSE_OPEN) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_esp_pickable(v.bl[v.bsel].name)) {
-                g_env.flow(g_env.ctx, HUF_INSPECT, path, 0);
+                hostops_board("esp.inspect", 0, 0, path);
                 hc_browse_load();
             } else {
                 hc_ui_note("That is not a .cfw or .ue2 file", HCT_WARN);
@@ -1772,15 +1806,15 @@ void hc_ui_input(int k, HcUiResult *res)
                 res->redraw = true;
                 g_changed = true;
             } else if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_bundle(path, sizeof(path)) && cfw_is_name(path)) {     // T137: only a .cfw/.ue2
-                g_env.flow(g_env.ctx, HUF_CONVERT, path, 0);
+                hostops_board("firmware.convert", 0, 0, path);
             }
         } else if (act == HCA_BROWSE_RESTORE) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_bundle(path, sizeof(path)) && (cfw_is_name(path) || hc_is_backup_cor(path))) {     // T137: R restores
-                g_env.flow(g_env.ctx, HUF_RESTORE, path, 0);
+                hostops_board("firmware.restore", 0, 0, path);
             }
         } else if (act == HCA_BROWSE_UPDATE) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && txu_is_name(v.bl[v.bsel].name)) {     // T152: U installs a .txu
-                g_env.flow(g_env.ctx, HUF_UPDATE, path, 0);
+                hostops_board("firmware.update", 0, 0, path);
             }
         } else if (act == HCA_BROWSE_MCFOLDER) {                 // T358 D16: the folder in the cursor holds cores: MultiCore uses it from the next start on
             if (hc_browse_at_media() || env_busy() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].dir) {
@@ -1793,7 +1827,7 @@ void hc_ui_input(int k, HcUiResult *res)
             }
         } else if (act == HCA_BROWSE_UNZIP) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_is_zip_name(v.bl[v.bsel].name)) {     // T197: Z unpacks a .zip
-                g_env.flow(g_env.ctx, HUF_UNZIP, path, 0);
+                hostops_board("files.unzip", 0, 0, path);
             }
         } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
             g_env.flow(g_env.ctx, HUF_FORMAT, v.bl[v.bsel].name, 0);
@@ -1805,7 +1839,7 @@ void hc_ui_input(int k, HcUiResult *res)
                     if (pr.res != CFW_OK) {
                         hc_ui_refuse_full(pr.res);
                     } else {
-                        g_env.start_any(g_env.ctx, path, cfw_title(*pr.cw), 0, true);     // T254: the name the firmware gives itself
+                        hostops_board("files.start", 0, 0, path);
                     }
                 } else {
                     hc_ui_refuse(pr.res, *pr.ci);                  // T284: a .cor that is no large core is a partial core of 0.3.x: refused with the message that says why
@@ -1824,11 +1858,11 @@ void hc_ui_input(int k, HcUiResult *res)
                 move_step(v.sel, +1);
             }
         } else if (act == HCA_ENTRY_DEFAULT && v.sel < cfg().n) {
-            hc_ui_cfg_after(hc_entry_default(v.sel));
+            hostops_board_entry("menu.default", v.sel);
         } else if (act == HCA_ENTRY_REMOVE && v.sel < cfg().n) {
             if (armed == v.sel) {
                 if (hc_arm_yes()) {
-                    hc_ui_entry_remove_run(v.sel);
+                    hostops_board_entry("menu.remove", v.sel);
                 }
             } else {
                 hc_ui_entry_remove_arm(v.sel);

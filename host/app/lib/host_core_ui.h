@@ -103,6 +103,8 @@ struct HcUiResult {
 void hc_ui_input(int k, HcUiResult *r);
 void hc_ui_set_tab_enter(void);                    // T327 S7, T328 D14: the tab of F8 that is up reads what it shows (tab 3 the drive, tab 4 the sources)
 void hc_ui_set_tab(int tab);                        // T328 D4: F8's tab changes, the one path for every caller; the tab that comes up reads (at once, or when F8 opens)
+bool hc_ui_pin_store(const char *pin, char *msg, int n);     // T389: F8 > Web PIN after the typing; msg names no PIN
+void hc_ui_rows_changed(void);                     // a row of F8 came or went: the selection stays on a row
 void hc_ui_reg_add_open(int open_key);             // T328 D14: the entry field for a registry's URL (A on tab 4)
 void hc_ui_list_changed(void);                    // the entries' names, order or configs changed (a save of the list, an op of the web page): the fingerprint moves, so the web page's snapshot is made again
 unsigned hc_ui_fingerprint(void);                 // what a key may change; a key that leaves it as it was does not rebuild the view (the service's snapshot follows it too)
@@ -114,6 +116,13 @@ void hc_ui_go(int view);                          // the view changes (a pending
 
 // The pieces the screen's own flows and callbacks use.
 void hc_ui_cfgov_draw(bool fresh);                // the config overlay's panel (T198)
+struct HcUiStart {                                 // T389: a start of an entry (entry >= 0) or of a file
+    int entry;
+    char path[200], title[96], config[CONFIG_NAME_MAX + 8];      // config: a name, "@<file>" for a patch, "" none
+    bool safe, defaults;
+};
+void hc_ui_start_run(const HcUiStart &s);          // starts it now (start_any asks what it has to ask); returns when the start was refused
+bool hc_ui_start_later(const HcUiStart &s);        // the same with the next key of the queue, so a call gets its reply first; false: the queue is full
 bool hc_ui_entry_move_to(int at, int to);          // entry `at` goes to place `to`, the cursor with it
 bool hc_ui_report_write(char *msg, int cap);       // F8 > Bug report: true with the file in msg, else why not
 void hc_ui_note(const char *text, int tone);      // the feedback line (and its console line and the service's note)

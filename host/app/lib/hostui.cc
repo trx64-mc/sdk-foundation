@@ -4842,7 +4842,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN, SJ_CALL };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4955,6 +4955,10 @@ static void sj_finish(void)
         break;
     case SJ_FILES:
         fm_close();
+        fmt_active = false;
+        hostapi_flow_end(ok, "");
+        break;
+    case SJ_CALL:
         fmt_active = false;
         hostapi_flow_end(ok, "");
         break;
@@ -6371,7 +6375,11 @@ static void ue_job(void *, HcJob *j)
     if (j->kind == HCJK_JOIN && !sj.job) {
         sj.scope = new FlowScope("wifi", "Join a WiFi", true);
     }
-    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
+    if (j->kind == HCJK_CALL && !sj.job) {
+        sj.scope = new FlowScope("call", hc_call_title(j));
+        fmt_active = true;
+    }
+    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_CALL ? SJ_CALL : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
 }
 static bool ue_key(void *, int k) { return hostapi_push_key(k); }
 static const char *ue_footer(void *) { return have_ui && foot_label ? lv_label_get_text(foot_label) : 0; }
