@@ -1564,7 +1564,7 @@ public:
             snprintf(g_op.args, sizeof(g_op.args), "%s", args);
         }
         g_op_on = true;
-        svc_call(0, name, &a, &res);
+        svc_call(hostops_ctx(), name, &a, &res);
         g_op_on = false;
         r->r = hostops_ur(res.code);
         snprintf(r->why, sizeof(r->why), "%s", res.msg);
@@ -1581,7 +1581,7 @@ public:
 
     void do_op(const UicIntent &in, UicReply *r)
     {
-        if (ops_of(0)->find_op(in.item)) {
+        if (ops_of(hostops_ctx())->find_op(in.item)) {
             if (in.args_cut) {
                 r->r = UR_BAD;
                 snprintf(r->why, sizeof(r->why), "the arguments are longer than %d bytes", UIC_ARGS_MAX - 1);

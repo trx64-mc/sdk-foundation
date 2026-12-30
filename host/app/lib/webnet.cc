@@ -522,7 +522,7 @@ static int call_op(const char *name, const char *a, char *out, int cap)
         c->in.kind = UD_OP;
         snprintf(c->in.item, sizeof(c->in.item), "%s", name);
         while (*a == ' ' || *a == '\r' || *a == '\n') a++;
-        if (!ops_of(0)->find_op(name)) {
+        if (!ops_of(hostops_ctx())->find_op(name)) {
             code = OPE_NOT_FOUND;
             why = "There is no operation of that name. GET /v1/ops names them.";
         } else if (*a == '{' ? strlen(a) >= sizeof(c->in.args) : !form_args(a, c->val, sizeof(c->val), c->in.args, sizeof(c->in.args))) {
@@ -568,28 +568,28 @@ static int serve_api(const HttpReq &q, const View *v, char *out, int cap)
     int p = 0, st = 200;
     if (!strcmp(q.path, "/v1/info")) {
         const bool ok = json_put(b, c, &p, "{\"api\":2,\"app\":\"host\",\"version\":") && json_put_string(b, c, &p, v->s.app) && json_put(b, c, &p, ",\"host\":") &&
-                        json_put_string(b, c, &p, v->s.host_ver) && json_put(b, c, &p, ",\"ops\":%d,\"state\":%d}", ops_of(0)->nops(), ops_of(0)->nstates());
+                        json_put_string(b, c, &p, v->s.host_ver) && json_put(b, c, &p, ",\"ops\":%d,\"state\":%d}", ops_of(hostops_ctx())->nops(), ops_of(hostops_ctx())->nstates());
         p = ok ? p : -1;
     } else if (!strcmp(q.path, "/v1/ops")) {
-        p = svc_ops_page(0, svc_from(q.query), b, c);
+        p = svc_ops_page(hostops_ctx(), svc_from(q.query), b, c);
     } else if (!strcmp(q.path, "/v1/state")) {
-        p = svc_states_page(0, svc_from(q.query), b, c);
+        p = svc_states_page(hostops_ctx(), svc_from(q.query), b, c);
     } else if (!strncmp(q.path, "/v1/ops/", 8)) {
-        const OpDef *d = ops_of(0)->find_op(q.path + 8);
+        const OpDef *d = ops_of(hostops_ctx())->find_op(q.path + 8);
         if (!d) {
             p = svc_list_fail(b, c, &st, 404, "There is no operation of that name. GET /v1/ops names them.");
-        } else if (!svc_put_op(0, b, c, &p, *d)) {
+        } else if (!svc_put_op(hostops_ctx(), b, c, &p, *d)) {
             p = -1;
         }
     } else if (!strncmp(q.path, "/v1/state/", 10)) {
-        const StateDef *d = ops_of(0)->find_state(q.path + 10);
+        const StateDef *d = ops_of(hostops_ctx())->find_state(q.path + 10);
         if (!d) {
             p = svc_list_fail(b, c, &st, 404, "There is no state of that name. GET /v1/state names them.");
-        } else if (!svc_put_state(0, b, c, &p, *d)) {
+        } else if (!svc_put_state(hostops_ctx(), b, c, &p, *d)) {
             p = -1;
         }
     } else {
-        p = svc_list(0, q.path[8] ? q.path + 9 : "", q.query, b, c, &st);
+        p = svc_list(hostops_ctx(), q.path[8] ? q.path + 9 : "", q.query, b, c, &st);
     }
     return p < 0 ? -1 : finish(out, cap, status_text(st), "application/json", p, "Cache-Control: no-store\r\n");
 }

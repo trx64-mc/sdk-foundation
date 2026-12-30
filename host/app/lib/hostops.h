@@ -7,6 +7,7 @@
 #include "uic.h"
 
 void hostops_init(void);                    // makes the register, the description, the states and the lists; before the service and the web server start
+CoreCtx *hostops_ctx(void);                 // what svc.h's calls take: a context that holds the register and nothing else
 void hoststates_add(OpRegistry &r);         // hoststates.cc
 
 // An operation's code and the service's word for it. A question and a job are done as far as the call goes.

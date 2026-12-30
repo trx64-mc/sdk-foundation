@@ -343,11 +343,11 @@ static const OpDesc DESC[] = {
     { "flash.delete_copy", "Delete the core copy", "Deletes the core copy on the flash drive; the next large core start writes it again.", "/delcopy", 0, OD_ASKS },
 };
 
-static OpRegistry *g_reg;
+static CoreCtx *g_ctx;
 
 void hostops_init(void)
 {
-    if (g_reg) {
+    if (g_ctx) {
         return;
     }
     OpRegistry *r = new OpRegistry;
@@ -358,13 +358,14 @@ void hostops_init(void)
     hoststates_add(*r);
     svc_describe(DESC, (int)(sizeof(DESC) / sizeof(DESC[0])));
     hostlists_init();
-    g_reg = r;
+    CoreCtx *c = new CoreCtx();
+    c->ops = r;
+    g_ctx = c;
 }
 
-OpRegistry *ops_of(CoreCtx *)
+// The base's ops_of() and ops_call() (ops_glue.cc, linked into the host too) work on this context: its register is there, so none of a core's is made.
+CoreCtx *hostops_ctx(void)
 {
     hostops_init();
-    return g_reg;
+    return g_ctx;
 }
-
-int ops_call(CoreCtx *c, const char *name, const OpIn *in, int nin, OpResult *r) { return ops_of(c)->call(c, name, in, nin, r); }
