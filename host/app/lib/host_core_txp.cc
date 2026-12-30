@@ -12,6 +12,7 @@ FoFs *g_fo;
 HcTxp g_reg[HC_TXP_MAX];
 int g_nreg;
 bool g_loaded;
+uint32_t g_seen;                    // T392 D1: the .txp names both folders listed when the registry was read
 CmEntry g_ents[64];
 HcTxpIo g_io;
 bool g_have_io;
@@ -22,14 +23,33 @@ bool is_txp(const char *name)
     return l > 4 && !strcasecmp(name + l - 4, ".txp");
 }
 
+// A checksum of the .txp names of one folder, in any order; 0 without the folder. Leaves the listing in g_ents and its count in *n.
+uint32_t txp_names(const char *dir, bool old, int *n)
+{
+    FoStat fst;
+    *n = 0;
+    if (!g_fo || !g_fo->stat(dir, &fst) || !fst.dir) {
+        return 0;
+    }
+    *n = g_cm->list(dir, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
+    uint32_t sum = 0;
+    for (int i = 0; i < *n; i++) {
+        if (!g_ents[i].dir && is_txp(g_ents[i].name)) {
+            uint32_t h = old ? 0x050c5d1fu : 0x811c9dc5u;                // FNV-1a, its start by folder
+            for (const char *c = g_ents[i].name; *c; c++) {
+                h = (h ^ (uint8_t)*c) * 0x01000193u;
+            }
+            sum += h;
+        }
+    }
+    return sum;
+}
+
 // The patches of one folder into the registry; a name that is there already (the MultiCore folder is read first) counts once.
 void load_dir(const char *dir, bool old)
 {
-    FoStat fst;
-    if (!g_fo || !g_fo->stat(dir, &fst) || !fst.dir) {
-        return;                                                    // no medium or no folder: nothing is registered, nothing is listed
-    }
-    int n = g_cm->list(dir, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
+    int n;
+    g_seen += txp_names(dir, old, &n);                             // no medium or no folder: nothing is registered, nothing is listed
     static TxpInfo ti;
     for (int i = 0; i < n && g_nreg < HC_TXP_MAX; i++) {
         char as[HC_TXP_FILE_MAX + 4];                              // the patch is an entry's default config "@<file>": a name the config rule refuses cannot be offered
@@ -78,6 +98,7 @@ void load(void)
     }
     g_loaded = true;
     g_nreg = 0;
+    g_seen = 0;
     if (!g_cm || !hc_fs()) {
         return;
     }
@@ -99,6 +120,23 @@ void hc_txp_io(CmFs *cm, FoFs *fo)
 }
 
 void hc_txp_forget(void) { g_loaded = false; }
+
+// T392 D1: the folders are listed again and compared with what was listed when the registry was read; no file is opened
+bool hc_txp_changed(void)
+{
+    if (!g_loaded || !g_cm) {
+        return false;
+    }
+    char now[SETLOC_PATH_MAX], before[SETLOC_PATH_MAX];
+    snprintf(now, sizeof(now), "%s", HC_TXP_DIR);
+    snprintf(before, sizeof(before), "%s", HC_TXP_DIR_OLD);
+    int n;
+    uint32_t sum = txp_names(now, false, &n);
+    if (strcasecmp(now, before)) {
+        sum += txp_names(before, true, &n);
+    }
+    return sum != g_seen;
+}
 
 bool hc_txp_place(void)
 {

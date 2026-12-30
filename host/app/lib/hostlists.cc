@@ -175,6 +175,9 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
     if (i < 0) {
         return len;
     }
+    if (hc_txp_changed()) {
+        hc_cfgov_forget();                                 // T392: a patch file came or went unseen, as the overlay asks when it opens
+    }
     static ConfigList l;
     char dir[200];
     hc_cfgov_names(hc_cfg().e[i].path, &l, dir, sizeof(dir));
@@ -186,7 +189,7 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
             return w.end();
         }
     }
-    HcPatchRow pr[HC_TXP_ROWS];                            // T392 D3: its check of the patch folders goes here, before the rows are taken
+    HcPatchRow pr[HC_TXP_ROWS];
     const int np = hc_entry_patches(i, pr, HC_TXP_ROWS);
     for (int k = from > l.n ? from - l.n : 0; k < np; k++) {
         const HcTxp &t = hc_txp(pr[k].reg);

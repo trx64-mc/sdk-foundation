@@ -412,6 +412,12 @@ void home_ask(int act, int row)
 
 void act(int row, int what);
 int g_pend_what = 1;                                               // T389: what the job of the row does: 1 install, 2 download, 3 update all
+// T391 D5: a host that is not newer than the one that runs is not installed, on no way (rc_row_act says which); D downloads it
+const char *const NOT_NEWER = "Not newer than the host that runs. D downloads it.";
+bool host_refused(int row)
+{
+    return g_rc->entry_of(row).kind == RCK_HOST && !rc_row_act(g_rc->row(row), RCK_HOST)[0];
+}
 int g_pend_row = -1;                                               // #499: the row of the host update the question was asked for
 
 bool g_act_ok;                                                     // the last act did what it was asked to
@@ -429,6 +435,10 @@ void act(int row, int what)                                       // what: 1 ins
         return;
     }
     const RcEntry e = g_rc->entry_of(row);
+    if (what == 1 && host_refused(row)) {
+        note(NOT_NEWER, HCT_WARN);
+        return;
+    }
     if (e.kind == RCK_HOST && what == 1 && g_e.locked && g_e.locked(g_e.ctx)) {
         g_pend_row = row;                                          // #499: the question is up, the update is not downloaded (D only downloads: no write follows); a yes to "once" goes on (hc_dl_resume)
         return;
@@ -1354,6 +1364,10 @@ static int row_start(const char *id, int what, char *msg, int n)
         copy(msg, n, "No registry lists this core.");
         return 2;
     }
+    if (what == 1 && host_refused(row)) {                          // before the question about the write lock and the job
+        copy(msg, n, NOT_NEWER);
+        return 2;
+    }
     g_pend_row = row;
     if (what == 1 && g_rc->entry_of(row).kind == RCK_HOST && g_e.locked && g_e.locked(g_e.ctx)) {
         return 0;                                                  // its yes goes on with the install
@@ -1472,7 +1486,7 @@ bool hc_dl_web_put(int i, char *out, int cap, int *p)
     }
     return json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, rid) && json_put(out, cap, p, ",\"name\":") &&
          json_put_string(out, cap, p, name_of(i)) && json_put(out, cap, p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
-         json_put_string(out, cap, p, mark_text(r.mark)) && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
+         json_put_string(out, cap, p, r.mark != RCM_HOST ? mark_text(r.mark) : (r.flags & RCF_HOST_NEWER) ? "host update" : "not newer") && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
          json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
          json_put(out, cap, p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, p, e ? r.origin : g_rc->loose_of(i).source) &&
          json_put(out, cap, p, ",\"site\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).site : "") &&
