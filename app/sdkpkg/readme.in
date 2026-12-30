@@ -367,6 +367,11 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.10.1 (base API 4.6, unchanged)
+
+- **The LEDs of the keyboard board work in every core.** In a core made from the current large-core host block (`host/top.v` with `bl_app_en`) the whole LED chain stayed dark: power lamp, SHIFT LOCK
+  and the drive lamp of `LED Load Indicator`. The base switches it on at the start. An application needs no change and the bitstream stays: build the app with this SDK when you make your next version.
+
 ## What is new in 0.10.0 (base API 4.6, unchanged)
 
 An application needs no change, only a build with this SDK. 0.9.1 was not released; its two fixes are here.
