@@ -94,7 +94,7 @@ public:
     bool rename(const char *from, const char *to) override { return fs->rename(from, to); }
 };
 
-CoreFoFs g_fo;
+CoreFoFs *g_fo;                        // on the heap: a block has no global constructor (tools/libtab.py symcheck)
 WebFileEnv g_env;
 
 int answer(char *out, int cap, const char *status, const char *body, int blen)
@@ -124,8 +124,13 @@ int refused(char *out, int cap, int code, const char *why)
 
 void webcore_start(CoreCtx *c, bool (*is_private)(const char *), bool (*is_busy)(const char *), void (*crit_enter)(void), void (*crit_exit)(void))
 {
-    g_fo.fs = c->fs;
-    g_env.fs = &g_fo;
+    if (!g_fo) {
+        g_fo = net_new<CoreFoFs>();
+    }
+    if (g_fo) {
+        g_fo->fs = c->fs;
+    }
+    g_env.fs = g_fo;                            // null: the routes answer "No files"
     g_env.is_private = is_private;
     g_env.crit_enter = crit_enter;
     g_env.crit_exit = crit_exit;

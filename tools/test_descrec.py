@@ -2066,13 +2066,14 @@ class ExampleCore(unittest.TestCase):
 
 class UiRecord(unittest.TestCase):                                                                # T389 S10, D10
     def test_a_panel_and_a_command_of_the_minimal_core_make_record_12_and_leave_record_6_alone(self):
-        text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "sdk_minimal", "app", "desc.toml")).read()
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "sdk_minimal", "app", "desc.toml")
+        text = open(path).read()
         doc = D.toml_loads(text)
         self.assertEqual(D.ui_record(doc), b"trxui 1\npanel\tEXAMPLE\nrow\tSystem\tk\tVideo system\t0\nrow\tPicture\ts\tvideo.line\t0\n"
                          b"command\texample.save\tSave the picture\tWrites the picture of the machine into a file.\t/shot\n")
-        without = {k: v for k, v in doc.items() if k not in ("panel", "command")}
-        self.assertEqual(D.compile_text(text), D.compile_desc(D.resolve_maps(D.resolve_toml_a_refs(without, None, None), None)))
-        self.assertIsNone(D.ui_record(without))
+        without = text[:text.index("\n# ---- what a client of the core shows")]
+        self.assertEqual(D.compile_files([(path, text)]), D.compile_files([(path, without)]))
+        self.assertIsNone(D.ui_record(D.toml_loads(without)))
 
     def test_a_row_names_a_state_or_a_setting(self):
         for bad in ({"label": "X"}, {"label": "X", "state": "a", "setting": "b"}, {"label": "X", "state": "a", "colour": 1}):
