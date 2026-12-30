@@ -4775,6 +4775,9 @@ bool MenuCtl::follow_tick()
 void MenuCtl::app_start()
 {
     char eop[48];
+    if (text_screen() && layout_param("grid", eop, sizeof(eop))) {   // T324 D8: the application's grid starts what it needs
+        menu_grid_enter(eop);
+    }
     if (app_mode_ && layout_param("enter", eop, sizeof(eop))) {
         OpResult r;
         m_call(c_, eop, 0, 0, &r);
@@ -4809,6 +4812,18 @@ MenuCtl::Result MenuCtl::fkey_node(const char *name)
 }
 
 // ---- the screens -------------------------------------------------------------------------------------------------------------------------
+bool MenuCtl::text_screen() const
+{
+    char gn[40];
+    return app_mode_ && !busy_ && !entry_ && !pick_ && !fm_.view && layout_is("terminal") && layout_param("grid", gn, sizeof(gn));
+}
+
+bool MenuCtl::grid_tick()
+{
+    char gn[40];
+    return text_screen() && layout_param("grid", gn, sizeof(gn)) && menu_grid_tick(gn);
+}
+
 bool MenuCtl::screen() const
 {
     if (fm_.view) {
@@ -5995,6 +6010,10 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_REDRAW;
     case MI_APP_CLOSE: {
         char why[100];
+        if (k == KEY_BREAK && text_screen()) {                       // T324 D8: RUN/STOP is the application's there; F10, Scroll Lock and Menu close
+            *took = false;
+            return R_NONE;
+        }
         if (locked(why, sizeof(why))) {                              // a step that cannot stop: R/S LOCKED, and the reason stays on the screen
             set_status(why, true);
             return R_REDRAW;

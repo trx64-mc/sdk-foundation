@@ -1,4 +1,5 @@
 #include "hostapps.h"
+#include "appspage.h"
 #include "appops.h"
 #include "hostops.h"
 #include "host_core_rows.h"
@@ -7,13 +8,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-
-// The drawing of an application's screens asks ui.cc of a core for these; the host does not link it and draws no application screens (T324 D7). Declared here:
-// an include of ui.h would pull the core loop's block into the build.
-bool ui_available(void);
-void ui_menu_forget_rows(void);
-bool ui_available(void) { return true; }
-void ui_menu_forget_rows(void) { }
 
 namespace {
 
@@ -27,6 +21,13 @@ struct LogTo : LibLog {
     void (*fn)(const char *);
     void line(const char *t) { if (fn) { fn(t); } }
 };
+
+// What a menu of the base asks its host (menuctl.h): the information lines of a core's System page and the way back to the host, neither of which these menus have.
+struct HostMenu : MenuHost {
+    void info(int, char *out, int n) { if (n) { out[0] = 0; } }
+    bool return_to_host(char *msg, int n) { snprintf(msg, n, "This is the host."); return false; }
+};
+HostMenu g_mh;
 
 struct Rig {
     HostAppsEnv env;
@@ -313,9 +314,9 @@ void hostapps_init(const HostAppsEnv &env)
     g->ld = new LibLoader(env.lh, ops_of(c), U2A_BASE_MINOR);
     g->ld->add_services();
     g->ld->set_board_io(env.io);
-    g->app = new AppHost(c, g->ld, &g->idx, env.os, &g->lock, 0, 0);
+    g->app = new AppHost(c, g->ld, &g->idx, env.os, &g->lock, 0, &g_mh);
     g->app->set_note_sink(env.note);
-    g->app->set_screens(false);                                  // T324 W3 draws them
+    g->app->set_text_hook(env.text_screen);
     g->app->install();
     g->app->set_machine_groups(env.net, env.flash_read, env.handover);
     c->app_open = open_hook;
@@ -335,6 +336,7 @@ void hostapps_reset(void)
     CoreCtx *c = hostops_ctx();
     c->app_open = 0;
     c->app_close = 0;
+    apps_page_close();
     delete g->app;
     g->idx.clear();
     delete g->ld;
@@ -352,6 +354,9 @@ bool hostapps_service(bool may_open)
         return false;
     }
     const bool was_pending = g->app->busy();
+    if (g->app->pending() || g->app->dialog_open()) {            // D15: what was picked on the page Apps is opening: the page steps aside
+        apps_page_close();
+    }
     const bool changed = g->app->service(may_open);
     if (g->app->open_name()[0]) {
         g->was_busy = true;
@@ -361,6 +366,26 @@ bool hostapps_service(bool may_open)
     }
     return changed;
 }
+
+MenuCtl *hostapps_screen(void)
+{
+    if (!g) {
+        return 0;
+    }
+    return g->app->session() ? g->app->session() : apps_page();
+}
+
+void hostapps_open_page(void)
+{
+    if (!g || g->app->session()) {
+        return;
+    }
+    rescan();                                                    // a file that was just copied is listed
+    g->nact = 0;
+    apps_page_open(hostops_ctx(), g->idx, &g_mh);
+}
+
+void hostapps_close_page(void) { apps_page_close(); }
 
 void hostapps_rescan(void)
 {
@@ -410,6 +435,9 @@ bool hostapps_page(HcPage *pg)
     if (!g) {
         return false;
     }
+    if (g->app->session()) {
+        return false;
+    }
     const DlgView &v = g->app->dialog_view();
     if (v.kind != DK_NONE) {
         dialog_page(pg, v);
@@ -438,6 +466,28 @@ bool hostapps_key(int k)
     }
     if (g->app->dialog_open()) {
         g->app->dialog_key(k);
+        return true;
+    }
+    if (MenuCtl *s = g->app->session()) {                        // D7: the application's screens have the keys
+        if (k >= HC_ACT_KEY(0)) {
+            return false;                                        // a client's intent for the host: it does not wait for an application that is open (S7)
+        }
+        if (s->key(k) == MenuCtl::R_CLOSE) {
+            char why[160];
+            if (!g->app->close_session(why, sizeof(why))) {
+                s->say(why, true);
+            }
+        }
+        return true;
+    }
+    if (MenuCtl *p = apps_page()) {
+        if ((k >= KEY_F1 && k <= KEY_F8) || k >= HC_ACT_KEY(0)) {  // the host's areas are one key away; F6 is the page itself
+            apps_page_close();
+            return k == KEY_F6;
+        }
+        if (p->key(k) == MenuCtl::R_CLOSE || k == KEY_F10) {
+            apps_page_close();
+        }
         return true;
     }
     if (g->nact > 1) {
@@ -474,6 +524,7 @@ bool hostapps_leave(char *why, int n)
         return true;
     }
     g->nact = 0;
+    apps_page_close();
     if (g->app->working()) {
         snprintf(why, n, "%s is still working: the core is not started.", g->app->open_name());
         return false;

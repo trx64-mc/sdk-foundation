@@ -31,6 +31,8 @@ bool ui_still_under(void);            // the still lies under the screen: a page
 // ui_live_key_changed is called with the new value (run.cc: the core's menu_video hook, hookhost.h). Task: the main loop.
 void ui_live_key(bool on);
 extern void (*ui_live_key_changed)(bool behind);
+extern int (*ui_row_of_id)(MenuCtl *m, const char *id);              // T299: the row of a tour's item anchor, set by the UI service (uiapp.cc); the host has none
+void ui_attach(struct _lv_obj_t *screen, const CoreDesc *desc);      // T324 D7: the host application's screen for the base's renderer
 bool ui_available(void);
 
 // A message view (start phase, errors): title line, text, colour. Visible after the next ui_poll().

@@ -33,6 +33,8 @@ const MenuFacts *menu_facts() { return &g_facts; }
 static const void *(*g_find)(const char *, uint32_t, uint32_t *);
 
 void menu_set_export_finder(const void *(*find)(const char *, uint32_t, uint32_t *)) { g_find = find; }
+static const void *(*g_app_find)(const char *, uint32_t, uint32_t *);      // T324 D8
+void menu_set_app_export_finder(const void *(*find)(const char *, uint32_t, uint32_t *)) { g_app_find = find; }
 
 // does the table cover the member: both the size find answered and the table's own size member reach past it? (a member added later is there only when both say so)
 #define TG_HAS(g, size, member) ((size) >= offsetof(TextGrid, member) + sizeof((g)->member) && (g)->size >= offsetof(TextGrid, member) + sizeof((g)->member))
@@ -40,7 +42,10 @@ void menu_set_export_finder(const void *(*find)(const char *, uint32_t, uint32_t
 const TextGrid *menu_grid(const char *name)
 {
     uint32_t size = 0;
-    const TextGrid *g = name && name[0] && g_find ? (const TextGrid *)g_find(name, U2A3_VERSION(1, 0), &size) : 0;
+    const TextGrid *g = name && name[0] && g_app_find ? (const TextGrid *)g_app_find(name, U2A3_VERSION(1, 0), &size) : 0;
+    if (!g && name && name[0] && g_find) {
+        g = (const TextGrid *)g_find(name, U2A3_VERSION(1, 0), &size);
+    }
     return g && TG_HAS(g, size, sig) && g->render && g->cols && g->rows && g->line && g->attr && g->blank_rows && g->cursor && g->sig ? g : 0;
 }
 

@@ -1,4 +1,5 @@
 #include "uiapp.h"
+#include "ui.h"
 #include "webapi.h"
 #include "ops_glue.h"
 #include "libfiles.h"
@@ -1484,6 +1485,7 @@ static bool service_core(const CoreCtx *c)
 
 void uiapp_init(CoreCtx *c, const UiAppEnv *env, const UiAppPlatform *plat)
 {
+    ui_row_of_id = uiapp_row_of_id;                                   // T299: the coach's item anchor (ui.cc)
     g_env = *env;                                     // before the gate: uiapp_local_key calls give_key while the service is not up
     if (g_up || !service_core(c)) {
         return;

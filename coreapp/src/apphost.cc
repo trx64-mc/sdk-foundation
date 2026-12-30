@@ -1,6 +1,7 @@
 #include "apphost.h"
 #include "ops_glue.h"
 #include "ui.h"
+#include "menuflows.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,6 +70,35 @@ void AppHost::install()
     dlg_.set_headless(!ui_available());
     ld_->set_job(&job_tab_);
     ld_->set_job_cancel(job_cancel_one);
+    menu_set_app_export_finder(app_export);
+}
+
+const void *AppHost::app_export(const char *name, uint32_t min_version, uint32_t *table_size)
+{
+    if (!g_host || g_host->handle_ < 0) {
+        return 0;
+    }
+    const LibRecord &r = g_host->ld_->info(g_host->handle_)->record;
+    const int n = LIB_RECORD_COVERS(r.struct_size, export_list) ? r.nexport_list : 0;
+    for (int i = 0; i < n; i++) {
+        if (!strcmp(r.export_list[i].name, name) && r.export_list[i].major == (min_version >> 16)) {
+            if (table_size) {
+                *table_size = r.export_list[i].size;
+            }
+            return r.export_list[i].table;
+        }
+    }
+    return 0;
+}
+
+void AppHost::text_screen(bool on)
+{
+    if (on != text_on_) {
+        text_on_ = on;
+        if (text_hook_) {
+            text_hook_(on);
+        }
+    }
 }
 
 void AppHost::set_machine_groups(const SvcNet *net, int (*flash_read)(uint32_t, void *, int), void (*handover)(void))
@@ -120,10 +150,6 @@ int AppHost::request(const char *app, const char *action, const char *file, char
     if (!e) {
         snprintf(msg, msglen, "There is no application \"%s\" in the apps folder of this core.", app);
         return OPE_NOT_FOUND;
-    }
-    if (e->has_screens && !screens_) {
-        snprintf(msg, msglen, "The screens of %s cannot be shown here yet.", e->name);
-        return OPE_UNSUPPORTED;
     }
     if (!idx_->offered(*e)) {                                                       // by name (REST, a .u2a in the Library) as in the menu
         snprintf(msg, msglen, e->cart_only ? "%s needs the cartridge port, which this core does not give." : "%s does not run under the MultiCore host.", e->name);
@@ -342,6 +368,7 @@ void AppHost::drop_session()
     delete s_;
     s_ = 0;
     sess_ = 0;
+    text_screen(false);
     ui_menu_forget_rows();
 }
 
@@ -382,7 +409,9 @@ bool AppHost::service(bool menu_open)
         last_draw_ = now;
         changed = true;
     }
+    text_screen(sess_ && sess_->text_screen());
     if (sess_) {
+        changed |= sess_->grid_tick();                   // T324 D8: the text grid's tick
         changed |= sess_->follow_tick();                 // the first tab's `follow`: the application asks for another tab
         if (sess_->take_close_request()) {
             char why[160];

@@ -68,6 +68,8 @@ public:
     // The person closed the screens (RUN/STOP, the left arrow at the first tab). False when the application will not let go yet (a job that cannot stop);
     // `why` then says so.
     bool close_session(char *why, int whylen);
+    // T324 D8: the table `name` (major 1) the open application's lib_register returned in its export_list, else null (menuflows.h looks here first for a text grid).
+    static const void *app_export(const char *name, uint32_t min_version, uint32_t *table_size);
     // T256 D13 (exit_to_machine, goto_screen): the screens end, and with them the application unless it is resident and `keep_app`. Without `keep_app` a resident application in the background ends too
     // (its task and jobs are waited for, 4 s, as open_now does for another application). True when nothing is left to end or it ended; false when a task or job cannot stop (`why` says so).
     bool leave_app(bool keep_app, char *why, int whylen);
@@ -78,8 +80,10 @@ public:
     bool working() const { return handle_ >= 0 && (ld_->jobs_running(handle_) || dlg_.bar_on()); }
     // T324 D7: where the status line goes when there is no core menu (the host's note line).
     void set_note_sink(void (*fn)(const char *text, bool bad)) { note_ = fn; }
-    // T324: a host that cannot draw an application's screens refuses such an application (app.open says so).
-    void set_screens(bool on) { screens_ = on; }
+    // T324 D8: told when an application's text screen comes and goes (the keyboard reports CTRL alone only while one is open). Menu task.
+    void set_text_hook(void (*fn)(bool on)) { text_hook_ = fn; }
+    // T324 D15: a request to open waits for the menu task (a page that stands in front steps aside for it).
+    bool pending() const { return req_pending_; }
     // Is `app` the application whose screens are up?
     bool session_is(const char *app) const { return sess_ && handle_ >= 0 && !strcasecmp(name_, app); }
     // Is an application loaded or running (any of it)?
@@ -139,7 +143,9 @@ private:
     uint32_t sess_started_;
     void (*end_hook_)(void);
     void (*note_)(const char *, bool) = 0;
-    bool screens_ = true;
+    void (*text_hook_)(bool) = 0;
+    bool text_on_ = false;
+    void text_screen(bool on);
     void *volatile menu_task_ = 0;        // the task of service()
     volatile bool close_req_ = false;     // app.close from another task: taken up by service()
     volatile bool close_done_ = false;
