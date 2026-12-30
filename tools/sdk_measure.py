@@ -53,7 +53,7 @@ GROUPS = collections.OrderedDict([
     ("roms", "boot romfind romset roms_block romsx"),
     ("saves", "writeback writeback_crt save_block save_hw"),
     ("network", "netops netsvc nettransport httpreq hostwifi wifinet netfs"),
-    ("remote", "rest restsrv restinput rpc rpccontract wsproto svcjson"),
+    ("remote", "rest restsrv restinput rpc rpccontract wsproto svcjson svc opdesc svclists"),
     ("freeze", "freeze freeze_block"),
     ("install", "instcore instfiles corefolder install_block"),
     ("bootpage", "bootcfg handover cor"),

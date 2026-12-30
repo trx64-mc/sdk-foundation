@@ -185,7 +185,9 @@ private:
         hp_page(&pg, tone, title);
         wrap(0, HCT_INK, l0);
         snprintf(pg.hint, sizeof(pg.hint), "%s", hint);
-        snprintf(pg.yes, sizeof(pg.yes), "%s", "Close");
+        if (hint[0]) {
+            hp_ok(&pg, "Close");
+        }
         draw(env, pg, true);
     }
     int wrap(int n, int tone, const char *text) { return wrap_page(&pg, n, tone, text); }
@@ -367,7 +369,7 @@ void MoveJob::outside()
     n = wrap(n, HCT_MUTED, "The board restarts at the end.");
     n = wrap(n, HCT_MUTED, "Files of yours in the old folders stay there.");     // last: with every other line there the page is full
     snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN starts    <- cancels");
-    snprintf(pg.yes, sizeof(pg.yes), "%s", "Start");
+    hp_yesno(&pg, "Start", KEY_RETURN);
     draw(env, pg, true);
 }
 
@@ -409,7 +411,7 @@ void MoveJob::question()
     }
     n = wrap(n, HCT_MUTED, "The board restarts at the end.");
     snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN starts    <- cancels");
-    snprintf(pg.yes, sizeof(pg.yes), "%s", "Start");
+    hp_yesno(&pg, "Start", KEY_RETURN);
     draw(env, pg, true);
 }
 
@@ -716,7 +718,7 @@ protected:
             k = wrap_page(&pg, k, ask.tone[i], ask.line[i]);
         }
         snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN takes them over    <- cancels");
-        snprintf(pg.yes, sizeof(pg.yes), "%s", "Take over");
+        hp_yesno(&pg, "Take over", KEY_RETURN);
         draw(env, pg, true);
         ret.open(env.now(env.ctx));
         for (;;) {

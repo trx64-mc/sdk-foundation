@@ -5,6 +5,9 @@
 #include "webfile.h"
 #include "hostreport_live.h"
 #include "svcjson.h"
+#include "svc.h"
+#include "ops_glue.h"
+#include "hostops.h"
 #include "wsproto.h"
 #include "uic.h"
 #include <stdio.h>
@@ -43,7 +46,7 @@ static const char *status_text(int code)
     return code == 400 ? "400 Bad Request" : code == 401 ? "401 Unauthorized" : code == 403 ? "403 Forbidden" : code == 405 ? "405 Method Not Allowed" : code == 409 ? "409 Conflict" :
            code == 411 ? "411 Length Required" : code == 413 ? "413 Payload Too Large" : code == 414 ? "414 URI Too Long" : code == 415 ? "415 Unsupported Media Type" :
            code == 423 ? "423 Locked" : code == 431 ? "431 Request Header Fields Too Large" : code == 501 ? "501 Not Implemented" : code == 503 ? "503 Service Unavailable" :
-           code == 507 ? "507 Insufficient Storage" : code == 201 ? "201 Created" : "404 Not Found";
+           code == 507 ? "507 Insufficient Storage" : code == 201 ? "201 Created" : code == 200 ? "200 OK" : code == 202 ? "202 Accepted" : code == 422 ? "422 Unprocessable Content" : code == 500 ? "500 Internal Server Error" : "404 Not Found";
 }
 
 static int respond_error(char *out, int cap, int code, const char *why = 0)
@@ -137,6 +140,19 @@ static UicService *g_uic;
 void webnet_set_service(UicService *svc) { g_uic = svc; }
 UicService *webnet_service() { return g_uic; }
 
+// T389 3.2: the addresses of the operations, the states and the lists
+static bool api_route(const char *path)
+{
+    static const char *const R[] = { "/v1/ops", "/v1/state", "/v1/list" };
+    for (const char *r : R) {
+        const size_t n = strlen(r);
+        if (!strncmp(path, r, n) && (!path[n] || path[n] == '/')) {
+            return true;
+        }
+    }
+    return !strcmp(path, "/v1/info");
+}
+
 // T360 A (T200 P1): which requests need the access key. Everything that is not a plain read of the page or of the open facts: every method but GET under /v1/, the log, the web API's reads
 // (they list files) and the service's routes but hello. The page, its files (/w/) and /v1/status are open reads as before.
 static bool needs_token(const HttpReq &q)
@@ -145,7 +161,7 @@ static bool needs_token(const HttpReq &q)
     if (!strncmp(q.path, "/v1/ui/", 7)) {
         return !uic_route_public(q.method, q.path);
     }
-    if (!strcmp(q.path, "/v1/report") || !strncmp(q.path, "/v1/web/", 8)) {
+    if (!strcmp(q.path, "/v1/report") || !strncmp(q.path, "/v1/web/", 8) || api_route(q.path)) {
         return true;
     }
     return !get && !strncmp(q.path, "/v1/", 4);
@@ -471,8 +487,124 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
     return finish(out, cap, t, "application/json", n, "Cache-Control: no-store\r\n");
 }
 
+// a=1&b=2 as the JSON object an intent carries
+static bool form_args(const char *f, char *val, int vcap, char *out, int cap)
+{
+    int p = 0;
+    bool ok = json_put(out, cap, &p, "{");
+    for (const char *s = f; ok && *s;) {
+        const char *amp = strchr(s, '&'), *eq = strchr(s, '=');
+        const int n = amp ? (int)(amp - s) : (int)strlen(s);
+        char key[JSON_KEY_MAX];
+        if (eq && eq > s && eq - s < n && eq - s < JSON_KEY_MAX) {
+            memcpy(key, s, eq - s);
+            key[eq - s] = 0;
+            ok = svc_qfield(s, key, val, vcap) && json_put(out, cap, &p, p > 1 ? "," : "") && json_put_string(out, cap, &p, key) && json_put(out, cap, &p, ":") &&
+                 json_put_string(out, cap, &p, val);
+        }
+        s = amp ? amp + 1 : s + n;
+    }
+    return ok && json_put(out, cap, &p, "}");
+}
+
+// POST /v1/ops/<name>: the call as an intent, through the door of every client (hostdomain.cc do_op). The arguments: a JSON object or a form in the body, else the query.
+static int call_op(const char *name, const char *a, char *out, int cap)
+{
+    struct Call { UicIntent in; UicReply r; char val[UIC_ARGS_MAX]; };
+    Call *c = g_uic && strlen(name) <= UIC_ID_MAX ? net_new<Call>() : 0;
+    int code = OPE_BUSY, status = 503;
+    char *b = out + BODY_AT;
+    const int bc = cap - BODY_AT - 1;
+    int p = 0;
+    const char *why = "The host is not ready for calls yet.";
+    if (c) {
+        memset(c, 0, sizeof(*c));
+        c->in.kind = UD_OP;
+        snprintf(c->in.item, sizeof(c->in.item), "%s", name);
+        while (*a == ' ' || *a == '\r' || *a == '\n') a++;
+        if (!ops_of(hostops_ctx())->find_op(name)) {
+            code = OPE_NOT_FOUND;
+            why = "There is no operation of that name. GET /v1/ops names them.";
+        } else if (*a == '{' ? strlen(a) >= sizeof(c->in.args) : !form_args(a, c->val, sizeof(c->val), c->in.args, sizeof(c->in.args))) {
+            code = OPE_ARG;
+            why = "The arguments are too long.";
+        } else {
+            if (*a == '{') {
+                snprintf(c->in.args, sizeof(c->in.args), "%s", a);
+            }
+            uic_submit(g_uic, c->in, &c->r);
+            code = hostops_ope(c->r.r);
+            why = c->r.r == UR_ASKED ? "A question is open. Nothing is done before its answer." : c->r.why;
+        }
+        status = c->r.r == UR_ASKED ? 202 : svc_http_status(code);
+    }
+    bool ok = json_put(b, bc, &p, "{\"code\":%d,\"msg\":", code) && json_put_string(b, bc, &p, why) && json_put(b, bc, &p, ",\"more\":false");
+    if (ok && c && c->r.q[0]) {
+        ok = json_put(b, bc, &p, ",\"q\":\"%s\"", c->r.q);
+    }
+    if (ok && c && c->r.job[0]) {
+        ok = json_put(b, bc, &p, ",\"job\":\"%s\"", c->r.job);
+    }
+    ok = ok && json_put(b, bc, &p, "}");
+    net_delete(c);
+    return ok ? finish(out, cap, status_text(status), "application/json", p, "Cache-Control: no-store\r\n") : -1;
+}
+
+// GET /v1/info, /v1/ops, /v1/state, /v1/list and what is below them; POST /v1/ops/<name>
+static int serve_api(const HttpReq &q, const View *v, char *out, int cap)
+{
+    if (cap <= BODY_AT + 1) {
+        return -1;
+    }
+    const bool get = !strcmp(q.method, "GET");
+    if (!strcmp(q.method, "POST") && !strncmp(q.path, "/v1/ops/", 8)) {
+        return call_op(q.path + 8, q.body_len ? q.body : q.query, out, cap);
+    }
+    if (!get) {
+        return respond_error(out, cap, 405);
+    }
+    char *b = out + BODY_AT;
+    const int c = cap - BODY_AT - 1;
+    int p = 0, st = 200;
+    if (!strcmp(q.path, "/v1/info")) {
+        const bool ok = json_put(b, c, &p, "{\"api\":2,\"app\":\"host\",\"version\":") && json_put_string(b, c, &p, v->s.app) && json_put(b, c, &p, ",\"host\":") &&
+                        json_put_string(b, c, &p, v->s.host_ver) && json_put(b, c, &p, ",\"ops\":%d,\"state\":%d}", ops_of(hostops_ctx())->nops(), ops_of(hostops_ctx())->nstates());
+        p = ok ? p : -1;
+    } else if (!strcmp(q.path, "/v1/ops")) {
+        p = svc_ops_page(hostops_ctx(), svc_from(q.query), b, c);
+    } else if (!strcmp(q.path, "/v1/state")) {
+        p = svc_states_page(hostops_ctx(), svc_from(q.query), b, c);
+    } else if (!strncmp(q.path, "/v1/ops/", 8)) {
+        const OpDef *d = ops_of(hostops_ctx())->find_op(q.path + 8);
+        if (!d) {
+            p = svc_list_fail(b, c, &st, 404, "There is no operation of that name. GET /v1/ops names them.");
+        } else if (!svc_put_op(hostops_ctx(), b, c, &p, *d)) {
+            p = -1;
+        }
+    } else if (!strncmp(q.path, "/v1/state/", 10)) {
+        const StateDef *d = ops_of(hostops_ctx())->find_state(q.path + 10);
+        if (!d) {
+            p = svc_list_fail(b, c, &st, 404, "There is no state of that name. GET /v1/state names them.");
+        } else if (!svc_put_state(hostops_ctx(), b, c, &p, *d)) {
+            p = -1;
+        }
+    } else {
+        p = svc_list(hostops_ctx(), q.path[8] ? q.path + 9 : "", q.query, b, c, &st);
+    }
+    return p < 0 ? -1 : finish(out, cap, status_text(st), "application/json", p, "Cache-Control: no-store\r\n");
+}
+
 static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
 {
+    if (api_route(q.path)) {
+        web_request_snap = &v->s;
+        const int r = serve_api(q, v, out, cap);
+        web_request_snap = 0;
+        return r;
+    }
+    if (g_uic && !strcmp(q.method, "POST") && !strcmp(q.path, "/v1/powercycle")) {      // T389 3.2: it asks first, as the board does
+        return call_op("board.power_cycle", "", out, cap);
+    }
     attach_question(&v->s);
     {
         int r = serve_gate(q, v, out, cap);

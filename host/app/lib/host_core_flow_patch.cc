@@ -139,6 +139,7 @@ void PatchJob::refuse(const char *a, const char *b)
     }
     hp_line(&p, n, HCT_INK, "No patch was written.");
     snprintf(p.hint, sizeof(p.hint), "any key returns to the File Browser");
+    hp_ok(&p);
     snprintf(l0, sizeof(l0), "%s", a);
     draw(env, p);
 }
@@ -161,6 +162,7 @@ void PatchJob::row_text(int i, char *out, int n) const
     }
 }
 
+enum { PICK_WIN = 24 };
 void PatchJob::pick_page()
 {
     hp_page(&pg, HCT_HOST, "Which core does this patch change?");
@@ -176,6 +178,17 @@ void PatchJob::pick_page()
     hp_line(&pg, 7, HCT_MUTED, l1);
     snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN takes it    <- cancels, nothing is written");
     pg.hint_foot = true;
+    static char lab[PICK_WIN][60];                                    // the rows for a client: a window of the list around the cursor
+    static const char *rows[PICK_WIN];
+    const int from = sel > PICK_WIN / 2 ? sel - PICK_WIN / 2 : 0;
+    for (pg.nrows = 0; pg.nrows < PICK_WIN && from + pg.nrows < nent; pg.nrows++) {
+        char r[100];
+        row_text(from + pg.nrows, r, sizeof(r));
+        snprintf(lab[pg.nrows], sizeof(lab[0]), "%s", r);
+        rows[pg.nrows] = lab[pg.nrows];
+    }
+    pg.rows = rows;
+    pg.sel = sel - from;
     draw(env, pg);
 }
 
@@ -214,8 +227,12 @@ void PatchJob::form_page()
     snprintf(l1, sizeof(l1), "For %s", hc_cfg().e[ent[sel]].name);
     hp_line(&pg, 0, HCT_MUTED, l1);
     const int bad = first_bad();
+    static char lab[PT_FIELDS + 1][60];
+    static const char *rows[PT_FIELDS + 1];
     for (int i = 0; i <= PT_FIELDS; i++) {
         char t[124];
+        rows[i] = lab[i];
+        snprintf(lab[i], sizeof(lab[0]), "%s%s%s", i < PT_FIELDS ? FIELDS[i].what : "Write patch", i < PT_FIELDS ? ": " : "", i < PT_FIELDS ? val[i] : "");
         const bool on = i == row;
         if (i == PT_FIELDS) {
             snprintf(t, sizeof(t), "%s Write patch%s", on ? ">" : " ", bad < 0 ? "" : "  (not yet)");
@@ -243,6 +260,9 @@ void PatchJob::form_page()
     pg.mcol = row == PT_FIELDS && bad >= 0 ? HCT_WARN : HCT_MUTED;
     snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN edits or writes    <- cancels, nothing is written");
     pg.hint_foot = true;
+    pg.rows = rows;
+    pg.nrows = PT_FIELDS + 1;
+    pg.sel = row;
     draw(env, pg);
 }
 
@@ -388,6 +408,7 @@ bool PatchJob::run()
             hp_line(&pg, 0, HCT_WARN, l0);
             put_wrapped(&pg, 1, HCT_INK, "The new file is written and checked first; the old one is replaced only then.");
             snprintf(pg.hint, sizeof(pg.hint), "RETURN or Y replaces it    any other key cancels");
+            hp_yesno(&pg, "Replace", KEY_RETURN);
             draw(env, pg);
             HJ_WAIT_KEY(k);
             if (k != KEY_RETURN && k != 'y' && k != 'Y') {
@@ -442,6 +463,7 @@ bool PatchJob::run()
             put_wrapped(&pg, n, HCT_INK, "The patch that was there is replaced by this file. Delete it in the patches folder and press P again.");
         }
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
         draw(env, pg);
         }
         HJ_WAIT_KEY(k);
@@ -461,6 +483,7 @@ bool PatchJob::run()
         put_wrapped(&pg, 3, HCT_MUTED, "It is registered in the patches folder: the Config menu of that core offers it.");
     }
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+    hp_ok(&pg);
     draw(env, pg);
     HJ_WAIT_KEY(k);
     return finish(true);

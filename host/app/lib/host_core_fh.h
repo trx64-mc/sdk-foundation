@@ -31,10 +31,12 @@ void hc_fh_texts(const FhHealth &h, HcFhView *v, char *note, int ncap);   // the
 void hc_fh_view(HcFhView *v, int cells);                          // the map in `cells` cells (at most HC_FH_CELLS); the drive is read when the page has not read it since hc_fh_invalidate
 int hc_fh_report_text(char *out, int cap, bool fresh);            // T383 D9: the page's lines for the bug report, "Flash <label>: <text>"; fresh: the drive is read now, else as last read
 void hc_fh_invalidate(void);                                      // the tab opens, an action ended: read it again
+bool hc_fh_known(uint32_t *total, uint32_t *free_run);            // clusters as last read, never a read of the drive; any task; false: not read since the start
 const char *hc_fh_note(void);                                     // D6: a core larger than the application slot setting, in a whole sentence ("" when none)
 const char *hc_fh_legend(int cls);                                // "free", "slots", "files", "lost"
 
 uint32_t hc_fh_app_slot(void);                                    // D6: the application slot setting in clusters
+bool hc_fh_app_slot_set(uint32_t clusters, char *why, int n);     // 256 .. 1024 in steps of 64; false: why, "" for a value that is none
 void hc_fh_app_slot_step(int dir, char *note, int n);             // LEFT / RIGHT, RETURN: 64 clusters a step, 256 .. 1024; stored in host.cfg and set at once
 bool hc_fh_backup_medium(void);                                   // D7: the backup of a compaction goes to the medium (else DDR2)
 const char *hc_fh_backup_text(void);                              // "DDR2" or "SD card" / "USB stick" ("DDR2" when no medium is in)

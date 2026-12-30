@@ -21,4 +21,5 @@ void hc_patch_esp_page(HcPage *pg, const HcEspAsk &q)
     hp_line(pg, 2, HCT_INK, a);
     hp_line(pg, 3, HCT_MUTED, "The host changes nothing on the module.");
     snprintf(pg->hint, sizeof(pg->hint), "Y boots the patch anyway    N goes back to the menu");
+    hp_yesno(pg, "Boot the patch", 'y', "Back to the menu");
 }

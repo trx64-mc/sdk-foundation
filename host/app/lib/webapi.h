@@ -46,6 +46,15 @@ struct WebFs {
 };
 void webapi_set_fs(const WebFs *fs);
 
+const WebFs *webapi_fs(void);
+struct HostPageEntry;
+// One item of a list as JSON, the same for the page's address and /v1/list (T389 3.2); false: it does not fit.
+bool webapi_put_entry(const WebSnapshot *s, int i, char *out, int cap, int *p);
+bool webapi_put_volume(const char *name, char *out, int cap, int *p);
+bool webapi_put_file(const HostPageEntry &e, char *out, int cap, int *p);
+// n entries of a folder behind `after`, cut uploads put right first; below 0: it cannot be read.
+int webapi_read_folder(const char *path, const char *after, bool adir, HostPageEntry *e, int n, int *total, bool *cut);
+
 // Each returns the JSON length, -1 when it does not fit, and sets *status (200, 400, 404, 503: the words are in the JSON `why`).
 int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status);
 // GET /v1/web/icon?id=<entry id>: the icon of the entry's file as 2048 bytes in `out`. Returns 2048 with *tag, 0 when the entry has no icon (404), -1 not an entry of this menu (404), -2 no

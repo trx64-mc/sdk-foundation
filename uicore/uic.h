@@ -18,10 +18,12 @@
 #define UIC_ID_MAX 48                     // item id: 1..48 characters of [a-z0-9._:-]
 #define UIC_SLOTS 8                       // intents waiting between the network tasks and the UI task (D-J)
 #define UIC_EVENTS 16                     // the event ring; a client that falls further behind gets `resync`
-#define UIC_EV_MAX 300
+#define UIC_EV_MAX 400
 #define UIC_JOBS 4
 #define UIC_HISTORY 32                    // entries kept for `history` (epic D19d: RAM only, 20-50)
 #define UIC_HISTORY_LEN 64
+#define UIC_ARGS_MAX 640                  // T389 3.2: what the parser of a call holds (JSON_BUF_MAX)
+#define UIC_CHOICES 6                     // the answers of a question at most
 #define UIC_POLL_SAME (-2)                // file_poll: no read has finished since the last look
 #define UIC_FILE_BAD (-3)                 // file_load, file_poll: the file is there and cannot be read now: never taken for "no file" (the key in memory stays)
 #define UIC_KEY_TRIES 10                  // so many different wrong keys in a row from one address, and it waits UIC_KEY_PAUSE_MS before the next one is looked at (uic_gate: 429)
@@ -72,7 +74,7 @@ struct UicW {
 // absent, 1 string, 2 number, 3 true/false/null. Nested values are skipped, never returned.
 int uic_json_get(const char *js, int n, const char *key, char *out, int cap);
 // The same for a member that is an object or an array: its text as written, braces included. False when absent or not a container.
-bool uic_json_raw(const char *js, int n, const char *key, char *out, int cap);
+bool uic_json_raw(const char *js, int n, const char *key, char *out, int cap, bool *cut = 0);   // *cut: it is there and longer than cap
 
 // An item or entry name to an id: lower case, characters outside [a-z0-9._:-] become '_', at most UIC_ID_MAX; when anything was changed or cut, '-' and
 // four hex digits of the original follow, so two names that map alike stay different. The same input gives the same id in every run.
@@ -90,8 +92,10 @@ struct UicIntent {
     char key[64];                         // UD_KEY: a name (up down left right ret back esc f1..f8 runstop space del home pgup pgdn) or one character; UD_SET: setting key
     char value[256];                      // UD_SET, UD_TEXT
     char target[48];                      // UD_OPEN: a goto_spec or screen id
-    char args[320];                       // UD_OP: the arguments as a JSON object, exactly what POST /v1/ops/<name> takes
-    char q[12], choice[12], job[12], dir[8];
+    char args[UIC_ARGS_MAX];              // UD_OP: the arguments as a JSON object, exactly what POST /v1/ops/<name> takes
+    bool args_cut;                        // UD_OP: they were longer than UIC_ARGS_MAX: refused, never run without them
+    char q[12], choice[UIC_ID_MAX + 1], job[12], dir[8];   // UD_ANSWER: choice = the id of the answer; a text answer is in `value` and has_text is set
+    bool has_text;
     bool menu;                            // UD_OPEN: the menu itself
     bool submit;                          // UD_TEXT: press RETURN on the field after it holds the text
     bool local;                           // from the board's own keyboard
@@ -102,18 +106,29 @@ struct UicReply {
     int r;                                // UicR
     uint32_t rev;
     char job[12], q[12];
-    char why[120];                        // the producing module's text, never composed by the framework (R23)
+    char why[240];                        // the producing module's text, never composed by the framework (R23)
     char text[UIC_HISTORY_LEN + 1];       // history: the recalled entry
 };
 const char *uic_r_name(int r);
 
 // ---- the app's side: a domain ---------------------------------------------------------------------------------------------------------
+// T389 D8: a question has a kind. UQ_CHOICE: one of `choice` (none given: yes and no). UQ_LIST: a row of the list that is up; the rows are the snapshot's `items`, the answer is the id of
+// one. UQ_TEXT: a text (`hidden`: a password, never shown). UQ_FILE, UQ_FOLDER: a path. Every kind but UQ_CHOICE also takes "no": nothing is given, the question ends.
+enum UicQKind { UQ_CHOICE = 0, UQ_LIST, UQ_TEXT, UQ_FILE, UQ_FOLDER };
+struct UicChoice {
+    char id[16];
+    char label[32];
+};
 struct UicQuestion {
     char text[200];                       // T288: the longest picture question with the EDID hint is 190 characters (two names of 20, the 60 Hz hint, 8 s)
     bool destructive;
     char def[8];                          // "yes" / "no" taken at the timeout, "" none
     char yes_key[8], no_key[8];           // the keys the screen answers with, as `key` intents name them; "" : "ret" and "esc"
     uint32_t timeout_ms;                  // 0: waits for ever
+    uint8_t kind;                         // UicQKind
+    bool hidden;                          // UQ_TEXT
+    int nchoice;
+    UicChoice choice[UIC_CHOICES];
 };
 
 struct UicJobInfo {
@@ -144,9 +159,19 @@ public:
     virtual bool question(UicQuestion *q) { (void)q; return false; }
     // A remote answer to the question the screen shows: the same effect as the key (yes = RETURN, no = left).
     virtual void answer(const char *choice) { (void)choice; }
+    // T389 D8: the answer to a question of any kind, already checked against its kind: `choice` is one of its ids ("no" ends a question of another kind), or `text` is the text, the path or the
+    // id of the row (else null). False: not taken, `why` says why and the question stays open. The default knows yes and no.
+    virtual bool answer_any(const UicQuestion &q, const char *choice, const char *text, char *why, int n)
+    {
+        (void)q; (void)why; (void)n;
+        if (text) return false;
+        answer(choice);
+        return true;
+    }
     // Polled once per pass: the jobs that run now.
     virtual int jobs(UicJobInfo *out, int max) { (void)out; (void)max; return 0; }
     virtual bool cancel_job(const char *key) { (void)key; return false; }
+    virtual void cancel_why(char *why, int n) { (void)why; (void)n; }     // why the running job cannot be cancelled now; nothing written: the service's own sentence
     virtual void job_result(const char *key, bool *ok, char *text, int n) { (void)key; *ok = true; if (n > 0) text[0] = 0; }
     virtual void set_text(const char *text) { (void)text; }   // history recall into the field being edited
     virtual void tick(uint32_t ms) { (void)ms; }              // once per pass, before the question and job polls
@@ -252,6 +277,7 @@ bool uic_job_begin(UicService *s, const char *kind, const char *title, bool canc
 void uic_job_step(UicService *s, const char *id, int done, int total, const char *step);
 void uic_job_end(UicService *s, const char *id, bool ok, const char *text);
 bool uic_job_cancel_requested(UicService *s, const char *id);
+void uic_job_cancelable(UicService *s, const char *id, bool on);   // T389 3.4: the job reaches or leaves a part that cannot be stopped
 // The app's own abort key (the local ESC) reached a cancelable job: it counts as a cancel, so the job ends as cancelled like after the cancel intent. False if the job cannot be cancelled.
 bool uic_job_cancel_local(UicService *s, const char *id);
 // The snapshot now, rendered from the domain (UI task only; the network side takes the cached copy). Returns its length or -1.

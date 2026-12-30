@@ -72,7 +72,7 @@ def rows():
 def snap():
     S["rev"] += 1
     s = {"t": "snap", "ui": 2, "app": "core", "rev": S["rev"], "keys_owner": "menu", "menu_open": S["open"], "areas": [{"id": k, "title": n, "active": S["open"] and S["screen"].startswith(k)} for k, n, _ in AREAS],
-         "actions": [{"title": "Reset", "place": "F1/home"}, {"title": "Restart Core", "place": "F1/home"}, {"title": "Return to host menu", "place": "F8/system"}], "dialog": S["q"] and {"q": "q1", "text": S["q"], "destructive": True},
+         "actions": [{"title": "Reset", "place": "F1/home"}, {"title": "Restart Core", "place": "F1/home"}, {"title": "Return to host menu", "place": "F8/system"}], "dialog": S["q"] and {"q": "q1", "text": S["q"], "destructive": True, "kind": "choice", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]},
          "jobs": [S["job"]] if S["job"] else []}
     if not S["open"]:
         return dict(s, screen="closed", title="Made-up Machine")

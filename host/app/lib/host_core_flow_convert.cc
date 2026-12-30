@@ -35,6 +35,7 @@ void cv_refuse_draw(const HcFlowEnv &e, const char *title, const char *l0, const
     }
     hp_line(&pg, n, HCT_INK, "Nothing was packaged.");
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+    hp_ok(&pg);
     snprintf(last_cv_why, sizeof(last_cv_why), "%s", l0);
     draw(e, pg);
 }
@@ -193,6 +194,7 @@ bool ConvertJob::run()
         hp_line(&pg, 0, HCT_WARN, l0);
         hp_line(&pg, 1, HCT_INK, "The new file is written first and checked; the old one is replaced only then.");
         snprintf(pg.hint, sizeof(pg.hint), "RETURN replaces it    any other key cancels");
+        hp_yesno(&pg, "Replace", KEY_RETURN);
         draw(env, pg);
         for (;;) {
             hook(env, -2, 0, 0);                                // the question is up
@@ -227,6 +229,7 @@ bool ConvertJob::run()
         hp_line(&pg, 0, HCT_WARN, l0);
         hp_line(&pg, 1, HCT_INK, "No half-written file was left behind. The firmware file is untouched.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
         snprintf(last_cv_why, sizeof(last_cv_why), "%s", l0);
         draw(env, pg);
         HJ_WAIT_KEY(k);
@@ -241,6 +244,7 @@ bool ConvertJob::run()
     hp_line(&pg, 2, HCT_INK, "Made on this board from a firmware file.");
     hp_line(&pg, 3, HCT_MUTED, "Marked \"foreign\" in the boot menu. A adds it, S starts it.");
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+    hp_ok(&pg);
     draw(env, pg);
     HJ_WAIT_KEY(k);
     return finish(true);

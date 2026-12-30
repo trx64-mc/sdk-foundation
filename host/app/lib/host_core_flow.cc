@@ -10,6 +10,7 @@
 #include "semver.h"
 #include "txu.h"
 #include "guard.h"
+#include "hostdomain.h"
 #include "keyboard.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -189,6 +190,7 @@ void fw_refuse_draw(const HcFlowEnv &e, const char *title, const char *l0_in, co
     }
     hp_line(&pg, n, HCT_INK, FW_TAIL_FLASH);
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+    hp_ok(&pg);
     if (e.refused) {
         e.refused(e.ctx, l0);
     }
@@ -235,6 +237,9 @@ bool AskSub::step(HcJob &j)
                 uint32_t t = e.now(e.ctx);
                 FwcEvent ev = FWCE_NOTHING;
                 if (k > 0) {
+                    if (!hostapi_key_local()) {                   // an answer from outside is no held key: the second question takes it at once
+                        c.t_key = c.t_arm = t - FWC_MIN_GAP_MS;
+                    }
                     ev = fwc_key(&c, fw_key_class(k), t);
                 } else {
                     sleep_ms(e, 20);
@@ -284,6 +289,7 @@ bool UnlockSub::step(HcJob &j)
             hp_line(&pg, 0, HCT_WARN, "Sorry, the flash is protected. Deactivate and reboot?");
         }
         snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+        hp_yesno(&pg, once ? "Deactivate once" : "Restart", KEY_RETURN);
         pg.hint_foot = true;
         draw(e, pg);
         pc = 1;
@@ -309,6 +315,7 @@ bool UnlockSub::step(HcJob &j)
             return true;                                   // yes: this update goes on, the setting stays on, nothing is restarted
         }
         hp_line(&pg, 0, HCT_INK, "Restarting the board now.");
+        pg.nchoice = 0;
         pg.hint[0] = 0;
         draw(e, pg);
         why = NULL;
@@ -334,6 +341,7 @@ bool UnlockSub::step(HcJob &j)
         hp_line(&pg, 0, HCT_WARN, "The restart did not happen.");
         hp_line(&pg, 1, HCT_INK, "Switch the power off and on.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns");
+        hp_ok(&pg);
         pg.hint_foot = true;
         draw(e, pg);
         pc = 4;
@@ -360,6 +368,8 @@ bool RestartSub::step(HcJob &j)
         while (e.getch_nowait(e.ctx) >= 0) {
         }                                                  // a key from before the page is not an answer to it
         snprintf(pg.hint, sizeof(pg.hint), "any key restarts now");
+        hp_ok(&pg, "Restart now");
+        snprintf(pg.ask, sizeof(pg.ask), "The board restarts in a few seconds to start %s.", what);
         pg.hint_foot = true;                               // the footer says it, not the box again
         t0 = e.now(e.ctx);
         shown = -1;
@@ -390,6 +400,8 @@ bool RestartSub::step(HcJob &j)
         }
         why = NULL;
         hp_line(&pg, line, HCT_INK, "Restarting the board now.");
+        pg.nchoice = 0;
+        pg.ask[0] = 0;
         pg.hint[0] = 0;
         draw(e, pg);
         if (e.power_cycle(e.ctx, &why)) {
@@ -411,6 +423,7 @@ bool RestartSub::step(HcJob &j)
         hp_line(&pg, line - 1, HCT_WARN, a);
         hp_line(&pg, line, HCT_INK, "Switch the power off and on to start it.");
         snprintf(pg.hint, sizeof(pg.hint), "%s", then);
+        hp_ok(&pg);
         draw(e, pg);
         pc = 3;
     case 3: {
@@ -502,6 +515,7 @@ void up_ask_page(HcPage &pg, const UpAsk &a, const FwConfirm &c, uint32_t now)
         hp_line(&pg, n++, HCT_WARN, "From the first erase on, no key stops the write.");
         hp_line(&pg, n++, HCT_MUTED, "The power must stay on until the result.");
         snprintf(pg.hint, sizeof(pg.hint), "Y starts the write    any other key cancels");
+        hp_yesno(&pg, "Start the write", 'y');
         return;
     }
     hp_line(&pg, n++, HCT_BAD, a.what);
@@ -521,6 +535,7 @@ void up_ask_page(HcPage &pg, const UpAsk &a, const FwConfirm &c, uint32_t now)
     snprintf(t, sizeof(t), "Flash chip: %s. Nothing has been written yet.", a.chip);
     hp_line(&pg, n++, HCT_MUTED, t);
     snprintf(pg.hint, sizeof(pg.hint), "Y continues    any other key cancels");
+    hp_yesno(&pg, "Continue", 'y');
 }
 
 struct UpRunUi {
@@ -688,9 +703,11 @@ void up_result_page_fail(const HcFlowEnv &e, HcPage &pg, const FwWriteResult &r)
         hp_line(&pg, 3, HCT_INK, "RETURN writes it again from the copy in memory.");
         hp_line(&pg, 4, HCT_MUTED, "If you leave, the board needs to be repaired with a JTAG cable.");
         snprintf(pg.hint, sizeof(pg.hint), "RETURN writes again    <- or LEFT leaves");
+        hp_yesno(&pg, "Write again", KEY_RETURN, "Leave");
     } else {
         hp_line(&pg, 2, HCT_INK, "The flash is as it was.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
     }
     if (e.write_failed) {
         e.write_failed(e.ctx, r.why ? r.why : "");
@@ -716,6 +733,29 @@ void hp_line(HcPage *pg, int i, int tone, const char *text)
 {
     snprintf(pg->line[i], sizeof(pg->line[i]), "%s", text);
     pg->lcol[i] = (uint8_t)tone;
+}
+
+void hp_choice(HcPage *pg, const char *id, const char *label, int key)
+{
+    if (pg->nchoice < HC_CHOICES) {
+        HcChoice &c = pg->choice[pg->nchoice++];
+        snprintf(c.id, sizeof(c.id), "%s", id);
+        snprintf(c.label, sizeof(c.label), "%s", label);
+        c.key = key;
+    }
+}
+
+void hp_ok(HcPage *pg, const char *label)
+{
+    pg->nchoice = 0;
+    hp_choice(pg, "ok", label, KEY_RETURN);
+}
+
+void hp_yesno(HcPage *pg, const char *yes, int yes_key, const char *no)
+{
+    pg->nchoice = 0;
+    hp_choice(pg, "yes", yes, yes_key);
+    hp_choice(pg, "no", no, KEY_ESCAPE);
 }
 
 int hc_update_writes(void) { return g_up_writes; }
@@ -837,6 +877,7 @@ bool UpdateJob::run()
         hp_line(&pg, 0, HCT_OK, "The flash already holds exactly this update.");
         hp_line(&pg, 1, mw ? (mw > 0 ? HCT_OK : HCT_WARN) : HCT_MUTED, mw ? l0 : "Nothing was written.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
         draw(env, pg);
         HJ_WAIT_KEY(k);
         return finish(false);
@@ -999,5 +1040,47 @@ private:
 }  // namespace
 
 HcJob *hc_unlock_job(const HcFlowEnv &e, bool once) { return new UnlockJob(e, once); }
+
+namespace {
+class AskJob : public HcJob {
+public:
+    AskJob(const HcFlowEnv &e, const char *t, const char *q) : HcJob(e), k(-1)
+    {
+        kind = HCJK_ASK;
+        snprintf(title, sizeof(title), "%s", t);
+        snprintf(text, sizeof(text), "%s", q);
+    }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        state = HCJ_ASKING;
+        hp_page(&pg, HCT_WARN, title);
+        up_wrap(pg, 0, HC_PAGE_LINES, HCT_WARN, text);
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+        hp_yesno(&pg, "Yes", KEY_RETURN, "No");
+        pg.hint_foot = true;
+        draw(env, pg);
+        for (;;) {
+            HJ_WAIT_KEY(k);
+            if (k == KEY_RETURN) {
+                return finish(true);
+            }
+            if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
+                return finish(false);
+            }
+        }
+        HJ_END();
+    }
+
+private:
+    char title[64], text[200];
+    HcPage pg;
+    int k;
+};
+}  // namespace
+
+HcJob *hc_ask_job(const HcFlowEnv &e, const char *title, const char *text) { return new AskJob(e, title, text); }
 
 bool hc_update_run(const HcFlowEnv &e, const char *path) { return hc_job_run(new UpdateJob(e, path)); }

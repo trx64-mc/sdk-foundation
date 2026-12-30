@@ -53,6 +53,7 @@ void uic_ev_store(UicService *s, uint32_t rev, const char *text)
 }
 
 // ---- questions ---------------------------------------------------------------------------------------------------------------------------
+static const char *const QKIND[] = { "choice", "list", "text", "file", "folder" };
 static void ev_ask(UicService *s)
 {
     uint32_t rev = uic_next_rev(s);
@@ -64,6 +65,7 @@ static void ev_ask(UicService *s)
     w.ks("q", s->q_id);
     w.ks("text", s->q.text);
     w.kb("destructive", s->q.destructive);
+    if (s->q.kind) w.ks("kind", QKIND[s->q.kind]);
     if (s->q.def[0]) w.ks("default", s->q.def);
     if (s->q.timeout_ms) w.ku("timeout_ms", s->q.timeout_ms);
     w.close('}');
@@ -154,15 +156,42 @@ static void do_answer(UicService *s, const UicIntent &in, UicReply *r)
         snprintf(r->why, sizeof(r->why), "%s", s->q_open ? "that question is closed" : "no question is open");
         return;
     }
-    if (strcmp(in.choice, "yes") && strcmp(in.choice, "no")) {
+    const UicQuestion &q = s->q;
+    if (q.destructive && !in.q[0] && !in.local) {             // which question a client means it has to say: another one may have opened since it looked
         r->r = UR_BAD;
-        snprintf(r->why, sizeof(r->why), "choice is yes or no");
+        snprintf(r->why, sizeof(r->why), "An answer to this question names it: \"q\" is its id.");
         return;
     }
-    s->dom->answer(in.choice);
+    const char *choice = in.choice, *text = in.has_text ? in.value : 0;
+    if (q.kind == UQ_CHOICE) {
+        bool known = !q.nchoice && (!strcmp(choice, "yes") || !strcmp(choice, "no"));
+        for (int i = 0; i < q.nchoice; i++) known = known || !strcmp(choice, q.choice[i].id);
+        if (!known && q.nchoice == 1 && (!strcmp(choice, "yes") || !strcmp(choice, "no"))) {     // a page of before: it knows only these two
+            choice = q.choice[0].id;
+            known = true;
+        }
+        if (!known || text) {
+            r->r = UR_BAD;
+            int o = snprintf(r->why, sizeof(r->why), "The answer is one of:%s", q.nchoice ? "" : " yes no");
+            for (int i = 0; i < q.nchoice && o < (int)sizeof(r->why) - 20; i++) o += snprintf(r->why + o, sizeof(r->why) - o, " %s", q.choice[i].id);
+            return;
+        }
+    } else if (q.kind == UQ_LIST && !text && strcmp(choice, "no") && strcmp(choice, "yes")) {
+        text = choice;                                         // the id of the row
+    } else if (!text && strcmp(choice, "no") && strcmp(choice, "yes")) {
+        r->r = UR_BAD;
+        snprintf(r->why, sizeof(r->why), "This question takes a text (\"text\") or no.");
+        return;
+    }
+    if (!s->dom->answer_any(q, text ? "" : choice, text, r->why, sizeof(r->why))) {
+        r->r = UR_REFUSED;                                     // the question stays open
+        if (!r->why[0]) snprintf(r->why, sizeof(r->why), "That answer is not taken.");
+        return;
+    }
+    choice = q.kind == UQ_CHOICE || !text ? choice : "text";    // the closing event never says what was typed
     s->q_open = false;
     s->q_settle = true;
-    ev_closed(s, in.local ? "screen" : "remote", in.choice);
+    ev_closed(s, in.local ? "screen" : "remote", choice);
     snprintf(r->q, sizeof(r->q), "%s", s->q_id);
     r->r = UR_TAKEN;
 }
@@ -265,6 +294,14 @@ bool uic_job_cancel_requested(UicService *s, const char *id)
     return j && j->cancel_req;
 }
 
+void uic_job_cancelable(UicService *s, const char *id, bool on)
+{
+    UicJob *j = job_find_id(s, id);
+    if (!j || j->phase >= 3 || j->cancelable == on) return;
+    j->cancelable = on;
+    ev_job(s, *j);
+}
+
 static void poll_jobs(UicService *s)
 {
     UicJobInfo ji[UIC_JOBS];
@@ -282,7 +319,7 @@ static void poll_jobs(UicService *s)
             j->total = ji[k].total;
             snprintf(j->step, sizeof(j->step), "%s", ji[k].step);
             ev_job(s, *j);
-        } else if (j->done != ji[k].done || j->total != ji[k].total || strcmp(j->step, ji[k].step)) {
+        } else if (j->done != ji[k].done || j->total != ji[k].total || strcmp(j->step, ji[k].step) || j->cancelable != ji[k].cancelable) {
             j->done = ji[k].done;
             j->total = ji[k].total;
             snprintf(j->step, sizeof(j->step), "%s", ji[k].step);
@@ -323,12 +360,14 @@ static void do_cancel(UicService *s, const UicIntent &in, UicReply *r)
     snprintf(r->job, sizeof(r->job), "%s", j->id);
     if (!j->cancelable) {
         r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "this job cannot be cancelled");
+        s->dom->cancel_why(r->why, sizeof(r->why));
+        if (!r->why[0]) snprintf(r->why, sizeof(r->why), "this job cannot be cancelled");
         return;
     }
     if (j->key[0] && !s->dom->cancel_job(j->key)) {
         r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "the job cannot be cancelled now");
+        s->dom->cancel_why(r->why, sizeof(r->why));
+        if (!r->why[0]) snprintf(r->why, sizeof(r->why), "the job cannot be cancelled now");
         return;
     }
     j->cancel_req = true;
@@ -553,7 +592,7 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
     case UD_SELECT:
     case UD_ACTIVATE:
     case UD_SET:
-        if (s->q_open) {
+        if (s->q_open && !(s->q.kind == UQ_LIST && in.kind != UD_SET && s->dom->takes_rows())) {      // a list that is a question: choosing its row is an answer
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "a question is open: answer it first");
         } else if (!menu_owner && (in.kind == UD_SET || !s->dom->takes_rows())) {
@@ -566,7 +605,10 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
     case UD_OP:
         if (s->q_open) {
             r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "a question is open: answer it first");
+            snprintf(r->why, sizeof(r->why), "%s is open: %s", s->q.kind == UQ_TEXT ? "A text field" : "A question", s->q.text);
+        } else if (in.args_cut) {
+            r->r = UR_BAD;
+            snprintf(r->why, sizeof(r->why), "the arguments are longer than %d characters", UIC_ARGS_MAX - 1);
         } else {
             s->dom->intent(in, r);
         }
@@ -601,7 +643,7 @@ void uic_apply(UicService *s, const UicIntent &in, UicReply *r)
     if (s->port.log) {
         static const char *const N[] = { "none", "select", "activate", "set", "key", "history", "back", "open", "answer", "cancel", "op", "text" };
         char line[160];
-        const char *arg = in.item[0] ? in.item : in.key[0] ? in.key : in.choice[0] ? in.choice : in.target;
+        const char *arg = in.kind == UD_ANSWER ? in.q : in.item[0] ? in.item : in.key[0] ? in.key : in.choice[0] ? in.choice : in.target;
         if (in.local && in.kind == UD_KEY) return;                // the board's own keys stay out of the log
         snprintf(line, sizeof(line), "[ui] %s%s%s%s -> %s", in.local ? "local " : "", in.kind >= 0 && in.kind <= UD_TEXT ? N[in.kind] : "?", arg[0] ? " " : "", arg,
                  uic_r_name(r->r));
@@ -666,10 +708,24 @@ int uic_render(UicService *s, char *out, int cap)
         w.ks("q", s->q_id);
         w.ks("text", s->q.text);
         w.kb("destructive", s->q.destructive);
+        w.ks("kind", QKIND[s->q.kind]);
+        if (s->q.hidden) w.kb("hidden", true);
         w.kopen("choices", '[');
-        w.open('{'); w.ks("id", "yes"); w.ks("label", "Yes"); w.ks("key", s->q.yes_key[0] ? s->q.yes_key : "ret"); w.close('}');
-        w.sep();
-        w.open('{'); w.ks("id", "no"); w.ks("label", "No"); w.ks("key", s->q.no_key[0] ? s->q.no_key : "esc"); w.close('}');
+        for (int i = 0; i < s->q.nchoice; i++) {
+            const UicChoice &c = s->q.choice[i];
+            w.sep();
+            w.open('{'); w.ks("id", c.id); w.ks("label", c.label);
+            if (!strcmp(c.id, "yes")) w.ks("key", s->q.yes_key[0] ? s->q.yes_key : "ret");
+            if (!strcmp(c.id, "no")) w.ks("key", s->q.no_key[0] ? s->q.no_key : "esc");
+            w.close('}');
+        }
+        if (!s->q.nchoice && s->q.kind == UQ_CHOICE) {
+            w.open('{'); w.ks("id", "yes"); w.ks("label", "Yes"); w.ks("key", s->q.yes_key[0] ? s->q.yes_key : "ret"); w.close('}');
+            w.sep();
+        }
+        if (!s->q.nchoice) {
+            w.open('{'); w.ks("id", "no"); w.ks("label", s->q.kind == UQ_CHOICE ? "No" : "Cancel"); w.ks("key", s->q.no_key[0] ? s->q.no_key : "esc"); w.close('}');
+        }
         w.close(']');
         if (s->q.def[0]) w.ks("default", s->q.def);
         if (s->q.timeout_ms) w.ku("timeout_ms", s->q.timeout_ms);

@@ -163,7 +163,7 @@ int main()
         Rig r;
         Resp i = http(r, "GET", "/v1/info");
         CHECK_EQ(i.status, 200);
-        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"version\":\"0.7\"") && has(i.body, "\"api\":1"));
+        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"version\":\"0.7\"") && has(i.body, "\"api\":2"));
         CHECK(restx_api() != 0);                                              // T354 D16: the block is linked: /v1/info says nothing of it, as before, and the routes are there
         CHECK(!has(i.body, "ultimate_rest"));
         CHECK_EQ(http(r, "GET", "/v1/version").status, 200);
@@ -768,7 +768,16 @@ int main()
         CHECK(has(ops, "\"name\":\"zz.fresh\"") && has(ops, "\"name\":\"settings.set\""));
         std::string st = rpc(s, "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"service.state\",\"params\":{\"name\":\"zz.text\"}}");
         CHECK(has(st, "\"value\":\"two\"") || has(st, "\"value\":\"one\""));
-        CHECK(has(rpc(s, "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"service.state\"}"), "\"name\":\"zz.none\""));
+        std::string all;
+        for (int from = 0, pages = 0; pages < 50; pages++) {              // in parts, as service.ops: no value is left out silently
+            std::string pg = rpc(s, "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"service.state\",\"params\":{\"from\":" + std::to_string(from) + "}}");
+            all += pg;
+            size_t nx = pg.rfind("\"next\":");
+            CHECK(nx != std::string::npos);
+            if (nx == std::string::npos || has(pg.substr(nx), "null")) break;
+            from = atoi(pg.c_str() + nx + 7);
+        }
+        CHECK(has(all, "\"name\":\"zz.none\"") && has(all, "\"name\":\"files.in_media\""));
         CHECK(has(rpc(s, "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"service.state\",\"params\":{\"name\":\"zz.zip\"}}"), "\"code\":-2"));
 
         // events: a subscriber gets a notification for each emit, with the payload; an unsubscribed one nothing

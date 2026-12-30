@@ -2,6 +2,7 @@
 #include "boardinfo.h"
 #include "drawgate.h"
 #include "hostdomain.h"
+#include "hostops.h"
 #include "webfile.h"
 #include "hostdecl.h"
 #include "host_core.h"
@@ -1961,11 +1962,13 @@ static void update_download(void)
 
 // The screen's side of F5's actions (host_core_dl.cc): a download draws its bar and reads <- between its chunks
 static bool abort_key(void);
+static void dl_job_page(void);
 static void dl_paint(void *)
 {
     if (nv.view == V_DOWNLOAD) {
         update_download();
     }
+    dl_job_page();
     trx_lv_handler();
     hostapi_progress();                                           // the page's snapshot follows the bar: the install runs inside the UI task
 }
@@ -4237,11 +4240,7 @@ static void overlay_state_forget(void)
     dl_flow_up = false;
     trx_flow_forget(&fm);
 }
-// The key a page takes as its "yes" (T192: the service answers a page's question with it); RETURN unless the page's flow sets another before it draws.
-static int fm_yes_key = KEY_RETURN;
-static bool fm_scroll;                                        // T373: the page of the next draw scrolls, and what its RETURN does (HcPage::scroll, ::yes); one draw only
-static char fm_yes_text[16];
-
+static const HcPage *fm_src;                                  // T389: the page of a flow that is drawn now: its answers, its list
 // The page as the service sees it (hostdomain.h): the same lines the panel shows, without colours.
 static void fm_tell(const FmPage &pg)
 {
@@ -4259,14 +4258,30 @@ static void fm_tell(const FmPage &pg)
     snprintf(hp.typed, sizeof(hp.typed), "%s", pg.typed);
     hp.bar = pg.bar;
     snprintf(hp.pct, sizeof(hp.pct), "%s", pg.pct);
-    // A page that only says what happened ("any key returns ...") asks nothing destructive; every other page that waits is a question whose yes writes or replaces.
-    bool destructive = pg.bar < 0 && strncmp(pg.hint, "any key", 7) != 0 && strcmp(fm_yes_text, "Close") != 0;
-    hp.scroll = fm_scroll;
-    snprintf(hp.yes, sizeof(hp.yes), "%s", fm_yes_text);
-    fm_scroll = false;
-    fm_yes_text[0] = 0;
-    hostapi_page(hp, fm_yes_key, KEY_ESCAPE, destructive);
-    fm_yes_key = KEY_RETURN;                                  // one draw only
+    const HcJob *job = hc_job_current();
+    hp.late = job && !job->can_cancel;
+    if (const HcPage *p = fm_src) {
+        if (p->nrows) {                                       // the service has it as a list: its rows are the items, the keys move the page's own cursor
+            char sub[260];
+            snprintf(sub, sizeof(sub), "%s%s%s", p->line[0], p->line[0][0] ? "    " : "", p->hint);
+            hostapi_pick(p->title, p->rows, p->nrows, p->sel, sub);
+            hostapi_pump();
+            return;
+        }
+        hp.scroll = p->scroll;
+        snprintf(hp.ask, sizeof(hp.ask), "%s", p->ask);
+        for (int i = 0; i < p->nchoice; i++) {
+            HostChoice &c = hp.choice[hp.nchoice++];
+            snprintf(c.id, sizeof(c.id), "%s", p->choice[i].id);
+            snprintf(c.label, sizeof(c.label), "%s", p->choice[i].label);
+            c.key = p->choice[i].key;
+        }
+        if (hp.nchoice) {
+            snprintf(hp.yes, sizeof(hp.yes), "%s", hp.choice[0].label);
+        }
+    }
+    const bool waits = pg.bar < 0 && (hp.nchoice || hp.input);
+    hostapi_page(hp, !waits ? 0 : hp.nchoice ? hp.choice[0].key : KEY_RETURN, KEY_ESCAPE, waits && hp.nchoice != 1);
     hostapi_pump();                                           // a progress page is drawn between steps: the service runs, a remote cancel arrives
 }
 
@@ -4307,7 +4322,7 @@ static bool fm_keep;                 // the bench keeps the page up to take its 
 static void fm_close(void)
 {
     hostapi_page_end();
-    fm_yes_key = KEY_RETURN;
+    hostapi_pick_end();
 #ifdef HOSTUI_RENDER_TEST
     if (fm_keep) {
         return;
@@ -4558,9 +4573,15 @@ static void fe_draw(void *, const HcPage &p, bool force)
 {
     FmPage pg;
     page_to_fm(p, &pg);
-    fm_scroll = p.scroll;
-    snprintf(fm_yes_text, sizeof(fm_yes_text), "%s", p.yes);
+    if (HcJob *j = hc_job_current()) {
+        const bool done = j->state == HCJ_RESULT;
+        char why[160];
+        snprintf(why, sizeof(why), done ? "It is done: the board shows how it went (%s)." : "%s: what is being written now cannot be stopped.", p.title);
+        hostapi_flow_cancelable(j->can_cancel && !done, why);
+    }
+    fm_src = &p;
     fm_draw(pg, force);
+    fm_src = 0;
 }
 static int fe_getch_nowait(void *) { return host_getch_nowait(); }
 static int fe_getch(void *) { return host_getch(); }
@@ -4614,7 +4635,6 @@ static bool confirm_patch_esp(const char *file)
     hc_patch_esp_page(&pg, q);
     fmt_active = true;                                  // nothing else starts while the question is up
     hc_ui_changed();
-    fm_yes_key = 'y';
     fe_draw(0, pg, true);
     int k;
     while ((k = host_getch()) < 0) {
@@ -4799,8 +4819,7 @@ static uint8_t *cve_buf(void *, uint32_t *len)
 static const HcConvertEnv convert_env = { &flow_env, cve_icon, cve_buf, 0 };
 
 // ---- T152 D8/S8/S9: the ESP32 inspection and write are the core's (host_core_flow_esp.cc); this is the screen's side. ------------------------------
-static void ese_yes_key(void *, int key) { fm_yes_key = key; }
-static const HcEspEnv esp_env = { &flow_env, ese_yes_key, 0 };
+static const HcEspEnv esp_env = { &flow_env, 0 };
 
 // T265: the guard's board half is not in the render bench; there the answers are "no guard"
 #ifdef HOSTUI_RENDER_TEST
@@ -4823,7 +4842,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4835,14 +4854,40 @@ static struct {
 static bool sj_active(void) { return sj.job != 0; }
 static bool g_once_arm;                             // #499: set while hc_dl_resume starts the update the person just allowed
 static bool sj_granted_now(void) { return sj.granted; }
+static char g_dl_txu[220];                          // T389: the host update that an install job downloaded: its flow follows that job
+// T389: the bar of an install that an operation started: for a client always, at the board as a page when F5 is not up
+static void dl_job_page(void)
+{
+    if (!sj.job || sj.kind != SJ_INSTALL) {
+        return;
+    }
+    static HcDlView v;
+    hc_dl_view(&v);
+    const int pct = v.pbar && v.prange > 0 ? (int)((int64_t)v.pval * 100 / v.prange) : -1;
+    if (v.busy && nv.view != V_DOWNLOAD) {
+        HcPage pg;
+        hp_page(&pg, HCT_HOST, v.ptitle);
+        hp_line(&pg, 0, HCT_MUTED, v.pwhat);
+        hp_line(&pg, 1, HCT_MUTED, v.pbytes);
+        hp_line(&pg, 2, HCT_MUTED, v.pstep);
+        pg.bar = pct;
+        snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+        fe_draw(0, pg, true);
+    }
+    if (v.busy) {
+        hostapi_flow_progress(pct < 0 ? 0 : pct, pct < 0 ? 0 : 100, v.pwhat);
+    }
+}
 #ifdef HOSTUI_RENDER_TEST
 bool hostui_test_async_jobs;                              // the bench steps the job itself (hostui_test_job_*)
 #endif
+static void sj_start(int kind, const char *arg, int index = 0);
 static void sj_finish(void)
 {
     HcJob *j = sj.job;
     bool ok = j->ok;
     bool resume = false, pick_folder = false, overlay = false;
+    const bool granted = sj.granted, remote = hostapi_flow_remote();
     switch (sj.kind) {
     case SJ_RESTORE:
         fm_close();
@@ -4894,6 +4939,26 @@ static void sj_finish(void)
         fmt_active = false;
         overlay = hc_cfgov_is_open();
         break;
+    case SJ_INSTALL: {
+        fm_close();
+        fmt_active = false;
+        int tone;
+        const char *n = hc_dl_note(&tone);
+        if (nv.view != V_DOWNLOAD) {
+            set_note(n, tone);
+        }
+        hostapi_flow_end(ok, n);
+        break;
+    }
+    case SJ_JOIN:
+        hostapi_flow_end(ok, ok ? hc_wifi_op_text() : "");
+        break;
+    case SJ_FILES:
+        fm_close();
+        fmt_active = false;
+        hostapi_flow_end(ok, "");
+        break;
+    case SJ_ASK:
     case SJ_CHECKALL:
     case SJ_INSPECT:
         fm_close();
@@ -4928,6 +4993,7 @@ static void sj_finish(void)
         }
         break;
     }
+    const bool asked = sj.kind == SJ_ASK;
     delete j;
     sj.job = 0;
     delete sj.scope;                                       // the service's flow ends with the call, as the old function's scope did
@@ -4941,8 +5007,24 @@ static void sj_finish(void)
     }
     if (resume) {                                          // #499: F5 goes on with the host update the person allowed once
         g_once_arm = true;
-        hc_dl_resume();
+        if (remote) {
+            sj_start(SJ_INSTALL, "host update");
+        } else {
+            hc_dl_resume();
+        }
         g_once_arm = false;
+    }
+    if (g_dl_txu[0]) {
+        g_once_arm = granted;
+        sj_start(SJ_UPDATE, g_dl_txu);
+        g_once_arm = false;
+        g_dl_txu[0] = 0;
+    }
+    if (remote && sj.job) {
+        hostapi_flow_remote(true);
+    }
+    if (asked) {                                           // T389: the operation runs now: this job is gone, so it may start one
+        hostapi_op_answered(ok);
     }
 }
 // One step of the running flow. Returns true when it ended (the aftermath is done).
@@ -4974,7 +5056,7 @@ static void sj_adopt(int kind, HcJob *j)
     sj.kind = kind;
     sj.job = j;
 }
-static void sj_start(int kind, const char *arg, int index = 0)
+static void sj_start(int kind, const char *arg, int index)
 {
     if (sj.job) {
         return;
@@ -5047,6 +5129,18 @@ static void sj_start(int kind, const char *arg, int index = 0)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_take_job(flow_env, wifi_env_ref());
+        break;
+    case SJ_FILES:
+        sj.scope = new FlowScope("files", base_of(sj.arg), true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_fo_job(fo_env);
+        break;
+    case SJ_INSTALL:
+        sj.scope = new FlowScope("install", sj.arg, true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_dl_install_job(flow_env);
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -5128,7 +5222,10 @@ static void fill_snapshot(WebSnapshot *wp, bool report)       // report: the bug
         }
         w.cfgtext[o] = 0;
     }
-    const int stn = hc_settings_text(w.settext, sizeof(w.settext));
+    int stn = hc_settings_text(w.settext, sizeof(w.settext));
+    if (report) {                                              // T389 3.7: what the register and the longer calls leave
+        stn += snprintf(w.settext + stn, sizeof(w.settext) - stn, "Memory: %u KB free\n", (unsigned)(media_free_heap() / 1024));
+    }
     hc_fh_report_text(w.settext + stn, (int)sizeof(w.settext) - stn, report);
     w.net = c_net;
     snprintf(w.ip, sizeof(w.ip), "%s", c_ip);
@@ -5223,11 +5320,9 @@ static void web_pump(void)
         case WEB_DEFAULT:
             web_apply("web.default", c.a, 0);
             break;
-        case WEB_POWERCYCLE: {
-            const char *pw = "";
-            web_result(power_now(false, &pw) ? "power cycle requested" : pw);
+        case WEB_POWERCYCLE:
+            web_apply("board.power_cycle", -1, "a power cycle asks first: answer the question");
             break;
-        }
         case WEB_NONE:
             break;
         }
@@ -6179,10 +6274,19 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
     case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
     case HUF_TAKE: sj_start(SJ_TAKE, arg); break;
+    case HUF_FILES: sj_start(SJ_FILES, arg); break;
+    case HUF_INSTALL: sj_start(SJ_INSTALL, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
-static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path); }
+static void dl_update_txu(void *, const char *path)
+{
+    if (sj.job) {
+        snprintf(g_dl_txu, sizeof(g_dl_txu), "%s", path);
+    } else {
+        sj_start(SJ_UPDATE, path);
+    }
+}
 // T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
@@ -6204,7 +6308,7 @@ static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_
                                         hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
-    const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);
+    const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm || (sj.job && sj.granted));
     if (a == FPA_NONE) {
         return false;
     }
@@ -6216,6 +6320,8 @@ static void fh_progress(void *, int pct, const char *what)
 {
     static uint32_t drawn;
     const uint32_t t = now_ms();
+    hostapi_flow_cancelable(hc_fh_stoppable(), "The flash drive is being written: it cannot be stopped now. Do not switch the power off.");
+    hostapi_flow_progress(pct, 100, what);
     if (pct > 0 && pct < 100 && t - drawn < 150) {
         return;
     }
@@ -6245,7 +6351,7 @@ static void ue_colors(void *, int what)
     case HUC_MULTI: buffers_mode(false); break;
     }
 }
-static bool ue_busy(void *) { return fmt_active; }
+static bool ue_busy(void *) { return fmt_active || sj_active(); }
 static bool ue_report(void *, char *name, int ncap, char *why, int wcap)
 {
     static WebSnapshot rs;
@@ -6256,7 +6362,17 @@ static void ue_report_dir(void *, char *out, int cap) { snprintf(out, cap, "%s",
 static void ue_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
 static void ue_history(void *, const char *value) { hostapi_history(value); }
 static void ue_web_result(void *, const char *text) { web_result(text); }
-static void ue_job(void *, HcJob *j) { sj_adopt(SJ_WIFI, j); }
+static void ue_job(void *, HcJob *j)
+{
+    if (j->kind == HCJK_ASK && !sj.job) {
+        fmt_active = true;
+        hc_ui_changed();
+    }
+    if (j->kind == HCJK_JOIN && !sj.job) {
+        sj.scope = new FlowScope("wifi", "Join a WiFi", true);
+    }
+    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
+}
 static bool ue_key(void *, int k) { return hostapi_push_key(k); }
 static const char *ue_footer(void *) { return have_ui && foot_label ? lv_label_get_text(foot_label) : 0; }
 static const HcUiEnv &ui_env_ref(void)
@@ -6361,6 +6477,25 @@ static void move_ask_pass(int keys, uint32_t t)
     }
 }
 
+// The main loop while a flow runs: it is stepped, no key goes elsewhere; the service answers (state, a list, an answer, a cancel; a changing call hears `busy`). False: none runs
+static bool job_pass(void)
+{
+    if (!sj_active()) {
+        return false;
+    }
+    hostapi_pump();
+    if (sj_pump()) {                                        // the flow ended: its aftermath is drawn here, as the key that ran the old call did (no pass between sees need_full)
+        apply_updates();
+        if (have_ui) {
+            lv_refr_now(NULL);
+        }
+    }
+    return true;
+}
+#ifdef HOSTUI_RENDER_TEST
+bool hostui_test_job_pass(void) { return job_pass(); }
+#endif
+
 void hostui_run(void)
 {
     startup();
@@ -6371,6 +6506,7 @@ void hostui_run(void)
     hc_ui_set_key(web_key_new);
     hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
+    hostops_init();
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif
@@ -6380,13 +6516,7 @@ void hostui_run(void)
     mt_mark("main loop begins (keys are read from here)");
     for (;;) {
         uint32_t pass0 = now_ms();
-        if (sj_active()) {                                  // a flow runs: it is stepped, nothing else of the UI runs (as when each flow was one modal call)
-            if (sj_pump()) {                                // the flow ended: its aftermath is drawn here, as the key that ran the old call did (no pass between sees need_full)
-                apply_updates();
-                if (have_ui) {
-                    lv_refr_now(NULL);
-                }
-            }
+        if (job_pass()) {
             vTaskDelay(pdMS_TO_TICKS(1));
             continue;
         }
@@ -6897,14 +7027,29 @@ static void tp_pass(void)
     hostapi_pass(false);
     tp_on = was;
 }
-static void tp_sleep(int) { tp_pass(); }
+static bool tp_stalled;
+static bool tp_loop;
+static void tp_sleep(int)
+{
+    if (tp_stalled) return;
+    const bool was = tp_on;
+    tp_on = true;
+    const bool job = tp_loop && job_pass();
+    tp_on = was;
+    if (!job) tp_pass();
+}
+void hostui_test_api_loop(bool on) { tp_loop = on; }        // T389: a request waits for the main loop's own pass while a job runs, not for hostapi_pass
+void hostui_test_api_stall(bool on) { tp_stalled = on; }    // T389 S7: the UI task sits in a long read and takes nothing
 static uint32_t tp_now(void) { static uint32_t t = 1000; return t += 50; }
 void hostui_test_ui_task(bool on) { tp_on = on; }           // the bench plays the UI task while a modal wait pumps the service (the question's time-out runs then)
 void hostui_test_api_init(void)
 {
     static HostApiPlatform pl = { tp_nop, tp_nop, tp_ui, tp_sleep, 0, tp_now, 0, 0 };
+    hostops_init();
     hostapi_init(hc_model(), &pl);
 }
+void hostui_test_web_publish(void) { web_snapshot(); }
+void hostui_test_web_model(void) { hostapi_set_web_model(&web_model); }
 // One main-loop pass of the service: the keys that come out of the queue go to the screen. Returns how many.
 static void tp_redraw(void)
 {

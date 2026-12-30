@@ -69,6 +69,7 @@ void web_result(const char *text);          // what the page shows about the las
 void web_start(void);                       // brings the task up (does nothing twice)
 const char *web_parse_why(void);            // the reason of the last 400 web_parse answered ("" = none); the error body carries it
 bool web_post(const WebCmd *c);             // what a request does: the command goes in the mailbox; false when one is still waiting (the request answers 409)
+extern const WebSnapshot *web_request_snap;               // T389: the snapshot of the request that is answered now, for the states and the list menu; null between requests (they are answered one at a time)
 void web_copy(WebSnapshot *s, char *note, int notelen);   // the snapshot and the note, taken together (a web task renders from its own copy)
 bool web_has_net(char *ip, int len);        // the web tasks listen only with an address (T106 D6)
 void web_queue_for_test(const WebCmd *c);   // what a request does, for a bench with no socket

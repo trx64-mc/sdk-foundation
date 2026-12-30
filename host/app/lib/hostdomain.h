@@ -54,6 +54,11 @@ int hostapi_render(char *out, int cap);
 
 // ---- the app tells the service what it is doing --------------------------------------------------------------------------------------
 // A page of a flow (hostui.cc's FmPage): the lines, the typed text, the bar. A page with a bar is progress; one that waits for a key is a question.
+struct HostChoice {              // T389 D8: an answer and the key that gives it at the board
+    char id[12];
+    char label[24];
+    int key;
+};
 struct HostPageInfo {
     char title[72];
     char line[8][124];
@@ -65,7 +70,11 @@ struct HostPageInfo {
     int bar;                   // -1: none, else 0..100
     char pct[16];
     bool scroll;               // the lines are a window of a longer list: the page's keys move it
-    char yes[16];              // what the yes key does ("Copy", "Close"); empty: Yes
+    char yes[24];              // what the yes key does ("Copy", "Close"); empty: Yes
+    bool late;                 // the flow has begun to write or erase: its question waits for an answer for ever
+    char ask[124];             // the question's words when the lines change while it waits; empty: title and lines
+    int nchoice;               // the answers; none: yes_key and no_key are yes and no
+    HostChoice choice[UIC_CHOICES];
 };
 // yes_key / no_key: the keys the page takes as yes and no (RETURN / ESC unless it says otherwise); destructive: the question writes or erases.
 void hostapi_page(const HostPageInfo &p, int yes_key, int no_key, bool destructive);
@@ -120,7 +129,7 @@ struct HostWebModel {
     bool (*roms_run)(const char *folder);                                           // T373: the ROM files the page dropped into `folder` go to the cores (the board's import, its list and its question)
 };
 void hostapi_set_web_model(const HostWebModel *m);
-enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_LIST = 4 };      // HWR_LIST: hostlists.h
 // From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
 bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();
@@ -129,6 +138,8 @@ void hostapi_set_version(const char *v);                 // T360: what `hello` n
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);
+bool hostapi_flow_remote(bool set = false);                    // an operation started the flow; set: this one goes on with such a flow
+void hostapi_flow_cancelable(bool on, const char *why);       // T389: the flow reaches or leaves a part that cannot be stopped, and why
 void hostapi_flow_progress(int done, int total, const char *step);
 // The board's screen between the chunks of a job the page asked for (a copy, a move, an add to the menu): the screen draws `text` as its note and returns true when it drew (it
 // limits itself to a few draws a second); the service then runs once, so a cancel arrives. Null (a test): the job runs without.
@@ -139,5 +150,18 @@ bool hostapi_flow_running();
 void hostapi_note(const char *text, bool bad);
 // A line typed and sent: kept for the history (D19d), RAM only.
 void hostapi_history(const char *text);
+
+// ---- T389: the operations of the register (hostops.cc). UI task, except hostapi_running. The int is a UicR (uic.h), `why` its words ------------------------------
+int hostapi_setting_count(void);
+bool hostapi_put_setting(int i, char *out, int cap, int *p);                       // one row of F8 as JSON; false: no room
+int hostapi_setting_set(const char *name, const char *value, char *why, int n);
+int hostapi_action(const char *name, int row, char *why, int n);                   // an action of the declaration, queued with the keys
+int hostapi_add(const char *path, char *why, int n);                               // begins the job "add"; it runs after the reply
+int hostapi_update_check(const char *path, char *np, int cap, const char **why);   // 0, or 400 / 403 / 404 / 423
+// The gate of an operation that asks (OD_ASKS). True: the person said yes, go on. False: the question is open now, at the board and outside; the handler returns and is called again,
+// with the same arguments, after the yes. (Or nobody can be asked: then no question is open and the handler's own result is the reply.)
+bool hostapi_op_confirmed(const char *title, const char *text);
+void hostapi_op_answered(bool yes);                                                // the screen: the page of that question is gone
+void hostapi_running(char *job, int n, char *question, int qn);                    // any task
 
 #endif

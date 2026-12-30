@@ -190,65 +190,33 @@ bool rest_args_of(const HttpReq &q, JsonObj *o, char *why, int whylen)
     return true;
 }
 
+// T389 3.4: the operation started a job. The UI task gives it its number at its next pass: waited for at most a second; without it the sentence stands alone.
+static int respond_job(uint32_t before, const OpResult &r, char *out, int cap)
+{
+    char b[700], id[8] = "";
+    for (int t = 0; t < 50 && !id[0]; t++) {
+        if (rest_uic->port.sleep_ms) {
+            rest_uic->port.sleep_ms(rest_uic->port.user, 20);
+        }
+        uic_hold(rest_uic);
+        for (int i = 0; i < UIC_JOBS; i++) {
+            const UicJob &j = rest_uic->job[i];
+            if (j.used && (int32_t)((uint32_t)atoi(j.id + 1) - before) > 0) {
+                snprintf(id, sizeof(id), "%s", j.id);
+            }
+        }
+        uic_release(rest_uic);
+    }
+    int p = 0;
+    svc_put_result(b, sizeof(b), &p, r);
+    if (id[0]) {
+        p--;                                                              // before the closing brace
+        json_put(b, sizeof(b), &p, ",\"job\":\"%s\"}", id);
+    }
+    return rest_respond(out, cap, 200, b, p);
+}
+
 // ---- routes ------------------------------------------------------------------------------------------------------------------------
-static int from_of(const HttpReq &q)
-{
-    JsonObj o;
-    char why[64];
-    memset(&o, 0, sizeof(o));
-    if (!rest_form_into(q.query, &o, why, sizeof(why))) {
-        return 0;
-    }
-    const JsonVal *v = o.get("from");
-    return v && v->t == J_STR ? atoi(v->s) : 0;
-}
-
-static int list_ops(CoreCtx *c, const HttpReq &q, char *out, int cap)
-{
-    OpRegistry *reg = ops_of(c);
-    char *body = out + BODY_AT;
-    int bcap = cap - BODY_AT - 1;
-    int p = 0, from = from_of(q), i = from;
-    json_put(body, bcap, &p, "{\"count\":%d,\"ops\":[", reg->nops());
-    for (; i < reg->nops(); i++) {
-        int mark = p;
-        if ((i > from && !json_put(body, bcap - 40, &p, ",")) || !svc_put_op(body, bcap - 40, &p, *reg->op_at(i))) {
-            p = mark;
-            break;
-        }
-    }
-    json_put(body, bcap, &p, "],\"next\":");
-    if (i < reg->nops() && i > from) {
-        json_put(body, bcap, &p, "%d}", i);
-    } else {
-        json_put(body, bcap, &p, "null}");
-    }
-    return rest_respond_inplace(out, cap, 200, p);
-}
-
-static int list_states(CoreCtx *c, const HttpReq &q, char *out, int cap)
-{
-    OpRegistry *reg = ops_of(c);
-    char *body = out + BODY_AT;
-    int bcap = cap - BODY_AT - 1;
-    int p = 0, from = from_of(q), i = from;
-    json_put(body, bcap, &p, "{\"count\":%d,\"state\":[", reg->nstates());
-    for (; i < reg->nstates(); i++) {
-        int mark = p;
-        if ((i > from && !json_put(body, bcap - 40, &p, ",")) || !svc_put_state(c, body, bcap - 40, &p, *reg->state_at(i))) {
-            p = mark;
-            break;
-        }
-    }
-    json_put(body, bcap, &p, "],\"next\":");
-    if (i < reg->nstates() && i > from) {
-        json_put(body, bcap, &p, "%d}", i);
-    } else {
-        json_put(body, bcap, &p, "null}");
-    }
-    return rest_respond_inplace(out, cap, 200, p);
-}
-
 static int list_events(CoreCtx *c, char *out, int cap)
 {
     OpRegistry *reg = ops_of(c);
@@ -544,7 +512,7 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         char b[1280];
         int p = 0;
         OpRegistry *reg = ops_of(c);
-        json_put(b, sizeof(b), &p, "{\"api\":1,\"core\":");
+        json_put(b, sizeof(b), &p, "{\"api\":2,\"core\":");
         json_put_string(b, sizeof(b), &p, c->desc ? c->desc->cor_name : "");
         json_put(b, sizeof(b), &p, ",\"version\":");
         json_put_string(b, sizeof(b), &p, c->core_version);
@@ -585,10 +553,18 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         return get ? respond_report(c, out, cap) : rest_respond_text(out, cap, 405, "GET only");
     }
     if (!strcmp(q.path, "/v1/ops")) {
-        return get ? list_ops(c, q, out, cap) : rest_respond_text(out, cap, 405, "GET only");
+        return get ? rest_respond_inplace(out, cap, 200, svc_ops_page(c, svc_from(q.query), out + BODY_AT, cap - BODY_AT - 1)) : rest_respond_text(out, cap, 405, "GET only");
     }
     if (!strcmp(q.path, "/v1/state")) {
-        return get ? list_states(c, q, out, cap) : rest_respond_text(out, cap, 405, "GET only");
+        return get ? rest_respond_inplace(out, cap, 200, svc_states_page(c, svc_from(q.query), out + BODY_AT, cap - BODY_AT - 1)) : rest_respond_text(out, cap, 405, "GET only");
+    }
+    if (!strcmp(q.path, "/v1/list") || !strncmp(q.path, "/v1/list/", 9)) {
+        if (!get) {
+            return rest_respond_text(out, cap, 405, "GET only");
+        }
+        int status = 200;
+        const int n = svc_list(c, q.path[8] ? q.path + 9 : "", q.query, out + BODY_AT, cap - BODY_AT - 1, &status);
+        return n < 0 ? rest_respond_text(out, cap, 507, "The answer does not fit") : rest_respond_inplace(out, cap, status, n);
     }
     if (!strcmp(q.path, "/v1/events")) {
         return get ? list_events(c, out, cap) : rest_respond_text(out, cap, 405, "GET only");
@@ -604,12 +580,13 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             }
             char b[1500];
             int p = 0;
-            svc_put_op(b, sizeof(b), &p, *d);
+            svc_put_op(c, b, sizeof(b), &p, *d);
             return rest_respond(out, cap, 200, b, p);
         }
         if (!post) {
             return rest_respond_text(out, cap, 405, "GET describes an operation, POST calls it");
         }
+        // T389 §6 question 1: an answer sent with the call would be read here
         if (rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: no REST path runs a destructive operation unasked
             char b[300];
             int status = 202;
@@ -623,7 +600,12 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             svc_fail(&r, OPE_ARG, "%s", why);
             return respond_result(out, cap, r);
         }
+        const OpDesc *od = svc_desc(name);
+        const uint32_t jobs = rest_uic ? rest_uic->job_n : 0;
         svc_call(c, name, &a, &r);
+        if (r.code == OPE_OK && od && (od->flags & OD_JOB) && rest_uic) {
+            return respond_job(jobs, r, out, cap);
+        }
         return respond_result(out, cap, r);
     }
     if (!strncmp(q.path, "/v1/state/", 10)) {

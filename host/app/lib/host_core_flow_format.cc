@@ -1,5 +1,6 @@
 // The format flow of the host application (host_core_flow_format.h). The text of every page is the old hostui.cc's, word for word.
 #include "host_core_flow_format.h"
+#include "hostdomain.h"
 #include "host_core_flow_util.h"
 #include "fmtconfirm.h"
 #include "mediaglue.h"
@@ -72,6 +73,8 @@ void ask_page(HcPage &pg, const MediaInfo &mi, int rows, const FmtConfirm &fc, u
         snprintf(a, sizeof(a), "Press RETURN once more within %d s to erase %s.", left, mi.name);
         hp_line(&pg, 5, HCT_INK, a);
         snprintf(pg.hint, sizeof(pg.hint), "RETURN starts the format    any other key cancels, nothing has been written");
+        hp_yesno(&pg, "Format", KEY_RETURN);
+        snprintf(pg.ask, sizeof(pg.ask), "The name is right. Last question: erase everything on %s?", mi.name);
     } else {
         snprintf(pg.typed, sizeof(pg.typed), "%s_", fc.typed);
         hp_line(&pg, 4, HCT_MUTED, "Until the first write you can leave with <-, and nothing has changed.");
@@ -106,6 +109,9 @@ int progress(void *ctx, int step, uint32_t written, uint32_t total)
     hp_line(&pg, 1, HCT_INK, t);
     hp_line(&pg, 3, HCT_WARN, "Do not remove the medium.");
     pg.bar = ui_percent(step, written, total, false);
+    if (HcJob *j = hc_job_current()) {
+        j->can_cancel = step <= FST_TABLE;
+    }
     if (step <= FST_TABLE) {
         snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels: the medium is blank then");
     } else {
@@ -146,6 +152,7 @@ void result_page(const HcFlowEnv &e, const char *name, FmtResult res, const char
             hp_line(&pg, 2, HCT_MUTED, "Boot menu: no row points here.");
         }
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
     } else {
         snprintf(title, sizeof(title), res == FMT_CANCELLED ? "Format of %s cancelled" : (res == FMT_REFUSED ? "%s was not formatted" : "Format of %s failed"), name);
         hp_page(&pg, HCT_BAD, title);
@@ -159,6 +166,7 @@ void result_page(const HcFlowEnv &e, const char *name, FmtResult res, const char
             hp_line(&pg, 2, HCT_MUTED, "Press F in the File Browser to format it again.");
         }
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
     }
     draw(e, pg);
 }
@@ -241,6 +249,10 @@ bool FormatJob::run()
             uint32_t t = env.now(env.ctx);
             FmtcEvent ev = FMTC_NOTHING;
             if (k > 0) {
+                if (!hostapi_key_local()) {              // an answer from outside is no held key
+                    fc.have_ret = false;
+                    fc.t_arm = t - fc.t_arm < FMTC_MIN_GAP_MS ? t - FMTC_MIN_GAP_MS : fc.t_arm;
+                }
                 int ch;
                 FmtcKey kc = key_class(k, &ch);
                 ev = fmtc_key(&fc, kc, ch, t);
@@ -279,7 +291,6 @@ bool FormatJob::run()
         return finish(false);
     }
     state = HCJ_RUNNING;
-    can_cancel = false;
     memset(&runst, 0, sizeof(runst));
     snprintf(runst.name, sizeof(runst.name), "%s", name);
     runst.env = &env;

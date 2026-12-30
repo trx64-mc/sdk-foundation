@@ -6,7 +6,10 @@
 #include "host_core_fh.h"
 #include "host_core.h"
 #include "host_core_flow.h"
+#include "host_core_flow_util.h"
+#include "host_core_job.h"
 #include "host_core_ui.h"
+#include "keyboard.h"
 #include "regaccess.h"
 #include "regrow.h"
 #include "regsetup.h"
@@ -410,8 +413,11 @@ void home_ask(int act, int row)
 void act(int row, int what);
 int g_pend_row = -1;                                               // #499: the row of the host update the question was asked for
 
+bool g_act_ok;                                                     // the last act did what it was asked to
+
 void act(int row, int what)                                       // what: 1 install (RETURN, I), 2 download (D)
 {
+    g_act_ok = false;
     if (!g_rc || row < 0 || row >= g_rc->count()) {
         return;
     }
@@ -453,6 +459,7 @@ void act(int row, int what)                                       // what: 1 ins
         fail_note(e.name, r, o);
         return;
     }
+    g_act_ok = true;
     if (e.kind == RCK_HOST) {
         if (what == 1 && g_e.update) {
             snprintf(m, sizeof(m), "Host update %s checked: %s", e.version, o.path);
@@ -1047,7 +1054,7 @@ void tab_copy(RegClient *rc)
 }
 }  // namespace
 
-void hc_reg_refresh(void)
+bool hc_reg_read(void)
 {
     bool opened;
     RegClient *rc = tab_open(&opened);
@@ -1055,7 +1062,12 @@ void hc_reg_refresh(void)
     if (opened) {
         reg_close();
     }
-    if (!rc) {
+    return rc != 0;
+}
+
+void hc_reg_refresh(void)
+{
+    if (!hc_reg_read()) {
         hc_ui_note(g_rwhy, HCT_WARN);                                  // without the client the tab has no source rows: the note says why (review C4)
     }
 }
@@ -1240,12 +1252,158 @@ static int web_find_row(const char *rid)
     return -1;
 }
 
+class InstallJob : public HcJob {
+public:
+    explicit InstallJob(const HcFlowEnv &en) : HcJob(en), row(g_pend_row) { }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        state = HCJ_RUNNING;
+        act(row, 1);
+        if (g_ask == HDQ_HOME) {                                 // S16: no medium holds cores yet
+            g_ask = HDQ_NONE;
+            state = HCJ_ASKING;
+            hp_page(&pg, HCT_WARN, "Where do the cores go?");
+            hp_line(&pg, 0, HCT_INK, "There is no core on a medium yet. New ones go to the medium you choose.");
+            for (k = 0; k < g_nhome; k++) {
+                const size_t l = strlen(pg.hint);
+                snprintf(pg.hint + l, sizeof(pg.hint) - l, "%d %s    ", k + 1, g_home[k]);
+                if (k < HC_CHOICES - 1) {                        // the last place is Cancel's
+                    hp_choice(&pg, g_home[k], g_home[k], '1' + k);
+                }
+            }
+            snprintf(pg.hint + strlen(pg.hint), sizeof(pg.hint) - strlen(pg.hint), "<- cancels");
+            hp_choice(&pg, "no", "Cancel", KEY_ESCAPE);
+            hcf::draw(env, pg);
+            do {
+                HJ_WAIT_KEY(k);
+                k = k == KEY_RETURN && g_nhome == 1 ? '1' : k;
+            } while ((k < '1' || k >= '1' + g_nhome) && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
+            if (k < '1' || k >= '1' + g_nhome) {
+                note("Not done. Nothing was changed.", HCT_MUTED);
+                return finish(false);
+            }
+            state = HCJ_RUNNING;
+            g_rc->set_home(g_home[k - '1']);
+            act(row, 1);
+        }
+        return finish(g_act_ok);
+        HJ_END();
+    }
+
+private:
+    int row, k;
+    HcPage pg;
+};
+
+HcJob *hc_dl_install_job(const HcFlowEnv &env) { return new InstallJob(env); }
+
+int hc_dl_install_start(const char *id, char *msg, int n)
+{
+    if (!hc_dl_web_open() || g_state != HDL_LIST) {
+        copy(msg, n, g_why[0] ? g_why : "The registries were not read yet.");
+        return 2;
+    }
+    const int row = web_find_row(id);
+    if (row < 0) {
+        copy(msg, n, "No such row. Read the list cores again.");
+        return 1;
+    }
+    if (!g_rc->has_entry(row)) {
+        copy(msg, n, "No registry lists this core.");
+        return 2;
+    }
+    g_note[0] = 0;
+    g_sel = row;
+    clamp();
+    g_pend_row = row;
+    if (g_rc->entry_of(row).kind == RCK_HOST && g_e.locked && g_e.locked(g_e.ctx)) {
+        return 0;                                                  // its yes goes on with the install
+    }
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_INSTALL, name_of(row), 0);
+    return 0;
+}
+
+const char *hc_dl_note(int *tone)
+{
+    *tone = g_note_tone;
+    return g_note;
+}
+
+bool hc_dl_asks(char *text, int n, int *nmedia)
+{
+    const int c = hc_dl_ctx();
+    if (c != HCX_DL_ASK && c != HCX_DL_HOME) {
+        return false;
+    }
+    *nmedia = c == HCX_DL_HOME ? g_nhome : 0;
+    if (c == HCX_DL_HOME) {
+        copy(text, n, "No core yet: which medium do the cores go to?");
+    } else if (g_ask == HDQ_ALL) {
+        snprintf(text, (size_t)n, "Update %d %s?", g_rc->update_count(), things(g_rc->update_count()));
+    } else {
+        snprintf(text, (size_t)n, "Remove %s from %s?", name_of(g_ask_row), g_rc->row(g_ask_row).medium);
+    }
+    return true;
+}
+
+const char *hc_dl_medium(int i) { return g_home[i]; }
+void hc_dl_medium_pick(const char *name)
+{
+    for (int i = 0; i < g_nhome; i++) {
+        g_home_i = strcmp(g_home[i], name) ? g_home_i : i;
+    }
+}
+
+// Row i of F5 as JSON, for the page's address and for /v1/list/cores
+bool hc_dl_web_put(int i, char *out, int cap, int *p)
+{
+    const RcRow &r = g_rc->row(i);
+    char rid[RC_ID_MAX + 8];
+    const bool e = g_rc->has_entry(i);
+    if (e) {
+        snprintf(rid, sizeof(rid), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+    } else {
+        snprintf(rid, sizeof(rid), "%s@-", g_rc->loose_of(i).id);
+    }
+    const char *fail = "";
+    for (int k = 0; k < g_nfailed; k++) {
+        if (e && !strcmp(g_failed[k].id, g_rc->entry_of(i).id)) {
+            fail = g_failed[k].why;
+        }
+    }
+    const bool patch = e && g_rc->entry_of(i).kind == RCK_PATCH;
+    char needs[160] = "";
+    if (patch) {
+        patch_needs(i, needs, sizeof(needs));
+    }
+    return json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, rid) && json_put(out, cap, p, ",\"name\":") &&
+         json_put_string(out, cap, p, name_of(i)) && json_put(out, cap, p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
+         json_put_string(out, cap, p, mark_text(r.mark)) && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
+         json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
+         json_put(out, cap, p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, p, e ? r.origin : g_rc->loose_of(i).source) &&
+         json_put(out, cap, p, ",\"site\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).site : "") &&
+         json_put(out, cap, p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
+         json_put(out, cap, p, ",\"failed\":") && json_put_string(out, cap, p, fail) && (!patch || (json_put(out, cap, p, ",\"needs\":") && json_put_string(out, cap, p, needs))) && json_put(out, cap, p, "}");
+}
+
+const char *hc_dl_web_state(int *rows, const char **why)
+{
+    *rows = g_rc && (g_state == HDL_LIST || g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd && !g_busy ? g_rc->count() : 0;
+    *why = g_why;
+    return g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
+           g_state == HDL_LOADING ? "reading" : "closed";
+}
+
 // The registry as JSON: the state, what the read is doing, every row. Returns the length, -1 when it does not fit.
 int hc_dl_web_json(char *out, int cap)
 {
     int p = 0;
-    const char *st = g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
-                     g_state == HDL_LOADING ? "reading" : "closed";
+    int rows;
+    const char *why;
+    const char *st = hc_dl_web_state(&rows, &why);
     bool ok = json_put(out, cap, &p, "{\"state\":\"%s\",\"busy\":%s,\"why\":", st, g_busy ? "true" : "false") && json_put_string(out, cap, &p, g_why);
     ok = ok && json_put(out, cap, &p, ",\"note\":") && json_put_string(out, cap, &p, g_note);
     if (g_rd) {
@@ -1268,33 +1426,7 @@ int hc_dl_web_json(char *out, int cap)
         ok = ok && json_put(out, cap, &p, "],\"rows\":[");
         (void)t;
         for (int i = 0; ok && i < g_rc->count(); i++) {
-            const RcRow &r = g_rc->row(i);
-            char rid[RC_ID_MAX + 8];
-            const bool e = g_rc->has_entry(i);
-            if (e) {
-                snprintf(rid, sizeof(rid), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
-            } else {
-                snprintf(rid, sizeof(rid), "%s@-", g_rc->loose_of(i).id);
-            }
-            const char *fail = "";
-            for (int k = 0; k < g_nfailed; k++) {
-                if (e && !strcmp(g_failed[k].id, g_rc->entry_of(i).id)) {
-                    fail = g_failed[k].why;
-                }
-            }
-            const bool patch = e && g_rc->entry_of(i).kind == RCK_PATCH;
-            char needs[160] = "";
-            if (patch) {
-                patch_needs(i, needs, sizeof(needs));
-            }
-            ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, rid) && json_put(out, cap, &p, ",\"name\":") &&
-                 json_put_string(out, cap, &p, name_of(i)) && json_put(out, cap, &p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
-                 json_put_string(out, cap, &p, mark_text(r.mark)) && json_put(out, cap, &p, ",\"version\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).version : "") &&
-                 json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
-                 json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
-                 json_put(out, cap, &p, ",\"site\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).site : "") &&
-                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
-                 json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && (!patch || (json_put(out, cap, &p, ",\"needs\":") && json_put_string(out, cap, &p, needs))) && json_put(out, cap, &p, "}");
+            ok = json_put(out, cap, &p, "%s", i ? "," : "") && hc_dl_web_put(i, out, cap, &p);
         }
         ok = ok && json_put(out, cap, &p, "]");
     }

@@ -13,6 +13,12 @@
 enum HcTone { HCT_NONE = 0, HCT_INK, HCT_MUTED, HCT_OK, HCT_WARN, HCT_BAD, HCT_HOST };      // HCT_NONE: not set (an empty line, no message)
 
 #define HC_PAGE_LINES 8
+#define HC_CHOICES 6
+struct HcChoice {                    // T389 D8: an answer of a page and the key that gives it at the board
+    char id[12];
+    char label[24];
+    int key;
+};
 struct HcPage {
     char title[72];
     uint8_t border;                  // HcTone
@@ -27,11 +33,19 @@ struct HcPage {
     char pct[16];                    // "37 %", right-aligned on the last line (the one progress number, beside what is being done)
     bool hint_foot;                  // the keys are in the footer only, not again at the end of the page (a page with many lines on a small screen)
     bool scroll;                     // the lines are a window of a longer list: UP / DOWN and a page key move it (the web page offers them, too)
-    char yes[16];                    // what RETURN does, for the web page's button ("Copy", "Close"); empty: it says Yes
+    // T389 D8: what the page waits for. `input` with no choice: a text; `rows`: one of a list (valid while the page is drawn); choices: one of them; none of these: nothing, a page that only shows.
+    uint8_t nchoice;
+    HcChoice choice[HC_CHOICES];
+    char ask[124];                   // the question's words where the lines change while it waits (a countdown, a scrolled list); empty: the title and the lines
+    const char *const *rows;
+    int nrows, sel;
 };
 
 void hp_page(HcPage *pg, int border, const char *title);                 // a page with a frame colour and a title, no bar
 void hp_line(HcPage *pg, int i, int tone, const char *text);
+void hp_choice(HcPage *pg, const char *id, const char *label, int key);  // one more answer
+void hp_ok(HcPage *pg, const char *label = "OK");                        // the page only has to be left: one answer, `ok`
+void hp_yesno(HcPage *pg, const char *yes, int yes_key, const char *no = "Cancel");
 
 // The environment of a flow: the screen's side and the board's side. Every function gets `ctx`.
 struct HcFlowEnv {
@@ -70,6 +84,7 @@ bool hc_update_run(const HcFlowEnv &env, const char *path);
 class HcJob;
 HcJob *hc_update_job(const HcFlowEnv &env, const char *path);
 HcJob *hc_unlock_job(const HcFlowEnv &env, bool once);                        // #499: only the question "the flash is protected, deactivate and reboot?" (once: "deactivate once and update?"; ok when the person said yes to that one) (the F5 host update asks before it downloads)     // the same as a job: the caller steps it (host_core_job.h) and deletes it
+HcJob *hc_ask_job(const HcFlowEnv &env, const char *title, const char *text);    // T389: the question of an operation (RETURN yes, <- no); ok = yes
 int hc_update_writes(void);                  // writes started (the bench's counter)
 
 #endif

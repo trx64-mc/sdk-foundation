@@ -26,6 +26,7 @@ struct UiAppEnv {
     void (*dialog_apply)(void *, const DlgIntent *in);
     const DlgView *(*dialog_view)(void *);
     int (*picture_left_s)(void *);        // the picture question: whole seconds left
+    AppDlg *(*dialog)(void *);            // T389 D8: the dialog itself, for a client's answer (AppDlg::answer) and the rows of a choice; null in a bench without one
 };
 // The same as give_key, with the loop's own pump: the controller's clock runs inside the service on a core that has one (T192.3 leak 9)
 

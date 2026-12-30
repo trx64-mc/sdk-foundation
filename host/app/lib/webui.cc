@@ -124,6 +124,8 @@ bool web_post(const WebCmd *c)
     return free_slot;
 }
 
+const WebSnapshot *web_request_snap;
+
 void web_copy(WebSnapshot *s, char *note, int notelen)
 {
     if (g_snap_valid && g_snap && snap_take()) {

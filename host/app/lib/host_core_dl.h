@@ -74,8 +74,19 @@ int hc_dl_state(void);
 bool hc_dl_busy(void);                                                      // a download runs (nothing else starts)
 bool hc_dl_reading(void);                                                   // D10: the indexes are being read (on their task)
 
+// T389: the install of a row by its id (the list `cores`): 0 it began (a host update that is locked asks first), 1 no such row, 2 not now or not at all (msg says why)
+int hc_dl_install_start(const char *id, char *msg, int n);
+class HcJob;
+struct HcFlowEnv;
+HcJob *hc_dl_install_job(const HcFlowEnv &env);                             // HUF_INSTALL
+const char *hc_dl_note(int *tone);                                          // how the last action ended
+bool hc_dl_asks(char *text, int n, int *nmedia);   // the board's F5 has a question up; nmedia > 0: which medium, by hc_dl_medium
+const char *hc_dl_medium(int i);
+void hc_dl_medium_pick(const char *name);                                   // ... the answer (RETURN takes it)
+
 // ---- F8 tab 4 Registries: the sources (T328 D14, D16, D19; T239.4.2 D1, S21) ----------------------------------------------------------------------
 #define HC_REG_SRC_MAX 8
+bool hc_reg_read(void);                                                     // reads the sources once and says nothing on the screen; false: hc_reg_why()
 void hc_reg_refresh(void);                                                  // the tab opens: the list of sources is read once (reg_open, copied, reg_close)
 int hc_reg_count(void);                                                     // sources (0: the client could not be had; hc_reg_why says why)
 const char *hc_reg_name(int i);                                             // "trx64-mc/registry"
@@ -95,6 +106,8 @@ bool hc_dl_web_open(void);                               // the kept list (the c
 void hc_dl_web_close(void);                              // lets the client go (a read that runs is stopped, the client goes when it has ended)
 bool hc_dl_web_open_now(void);
 int hc_dl_web_json(char *out, int cap);                  // state, the read's step, the gate, the sources and every row; the length, -1 when it does not fit
+bool hc_dl_web_put(int i, char *out, int cap, int *p);   // one row of it; false: no room
+const char *hc_dl_web_state(int *rows, const char **why);   // "list", "reading", "noindex", "gate", "noclient", "closed"; the rows there are now
 bool hc_dl_web_select(const char *rid);                  // T360 D13: the board's own cursor of F5 goes to the row; false: not in the list now, or the board is in a question or a download
 int hc_dl_web_live(char *out, int cap);                  // what the board's F5 shows now: its row, its question, its note and its bar (JSON object; -1 when it does not fit)
 

@@ -7,7 +7,6 @@
 
 struct HcEspEnv {
     const HcFlowEnv *base;
-    void (*yes_key)(void *ctx, int key);        // the key the service takes as "yes" for the page drawn next (the screen resets it after one draw)
     void *ctx;
 };
 

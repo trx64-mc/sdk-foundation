@@ -30,6 +30,7 @@ bool g_pending;                      // the last probe: a backup of a cut rewrit
 bool g_copy;                         // T327 Q10: a core copy is on the drive (the row "Delete the core copy" is shown only then)
 char g_free_why[120], g_compact_why[120];   // T327 Q8: why Free lost / Compact have nothing to do or cannot run, said before any question ("" when they can run)
 int g_free_tone, g_compact_tone;
+volatile uint32_t g_known, g_known_free;   // the last check, for a reader on another task: all clusters, the largest free run
 
 void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
 
@@ -125,6 +126,8 @@ void check(void)
         memcpy(g_map, h.map, g_total);
     }
     hc_fh_texts(h, &g_v, g_note, (int)sizeof(g_note));
+    g_known = h.total;
+    g_known_free = h.largest_free;
     fh_release(&h);
 }
 
@@ -398,19 +401,38 @@ const char *hc_fh_legend(int cls)
     return cls >= 0 && cls < HFC_N ? n[cls] : "";
 }
 
+bool hc_fh_known(uint32_t *total, uint32_t *free_run)
+{
+    *total = g_known;
+    *free_run = g_known_free;
+    return g_known != 0;
+}
+
 uint32_t hc_fh_app_slot(void) { return hs_app_slot(); }
+
+bool hc_fh_app_slot_set(uint32_t v, char *why, int n)
+{
+    why[0] = 0;
+    if (v < 256 || v > 1024 || v % 64) {
+        return false;
+    }
+    if (!hs_app_slot_set(v)) {
+        char b[96];
+        copy(why, n, hc_save_failed_text(b, sizeof(b), "Application slot: host.cfg could not be written"));
+        return false;
+    }
+    fh_board_set_app_clusters(v);                                  // D6: the boot check and the next start take it at once (and every start sets it again from host.cfg)
+    g_valid = false;
+    return true;
+}
 
 void hc_fh_app_slot_step(int dir, char *note, int n)
 {
     uint32_t v = hs_app_slot();
     v = dir < 0 ? (v <= 256 ? 1024 : v - 64) : (v >= 1024 ? 256 : v + 64);
-    if (!hs_app_slot_set(v)) {
-        char b[96];
-        copy(note, n, hc_save_failed_text(b, sizeof(b), "Application slot: host.cfg could not be written"));
+    if (!hc_fh_app_slot_set(v, note, n)) {
         return;
     }
-    fh_board_set_app_clusters(v);                                  // D6: the boot check and the next start take it at once (and every start sets it again from host.cfg)
-    g_valid = false;
     char s[24];
     mib(s, sizeof(s), (uint64_t)v * 4096);
     // the slot is made at the host's next start, and only from a free run of that size (the Slots line says `needs room` when there is none); a larger slot that is there stays (a slot is never given back, D1)

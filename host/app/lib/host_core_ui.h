@@ -17,7 +17,7 @@
 #include "host_core_job.h"
 #include "lineedit.h"
 
-enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE, HUF_TAKE };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
+enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE, HUF_TAKE, HUF_FILES, HUF_INSTALL };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
 enum HcUiColors { HUC_REPORT = 1, HUC_SINGLE, HUC_MULTI };                                              // the colour test's buffer actions
 
 struct HcUiEnv {
@@ -114,6 +114,8 @@ void hc_ui_go(int view);                          // the view changes (a pending
 
 // The pieces the screen's own flows and callbacks use.
 void hc_ui_cfgov_draw(bool fresh);                // the config overlay's panel (T198)
+bool hc_ui_entry_move_to(int at, int to);          // entry `at` goes to place `to`, the cursor with it
+bool hc_ui_report_write(char *msg, int cap);       // F8 > Bug report: true with the file in msg, else why not
 void hc_ui_note(const char *text, int tone);      // the feedback line (and its console line and the service's note)
 void hc_ui_net_note(const char *text, int tone);  // the WiFi pages' note
 void hc_ui_cfg_after(int r);                      // what a command that wrote the boot menu left: the note when it could not be written
@@ -129,6 +131,8 @@ const PicPage &hc_ui_pm(void);             // T187 D5: the Picture page's rows a
 void hc_ui_pm_refresh(bool keep);                 // the rows are read again (a change, a hot-plug); keep: the cursor keeps its mode
 void hc_ui_pm_open(void);                         // the Picture page opens over the settings rows (F8 > Picture, RETURN)
 void hc_ui_pm_key(int act);
+enum HcPowerAsk { HCPW_CYCLE = 1, HCPW_OFF, HCPW_FORMAT, HCPW_COMPACT, HCPW_DELCOPY };      // HcNav::pw_ask
+void hc_ui_power_run(int q);                     // the yes to that question: does it, and the note says how it went
 void hc_ui_power_ask_end(void);                  // T305: the question of Power cycle / Power off ends unanswered (nothing runs)
 bool hc_ui_picture_step(void);                    // V: opens the Picture page
 bool hc_ui_stepped_to(int hdmi);

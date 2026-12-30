@@ -72,7 +72,8 @@ struct FoPlan {
 // Names the target and checks everything before a byte is written: the source is a file, the target a folder, not the same file, the room.
 // FO_EXISTS (plan filled) when the target already holds a file of that name and there is room for the new copy; FO_OK when it does not.
 // move: a rename is planned when the volume is the same and the name is free (no room is needed then).
-FoResult fo_plan(FoFs &fs, const char *src, const char *dstdir, bool move, FoPlan *plan);
+// name: the target's name, null: the source's.
+FoResult fo_plan(FoFs &fs, const char *src, const char *dstdir, bool move, FoPlan *plan, const char *name = 0);
 
 typedef int (*FoProgress)(void *ctx, int phase, uint64_t done, uint64_t total);   // non-zero cancels
 enum { FO_PHASE_COPY = 0, FO_PHASE_VERIFY, FO_PHASE_DELETE };

@@ -112,6 +112,7 @@ public:
             snprintf(o->title, sizeof(o->title), "%s", v.title);
             snprintf(o->sub, sizeof(o->sub), "%s", v.note);
             snprintf(o->lines, sizeof(o->lines), "%s%s%s%s%s", v.text ? v.text : "", v.foot1[0] ? "\n" : "", v.foot1, v.foot2[0] ? "\n" : "", v.foot2);
+            o->coach = v.coach;
             if (v.coach) {                                      // a tour's step: the board marks an element of the view behind it; the page names it, the step's place in the tour, and the key that works
                 char c[160];
                 snprintf(c, sizeof(c), "%s%s%s%s", v.tpos[0] ? "Step " : "", v.tpos, v.anchor[0] ? (v.tpos[0] ? "   Look at: " : "Look at: ") : "", v.anchor);
@@ -575,6 +576,40 @@ public:
             if (!(g_env.picture_set && g_env.picture_set(g_env.ctx, id, "saved"))) {
                 snprintf(why, n, "%s", nv.note);
                 return 1;
+            }
+            return 0;
+        }
+        if (kind == SK_APPSLOT) {
+            char *e = 0;
+            const long v = strtol(value, &e, 10);
+            if (!value[0] || *e || !hc_fh_app_slot_set((uint32_t)v, why, n)) {
+                if (!why[0]) snprintf(why, n, "256 to 1024 clusters in steps of 64");
+                return 1;
+            }
+            touched();
+            return 0;
+        }
+        if (kind == SK_FHBACKUP || kind == SK_SHOWTEST) {
+            const bool fh = kind == SK_FHBACKUP;
+            bool want;
+            if (fh && (!strcasecmp(value, "ddr2") || !strcasecmp(value, "medium"))) {
+                want = !strcasecmp(value, "medium");
+            } else if (fh || !parse_bool(value, &want)) {
+                snprintf(why, n, fh ? "ddr2 or medium" : "on or off");
+                return 1;
+            }
+            char m[120];
+            if ((fh ? hc_fh_backup_medium() : hc_reg_show_test()) != want) {
+                if (fh) {
+                    hc_fh_backup_step(m, sizeof(m));
+                } else {
+                    hc_reg_show_test_toggle(m, sizeof(m));
+                }
+                if ((fh ? hc_fh_backup_medium() : hc_reg_show_test()) != want) {
+                    snprintf(why, n, "%s", m);
+                    return 1;
+                }
+                touched();
             }
             return 0;
         }
