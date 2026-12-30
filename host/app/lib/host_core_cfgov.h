@@ -1,7 +1,7 @@
 // The config overlay of the host (T198 D2/D9/D11/D13/D14, S2-S6, S9, S12, S15): RIGHT on a core row of the boot menu or on a .cor in the File Browser opens a modal list
 // "<core> - start with": "No config" first, then the core's configs (<core folder>/configs/*.cfg, and media/*.mnt of before T198 through configlist.h). The state is here;
 // the screen draws it as the pick list it already has (hc_cfgov_pick) and the keys come through the key map (context HCX_CFG). No LVGL, no FreeRTOS. The host lists,
-// starts, renames, deletes and marks the default; it creates a config only for the page (T360 D13, hc_cfgov_created), never with a key of the board.
+// starts, renames, deletes, makes (T389 D9) and marks the default.
 #ifndef HOST_HOSTCORE_CFGOV_H
 #define HOST_HOSTCORE_CFGOV_H
 
@@ -16,6 +16,7 @@
 
 struct HcCfgOv {
     bool open;
+    bool can_new;                                        // T389 D9: a config can be made (a core with a folder of its own, no firmware file)
     bool browse;                                         // opened from the File Browser: the sub text names the file that RETURN starts
     int entry;                                           // the boot.cfg entry of the core, -1 when the core is not in the boot menu
     char path[200];                                      // the .cor
@@ -110,7 +111,7 @@ int hc_cfgov_delete(void);
 // The rename of the config under the cursor; false and msg when it cannot be done.
 bool hc_cfgov_rename(const char *to);
 void hc_cfgov_disarm(void);
-// T360 D13: a config was just written (by the page's "New config"): the list is read again and the cursor stands on it; the message line says so.
+// A config was just written (the board's "New config", T389 D9): the list is read again and the cursor stands on it; the message line says so.
 void hc_cfgov_created(const char *name);
 
 // The overlay as the screen's pick list (the rows, the window, the keys line).

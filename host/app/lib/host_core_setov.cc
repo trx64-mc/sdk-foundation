@@ -165,6 +165,12 @@ int hc_setov_key(int k)
         so_move(k == KEY_UP ? -1 : 1);
         return HC_SETOV_TAKEN;
     }
+    if (k == '+' || k == '-' || k == KEY_PAGEUP || k == KEY_PAGEDOWN) {
+        for (int n = 0; n < HC_SETOV_ROWS; n++) {
+            so_move(k == '-' || k == KEY_PAGEUP ? -1 : 1);
+        }
+        return HC_SETOV_TAKEN;
+    }
     const int i = g_so.item[g_so.cur];
     const Setting &s = g_so.d->csettings[i];
     WebCsetVal &v = g_so.val[i];
@@ -261,6 +267,6 @@ void hc_setov_view(HcSetView *v)
         r.kind = (g_so.ro && g_so.ro[0]) || webcset_why_ro(s)[0] ? HC_SETROW_LOCKED : g_so.val[it].saved ? HC_SETROW_SAVED : HC_SETROW_DEFAULT;
         r.act = r.kind == HC_SETROW_LOCKED ? 0 : s.kind == 0 && s.nvalues > 0 ? 1 : s.kind == 1 ? 2 : 0;       // the same tests as hc_setov_key
     }
-    snprintf(v->legend, sizeof(v->legend), "UP/DOWN row    LEFT/RIGHT change    RETURN change or edit    ESC closes");
+    snprintf(v->legend, sizeof(v->legend), "UP/DOWN select    %sLEFT/RIGHT change    RETURN change or edit    <- back", g_so.nitem > HC_SETOV_ROWS ? "+/- page    " : "");
 }
 

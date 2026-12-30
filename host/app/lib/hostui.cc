@@ -1161,7 +1161,25 @@ static lv_obj_t *n_eth, *n_ftp, *n_rest;
 
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
-static void set_foot(lv_obj_t *l, const char *s) { trx_lbl_keys(l, s, COMPACT, SW - 24); }
+// T389 D9: at 960 a legend wider than the line takes two too; the bar grows upward by what the second line needs
+static void set_foot(lv_obj_t *l, const char *s)
+{
+    bool two = COMPACT;
+    if (!COMPACT && l) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, s, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        two = sz.x > SW - 28;
+        lv_obj_t *bar = lv_obj_get_parent(l);
+        const int h = two ? FOOT_H + 8 : FOOT_H;
+        if (lv_obj_get_style_height(bar, LV_PART_MAIN) != h) {
+            lv_obj_set_height(bar, h);
+            lv_obj_set_y(bar, SH - h);
+            lv_obj_set_y(l, two ? 3 : 6);
+            lv_obj_set_height(l, (two ? 2 : 1) * lv_font_get_line_height(F_SMALL));
+        }
+    }
+    trx_lbl_keys(l, s, two, COMPACT ? SW - 24 : SW - 28);
+}
 
 
 
@@ -2974,6 +2992,7 @@ static void rename_set(const HcRenamePage &p)
 static void rn_draw(void *, const HcRenamePage &p, bool first)
 {
     if (first) {
+        set_foot(foot_label, "RETURN saves    <- cancels");   // the keys of the page below are text now
         lv_obj_move_foreground(rn_root);             // a config's name or a setting's text is typed while the config or settings overlay is up: the entry stands on it, not behind it
         {
             TrxPage page(rn_root);
@@ -2990,6 +3009,7 @@ static void rn_draw(void *, const HcRenamePage &p, bool first)
 static void rn_end(void *)
 {
     trx_page_hide(rn_root);
+    need_full = true;                                // the page and its foot again (T389 D9)
     trx_lv_handler();
     hostapi_entry_end();
 }
@@ -5492,14 +5512,14 @@ void usb_hid_set_keyboard_sink(void (*sink)(const uint8_t report[8]));      // u
 static void host_usb_report(const uint8_t r[8]) { hc_usb_report(r, now_ms()); }
 #endif
 
-// The legend names the jump only where the text still fits the line the foot has: one line, and in the compact layout (480p) the two lines the foot already takes (never a line more).
+// The legend names the jump only where the text still fits the lines the foot already takes (never a line more).
 static bool foot_fits_line(const char *base, const char *with)
 {
     lv_point_t a, b;
     lv_text_get_size(&a, base, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&b, with, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const int one = SW - 28;
-    return COMPACT && a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
+    return a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
 }
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
@@ -6588,7 +6608,6 @@ void hostui_run(void)
 #ifndef HOSTUI_RENDER_TEST
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
-    hc_ui_set_web_name(hostapi_name_commit);
     hc_ui_set_key(web_key_new);
     hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
