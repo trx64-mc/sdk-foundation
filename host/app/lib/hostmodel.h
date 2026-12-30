@@ -53,6 +53,7 @@ struct HostOverlay {
     char title[80];
     char sub[96];                         // the line under the title (a path, a note)
     bool text;                            // a text field: the search query
+    bool coach;                           // a step of a tour: the view behind it takes the keys
     char typed[48];
     int masked;                           // a password field: only the number of characters (never the characters)
     char lines[560];                      // the text of the page, '\n' between lines

@@ -11,6 +11,7 @@
 #include "ops_glue.h"
 #include "host_core_ui.h"
 #include "host_core_cfgov.h"
+#include "host_core_dl.h"
 #include "keyboard.h"
 #include "webfsops.h"
 #include "host_core_flow_roms.h"
@@ -1529,6 +1530,8 @@ public:
         } else if (g_dlg.kind == DK_PAGE) {
             what = "The board shows: ";
             t = g_dlg.page.title;
+        } else if (hc_dl_busy()) {
+            what = "The board is downloading from a registry.";
         } else if (g_wjob.pending || g_op_on) {
             what = "A job is about to start.";
         } else if (g_m->picture_pending()) {
@@ -1759,6 +1762,62 @@ public:
         q->timeout_ms = 60000;
     }
 
+    static void choice(UicQuestion *q, const char *id, const char *label)
+    {
+        if (q->nchoice < UIC_CHOICES) {
+            UicChoice &c = q->choice[q->nchoice++];
+            snprintf(c.id, sizeof(c.id), "%s", id);
+            snprintf(c.label, sizeof(c.label), "%s", label);
+        }
+    }
+
+    // The picture's question and a page of the setup. The other overlays are pages with keys of their own, like the config list: no question.
+    static bool overlay_question(UicQuestion *q)
+    {
+        static HostOverlay o;
+        if (!g_m->overlay(&o)) {
+            return false;
+        }
+        if (!strcmp(o.kind, "picture")) {
+            snprintf(q->text, sizeof(q->text), "%s", o.title);
+            choice(q, "yes", "Keep it");
+            choice(q, "no", "Go back");
+            return true;
+        }
+        if (strcmp(o.kind, "wizard") || o.coach) {
+            return false;
+        }
+        snprintf(q->text, sizeof(q->text), "%s", o.title);
+        const bool few = o.nrows && o.nrows < UIC_CHOICES && o.total <= o.nrows;         // its rows are the answers, by their number; a longer list: RETURN on the row the cursor is on
+        for (int i = 0; few && i < o.nrows; i++) {
+            const char id[2] = { (char)('1' + i), 0 };
+            choice(q, id, o.row[i].name);
+        }
+        if (!few) {
+            choice(q, "ok", "Continue");
+        }
+        choice(q, "no", "End the setup");
+        return true;
+    }
+
+    static void overlay_answer(const char *id)
+    {
+        static HostOverlay o;
+        if (!g_m->overlay(&o)) {
+            return;
+        }
+        if (id[0] >= '1' && id[0] <= '9') {
+            int at = 0;
+            while (at < o.nrows && !o.row[at].focused) {
+                at++;
+            }
+            for (int d = id[0] - '1' - at; d && at < o.nrows; d += d < 0 ? 1 : -1) {
+                q_push(d < 0 ? KEY_UP : KEY_DOWN);
+            }
+        }
+        g_answered = q_push(strcmp(id, "no") ? KEY_RETURN : KEY_ESCAPE);
+    }
+
     bool question(UicQuestion *q) override
     {
         if (g_answered) {
@@ -1815,15 +1874,18 @@ public:
             q->kind = UQ_LIST;
             return true;
         }
-        static HostOverlay o;
-        if (!g_dlg.kind && !g_ask_text[0] && g_m->overlay_open() && !g_m->find_open() && g_m->overlay(&o) && o.text) {
-            const char *what = o.sub;
-            for (int i = 0; i < o.nrows; i++) {
-                what = o.row[i].focused ? o.row[i].name : what;
+        int media = 0;
+        if (!g_dlg.kind && hc_dl_asks(q->text, sizeof(q->text), &media)) {        // F5's own questions
+            q->destructive = !media;
+            for (int i = 0; i < media && i < UIC_CHOICES - 1; i++) {
+                choice(q, hc_dl_medium(i), hc_dl_medium(i));
             }
-            snprintf(q->text, sizeof(q->text), "%s%s%s", o.title, what[0] ? ": " : "", what);
-            q->kind = UQ_TEXT;
-            q->hidden = o.masked > 0;
+            if (media) {
+                choice(q, "no", "Cancel");
+            }
+            return true;
+        }
+        if (!g_dlg.kind && !g_ask_text[0] && g_m->overlay_open() && overlay_question(q)) {
             return true;
         }
         if (g_ask_text[0]) {
@@ -1875,6 +1937,20 @@ public:
                 }
             }
             g_answered = q_push(k);
+            return;
+        }
+        char t[8];
+        int media = 0;
+        if (!g_dlg.kind && hc_dl_asks(t, sizeof(t), &media)) {
+            if (media && strcmp(choice, "no")) {
+                hc_dl_medium_pick(choice);
+                yes = true;
+            }
+            g_answered = q_push(yes ? KEY_RETURN : KEY_ESCAPE);
+            return;
+        }
+        if (!g_dlg.kind && !g_ask_text[0] && g_m->overlay_open()) {
+            overlay_answer(choice);
             return;
         }
         if (!g_dlg.kind && !g_ask_text[0]) {
@@ -2602,6 +2678,8 @@ bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable)
     g_flow_last_note[0] = 0;
     return true;
 }
+
+bool hostapi_flow_remote(bool set) { return g_flow_remote = g_flow_on && (set || g_flow_remote); }
 
 void hostapi_flow_cancelable(bool on, const char *why)
 {

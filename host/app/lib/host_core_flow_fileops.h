@@ -53,6 +53,12 @@ bool hc_fo_replace_pending(void);                                               
 void hc_fo_replace_drop(void);                                                      // the question is answered or gone
 void hc_fo_replace_run(const HcFoEnv &e);                                           // the answer is yes
 
+// ---- copy and move with their paths, as a job (T389) ----
+// Checks and plans; null: hc_fo_job runs it (it asks when the target is there), else why not, and *gone: something named is not there.
+const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, int n, bool *gone);
+class HcJob;
+HcJob *hc_fo_job(const HcFoEnv &e);
+
 // ---- register a .txp (T271) ----
 void hc_fo_register_txp(const HcFoEnv &e, const char *path);                        // P on a .txp: checks it, copies it to /SD/patches, says which cores offer it
 
@@ -60,7 +66,7 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path);                    
 // 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
 int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **warn);
 void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *out, int cap);     // what the first DEL says
-void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path);            // the second DEL
+bool hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path);            // the second DEL
 
 // ---- add and recheck an entry of the boot menu ----
 void hc_fo_refuse(cor_result_t r, const CorInfo &ci, char *out, int cap, int *tone);

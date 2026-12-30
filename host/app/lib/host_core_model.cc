@@ -112,6 +112,7 @@ public:
             snprintf(o->title, sizeof(o->title), "%s", v.title);
             snprintf(o->sub, sizeof(o->sub), "%s", v.note);
             snprintf(o->lines, sizeof(o->lines), "%s%s%s%s%s", v.text ? v.text : "", v.foot1[0] ? "\n" : "", v.foot1, v.foot2[0] ? "\n" : "", v.foot2);
+            o->coach = v.coach;
             if (v.coach) {                                      // a tour's step: the board marks an element of the view behind it; the page names it, the step's place in the tour, and the key that works
                 char c[160];
                 snprintf(c, sizeof(c), "%s%s%s%s", v.tpos[0] ? "Step " : "", v.tpos, v.anchor[0] ? (v.tpos[0] ? "   Look at: " : "Look at: ") : "", v.anchor);

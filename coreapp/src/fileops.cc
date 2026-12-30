@@ -37,7 +37,7 @@ static bool join(char *out, int n, const char *dir, const char *name)
     return l > 0 && l < n;
 }
 
-FoResult fo_plan(FoFs &fs, const char *src, const char *dstdir, bool move, FoPlan *plan)
+FoResult fo_plan(FoFs &fs, const char *src, const char *dstdir, bool move, FoPlan *plan, const char *name)
 {
     memset(plan, 0, sizeof(*plan));
     FoStat ss, ds;
@@ -50,7 +50,7 @@ FoResult fo_plan(FoFs &fs, const char *src, const char *dstdir, bool move, FoPla
     if (!fs.stat(dstdir, &ds) || !ds.dir) {
         return FO_ERR_NOTDIR;
     }
-    if (strlen(src) >= FO_PATH_MAX || !join(plan->dst, sizeof(plan->dst), dstdir, base_name(src))) {
+    if (strlen(src) >= FO_PATH_MAX || !join(plan->dst, sizeof(plan->dst), dstdir, name ? name : base_name(src))) {
         return FO_ERR_FS;
     }
     snprintf(plan->src, sizeof(plan->src), "%s", src);

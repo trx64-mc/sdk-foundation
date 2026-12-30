@@ -2,6 +2,8 @@
 #include "host_core_flow_fileops.h"
 #include "keyboard.h"
 #include "host_core_flow_util.h"
+#include "host_core_job.h"
+#include "hostdomain.h"
 #include "mediaui.h"
 #include "hostfs.h"
 #include "bootcfg.h"
@@ -48,6 +50,7 @@ Pick pk;
 
 char fo_label[56];                              // the file the progress line speaks of
 const HcFoEnv *fo_env;                          // the operation that runs (the progress callback has no other way to its environment)
+HcPage *fo_page;                                // a copy or move that is a job: its page, the bar is drawn there
 
 bool is_boot_cfg(const char *path) { return !strcasecmp(path, BOOTCFG_PATH); }
 bool is_menu_cfg(const char *path) { return !strcasecmp(path, MENUCFG_PATH) || !strcasecmp(path, MENUNEW_PATH); }          // T347 D1: the list of the boot menu, and the copy it is written to first (a whole menu.new is the list when a cut left no menu.cfg)
@@ -70,7 +73,15 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
         snprintf(line, sizeof(line), "%s %s: %d%s    <- cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
                  total ? (int)(done * 100 / total) : 100, "%");   // the firmware's printf has no %% (it prints both)
     }
-    e.progress(e.ctx, total ? (int)(done * 100 / total) : 100, phase == FO_PHASE_COPY ? "copying" : "reading back", line[0] ? line : 0);
+    const int pct = total ? (int)(done * 100 / total) : 100;
+    const char *what = phase == FO_PHASE_COPY ? "copying" : "reading back";
+    if (fo_page) {
+        fo_page->bar = pct;
+        hp_line(fo_page, 0, HCT_MUTED, what);
+        hcf::draw(*e.base, *fo_page, false);
+    } else {
+        e.progress(e.ctx, pct, what, line[0] ? line : 0);
+    }
     if (t - last_poll >= 50) {
         last_poll = t;
         int k;
@@ -84,23 +95,28 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
 }
 
 // What a refusal says; the numbers of "no room" are the plan's.
-void fo_say(const HcFoEnv &e, FoResult r, const FoPlan *p)
+void fo_text_of(FoResult r, const FoPlan *p, char *t, int n)
 {
-    char t[160];
     const char *why = hostfs_fo()->refuse_why();                              // T352: a network drive says why a copy or a delete failed (read only, server gone), once
     if (r == FO_ERR_NOROOM && p) {
         char fr[24], nd[24];
         ui_size_text(fr, sizeof(fr), p->free);
         ui_size_text(nd, sizeof(nd), p->size);
-        snprintf(t, sizeof(t), "No room for %s: %s free, %s needed. Nothing was written.", base_of(p->src), fr, nd);
+        snprintf(t, (size_t)n, "No room for %s: %s free, %s needed. Nothing was written.", base_of(p->src), fr, nd);
     } else if (r == FO_CANCELLED) {
-        snprintf(t, sizeof(t), "Cancelled. The source is untouched; no half copy is left.");
+        snprintf(t, (size_t)n, "Cancelled. The source is untouched; no half copy is left.");
     } else {
-        snprintf(t, sizeof(t), "%s", why && (r == FO_ERR_WRITE || r == FO_ERR_READ || r == FO_ERR_VERIFY || r == FO_ERR_FS || r == FO_ERR_DELETE) ? why : fo_text(r));
+        snprintf(t, (size_t)n, "%s", why && (r == FO_ERR_WRITE || r == FO_ERR_READ || r == FO_ERR_VERIFY || r == FO_ERR_FS || r == FO_ERR_DELETE) ? why : fo_text(r));
     }
-    if (fo_left_part() && r != FO_OK && r != FO_CANCELLED && strlen(t) < sizeof(t) - 80) {       // F18: the half copy could not be removed (the server is gone): it is there, and the next copy tries again
-        snprintf(t + strlen(t), sizeof(t) - strlen(t), " %s stays on the drive.", base_of(fo_left_part()));
+    if (fo_left_part() && r != FO_OK && r != FO_CANCELLED && (int)strlen(t) < n - 80) {       // F18: the half copy could not be removed (the server is gone): it is there, and the next copy tries again
+        snprintf(t + strlen(t), (size_t)n - strlen(t), " %s stays on the drive.", base_of(fo_left_part()));
     }
+}
+
+void fo_say(const HcFoEnv &e, FoResult r, const FoPlan *p)
+{
+    char t[160];
+    fo_text_of(r, p, t, sizeof(t));
     note(e, t, r == FO_CANCELLED ? HCT_MUTED : (r == FO_ERR_NOROOM || r == FO_ERR_SAME || r == FO_ERR_NOTDIR || r == FO_ERR_DIR_NOTEMPTY ? HCT_WARN : HCT_BAD));
 }
 
@@ -146,7 +162,7 @@ void reg_report(const HcFoEnv &e, const char *src, const char *verb)
     }
 }
 
-void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
+bool fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace, HcPage *page = 0)      // page: a job's, no pick of the browser ends with it
 {
     Scope flow_(e, move ? "move" : "copy", base_of(plan.src));
     const bool reg = pk.reg && !move;                     // T271: the registering of a .txp (the pick's end below drops the flag; the browser was not in a pick)
@@ -155,8 +171,10 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
     int nref = move ? fo_boot_refs(hc_cfg(), plan.src, idx, BOOT_MAX) : 0;
     FoFs &fs = *hostfs_fo();
     fo_env = &e;
+    fo_page = page;
     FoResult r = move ? fo_move(fs, plan, replace, e.buf, e.buf_size, fo_progress, 0) : fo_copy(fs, plan, replace, e.buf, e.buf_size, fo_progress, 0);
     fo_env = 0;
+    fo_page = 0;
     core_touched(plan.dst);                               // T319 S4: a .cor copied or moved in (or replaced), and the one a move took away: the core table hears it, also after
     if (move) {                                           // a failure (a part may have been written or removed)
         core_touched(plan.src);
@@ -168,12 +186,12 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         *sl = 0;
     }
     hcf::flog(*e.base, "[host] %s %s -> %s: %s", move ? "move" : "copy", plan.src, plan.dst, fo_text(r));
-    if (!reg) {
+    if (!reg && !page) {
         e.pick_end(e.ctx);
     }
     if (r != FO_OK) {
         fo_say(e, r, &plan);
-        return;
+        return false;
     }
     if (hc_txp_under(plan.src) || hc_txp_under(plan.dst)) {
         hc_cfgov_forget();                                // T271: a file that came into or left a patches folder changes what the Config menus offer (a plain copy changes nothing there)
@@ -181,7 +199,7 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
     if (reg) {
         pk.reg = false;
         reg_report(e, plan.dst, "Registered");
-        return;
+        return true;
     }
     char t[160];
     if (move && nref > 0) {
@@ -195,7 +213,61 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         snprintf(t, sizeof(t), move ? "Moved %s to %s" : "Copied %s to %s (read back, SHA-256 equal)", fo_label, dir);
         note(e, t, HCT_OK);
     }
+    return true;
 }
+
+// Why this file is not copied or moved here; null: it may be
+const char *refuse_src(const char *path, bool move)
+{
+    return is_boot_cfg(path) ? "Flash:/boot.cfg is the boot menu itself and is not copied or moved here" :
+           is_menu_cfg(path) ? "menu.cfg is the boot menu's list and is not copied or moved here" : move && hostown(path, true) ? HOSTOWN_WHY : 0;
+}
+
+struct { FoPlan plan; bool move; } next_job;             // what hc_fo_paths planned
+
+class FilesJob : public HcJob {
+public:
+    explicit FilesJob(const HcFoEnv &en) : HcJob(*en.base), e(en), plan(next_job.plan), move(next_job.move) { }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        if (plan.exists) {
+            state = HCJ_ASKING;
+            hp_page(&pg, HCT_WARN, move ? "Move" : "Copy");
+            snprintf(pg.ask, sizeof(pg.ask), "%s is there already. Write over it?", base_of(plan.dst));
+            hp_line(&pg, 0, HCT_WARN, pg.ask);
+            hp_line(&pg, 1, HCT_MUTED, strlen(plan.dst) < sizeof(pg.line[1]) ? plan.dst : plan.dst + strlen(plan.dst) + 1 - sizeof(pg.line[1]));
+            snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+            hp_yesno(&pg, "Write over it", KEY_RETURN);
+            hcf::draw(env, pg);
+            do {
+                HJ_WAIT_KEY(k);
+            } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
+            if (k != KEY_RETURN) {
+                note(e, "Not done. Nothing was changed.", HCT_MUTED);
+                return finish(false);
+            }
+        }
+        state = HCJ_RUNNING;
+        snprintf(t, sizeof(t), "%s %s", move ? "Moving" : "Copying", base_of(plan.src));
+        hp_page(&pg, HCT_HOST, t);
+        snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+        ok = fo_run(e, plan, move, plan.exists, &pg);
+        hostapi_fs_touched();                                    // F3 reads its folder again
+        return finish(ok);
+        HJ_END();
+    }
+
+private:
+    const HcFoEnv &e;
+    FoPlan plan;
+    bool move;
+    int k;
+    char t[72];
+    HcPage pg;
+};
 
 // The entry goes into the menu (after the checks of the firmware).
 bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char *hash, uint32_t size, uint32_t hdr, const char *what,
@@ -243,17 +315,8 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
         note(e, move ? "Select a file to move" : "Select a file to copy", HCT_WARN);
         return false;
     }
-    if (is_boot_cfg(sel_path)) {
-
-        note(e, "Flash:/boot.cfg is the boot menu itself and is not copied or moved here", HCT_WARN);
-        return false;
-    }
-    if (is_menu_cfg(sel_path)) {
-        note(e, "menu.cfg is the boot menu's list and is not copied or moved here", HCT_WARN);
-        return false;
-    }
-    if (move && hostown(sel_path, true)) {
-        note(e, HOSTOWN_WHY, HCT_WARN);
+    if (const char *why = refuse_src(sel_path, move)) {
+        note(e, why, HCT_WARN);
         return false;
     }
     snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
@@ -297,6 +360,32 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
     }
     fo_run(e, plan, pk.move, false);
 }
+
+const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, int n, bool *gone)
+{
+    *gone = false;
+    const char *w = refuse_src(from, move);
+    if (w || hostown(to, false)) {
+        return w ? w : HOSTOWN_WHY;
+    }
+    char dir[FO_PATH_MAX];
+    if (strlen(to) >= sizeof(dir)) {
+        return "The target's path is too long.";
+    }
+    snprintf(dir, sizeof(dir), "%s", to);
+    char *sl = strrchr(dir, '/');
+    *sl = 0;
+    next_job.move = move;
+    const FoResult r = fo_plan(*hostfs_fo(), from, dir, move, &next_job.plan, sl + 1);
+    if (r == FO_OK || r == FO_EXISTS) {
+        return 0;
+    }
+    *gone = r == FO_ERR_NOSRC || r == FO_ERR_NOTDIR;
+    fo_text_of(r, &next_job.plan, why, n);
+    return why;
+}
+
+HcJob *hc_fo_job(const HcFoEnv &e) { return new FilesJob(e); }
 
 void hc_fo_pick_roms_start(const char *bpath, int bsel)
 {
@@ -449,7 +538,7 @@ void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int ca
     }
 }
 
-void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
+bool hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
 {
     int idx[BOOT_MAX];
     int nref = row.is_dir ? 0 : fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
@@ -459,7 +548,7 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     hcf::flog(*e.base, "[host] delete %s: %s", path, fo_text(r));
     if (r != FO_OK) {
         fo_say(e, r, 0);
-        return;
+        return false;
     }
     for (int k = 0; k < nref && k < BOOT_MAX; k++) {
         e.mark(e.ctx, idx[k]);                           // the menu shows them as missing, as for any file that is gone
@@ -477,6 +566,7 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     }
     e.reload(e.ctx);                                     // the selection stays on the row, which now holds the neighbour
     note(e, t, nref ? HCT_WARN : HCT_OK);
+    return true;
 }
 
 // ---- add and recheck ----------------------------------------------------------------------------------------------------------

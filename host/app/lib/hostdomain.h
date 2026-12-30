@@ -137,6 +137,7 @@ void hostapi_set_version(const char *v);                 // T360: what `hello` n
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);
+bool hostapi_flow_remote(bool set = false);                    // an operation started the flow; set: this one goes on with such a flow
 void hostapi_flow_cancelable(bool on, const char *why);       // T389: the flow reaches or leaves a part that cannot be stopped, and why
 void hostapi_flow_progress(int done, int total, const char *step);
 // The board's screen between the chunks of a job the page asked for (a copy, a move, an add to the menu): the screen draws `text` as its note and returns true when it drew (it

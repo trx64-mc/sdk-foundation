@@ -1962,11 +1962,13 @@ static void update_download(void)
 
 // The screen's side of F5's actions (host_core_dl.cc): a download draws its bar and reads <- between its chunks
 static bool abort_key(void);
+static void dl_job_page(void);
 static void dl_paint(void *)
 {
     if (nv.view == V_DOWNLOAD) {
         update_download();
     }
+    dl_job_page();
     trx_lv_handler();
     hostapi_progress();                                           // the page's snapshot follows the bar: the install runs inside the UI task
 }
@@ -4838,7 +4840,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4850,14 +4852,40 @@ static struct {
 static bool sj_active(void) { return sj.job != 0; }
 static bool g_once_arm;                             // #499: set while hc_dl_resume starts the update the person just allowed
 static bool sj_granted_now(void) { return sj.granted; }
+static char g_dl_txu[220];                          // T389: the host update that an install job downloaded: its flow follows that job
+// T389: the bar of an install that an operation started: for a client always, at the board as a page when F5 is not up
+static void dl_job_page(void)
+{
+    if (!sj.job || sj.kind != SJ_INSTALL) {
+        return;
+    }
+    static HcDlView v;
+    hc_dl_view(&v);
+    const int pct = v.pbar && v.prange > 0 ? (int)((int64_t)v.pval * 100 / v.prange) : -1;
+    if (v.busy && nv.view != V_DOWNLOAD) {
+        HcPage pg;
+        hp_page(&pg, HCT_HOST, v.ptitle);
+        hp_line(&pg, 0, HCT_MUTED, v.pwhat);
+        hp_line(&pg, 1, HCT_MUTED, v.pbytes);
+        hp_line(&pg, 2, HCT_MUTED, v.pstep);
+        pg.bar = pct;
+        snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+        fe_draw(0, pg, true);
+    }
+    if (v.busy) {
+        hostapi_flow_progress(pct < 0 ? 0 : pct, pct < 0 ? 0 : 100, v.pwhat);
+    }
+}
 #ifdef HOSTUI_RENDER_TEST
 bool hostui_test_async_jobs;                              // the bench steps the job itself (hostui_test_job_*)
 #endif
+static void sj_start(int kind, const char *arg, int index = 0);
 static void sj_finish(void)
 {
     HcJob *j = sj.job;
     bool ok = j->ok;
     bool resume = false, pick_folder = false, overlay = false;
+    const bool granted = sj.granted, remote = hostapi_flow_remote();
     switch (sj.kind) {
     case SJ_RESTORE:
         fm_close();
@@ -4909,6 +4937,25 @@ static void sj_finish(void)
         fmt_active = false;
         overlay = hc_cfgov_is_open();
         break;
+    case SJ_INSTALL: {
+        fm_close();
+        fmt_active = false;
+        int tone;
+        const char *n = hc_dl_note(&tone);
+        if (nv.view != V_DOWNLOAD) {
+            set_note(n, tone);
+        }
+        hostapi_flow_end(ok, n);
+        break;
+    }
+    case SJ_JOIN:
+        hostapi_flow_end(ok, ok ? hc_wifi_op_text() : "");
+        break;
+    case SJ_FILES:
+        fm_close();
+        fmt_active = false;
+        hostapi_flow_end(ok, "");
+        break;
     case SJ_ASK:
     case SJ_CHECKALL:
     case SJ_INSPECT:
@@ -4958,8 +5005,21 @@ static void sj_finish(void)
     }
     if (resume) {                                          // #499: F5 goes on with the host update the person allowed once
         g_once_arm = true;
-        hc_dl_resume();
+        if (remote) {
+            sj_start(SJ_INSTALL, "host update");
+        } else {
+            hc_dl_resume();
+        }
         g_once_arm = false;
+    }
+    if (g_dl_txu[0]) {
+        g_once_arm = granted;
+        sj_start(SJ_UPDATE, g_dl_txu);
+        g_once_arm = false;
+        g_dl_txu[0] = 0;
+    }
+    if (remote && sj.job) {
+        hostapi_flow_remote(true);
     }
     if (asked) {                                           // T389: the operation runs now: this job is gone, so it may start one
         hostapi_op_answered(ok);
@@ -4994,7 +5054,7 @@ static void sj_adopt(int kind, HcJob *j)
     sj.kind = kind;
     sj.job = j;
 }
-static void sj_start(int kind, const char *arg, int index = 0)
+static void sj_start(int kind, const char *arg, int index)
 {
     if (sj.job) {
         return;
@@ -5067,6 +5127,18 @@ static void sj_start(int kind, const char *arg, int index = 0)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_take_job(flow_env, wifi_env_ref());
+        break;
+    case SJ_FILES:
+        sj.scope = new FlowScope("files", base_of(sj.arg), true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_fo_job(fo_env);
+        break;
+    case SJ_INSTALL:
+        sj.scope = new FlowScope("install", sj.arg, true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_dl_install_job(flow_env);
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -6200,10 +6272,19 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
     case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
     case HUF_TAKE: sj_start(SJ_TAKE, arg); break;
+    case HUF_FILES: sj_start(SJ_FILES, arg); break;
+    case HUF_INSTALL: sj_start(SJ_INSTALL, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
-static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path); }
+static void dl_update_txu(void *, const char *path)
+{
+    if (sj.job) {
+        snprintf(g_dl_txu, sizeof(g_dl_txu), "%s", path);
+    } else {
+        sj_start(SJ_UPDATE, path);
+    }
+}
 // T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
@@ -6225,7 +6306,7 @@ static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_
                                         hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
-    const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);
+    const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm || (sj.job && sj.granted));
     if (a == FPA_NONE) {
         return false;
     }
@@ -6268,7 +6349,7 @@ static void ue_colors(void *, int what)
     case HUC_MULTI: buffers_mode(false); break;
     }
 }
-static bool ue_busy(void *) { return fmt_active; }
+static bool ue_busy(void *) { return fmt_active || sj_active(); }
 static bool ue_report(void *, char *name, int ncap, char *why, int wcap)
 {
     static WebSnapshot rs;
@@ -6285,7 +6366,10 @@ static void ue_job(void *, HcJob *j)
         fmt_active = true;
         hc_ui_changed();
     }
-    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : SJ_WIFI, j);
+    if (j->kind == HCJK_JOIN && !sj.job) {
+        sj.scope = new FlowScope("wifi", "Join a WiFi", true);
+    }
+    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
 }
 static bool ue_key(void *, int k) { return hostapi_push_key(k); }
 static const char *ue_footer(void *) { return have_ui && foot_label ? lv_label_get_text(foot_label) : 0; }
@@ -6391,6 +6475,25 @@ static void move_ask_pass(int keys, uint32_t t)
     }
 }
 
+// The main loop while a flow runs: it is stepped, no key goes elsewhere; the service answers (state, a list, an answer, a cancel; a changing call hears `busy`). False: none runs
+static bool job_pass(void)
+{
+    if (!sj_active()) {
+        return false;
+    }
+    hostapi_pump();
+    if (sj_pump()) {                                        // the flow ended: its aftermath is drawn here, as the key that ran the old call did (no pass between sees need_full)
+        apply_updates();
+        if (have_ui) {
+            lv_refr_now(NULL);
+        }
+    }
+    return true;
+}
+#ifdef HOSTUI_RENDER_TEST
+bool hostui_test_job_pass(void) { return job_pass(); }
+#endif
+
 void hostui_run(void)
 {
     startup();
@@ -6411,13 +6514,7 @@ void hostui_run(void)
     mt_mark("main loop begins (keys are read from here)");
     for (;;) {
         uint32_t pass0 = now_ms();
-        if (sj_active()) {                                  // a flow runs: it is stepped, nothing else of the UI runs (as when each flow was one modal call)
-            if (sj_pump()) {                                // the flow ended: its aftermath is drawn here, as the key that ran the old call did (no pass between sees need_full)
-                apply_updates();
-                if (have_ui) {
-                    lv_refr_now(NULL);
-                }
-            }
+        if (job_pass()) {
             vTaskDelay(pdMS_TO_TICKS(1));
             continue;
         }

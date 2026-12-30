@@ -74,6 +74,16 @@ int hc_dl_state(void);
 bool hc_dl_busy(void);                                                      // a download runs (nothing else starts)
 bool hc_dl_reading(void);                                                   // D10: the indexes are being read (on their task)
 
+// T389: the install of a row by its id (the list `cores`): 0 it began (a host update that is locked asks first), 1 no such row, 2 not now or not at all (msg says why)
+int hc_dl_install_start(const char *id, char *msg, int n);
+class HcJob;
+struct HcFlowEnv;
+HcJob *hc_dl_install_job(const HcFlowEnv &env);                             // HUF_INSTALL
+const char *hc_dl_note(int *tone);                                          // how the last action ended
+bool hc_dl_asks(char *text, int n, int *nmedia);   // the board's F5 has a question up; nmedia > 0: which medium, by hc_dl_medium
+const char *hc_dl_medium(int i);
+void hc_dl_medium_pick(const char *name);                                   // ... the answer (RETURN takes it)
+
 // ---- F8 tab 4 Registries: the sources (T328 D14, D16, D19; T239.4.2 D1, S21) ----------------------------------------------------------------------
 #define HC_REG_SRC_MAX 8
 void hc_reg_refresh(void);                                                  // the tab opens: the list of sources is read once (reg_open, copied, reg_close)

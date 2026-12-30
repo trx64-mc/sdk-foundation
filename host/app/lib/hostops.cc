@@ -6,6 +6,9 @@
 #include "host_core_cfgov.h"
 #include "host_core_nav.h"
 #include "host_core_fh.h"
+#include "host_core_dl.h"
+#include "host_core_flow_fileops.h"
+#include "host_core_flow_wifi.h"
 #include "mediaui.h"
 #include "mediaglue.h"
 #include "webapi.h"
@@ -212,6 +215,108 @@ static int file_arg(const char *path, char *np, int cap, OpOut &o)
     return OPE_OK;
 }
 
+static int copy_or_move(bool move, const OpArgs &a, OpOut &o)
+{
+    char from[240], to[240], t[300];
+    int r = file_arg(a.s(0), from, sizeof(from), o);
+    if (r != OPE_OK) {
+        return r;
+    }
+    const char *tp = a.s(1), *why = "";
+    const size_t n = strlen(tp);
+    FoStat st;
+    const bool folder = tp[0] == '/' && (tp[n - 1] == '/' || !strchr(tp + 1, '/') || (hostfs_fo()->stat(tp, &st) && st.dir));      // into it, under the same name
+    snprintf(t, sizeof(t), "%s%s%s", tp, folder && tp[n - 1] != '/' ? "/" : "", folder ? strrchr(from, '/') + 1 : "");
+    if (webfile_check(t, to, sizeof(to), &why)) {
+        SAY(o, "%s", why[0] ? why : "The target is a full path on a drive.");
+        return OPE_ARG;
+    }
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    bool gone = false;
+    char w[160];
+    why = hc_fo_paths(move, from, to, w, sizeof(w), &gone);
+    if (why) {
+        SAY(o, "%s", why);
+        return gone ? OPE_NOT_FOUND : OPE_FAILED;
+    }
+    hc_note_clear();
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_FILES, from, 0);
+    return started(o, move ? "Moving" : "Copying", from);
+}
+
+static int op_copy(CoreCtx *, const OpArgs &a, OpOut &o) { return copy_or_move(false, a, o); }
+static int op_file_move(CoreCtx *, const OpArgs &a, OpOut &o) { return copy_or_move(true, a, o); }
+
+static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    char dir[240], path[240];
+    const char *why = "";
+    FoStat st;
+    if (webfile_check(a.s(0), dir, sizeof(dir), &why)) {
+        SAY(o, "%s", why[0] ? why : "That is not a file or folder of a drive.");
+        return OPE_ARG;
+    }
+    if (!hostfs_fo()->stat(dir, &st)) {
+        SAY(o, "That file is not there.");
+        return OPE_NOT_FOUND;
+    }
+    char *name = strrchr(dir, '/');
+    *name++ = 0;
+    const HcFoRow row = { true, dir, name, st.dir };
+    if (hc_fo_delete_check(row, path, sizeof(path), &why)) {
+        SAY(o, "%s", why);
+        return OPE_FAILED;
+    }
+    int idx[1];
+    char q[160];
+    snprintf(q, sizeof(q), "%sDelete %s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", name);
+    if (!hc_ui_env().fo || !hostapi_op_confirmed("Delete", q)) {
+        return asks(o);
+    }
+    const bool ok = hc_fo_delete_run(*hc_ui_env().fo, row, path);
+    SAY(o, "%s", hc_nav().note);
+    return ok ? OPE_OK : OPE_IO;
+}
+
+static int op_wifi_join(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const HcUiEnv &e = hc_ui_env();
+    if (!e.wifi || !e.job) {
+        return asks(o);
+    }
+    if (!a.s(0)[0]) {
+        SAY(o, "The name of the access point is needed.");
+        return OPE_ARG;
+    }
+    wifi_net_status(e.wifi->st);
+    if (const char *why = hc_wifi_unavailable(*e.wifi->st)) {
+        SAY(o, "%s", why);
+        return OPE_FAILED;
+    }
+    if (e.wifi->st->busy) {
+        SAY(o, "The module is busy with the last action");
+        return OPE_BUSY;
+    }
+    e.job(e.ctx, hc_wifi_join_job(*e.wifi, a.s(0), a.s(1)));
+    return started(o, "Joining", a.s(0));
+}
+
+static int op_install(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    hc_note_clear();
+    char m[200];
+    if (const int r = hc_dl_install_start(a.s(0), m, sizeof(m))) {
+        SAY(o, "%s", m);
+        return r == 1 ? OPE_NOT_FOUND : OPE_FAILED;
+    }
+    return started(o, "Installing", a.s(0));
+}
+
 static int op_restore(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     char np[240];
@@ -311,6 +416,9 @@ static const ArgSpec A_ENTRY[] = { ARG_STRING("entry", 15) };
 static const ArgSpec A_START[] = { ARG_STRING("entry", 15), ARG_STRING("config", 95) };
 static const ArgSpec A_MOVE[] = { ARG_STRING("entry", 15), ARG_INT("to", 0, BOOT_MAX - 1) };
 static const ArgSpec A_PATH[] = { ARG_PATH("path") };
+static const ArgSpec A_FROM_TO[] = { ARG_PATH("from"), ARG_PATH("to") };
+static const ArgSpec A_WIFI[] = { ARG_STRING("ssid", 32), ARG_STRING("key", 64) };
+static const ArgSpec A_ID[] = { ARG_STRING("id", 63) };
 static const ArgSpec A_MEDIUM[] = { ARG_STRING("medium", 23) };
 static const ArgSpec A_SET[] = { ARG_STRING("name", UIC_ID_MAX), ARG_STRING("value", 120) };
 
@@ -321,6 +429,8 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "board.power_cycle", 0, 0, op_power_cycle }, { "board.power_off", 0, 0, op_power_off },  { "firmware.restore", A_PATH, 1, op_restore },
     { "files.format", A_MEDIUM, 1, op_format },   { "flash.format", 0, 0, op_flash_format },  { "flash.free", 0, 0, op_flash_free },
     { "flash.compact", 0, 0, op_flash_compact },  { "flash.delete_copy", 0, 0, op_flash_delcopy },
+    { "files.copy", A_FROM_TO, 2, op_copy },      { "files.move", A_FROM_TO, 2, op_file_move },  { "files.delete", A_PATH, 1, op_delete },
+    { "wifi.join", A_WIFI, 2, op_wifi_join },     { "cores.install", A_ID, 1, op_install },
 };
 
 static const OpDesc DESC[] = {
@@ -341,6 +451,11 @@ static const OpDesc DESC[] = {
     { "flash.free", "Free lost clusters", "Gives clusters of the flash drive back that belong to no file.", "/flashfree", 0, OD_ASKS },
     { "flash.compact", "Compact the flash drive", "Backs the files of the flash drive up and writes them again without gaps.", "/compact", 0, OD_JOB | OD_ASKS },
     { "flash.delete_copy", "Delete the core copy", "Deletes the core copy on the flash drive; the next large core start writes it again.", "/delcopy", 0, OD_ASKS },
+    { "files.copy", "Copy", "Copies a file into a folder or to a full path and reads it back; asks before it writes over a file.", "!copy", 0, OD_JOB },
+    { "files.move", "Move", "Moves a file into a folder or to a full path; asks before it writes over a file.", "!move", 0, OD_JOB },
+    { "files.delete", "Delete", "Deletes a file or an empty folder.", "!delete", 0, OD_ASKS },
+    { "wifi.join", "Join a WiFi", "Joins an access point by its name; without the key it asks for it as a hidden text.", "/join", 1, OD_JOB },
+    { "cores.install", "Install a core", "Downloads a row of the list cores, checks it and installs or updates it.", "/install", 0, OD_JOB },
 };
 
 static CoreCtx *g_ctx;

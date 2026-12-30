@@ -243,10 +243,12 @@ struct ConnectSub {
     uint8_t auth;
     bool from_list;
     int open_key;
+    const char *key;                                             // given with the call: nothing is asked
     bool ok;
-    void begin(const HcWifiEnv &env, const char *s, uint8_t a, bool fl, int okey)
+    void begin(const HcWifiEnv &env, const char *s, uint8_t a, bool fl, int okey, const char *k = "")
     {
         e = &env;
+        key = k;
         snprintf(ssid, sizeof(ssid), "%s", s);
         auth = a;
         from_list = fl;
@@ -267,7 +269,8 @@ struct ConnectSub {
                 }
             }
             shown[33] = 0;
-            if (auth > 0) {
+            snprintf(pass, sizeof(pass), "%s", key);
+            if (auth > 0 && !key[0]) {
                 snprintf(sub, sizeof(sub), "%s    %s", shown, wifi_auth_names[auth < WIFI_AUTH_N ? auth : 0]);
                 esub.begin(*e, "Password", sub, pass, 64, true, "", "RETURN connects    <- cancels    LEFT/RIGHT HOME END move    INS blank", open_key, 0);
                 WJ_SUB(esub);
@@ -480,11 +483,13 @@ private:
 };
 
 // The modal actions of the page as one job: "Select AP from list", "Enter AP manually" and the typed static address.
-enum { WM_SCAN = 1, WM_MANUAL, WM_ADDR };
+enum { WM_SCAN = 1, WM_MANUAL, WM_ADDR, WM_JOIN };
 
 class WifiJob : public HcJob {
 public:
     WifiJob(const HcWifiEnv &en, int m, int row_, int okey) : HcJob(*en.base), e(en), mode(m), row(row_), open_key(okey) { kind = 7; }
+    ~WifiJob() { wipe(key, sizeof(key)); }
+    char ssid[34], key[65];                                      // WM_JOIN
 
 protected:
     bool run() override
@@ -499,6 +504,15 @@ protected:
             man.begin(e, open_key);
             HJ_SUB(man);
             return finish(man.ok);
+        }
+        if (mode == WM_JOIN) {
+            naps = wifi_net_aps(g_aps, HCW_PICK_MAX);
+            while (naps > 0 && strcmp(g_aps[naps - 1].ssid, ssid)) {
+                naps--;
+            }
+            conn.begin(e, ssid, naps ? g_aps[naps - 1].auth : 3, naps > 0, 0, key);      // 3: WPA2, what the manual entry offers first
+            HJ_SUB(conn);
+            return finish(conn.ok);
         }
         // a static address, typed
         c = *e.cfg;
@@ -533,7 +547,8 @@ protected:
 
 private:
     const HcWifiEnv &e;
-    int mode, row, open_key, nrej;
+    int mode, row, open_key, nrej, naps;
+    ConnectSub conn;
     ApListSub ap;
     ManualSub man;
     EntrySub esub;
@@ -804,6 +819,15 @@ private:
 HcJob *hc_netdrive_job(const HcWifiEnv &env, const HcNdForm &start, bool adding, int open_key, void (*done)(void *ctx, const HcNdForm &f), void *ctx)
 {
     return new NdJob(env, start, adding, open_key, done, ctx);
+}
+
+HcJob *hc_wifi_join_job(const HcWifiEnv &env, const char *ssid, const char *key)
+{
+    WifiJob *j = new WifiJob(env, WM_JOIN, 0, 0);
+    j->kind = HCJK_JOIN;
+    snprintf(j->ssid, sizeof(j->ssid), "%s", ssid);
+    snprintf(j->key, sizeof(j->key), "%s", key);
+    return j;
 }
 
 HcJob *hc_text_entry_job(const HcWifiEnv &e, const char *title, const char *sub, const char *start, int max, int open_key, void (*done)(void *ctx, const char *text), void *ctx)
