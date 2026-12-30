@@ -1,4 +1,5 @@
-// T360 B/5: the page's file transfer on the network task. Pure over FoFs (hostfs_fo() on the board, a RAM disk in the test), so every rule runs without hardware.
+// T360 B/5: the page's file transfer on the network task, of the host and (T389 S13) of a core while it runs. Pure over FoFs (hostfs_fo() in the host, webcore.cc over CoreFs in a core, a RAM disk in
+// the test), so every rule runs without hardware.
 //   PUT  /v1/web/fs/file?path=<file>[&overwrite=1]   the raw body (Content-Length required) goes to "<file>.trxup" and gets its name only when it is complete and of the
 //        announced length; a cut connection or a failed write removes the part. One upload at a time (a second gets 423), the room is checked first (507), an existing file is
 //        409 unless overwrite=1, one that something else is writing now 423, /Flash takes WEBFILE_FLASH_MAX bytes at most (413). A replace goes <file> -> <file>.trxold,
@@ -6,8 +7,8 @@
 //   GET  /v1/web/fs/file?path=<file>                 the file in blocks (NetStream), at most WEBFILE_DL_MAX streams at a time (423).
 // Refused whatever the token: a path that webapi_path_ok does not take, a name FAT cannot hold, a name with one of the host's two endings, the host's own files (hostown.h; a secret is not
 // even read), a volume or folder that is not there.
-#ifndef HOST_WEBFILE_H
-#define HOST_WEBFILE_H
+#ifndef COREAPP_WEBFILE_H
+#define COREAPP_WEBFILE_H
 
 #include "httpreq.h"
 #include "nettransport.h"

@@ -11,6 +11,10 @@
 #include "pad_api.h"
 #include "libtab.h"
 #include "libfiles.h"
+#include "diag.h"
+// diag.cc, weakly: a core app has it (run.cc names it), the host app links this file too and has its own diag.bug_report, not diag.cc
+void diag_register(OpRegistry &r) __attribute__((weak));
+#include "coretour.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -50,10 +54,23 @@ static int op_menu_screen(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static const ArgSpec screen_arg[] = { ARG_STRING("screen", 31), ARG_STRING("unless", 31) };
 
+// T389 C72: the core's own tour (coretour.h) plays at the board: the menu opens for it (uiapp.cc).
+static int op_tour_start(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    if (!coretour_exists(c)) {
+        snprintf(o.msg, o.msglen, "This core has no tour");
+        return OPE_UNSUPPORTED;
+    }
+    c->want_tour = true;
+    snprintf(o.msg, o.msglen, "The tour starts at the board");
+    return OPE_OK;
+}
+
 void ops_register_base(OpRegistry &r)
 {
     r.contributor("base");
     r.add_op("menu.browse", browse_arg, 1, op_menu_browse);
+    r.add_op("tour.start", 0, 0, op_tour_start);
     r.add_op("menu.screen", screen_arg, 2, op_menu_screen);
     r.add_op("app.open", app_open_args, 3, op_app_open);
     boot_register(r);
@@ -87,6 +104,10 @@ OpRegistry *ops_of(CoreCtx *c)
             c->desc->register_ops(*c->ops);
         } else if (c->desc && c->desc->from_record && ops_record_groups) {
             ops_record_groups(*c->ops, c->desc);
+        }
+        // #563: every core has the diagnostics (the bug report of F8), also one whose code registers its own operations and so takes no groups of the base
+        if (diag_register && !c->ops->find_op("diag.bug_report")) {
+            diag_register(*c->ops);
         }
     }
     return c->ops;

@@ -707,12 +707,84 @@ def _input_rows_check(doc):
             raise DescError("task %s: the task of %s is %r on the Input tab: label %r, group = \"input\" (T273 D4)" % (tk.get("label"), tk["op"], want, want))
 
 
+UI_PANELS_MAX, UI_ROWS_MAX, UI_COMMANDS_MAX, UI_MAX_SIZE = 6, 6, 64, 8192     # coreapp/src/panels.h
+
+
+def _ui_text(d, k, what, limit=120, optional=False):
+    if optional and k not in d:
+        return ""
+    v = _need(d, k, str, what)
+    if not v or len(v.encode()) > limit or any(ord(c) < 32 for c in v):
+        raise DescError("%s: %r is one line of 1 to %d bytes" % (what, k, limit))
+    return v
+
+
+def ui_panels(doc):
+    """[[panel]] title, rows = [{label, state = | setting =, hex =}] -> [(title, [(label, "s"|"k", name, hex)])]."""
+    panels = doc.get("panel", [])
+    if not isinstance(panels, list) or len(panels) > UI_PANELS_MAX:
+        raise DescError("[[panel]]: at most %d panels" % UI_PANELS_MAX)
+    out = []
+    for i, p in enumerate(panels):
+        what = "[[panel]] %d" % (i + 1)
+        _only(p, {"title", "rows"}, what)
+        rows = _need(p, "rows", list, what)
+        if not 1 <= len(rows) <= UI_ROWS_MAX:
+            raise DescError("%s: 1 to %d rows" % (what, UI_ROWS_MAX))
+        got = []
+        for k, r in enumerate(rows):
+            at = "%s, row %d" % (what, k + 1)
+            if not isinstance(r, dict):
+                raise DescError("%s: a row is a table { label = .., state = .. | setting = .. }" % at)
+            _only(r, {"label", "state", "setting", "hex"}, at)
+            if ("state" in r) == ("setting" in r):
+                raise DescError("%s: exactly one of state, setting" % at)
+            kind = "s" if "state" in r else "k"
+            digits = r.get("hex", 0)
+            if not isinstance(digits, int) or isinstance(digits, bool) or not 0 <= digits <= 16:
+                raise DescError("%s: hex is a number of digits, 0 to 16" % at)
+            got.append((_ui_text(r, "label", at, 24), kind, _ui_text(r, "state" if kind == "s" else "setting", at, 60), digits))
+        out.append((_ui_text(p, "title", what, 40), got))
+    return out
+
+
+def ui_record(doc):
+    """Record 12 of a .cor (coreapp/src/panels.h): the panels and the descriptions of the core's own operations; None when the document has neither."""
+    lines = []
+    for title, rows in ui_panels(doc):
+        lines.append("panel\t%s" % title)
+        lines += ["row\t%s\t%s\t%s\t%d" % r for r in rows]
+    commands = doc.get("command", [])
+    if not isinstance(commands, list) or len(commands) > UI_COMMANDS_MAX:
+        raise DescError("[[command]]: at most %d" % UI_COMMANDS_MAX)
+    for i, c in enumerate(commands):
+        what = "[[command]] %d" % (i + 1)
+        _only(c, {"op", "title", "help", "word"}, what)
+        lines.append("command\t%s\t%s\t%s\t%s" % (_ui_text(c, "op", what, 39), _ui_text(c, "title", what, 60), _ui_text(c, "help", what, 200), _ui_text(c, "word", what, 24, optional=True)))
+    if not lines:
+        return None
+    blob = ("trxui 1\n" + "".join(l + "\n" for l in lines)).encode()
+    if len(blob) > UI_MAX_SIZE:
+        raise DescError("[[panel]] and [[command]] are %d bytes, at most %d" % (len(blob), UI_MAX_SIZE))
+    return blob
+
+
+def ui_record_files(files):
+    """ui_record of the same files compile_files reads ((name, text) pairs)."""
+    docs = []
+    for name, text in files:
+        docs.append((name, toml_loads(text)))
+    return ui_record(merge_docs(docs) if len(docs) > 1 else docs[0][1])
+
+
 def compile_desc(doc, merged=(), app_base=False):
     """doc: the parsed TOML (a dict). Returns the record's bytes. `merged`: the names of the libraries whose menus were merged into it (merge_lib_menus).
     `app_base`: the document is the SDK's base UI TOML (coreapp/base_ui.toml, T239.3 D32), whose [[core_setting]] rows are the application's own: they may take the keys and operations
     of Picture, Scale, Smoothing and Frame follow; no core's record may."""
     _expand_apps(doc)
-    _only(doc, {"area", "node", "file_action", "setting", "hide", "rename", "tab", "poll", "task", "media", "filetype", "core_setting", "lists", "machine_info",
+    # T389 D10, D11: [[panel]] and [[command]] are no part of record 6 (an application reads no section it does not know): ui_record_files makes record 12 of them
+    ui_record(doc)
+    _only(doc, {"panel", "command", "area", "node", "file_action", "setting", "hide", "rename", "tab", "poll", "task", "media", "filetype", "core_setting", "lists", "machine_info",
                 "pad", "restart", "key", "window", "group_route", "place", "element"} | set(SEC_KEYS) | set(TOMLA_KEYS), "description")
     if any(k in doc for k in TOMLA_KEYS):
         if not all(k in doc for k in TOMLA_KEYS) or any(k not in TOMLA_KEYS for k in doc):

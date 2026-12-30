@@ -66,6 +66,16 @@ static void read_cor_at(CoreFs *fs, const char *cor_path, const char *name, Bund
         return;
     }
     out->probed = true;
+    const uint32_t ui_n = out->ci.size[COR_PART_UI];                 // T389: the panels and command descriptions; unreadable ones leave the core without them
+    if (ui_n && ui_n <= 8192) {
+        uint8_t *b = new uint8_t[ui_n];
+        if (cor_read_part(src, out->ci, COR_PART_UI, b, 0, 0, true) == COR_OK) {
+            out->ui = b;
+            out->ui_n = ui_n;
+        } else {
+            delete[] b;
+        }
+    }
     uint32_t n = out->ci.size[COR_PART_DESC];
     if (n) {
         if (n > DESCREC_MAX_SIZE) {
@@ -181,7 +191,7 @@ const CoreDesc *BundleDescSource::describe(const uint8_t id[4], const Handover *
         BundleExtras &x;
         bool kept;
         explicit Keep(BundleExtras &e) : x(e), kept(false) { }
-        ~Keep() { if (!kept) { delete x.desc; delete[] x.desc_bytes; } }
+        ~Keep() { delete[] x.ui; if (!kept) { delete x.desc; delete[] x.desc_bytes; } }
     } keep(x);
     if (!x.desc) {
         snprintf(msg, msglen, "%s, and the bundle %s has no description record to make one of%s%s. The core stays held.", who, h->path, x.why[0] ? ": " : "", x.why);

@@ -46,6 +46,7 @@ extern "C" bool rtc_time_valid(void);
 #include "rest.h"
 #include "uiapp.h"
 #include "bundle.h"
+#include "panels.h"
 #include "apphost.h"
 #include "appsvc.h"
 #include "engines.h"
@@ -654,6 +655,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     memset(&ctx, 0, sizeof(ctx));
     baseset_attach(&ctx, &board_set_port);        // the USB driver reads the mouse settings through it, the settings' operations act through the port
     power_attach(hw_esp32_rpc);                   // T305: Power cycle and Power off ask the ESP32 control module (power.h)
+    ctx.to_host = [](char *msg, int n) -> bool { lib_board_left(); return hw_return_to_host(msg, n); };   // T389 C9: machine.to_host
     // The picture and the REST gate came first (coreapp_open_early): the core app task opens them before the description waits for the bundle's medium.
     coreapp_open_early(h);                        // a no-op after the core app task; a caller that did not open them gets them here
     ui_set_desc(desc);
@@ -821,6 +823,14 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         bundle_read(&ctx, &bundle);                // the bundle's description (record 6) and where its libraries (record 7) lie
         if (bundle.why[0]) {
             printf("[core] %s\n", bundle.why);
+        }
+        if (bundle.ui) {                                    // T389: the core's panels and the descriptions of its operations (record 12)
+            char why[160];
+            if (uix_load(bundle.ui, (int)bundle.ui_n, why, sizeof(why))) {
+                printf("[core] %s\n", why);
+            }
+            delete[] bundle.ui;
+            bundle.ui = 0;
         }
         // gate fix 4 (T228 R10): a pad the core's record declares ([pad]) is a pad as the capability is: the XInput claim follows the descriptor the menu will be built from. This is the
         // first place that knows the record; a pad enumerated before it is claimed in every core (pad_board.cc).

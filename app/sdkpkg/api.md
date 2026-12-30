@@ -2394,3 +2394,36 @@ A file holds at most 12 steps (`TOUR_STEPS`) and 8192 bytes (`TOUR_FILE_MAX`); a
 9.9.8 The panel and the mark follow the host's coach (T299 §3, placement rules 1-5, `tour_place`): the mark is a 3-pixel frame around the element grown by 3 pixels; the panel never meets the mark, the status line, the key bar, the selected row nor the row of the element, and stays 12 pixels (`TOUR_INSET`) inside the content pane, at most 400 pixels wide (`TourSize`, up to `TOUR_SIZES`: the app also offers the content's width on the 480p canvas, fewer lines, and a narrow size of 200 pixels for a gap between two columns). It goes beside the mark (below, right, above, left) only where it covers no text, with a connector across the gap when no line of text lies between; else where it covers the least row text (a row's name, value and tags: `TourPlace.cover`), then the least of the page's own lines (title, subtitle, hint: `cover_page`), and has no connector. A step whose element is not on the page shows its panel in the middle unless the middle hides row text. The element is found again whenever the step, its hint, the page or the selection moved, so the mark follows a scroll and another output mode.
 9.9.8.1 `coretour_first_start(ctx)` is the application's test for a first start: the settings file is not there and the medium says so (a folder of its path can be listed). A medium that does not answer is no first start; the settings file is written after the first start's tour only when it is still not there.
 9.9.9 A tour plays with the base 4.1 and later. A base before 4.1 does not read the file; the core runs as before.
+
+## 10. What a client of a running core sees (T389; the SDK after 0.10.1)
+
+10.1 A client (the web page, a terminal) asks the board over HTTP: `GET /v1/ops` (the operations, with title, help and word), `GET /v1/state`, `POST /v1/ops/<name>` and `GET /v1/list/<name>`. The lists of a core are `settings`, `configs`, `media`, `apps`, `files` and `panels`. A drive of `media` carries `size` and `contents` of its medium and the bytes `free` when the medium says them.
+
+10.2 Panels (`desc.toml`):
+
+```toml
+[[panel]]
+title = "DRIVES"
+rows = [
+  { label = "Drive 8", state = "drive.drive_a.image" },
+  { label = "Speed", setting = "CPU Speed" },
+]
+```
+
+A row is a state or a setting, not both; `hex = 4` shows a number in hex with four digits; a path is shown as the file's name; a secret setting shows `set`. At most 6 panels with 6 rows. `GET /v1/list/panels` gives `{"items":[{"title":..,"rows":[{"label":..,"value":..|null}]}]}` in the order of the file. A core without `[[panel]]` gets two from the base: `MACHINE` (core, picture, uptime) and `MEDIA` (its slots, SD, USB0).
+
+10.3 The words of a core's own operations (`desc.toml`):
+
+```toml
+[[command]]
+op = "example.save"
+title = "Save the picture"
+help = "Writes the picture of the machine into a file."
+word = "/shot"          # optional: what a person types in a terminal
+```
+
+10.4 `tools/cor_pack.py` writes both into record 12 of the `.cor` (manifest `ui_size`, `ui_sha256`). Record 6 is not changed: a host or an application built before does not know record 12 and skips it.
+
+10.5 Files while the core runs, the same address as the host's: `GET /v1/web/fs/check?path=&size=[&overwrite=1]`, `PUT /v1/web/fs/file?path=[&overwrite=1]` (answer 201 `{"ok":true,"size":N,"path":".."}`) and `GET /v1/web/fs/file?path=`. The access key guards them like every other route. An upload is written beside its name and takes it only when it is complete. A core whose `desc.toml` has `no_network` has none of this.
+
+10.6 Operations of the base that a client uses in place of a key: `machine.to_host` (writes changed media back, answers, then returns to the host's menu), `tour.start` (the menu opens at the board and plays the core's tour), `files.mkdir` (a `name` with a `/` is a full path) and `files.set_home` (optional `path`). `diag.bug_report` is there in every core.

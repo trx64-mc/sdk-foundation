@@ -50,3 +50,17 @@ op = "example.save"
 label = "Reset"
 op = "machine.cold_reset"
 closes_menu = true
+
+# ---- what a client of the core shows (T389 D10, D3): one status panel and the words for one of the library's own operations. Record 12 of the .cor; the menu shows neither.
+[[panel]]
+title = "EXAMPLE"
+rows = [
+  { label = "System", setting = "Video system" },
+  { label = "Picture", state = "video.line" },
+]
+
+[[command]]
+op = "example.save"
+title = "Save the picture"
+help = "Writes the picture of the machine into a file."
+word = "/shot"

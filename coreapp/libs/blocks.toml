@@ -49,8 +49,8 @@ take = { kinds = ["core"], always = true }
 # when it is there. Taken by every core but one whose record's [core] has `no_network` (take.unless_flags): that core opens no port and has not one byte of the server or the page in its image.
 [[block]]
 name = "web"
-sources = ["restsrv.cc", "webpage.cc"]
-headers = ["restsrv.h", "webpage.h"]
+sources = ["restsrv.cc", "webpage.cc", "webcore.cc"]
+headers = ["restsrv.h", "webpage.h", "webcore.h"]
 exports = [{ name = "web", major = 1, table = "web_table" }]
 take = { kinds = ["core"], always = true, unless_flags = ["no_network"] }
 

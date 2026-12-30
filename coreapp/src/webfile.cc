@@ -1,5 +1,5 @@
 #include "webfile.h"
-#include "webapi.h"
+#include "webpath.h"
 #include "hostown.h"
 #include "netalloc.h"
 #include <stdio.h>
@@ -523,7 +523,7 @@ NetStream *refusal(int st, const char *why)
                        st == 423 ? "423 Locked" : st == 429 ? "429 Too Many Requests" : st == 503 ? "503 Service Unavailable" : "500 Internal Server Error";
     char body[200];
     int bl = snprintf(body, sizeof(body), "{\"error\":%d,\"why\":\"%s\"}", st, why);
-    d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 %s\r\nServer: TRX64 host\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", name, bl, body);
+    d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 %s\r\nServer: TRX64\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", name, bl, body);
     return d;
 }
 
@@ -569,7 +569,7 @@ NetStream *webfile_open_download(const HttpReq &q, int guard_code)
     safe_name(t.name, safe, sizeof(safe));
     char lens[24];
     webapi_u64(lens, fst.size);                                           // the board's printf has no %llu
-    d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 200 OK\r\nServer: TRX64 host\r\nContent-Type: application/octet-stream\r\nContent-Length: %s\r\n"
+    d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 200 OK\r\nServer: TRX64\r\nContent-Type: application/octet-stream\r\nContent-Length: %s\r\n"
                            "Content-Disposition: attachment; filename=\"%s\"\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
                            lens, safe);
     if (d->head_len >= (int)sizeof(d->head_)) {

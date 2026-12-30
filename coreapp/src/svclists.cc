@@ -6,6 +6,8 @@
 #include "listgrow.h"
 #include "mediarec.h"
 #include "ops_glue.h"
+#include "panels.h"
+#include "settings.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,11 +30,8 @@ static bool put_name(ListW &w, const char *key, const char *s)
     return json_put(w.out, w.cap, &w.p, "{\"%s\":", key) && json_put_string(w.out, w.cap, &w.p, s);
 }
 
-static bool put_size(ListW &w, uint64_t v)         // the board's printf has no %llu
+static bool put_u64(ListW &w, const char *key, uint64_t v)         // the board's printf has no %llu
 {
-    if (!fs_size_known(v)) {
-        return json_put(w.out, w.cap, &w.p, ",\"size\":null");
-    }
     char t[21];
     int i = sizeof(t) - 1;
     t[i] = 0;
@@ -40,7 +39,12 @@ static bool put_size(ListW &w, uint64_t v)         // the board's printf has no 
         t[--i] = (char)('0' + v % 10);
         v /= 10;
     } while (v);
-    return json_put(w.out, w.cap, &w.p, ",\"size\":%s", t + i);
+    return json_put(w.out, w.cap, &w.p, ",\"%s\":%s", key, t + i);
+}
+
+static bool put_size(ListW &w, uint64_t v)
+{
+    return fs_size_known(v) ? put_u64(w, "size", v) : json_put(w.out, w.cap, &w.p, ",\"size\":null");
 }
 
 // ---- settings
@@ -146,6 +150,14 @@ static int list_media(CoreCtx *c, const char *, int from, char *out, int cap, in
             char path[FS_NAME_MAX + 2];
             snprintf(path, sizeof(path), "/%s", e[i - ns].name);
             ok = ok && put_name(w, "type", "drive") && put_text(w, "name", e[i - ns].name) && put_text(w, "path", path) && put_bool(w, "writable", c->fs->writable(path));
+            MediumInfo mi;
+            uint64_t free_b = 0;
+            if (ok && c->fs->medium_info(e[i - ns].name, &mi) && mi.ready) {
+                ok = put_text(w, "size", mi.size) && put_text(w, "contents", mi.contents);
+            }
+            if (ok && c->fs->free_bytes(path, &free_b)) {
+                ok = put_u64(w, "free", free_b);
+            }
         }
         if (!ok || !json_put(w.out, w.cap, &w.p, "}")) {
             w.full(i);
@@ -258,7 +270,80 @@ static int list_files(CoreCtx *c, const char *query, int from, char *out, int ca
     return w.end(cut ? ",\"cut\":true" : 0);
 }
 
+// ---- panels (D10, D11): the core's own (record 12 of its .cor), else MACHINE and MEDIA of what every core knows. A row's name with a leading '=' is its value.
+static const char *panel_value(void *user, const PanelRow &r, char *buf, int n)
+{
+    CoreCtx *c = (CoreCtx *)user;
+    if (!r.setting) {
+        return r.name[0] == '=' ? r.name + 1 : ops_state(c, r.name);
+    }
+    for (int i = 0; c->settings && i < c->desc->nsettings; i++) {
+        const char *a = c->desc->settings[i].key, *b = r.name;
+        while (*a && *b && (*a == *b || (*a == ' ' && *b == '_'))) {
+            a++;
+            b++;
+        }
+        if (!*a && !*b && c->desc->settings[i].kind == 2) {
+            return c->settings->text(i)[0] ? "set" : 0;          // a secret is never shown
+        }
+    }
+    snprintf(buf, n, "set.%s", r.name);
+    return ops_state(c, buf);
+}
+
+static int default_panels(CoreCtx *c, PanelDef (*p)[2], char *core, int ncore, char (*label)[PANEL_ROWS_MAX][24])
+{
+    memset(p, 0, sizeof(*p));
+    PanelDef &m = (*p)[0], &d = (*p)[1];
+    auto add = [](PanelDef &to, const char *l, const char *name) {
+        if (to.nrows < PANEL_ROWS_MAX) {
+            PanelRow &r = to.row[to.nrows++];
+            r.label = l;
+            r.name = name;
+        }
+    };
+    m.title = "MACHINE";
+    snprintf(core, ncore, "=%s %s", c->desc->cor_name ? c->desc->cor_name : "", c->core_version);
+    add(m, "Core", core);
+    add(m, "Picture", "video.line");
+    add(m, "Up", "diag.uptime");
+    d.title = "MEDIA";
+    for (int i = 0; i < c->desc->nmedia && i < PANEL_ROWS_MAX - 2; i++) {
+        char *l = (*label)[i];
+        snprintf(l, sizeof((*label)[0]), "%s", c->desc->media[i].name);
+        const size_t n = strlen(l);
+        if (n && l[n - 1] == ':') {
+            l[n - 1] = 0;
+        }
+        add(d, l, c->desc->media[i].state);
+    }
+    add(d, "SD", "media.sd");
+    add(d, "USB0", "media.usb0");
+    return 2;
+}
+
+static int list_panels(CoreCtx *c, const char *, int from, char *out, int cap, int *status)
+{
+    const UiExtra *u = uix_loaded();
+    if (u && u->npanels) {
+        return panels_list(u->panel, u->npanels, panel_value, c, from, out, cap, status);
+    }
+    struct Def {
+        PanelDef p[2];
+        char core[64];
+        char label[PANEL_ROWS_MAX][24];
+    };
+    Def *d = (Def *)malloc(sizeof(Def));                       // on the heap: the request's task has a small stack
+    if (!d) {
+        return svc_list_fail(out, cap, status, 503, "Not enough memory for the list");
+    }
+    const int np = default_panels(c, &d->p, d->core, sizeof(d->core), &d->label);
+    const int n = panels_list(d->p, np, panel_value, c, from, out, cap, status);
+    free(d);
+    return n;
+}
+
 const SvcList core_lists[] = {
-    { "settings", list_settings }, { "configs", list_configs }, { "media", list_media }, { "apps", list_apps }, { "files", list_files },
+    { "settings", list_settings }, { "configs", list_configs }, { "media", list_media }, { "apps", list_apps }, { "files", list_files }, { "panels", list_panels },
 };
 const int core_nlists = sizeof(core_lists) / sizeof(core_lists[0]);

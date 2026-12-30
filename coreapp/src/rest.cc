@@ -404,6 +404,12 @@ static int gate_of(const HttpReq &q)
     return GATE_OK;
 }
 
+int rest_gate_http(const HttpReq &q)
+{
+    static const int code[] = { 0, 503, 503, 403, 403, 403, 401, 429, 503 };     // the order of the GATE_ values
+    return code[gate_of(q)];
+}
+
 bool rest_open(const HttpReq &q)
 {
     const int g = gate_of(q);

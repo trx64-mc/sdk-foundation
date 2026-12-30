@@ -51,35 +51,6 @@ int webapi_find(const BootCfg *c, const char *id)
     return strcmp(want, id) ? -1 : i;
 }
 
-bool webapi_path_ok(const char *path, char *out, int max)
-{
-    int n = (int)strlen(path);
-    if (n < 1 || n > 200 || path[0] != '/' || n >= max) {
-        return false;
-    }
-    for (int i = 0; i < n; i++) {
-        if ((unsigned char)path[i] < 0x20 || path[i] == 0x7F || path[i] == '\\') {
-            return false;
-        }
-        if (path[i] == '/' && i + 1 < n && path[i + 1] == '/') {
-            return false;
-        }
-    }
-    for (const char *p = path; *p; ) {                          // a segment of dots is no name
-        const char *e = strchr(p + 1, '/');
-        int len = (int)((e ? e : path + n) - p) - 1;
-        if (len == 1 && p[1] == '.') return false;
-        if (len == 2 && p[1] == '.' && p[2] == '.') return false;
-        if (!e) break;
-        p = e;
-    }
-    memcpy(out, path, n + 1);
-    if (n > 1 && out[n - 1] == '/') {
-        out[n - 1] = 0;
-    }
-    return true;
-}
-
 static const WebFs *g_fs;
 void webapi_set_fs(const WebFs *fs) { g_fs = fs; }
 
@@ -201,35 +172,6 @@ int webapi_volumes(char *out, int cap, int *status)
     free(e);
     *status = 200;
     return ok ? p : -1;
-}
-
-bool webapi_qfield(const char *q, const char *key, char *out, int max)
-{
-    int kl = (int)strlen(key);
-    for (const char *p = q; p && *p;) {
-        const char *amp = strchr(p, '&');
-        if (!strncmp(p, key, kl) && p[kl] == '=') {
-            const char *v = p + kl + 1;
-            int len = (int)((amp ? amp : v + strlen(v)) - v), o = 0;
-            for (int i = 0; i < len && o < max - 1; i++) {
-                if (v[i] == '%' && i + 2 < len) {
-                    char h[3] = { v[i + 1], v[i + 2], 0 };
-                    long c = strtol(h, 0, 16);
-                    if (c == 0) {
-                        return false;                       // %00 would cut the value short; no name or path holds a NUL
-                    }
-                    out[o++] = (char)c;
-                    i += 2;
-                } else {
-                    out[o++] = v[i] == '+' ? ' ' : v[i];
-                }
-            }
-            out[o] = 0;
-            return true;
-        }
-        p = amp ? amp + 1 : 0;
-    }
-    return false;
 }
 
 #define WEBAPI_PAGE_MAX 100          // an entry of a page is a HostPageEntry (272 bytes): 27 KB at most for the request, freed with it
