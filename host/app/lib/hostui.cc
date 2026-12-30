@@ -6306,7 +6306,7 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
     case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
-    case HUF_ROMS: sj_start(SJ_ROMS, arg, idx); break;          // idx 1: the folder the page dropped the files into, removed at the end
+    case HUF_ROMS: sj_start(SJ_ROMS, arg, index); break;        // index 1: the folder the page dropped the files into, removed at the end
     case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
     case HUF_TAKE: sj_start(SJ_TAKE, arg); break;
     case HUF_FILES: sj_start(SJ_FILES, arg); break;
