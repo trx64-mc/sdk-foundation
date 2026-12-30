@@ -4,6 +4,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include "appindex.h"
 #include "check.h"
 #include "cores.h"
 #include "fakes.h"
