@@ -71,6 +71,7 @@ struct HostPageInfo {
     char pct[16];
     bool scroll;               // the lines are a window of a longer list: the page's keys move it
     char yes[24];              // what the yes key does ("Copy", "Close"); empty: Yes
+    bool late;                 // the flow has begun to write or erase: its question waits for an answer for ever
     char ask[124];             // the question's words when the lines change while it waits; empty: title and lines
     int nchoice;               // the answers; none: yes_key and no_key are yes and no
     HostChoice choice[UIC_CHOICES];

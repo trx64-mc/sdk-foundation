@@ -79,7 +79,7 @@ bool g_cmd_busy[CMD_N];
 Dlg g_dlg;
 bool g_waiting;
 bool g_in_pump;
-char g_ask_text[120];
+char g_ask_text[200];
 int g_ask_yes, g_ask_no;
 bool g_ask_remote;
 char g_arm_text[96];
@@ -90,7 +90,7 @@ bool g_flow_on;
 bool g_flow_cancel_sent;
 bool g_flow_bad;
 char g_flow_last_note[100];
-bool g_flow_remote;                        // the running flow was started by an operation: its questions that write answer no after a minute
+bool g_flow_remote;                        // the running flow was started by an operation: a question that writes answers no after a minute, as long as nothing is written yet
 char g_flow_why[160];                      // why it cannot be stopped now
 bool g_answered;                           // an answer from outside is on its way to the screen as keys: until they are taken no question is reported
 
@@ -99,7 +99,7 @@ bool g_answered;                           // an answer from outside is on its w
 struct Pend {
     bool used;
     uint32_t token;
-    char ask[120];                         // what UicQuestion::text holds
+    char ask[200];                         // what UicQuestion::text holds
     bool op;                               // T389: the question of an operation (g_op): its page is up as a job, token 0
     int key;                               // ... and the key of an answer from outside, until that job took it
 };
@@ -1860,7 +1860,7 @@ public:
                 snprintf(q->choice[i].id, sizeof(q->choice[i].id), "%s", p.choice[i].id);
                 snprintf(q->choice[i].label, sizeof(q->choice[i].label), "%s", p.choice[i].label);
             }
-            if (g_flow_on && g_flow_remote && q->destructive && q->kind == UQ_CHOICE) {
+            if (g_flow_on && g_flow_remote && q->destructive && q->kind == UQ_CHOICE && !p.late) {       // after a write that failed "no" would leave a flash that does not boot
                 remote_no(q);
             }
             return true;

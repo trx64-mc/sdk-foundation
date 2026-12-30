@@ -1057,7 +1057,7 @@ protected:
         HJ_BEGIN();
         state = HCJ_ASKING;
         hp_page(&pg, HCT_WARN, title);
-        hp_line(&pg, 0, HCT_WARN, text);
+        up_wrap(pg, 0, HC_PAGE_LINES, HCT_WARN, text);
         snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
         hp_yesno(&pg, "Yes", KEY_RETURN, "No");
         pg.hint_foot = true;
@@ -1075,7 +1075,7 @@ protected:
     }
 
 private:
-    char title[64], text[120];
+    char title[64], text[200];
     HcPage pg;
     int k;
 };

@@ -4258,6 +4258,8 @@ static void fm_tell(const FmPage &pg)
     snprintf(hp.typed, sizeof(hp.typed), "%s", pg.typed);
     hp.bar = pg.bar;
     snprintf(hp.pct, sizeof(hp.pct), "%s", pg.pct);
+    const HcJob *job = hc_job_current();
+    hp.late = job && !job->can_cancel;
     if (const HcPage *p = fm_src) {
         if (p->nrows) {                                       // the service has it as a list: its rows are the items, the keys move the page's own cursor
             char sub[260];

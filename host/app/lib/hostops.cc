@@ -40,7 +40,7 @@ static int started(OpOut &o, const char *what, const char *arg)
         SAY(o, "Not started: %s", hc_nav().note[0] ? hc_nav().note : "the screen is busy.");
         return OPE_BUSY;
     }
-    const char *nm = strrchr(arg, '/');
+    const char *nm = arg[0] == '/' ? strrchr(arg, '/') : 0;            // of a path the file's name; an access point may have a slash in its name
     SAY(o, "%s %s", what, nm && nm[1] ? nm + 1 : arg);
     return OPE_OK;
 }
@@ -270,8 +270,9 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
         return OPE_FAILED;
     }
     int idx[1];
-    char q[160];
-    snprintf(q, sizeof(q), "%sDelete %s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", name);
+    char q[200];
+    const int l = (int)strlen(name);
+    snprintf(q, sizeof(q), "%sDelete %s%s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", l > 130 ? "..." : "", l > 130 ? name + l - 130 : name);
     if (!hc_ui_env().fo || !hostapi_op_confirmed("Delete", q)) {
         return asks(o);
     }
@@ -384,6 +385,20 @@ static bool drive_free(OpOut &o)
     return true;
 }
 
+// The drive as it is now, by the check of F8's rows (host_core_ui.cc): why there is nothing to do, or why it cannot run
+static int drive_wants(const char *(*check)(int *), OpOut &o)
+{
+    if (!drive_free(o)) {
+        return OPE_BUSY;
+    }
+    hc_fh_invalidate();
+    if (const char *why = check(0)) {
+        SAY(o, "%s", why);
+        return OPE_FAILED;
+    }
+    return OPE_OK;
+}
+
 static int op_flash_format(CoreCtx *, const OpArgs &, OpOut &o)
 {
     return drive_free(o) ? board_run(HCPW_FORMAT, "Format the flash drive", "Format /Flash? Everything on it is erased; nothing is kept.", true, o) : OPE_BUSY;
@@ -391,9 +406,12 @@ static int op_flash_format(CoreCtx *, const OpArgs &, OpOut &o)
 
 static int op_flash_compact(CoreCtx *, const OpArgs &, OpOut &o)
 {
+    if (const int r = drive_wants(hc_fh_compact_why, o)) {
+        return r;
+    }
     char q[120];
     snprintf(q, sizeof(q), "Compact /Flash? The files are backed up first (%s), then written again.", hc_fh_backup_text());
-    return drive_free(o) ? board_run(HCPW_COMPACT, "Compact the flash drive", q, true, o) : OPE_BUSY;
+    return board_run(HCPW_COMPACT, "Compact the flash drive", q, true, o);
 }
 
 static int op_flash_delcopy(CoreCtx *, const OpArgs &, OpOut &o)
@@ -403,8 +421,8 @@ static int op_flash_delcopy(CoreCtx *, const OpArgs &, OpOut &o)
 
 static int op_flash_free(CoreCtx *, const OpArgs &, OpOut &o)
 {
-    if (!drive_free(o)) {
-        return OPE_BUSY;
+    if (const int r = drive_wants(hc_fh_free_why, o)) {
+        return r;
     }
     if (!hostapi_op_confirmed("Free lost clusters", "Free the lost clusters of /Flash? No file is changed.")) {
         return asks(o);
