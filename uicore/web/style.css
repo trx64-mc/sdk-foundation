@@ -167,7 +167,7 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .manager .row.ovr>.tools{flex:0 0 auto}
 @media(max-width:620px){.manager .row.ovr{padding:9px 8px;gap:6px}.ovr .ov-v,.ovr .nm{font-size:13px}}
 .manager .row.ovr .tools{margin:0}
-@media(max-width:620px){.manager .row.ovr[data-pickrow]{flex-wrap:wrap}.ovr[data-pickrow] .nm{flex:1 1 100%}.manager .row.ovr[data-pickrow]>.tools{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}}
+@media(max-width:620px){.manager .row.ovr:is([data-pickrow],:has(>div.tools)){flex-wrap:wrap}.ovr:is([data-pickrow],:has(>div.tools)) .nm{flex:1 1 100%}.manager .row.ovr:is([data-pickrow],:has(>div.tools))>.tools{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}}
 
 .taken{margin-top:28px}
 .manager>h2{margin-bottom:14px}
