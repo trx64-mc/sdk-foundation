@@ -7026,7 +7026,17 @@ static void tp_pass(void)
     tp_on = was;
 }
 static bool tp_stalled;
-static void tp_sleep(int) { if (!tp_stalled) tp_pass(); }
+static bool tp_loop;
+static void tp_sleep(int)
+{
+    if (tp_stalled) return;
+    const bool was = tp_on;
+    tp_on = true;
+    const bool job = tp_loop && job_pass();
+    tp_on = was;
+    if (!job) tp_pass();
+}
+void hostui_test_api_loop(bool on) { tp_loop = on; }        // T389: a request waits for the main loop's own pass while a job runs, not for hostapi_pass
 void hostui_test_api_stall(bool on) { tp_stalled = on; }    // T389 S7: the UI task sits in a long read and takes nothing
 static uint32_t tp_now(void) { static uint32_t t = 1000; return t += 50; }
 void hostui_test_ui_task(bool on) { tp_on = on; }           // the bench plays the UI task while a modal wait pumps the service (the question's time-out runs then)
