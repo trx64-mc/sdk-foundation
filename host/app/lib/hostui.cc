@@ -2710,7 +2710,7 @@ static void update_settings(void)
     if (div >= 0 && lv_obj_get_y(s_div) != ydiv) {
         lv_obj_set_y(s_div, ydiv);
     }
-    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + 4;                 // the info line stays under the list (D6)
+    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + (COMPACT && board ? 0 : 4);   // the info line stays under the list (D6); T385: tab 1 compact keeps three help lines on the page
     if (s_help.y != yh) {
         s_help.y = yh;
         lv_obj_set_y(s_help.help, yh);
