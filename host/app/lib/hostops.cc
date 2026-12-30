@@ -1159,15 +1159,22 @@ static int op_colors(CoreCtx *, const OpArgs &, OpOut &o)
     return OPE_OK;
 }
 
+static bool wifi_there(OpOut &o)
+{
+    wifi_net_status(hc_ui_env().wifi->st);
+    const char *why = hc_wifi_unavailable(*hc_ui_env().wifi->st);
+    if (why) {
+        SAY(o, "%s", why);
+    }
+    return !why;
+}
 static int op_wifi_scan(CoreCtx *, const OpArgs &, OpOut &o)
 {
     const HcUiEnv &e = hc_ui_env();
     if (!e.wifi) {
         return asks(o);
     }
-    wifi_net_status(e.wifi->st);
-    if (const char *why = hc_wifi_unavailable(*e.wifi->st)) {
-        SAY(o, "%s", why);
+    if (!wifi_there(o)) {
         return OPE_FAILED;
     }
     if (e.wifi->st->busy) {
@@ -1186,6 +1193,9 @@ static int op_wifi_last(CoreCtx *, const OpArgs &, OpOut &o) { return wifi_do(HC
 static int op_wifi_off(CoreCtx *, const OpArgs &, OpOut &o) { return wifi_do(HCA_WIFI_DISCONNECT, o); }
 static int op_wifi_forget(CoreCtx *, const OpArgs &, OpOut &o)
 {
+    if (hc_ui_env().wifi && !g_board && !wifi_there(o)) {      // the board's key says it in hc_wifi_action
+        return OPE_FAILED;
+    }
     return confirmed("Forget the WiFi", "Forget all stored access points?") ? wifi_do(HCA_WIFI_FORGET, o) : asks(o);
 }
 
