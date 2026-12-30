@@ -3591,7 +3591,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         lv_text_get_size(&a, pre, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         lv_text_get_size(&b, seg, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         const int lh = lv_font_get_line_height(f);
-        *out = { fl.x + a.x - b.x, fl.y + line * lh, b.x, lh };
+        *out = { fl.x + a.x - b.x, fl.y + line * (lh + lv_obj_get_style_text_line_space(foot_label, LV_PART_MAIN)), b.x, lh };
         (void)keys;
         return true;
     }
@@ -7085,7 +7085,7 @@ int hostui_test_foot_overflow(void)
         const char *f = hc_foot(foot_all[v]);
         lv_point_t sz;
         lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        bad += COMPACT ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines
+        bad += COMPACT || strstr(f, "new folder") ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines, and so has the File Browser's with rename and new folder (T389 D9)
     }
     static const int paged[] = { HCF_DOWNLOAD, HCF_DL_NOU };          // T328 D15: F5's list longer than its window adds "+/- page"
     for (unsigned v = 0; v < sizeof(paged) / sizeof(paged[0]); v++) {
@@ -7251,6 +7251,23 @@ void hostui_test_start_panel(void)
     lv_refr_now(NULL);
 }
 
+// The foot as one line, whatever the width made of it (set_foot breaks between two keys, where four blanks stood)
+static const char *foot_text(void)
+{
+    static char out[400];
+    int n = 0;
+    for (const char *c = lv_label_get_text(foot_label); *c && n < (int)sizeof(out) - 5; c++) {
+        if (*c == '\n') {
+            memcpy(out + n, "    ", 4);
+            n += 4;
+        } else {
+            out[n++] = *c;
+        }
+    }
+    out[n] = 0;
+    return out;
+}
+
 // What is on the screen, as text, read from the LVGL objects: one header line, then one line per visible row.
 int hostui_test_dump(char *out, int max)
 {
@@ -7260,7 +7277,7 @@ int hostui_test_dump(char *out, int max)
     int n = snprintf(out, max, "view=%d sel=%d first=%d total=%d entries=%d def=%d pos='%s' sub='%s' note='%s' foot='%s' rows=%d detail='%s'\n",
                      (int)nv.view, nv.sel, first, total, cfg.n, cfg.def,
                      nv.view == V_EDIT ? lv_label_get_text(e_pos) : lv_label_get_text(m_pos), lv_label_get_text(m_sub), nv.note,
-                     lv_label_get_text(foot_label), nv.view == V_EDIT ? erows_n : mrows_n,
+                     foot_text(), nv.view == V_EDIT ? erows_n : mrows_n,
                      lv_label_get_text(nv.view == V_EDIT ? e_note : m_note));
     int bottom = 0;
     for (int r = 0; r < (nv.view == V_EDIT ? EROWS : MROWS); r++) {
@@ -7353,7 +7370,7 @@ int hostui_test_cm(char *out, int max)
 }
 const char *hostui_test_cm_head(void) { return lv_label_get_text(cm_head); }
 const char *hostui_test_cm_note(void) { return lv_label_get_text(cm_note); }
-const char *hostui_test_foot(void) { return lv_label_get_text(foot_label); }
+const char *hostui_test_foot(void) { return foot_text(); }
 // T348 D2: the keys have rested. The File Browser's own pass (browse_pass: the board's loop calls it) runs until the selected file has nothing left to read, each step
 // drawn as the loop draws it; no test-only way to fill the panel or the foot.
 void hostui_test_rest(void)
