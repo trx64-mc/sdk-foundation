@@ -62,6 +62,7 @@ void AppHost::install()
 {
     g_host = this;
     c_->app_open = open_op;
+    c_->app_close = close_op;
     c_->file_app_action = file_action_op;
     ld_->set_ctx(c_);
     ld_->set_dlg(ui_available() ? &dlg_tab_ : 0);
@@ -120,6 +121,10 @@ int AppHost::request(const char *app, const char *action, const char *file, char
         snprintf(msg, msglen, "There is no application \"%s\" in the apps folder of this core.", app);
         return OPE_NOT_FOUND;
     }
+    if (e->has_screens && !screens_) {
+        snprintf(msg, msglen, "The screens of %s cannot be shown here yet.", e->name);
+        return OPE_UNSUPPORTED;
+    }
     if (!idx_->offered(*e)) {                                                       // by name (REST, a .u2a in the Library) as in the menu
         snprintf(msg, msglen, e->cart_only ? "%s needs the cartridge port, which this core does not give." : "%s does not run under the MultiCore host.", e->name);
         return OPE_FAILED;
@@ -159,6 +164,8 @@ void AppHost::post_status(const char *s, bool bad)
     printf("[app] %s\n", s);
     if (core_menu_) {
         core_menu_->say(s, bad);
+    } else if (note_) {
+        note_(s, bad);
     }
 }
 
@@ -342,7 +349,14 @@ void AppHost::drop_session()
 
 bool AppHost::service(bool menu_open)
 {
+    menu_task_ = os_->self();
     bool changed = dlg_.service();
+    if (close_req_) {
+        close_req_ = false;
+        close_rc_ = close_now(close_msg_, sizeof(close_msg_));
+        close_done_ = true;
+        changed = true;
+    }
     if (req_pending_ && menu_open) {
         open_now();
         changed = true;
@@ -373,7 +387,7 @@ bool AppHost::service(bool menu_open)
         if (sess_->take_close_request()) {
             char why[160];
             if (!close_session(why, sizeof(why))) {
-                core_menu_->say(why, true);
+                post_status(why, true);
             }
             changed = true;
         }
@@ -458,8 +472,8 @@ bool AppHost::leave_app(bool keep_app, char *why, int whylen)
     if (handle_ < 0) {
         return true;
     }
-    if (!resident_ || keep_app) {
-        return close_session(why, whylen);               // no screens: nothing to close; a transient application's task ends on its own (service())
+    if (keep_app) {
+        return close_session(why, whylen);
     }
     drop_session();
     stop_ = true;
@@ -484,6 +498,60 @@ bool AppHost::leave_app(bool keep_app, char *why, int whylen)
     end_application();
     stop_ = false;
     return true;
+}
+
+int AppHost::close_now(char *msg, int msglen)
+{
+    if (req_pending_ && handle_ < 0) {                   // asked for, not loaded yet
+        req_pending_ = false;
+        snprintf(msg, msglen, "%s is not opened.", req_app_);
+        return OPE_OK;
+    }
+    if (handle_ < 0) {
+        snprintf(msg, msglen, "No application is open.");
+        return OPE_FAILED;
+    }
+    char name[U2A3_NAME_MAX], why[160];
+    snprintf(name, sizeof(name), "%s", name_);
+    if (!(sess_ ? close_session(why, sizeof(why)) : leave_app(false, why, sizeof(why)))) {
+        snprintf(msg, msglen, "%s", why);
+        return OPE_BUSY;
+    }
+    snprintf(msg, msglen, "%s closed.", name);
+    return OPE_OK;
+}
+
+int AppHost::request_close(char *msg, int msglen)
+{
+    if (!menu_task_ || menu_task_ == os_->self()) {
+        return close_now(msg, msglen);
+    }
+    // An operation of a core runs on the executor under the core lock: the close needs the menu task and that lock (D4).
+    close_done_ = false;
+    close_req_ = true;
+    const bool held = lock_->mine();
+    if (held) {
+        lock_->unlock();
+    }
+    const uint32_t t0 = os_->now_ms();
+    while (!close_done_ && os_->now_ms() - t0 < 10000) {
+        os_->sleep_ms(10);
+    }
+    if (held) {
+        lock_->lock();
+    }
+    if (!close_done_) {
+        close_req_ = false;
+        snprintf(msg, msglen, "The application is still working.");
+        return OPE_BUSY;
+    }
+    snprintf(msg, msglen, "%s", close_msg_);
+    return close_rc_;
+}
+
+int AppHost::close_op(CoreCtx *, char *msg, int msglen)
+{
+    return g_host ? g_host->request_close(msg, msglen) : OPE_UNSUPPORTED;
 }
 
 // ---- the service groups ---------------------------------------------------------------------------------------------------------------------

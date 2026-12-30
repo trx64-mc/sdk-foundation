@@ -1732,9 +1732,10 @@ void hc_ui_input(int k, HcUiResult *res)
                 snprintf(path, sizeof(path), "%s%s%s", v.bpath, up ? "" : "/", up ? "" : v.bl[v.bsel].name);
                 key_op("folder.use", path);
             }
-        } else if (act == HCA_BROWSE_UNZIP) {
-            if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_is_zip_name(v.bl[v.bsel].name)) {     // T197: Z unpacks a .zip
-                key_op("files.unzip", path);
+        } else if (act == HCA_BROWSE_OPEN) {                     // T324 D11: RETURN on a file (a folder is gone into above)
+            if (g_env.open_file && !hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path))) {
+                g_env.open_file(g_env.ctx, path);
+                res->redraw = true;
             }
         } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
             key_op("files.format", v.bl[v.bsel].name);

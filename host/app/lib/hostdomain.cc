@@ -78,6 +78,11 @@ bool g_cmd_busy[CMD_N];
 
 Dlg g_dlg;
 bool g_waiting;
+// T324 D5: an application's question is up (hostapps.cc): the screen waits for it on every pass; a text and a path are answered by the application's dialog itself.
+bool g_app_up;
+int g_app_kind;
+char g_app_title[64];
+bool (*g_app_answer)(const char *, char *, int);
 bool g_in_pump;
 char g_ask_text[200];
 int g_ask_yes, g_ask_no;
@@ -1646,6 +1651,11 @@ public:
                 return true;
             }
         }
+        if (g_app_up && g_app_kind) {
+            q->kind = (UicQKind)g_app_kind;
+            snprintf(q->text, sizeof(q->text), "%s", g_app_title);
+            return true;
+        }
         if (g_waiting && g_dlg.kind == DK_PAGE && g_dlg.page.bar < 0 && g_dlg.yes_key) {
             const HostPageInfo &p = g_dlg.page;
             int o = snprintf(q->text, sizeof(q->text), "%s", p.ask[0] ? p.ask : p.title);
@@ -1778,6 +1788,9 @@ public:
     // T389 D8: the answer becomes the keys the board's own person would press
     bool answer_any(const UicQuestion &q, const char *choice, const char *text, char *why, int n) override
     {
+        if (g_app_up && g_app_kind && (int)q.kind == g_app_kind) {
+            return g_app_answer(text, why, n);                // T324 D5; "no" comes with no text
+        }
         if (q.kind == UQ_CHOICE) {
             answer(choice);
             return true;
@@ -2135,7 +2148,7 @@ bool hostapi_pass(bool changed)
     if (g_wjob.pending && !g_in_pump) {      // an add began its flow with the reply
         web_job_run();
     }
-    g_waiting = false;
+    g_waiting = g_app_up;
     if (g_arm_text_set && g_qn == 0 && g_dlg.kind != DK_ENTRY && !g_flow_on) {
         g_arm_text_set = false;                               // the action's keys are spent and no entry opened: the text is not kept for the next one
     }
@@ -2171,6 +2184,14 @@ void hostapi_waiting()
     }
     g_waiting = true;
     hostapi_pump();
+}
+
+void hostapi_app_question(bool up, int qkind, const char *title, bool (*answer)(const char *, char *, int))
+{
+    g_app_up = up;
+    g_app_kind = up ? qkind : 0;
+    snprintf(g_app_title, sizeof(g_app_title), "%s", up && title ? title : "");
+    g_app_answer = answer;
 }
 
 void hostapi_local_key(int k)

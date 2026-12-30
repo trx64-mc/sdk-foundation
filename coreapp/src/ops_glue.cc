@@ -14,6 +14,7 @@
 // diag.cc, weakly: a core app has it (run.cc names it), the host app links this file too and has its own diag.bug_report, not diag.cc
 void diag_register(OpRegistry &r) __attribute__((weak));
 #include "coretour.h"
+#include "appops.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -22,19 +23,6 @@ void diag_register(OpRegistry &r) __attribute__((weak));
 // action can name it and desc_check can see it.
 static int op_menu_browse(CoreCtx *, const OpArgs &, OpOut &) { return OPE_OK; }
 static const ArgSpec browse_arg[] = { ARG_PATH("path") };
-
-// T104.3 D6: a menu entry of an application (a file action on its type, a node in a tab) opens it by name: the application, the action it is opened with
-// (its manifest's word: "write", "dump") and the file the entry was on, empty for a node. It does not wait for the application: the host (apphost.cc) loads
-// it on the menu task, and what it says goes to the status line.
-static int op_app_open(CoreCtx *c, const OpArgs &a, OpOut &o)
-{
-    if (!c->app_open) {
-        snprintf(o.msg, o.msglen, "This build has no applications.");
-        return OPE_UNSUPPORTED;
-    }
-    return c->app_open(c, a.s(0), a.s(1), a.s(2), o.msg, o.msglen);
-}
-static const ArgSpec app_open_args[] = { ARG_STRING("app", 15), ARG_STRING("action", 31), ARG_STRING("file", FS_PATH_MAX - 1) };
 
 // T228 R1: a row or a hotkey shows a screen of the menu, named "area/tab" ("F1/timewarp": a page of Home that the core's TOML declares). The menu takes the
 // request (CoreCtx::want_screen) when the operation returns, or when it opens: a hotkey pressed while the core runs opens the menu on that screen.
@@ -71,7 +59,7 @@ void ops_register_base(OpRegistry &r)
     r.add_op("menu.browse", browse_arg, 1, op_menu_browse);
     r.add_op("tour.start", 0, 0, op_tour_start);
     r.add_op("menu.screen", screen_arg, 2, op_menu_screen);
-    r.add_op("app.open", app_open_args, 3, op_app_open);
+    ops_register_apps(r);                                          // app.open, app.close (appops.cc)
     boot_register(r);
     engines_register(r);
     libtab_base_ops(r, BS_MOUNTS);                                 // media.persist_apply and the configs (the media block), after the media contributor's

@@ -51,7 +51,7 @@ int AppIndex::folders(const CoreCtx *c, char out[][APP_PATH_MAX], int max)
     SetIoCoreFs io(c->fs);
     char roots[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];                    // T358 D15: the card, then the sticks, each volume ("/sd/Part2")
     const int nr = setloc_roots(roots, SETLOC_VOLS_MAX, true);
-    for (int pass = 0; pass < 2; pass++) {                           // the cores' own application folders first, then the shared one of each root
+    for (int pass = core[0] ? 0 : 1; pass < 2; pass++) {             // the cores' own application folders first, then the shared one of each root
         for (int r = 0; r < nr; r++) {
             char dirs[2][SETLOC_PATH_MAX];
             const int nd = setloc_cores_dirs(io, roots[r], dirs);
@@ -230,8 +230,12 @@ void AppIndex::scan(CoreFs *fs, char folders[][APP_PATH_MAX], int nf, LibLog *lo
     }
     for (int f = 0; f < nf; f++) {
         int n = fs->list(folders[f], e, LIB_LIST_MAX);
-        for (int i = 0; i < n && n_ < APPS_MAX; i++) {
+        for (int i = 0; i < n; i++) {
             if (e[i].dir || !is_u2a(e[i].name)) {
+                continue;
+            }
+            if (n_ >= APPS_MAX) {                                                   // T324 D4: a file too many is told
+                say(log, "[app] %s/%s: not read, more than %d applications", folders[f], e[i].name, APPS_MAX);
                 continue;
             }
             char path[APP_PATH_MAX];

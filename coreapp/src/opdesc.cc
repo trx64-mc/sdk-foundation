@@ -1,5 +1,6 @@
 // T389 D3: one line for every operation the base registers. A new add_op in coreapp/src needs its line here (tests/coreapp/test_lists389.cc).
 #include "opdesc.h"
+#include "appops.h"
 #include "mediarec.h"
 #include "picture.h"
 #include "home.h"
@@ -21,7 +22,6 @@ static const OpDesc g_ops[] = {
     { POWER_OP_OFF, "Power off", "Switches the board off.", "/poweroff", 0, 0 },
     { "machine.to_host", "Back to the host", "Writes changed media back and returns to the host's menu.", "/host", 0, 0 },
     { "tour.start", "Menu tour", "Plays the core's tour at the board.", "/tour", 0, 0 },
-    { "app.open", "Open an application", "Opens an application of the core by its name, with an action and a file if it takes them.", "/app", 2, 0 },
 
     // ---- the floppy drive's library (cbm1541.cc)
     { "drive.mount", "Mount in the drive", "Puts a disk image into the drive.", "/drivemount", 0, 0 },
@@ -145,5 +145,6 @@ static const OpDesc g_ops[] = {
 void core_describe()
 {
     svc_describe(g_ops, (int)(sizeof(g_ops) / sizeof(g_ops[0])));
+    svc_describe(app_op_descs, 2);
     svc_lists(core_lists, core_nlists);
 }

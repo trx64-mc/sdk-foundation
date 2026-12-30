@@ -21,6 +21,50 @@ inline const LibLoader::Tasks *lib_rtos_tasks()
     return &t;
 }
 
+// The FreeRTOS half of an OsPort (exec.h), for the application host of a core and of the host.
+class RtosOs : public OsPort {
+public:
+    void *mutex_new() { return xSemaphoreCreateMutex(); }
+    void lock(void *m) { xSemaphoreTake((SemaphoreHandle_t)m, portMAX_DELAY); }
+    void unlock(void *m) { xSemaphoreGive((SemaphoreHandle_t)m); }
+    void *sem_new() { return xSemaphoreCreateBinary(); }
+    void give(void *s) { xSemaphoreGive((SemaphoreHandle_t)s); }
+    bool take(void *s, uint32_t ms)
+    {
+        return xSemaphoreTake((SemaphoreHandle_t)s, ms == OS_FOREVER ? portMAX_DELAY : pdMS_TO_TICKS(ms)) == pdTRUE;
+    }
+    bool task_new(const char *name, void (*fn)(void *), void *arg, int above_ui, uint32_t stack_words)
+    {
+        Entry *e = new Entry();
+        e->fn = fn;
+        e->arg = arg;
+        return xTaskCreate(&RtosOs::entry, name, stack_words, e, tskIDLE_PRIORITY + 1 + above_ui, NULL) == pdPASS;
+    }
+    void *self() { return (void *)xTaskGetCurrentTaskHandle(); }
+    uint32_t now_ms() { return (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS; }
+    void sleep_ms(uint32_t ms)
+    {
+        if (!ms) {
+            taskYIELD();
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(ms) + 1);
+        }
+    }
+
+private:
+    struct Entry {
+        void (*fn)(void *);
+        void *arg;
+    };
+    static void entry(void *p)
+    {
+        Entry *e = (Entry *)p;
+        e->fn(e->arg);
+        delete e;
+        vTaskDelete(NULL);
+    }
+};
+
 template <class Base>
 class RtosLibHost : public Base {
 public:

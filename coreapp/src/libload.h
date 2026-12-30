@@ -163,7 +163,7 @@ int lib_read_exports(LibSource *src, const U2a3Header &h, U2a3ExportName *out);
 class LibLoader : private OpScope {
 public:
     // base_minor: the minor of the ABI this base offers (a file that `needs base` above it is refused). A loader that does not call add_services has the groups sync,
-    // settings, ctx, board, overlay, wb and screen null (the registry app's loader in the host). The tests lower it.
+    // settings, ctx, board, overlay, wb and screen null (the registry app's loader in the host, hostui; the loader of the host's applications does call it). The tests lower it.
     LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor = U2A_BASE_MINOR);
     ~LibLoader();
 

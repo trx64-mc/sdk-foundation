@@ -42,6 +42,7 @@ extern "C" uint32_t get_fattime(void);
 extern "C" void heapcfg_report(uint32_t *start, uint32_t *size, uint32_t *word, uint32_t *reserve, uint32_t *region_end);   // heapcfg.c
 extern "C" bool rtc_time_valid(void);
 #include "libboard.h"
+#include "librtos.h"
 #include "webapi.h"
 #include "rest.h"
 #include "uiapp.h"
@@ -365,47 +366,12 @@ static void irq_guard(void)
 // The service layer's view of FreeRTOS (exec.h): the executor and the poll tasks run on it. Binary semaphores - the build has no counting
 // ones - so a give is remembered once; the executor and the waiting callers are written for that. Time is the tick (200 Hz), the same
 // clock the sleeps count in, so a period is a whole number of ticks.
-class BoardOs : public OsPort {
+class BoardOs : public RtosOs {
 public:
-    void *mutex_new() { return xSemaphoreCreateMutex(); }
-    void lock(void *m) { xSemaphoreTake((SemaphoreHandle_t)m, portMAX_DELAY); }
-    void unlock(void *m) { xSemaphoreGive((SemaphoreHandle_t)m); }
-    void *sem_new() { return xSemaphoreCreateBinary(); }
-    void give(void *s) { xSemaphoreGive((SemaphoreHandle_t)s); }
-    bool take(void *s, uint32_t ms)
-    {
-        return xSemaphoreTake((SemaphoreHandle_t)s, ms == OS_FOREVER ? portMAX_DELAY : pdMS_TO_TICKS(ms)) == pdTRUE;
-    }
-    bool task_new(const char *name, void (*fn)(void *), void *arg, int above_ui, uint32_t stack_words)
-    {
-        Entry *e = new Entry();
-        e->fn = fn;
-        e->arg = arg;
-        return xTaskCreate(&BoardOs::entry, name, stack_words, e, tskIDLE_PRIORITY + 1 + above_ui, NULL) == pdPASS;
-    }
-    void *self() { return (void *)xTaskGetCurrentTaskHandle(); }
-    uint32_t now_ms() { return (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS; }
     void sleep_ms(uint32_t ms)
     {
         irq_guard();
-        if (!ms) {
-            taskYIELD();
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(ms) + 1);
-        }
-    }
-
-private:
-    struct Entry {
-        void (*fn)(void *);
-        void *arg;
-    };
-    static void entry(void *p)
-    {
-        Entry *e = (Entry *)p;
-        e->fn(e->arg);
-        delete e;
-        vTaskDelete(NULL);
+        RtosOs::sleep_ms(ms);
     }
 };
 

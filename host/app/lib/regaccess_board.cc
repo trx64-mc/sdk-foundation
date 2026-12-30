@@ -1,11 +1,11 @@
 // T239.4.2 D9: reg_open / reg_close on the board. registry.u2a comes from the MultiCore folder (cores/apps) or the flash drive (T383) through regload.cc, placed in the FreeRTOS heap by the
-// board's LibHost (hostzip_board.cc); what only the host has goes to the app as RegHost (regapp.h), the export "reghost" of the library install. When the file
+// board's LibHost (hostapps_board.cc); what only the host has goes to the app as RegHost (regapp.h), the export "reghost" of the library install. When the file
 // is missing or does not match this host, regfix.cc writes it from a .txu on the media first. reg_open and reg_close each log the FreeRTOS heap in one line
 // ("[registry] heap free ..."), so a run in ue2emu (the real RISC-V image) shows what the app and its client take and that the close gives it back.
 #include "regaccess.h"
 #include "regload.h"
 #include "regfix.h"
-#include "hostzip_board.h"
+#include "hostapps_board.h"
 #include "hostfs.h"
 #include "appindex.h"
 #include "fm_fs.h"
@@ -106,7 +106,7 @@ RegClient *reg_open(char *why, int whylen)
     unsigned before = heap_kb();
     if (!g_rig) {
         LibLoader::Use keep(0);  // the loader made here does not take the zip loader's place
-        g_rig = new RegLoad(hostzip_libhost());
+        g_rig = new RegLoad(hostapps_libhost());
     }
     if (g_rig->live()) {
         return g_rig->open(0, rc_board_env(), why, whylen);

@@ -1,3 +1,5 @@
+#include "appops.h"
+#include "hostops.h"
 #include "hostlists.h"
 #include "hostdomain.h"
 #include "webapi.h"
@@ -365,11 +367,18 @@ template <int K> static int l_ui(CoreCtx *, const char *query, int from, char *o
     return n;
 }
 
+// T324 D4: the list `apps` is the base's (appops.cc), on the host's context.
+static int l_apps(CoreCtx *c, const char *query, int from, char *out, int cap, int *status)
+{
+    CoreCtx *h = hostops_ctx();
+    return h->fs ? svc_list_apps(h, query, from, out, cap, status) : svc_list_fail(out, cap, status, 503, "The applications are not ready");
+}
+
 void hostlists_init(void)
 {
     static const SvcList L[] = {
         { "menu", l_menu }, { "media", l_media }, { "files", l_files }, { "cores", l_ui<0> }, { "registry", l_ui<1> }, { "netdrives", l_ui<2> }, { "roms", l_ui<3> },
-        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> }, { "f8", l_ui<9> }, { "panels", l_panels },
+        { "configs", l_ui<4> }, { "apps", l_apps }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> }, { "f8", l_ui<9> }, { "panels", l_panels },
     };
     panels_init();
     svc_lists(L, (int)(sizeof(L) / sizeof(L[0])));

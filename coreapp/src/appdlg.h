@@ -83,6 +83,7 @@ public:
     void set_headless(bool on) { headless_ = on; }
     // The application ended: a question it left open is answered "cancelled" and its bar goes.
     void abandon();
+    bool bar_on() const { return bar_.on; }          // T324 D6: a progress bar is up
 
     // ---- the menu task
     bool service();                       // a request became the open one, or the bar moved: true when the screen has to be drawn again

@@ -167,7 +167,8 @@ Since base 3.0.
 3.2.9 Removed in base 4.0 (T239.3 D57): api->trx, the ring table api->trx->ring and api->c64 are no members of `LibApi`, and there is no fallback. What they gave is the core's own: its TOML A and the driver table for the registers, the export `ring` of the ring library of the core, `api->net->announce` (4.8.15) for `trx->announce`, the operation `machine.warm_reset` for `reset_c64` (`api->ops->call`), and `api->io->ram_read` and `api->io->ram_write` (4.15.9) for the memory of the C64.
 3.2.10 Removed in base 4.0 (T239.3 D57): the base answers no name with a table of its own. The export `c64` and `C64Api` are gone (9.4).
 3.2.11 The core is handed to the base later too. Until then `api->io` is null, and the calls of `api->settings` and `api->ctx` answer as for a bad index (4.13.1, 4.14). `api->sync` and `api->board` work, except `video_set_system` and `case_led_select`, which do nothing. `api->sys->delay_us` and `wall_time` work (4.1.10.3).
-3.2.12 A loader that has no core does not fill the five groups of base 3.3: `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` are null, and it offers base 3.2. A file that needs `base>=3.3` is refused there (`LIB_NEEDS`). The zip reader of the host application is such a loader. A library of base 3.3 therefore always finds `api->sync` and `api->board` when the loader accepted it, and tests `api->io` only.
+3.2.12 A loader that has no core does not fill the five groups of base 3.3: `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` are null, and it offers base 3.2. A file that needs `base>=3.3` is refused there (`LIB_NEEDS`). The registry application's loader in the host application is such a loader. A library of base 3.3 therefore always finds `api->sync` and `api->board` when the loader accepted it, and tests `api->io` only.
+3.2.13 The host application runs applications too (T324). Its loader has every group. There is no core: `api->io` is null; `api->settings` answers as for a bad index; `api->overlay`, `api->wb` and `api->screen` answer that the service is not there; `api->ctx` has no core folder and no media slot. An application with screens of its own is refused there for now.
 
 | Member | Group | Present |
 |---|---|---|
@@ -262,7 +263,7 @@ Since base 3.3.
 
 4.1.10.1 `void delay_us(uint32_t us)` waits `us` microseconds by looping. The unit is 10 us, rounded down. Below 10 it returns at once.
 4.1.10.2 The task does not sleep, and no other task of its priority runs meanwhile. The call is for a few microseconds up to a few milliseconds (the handshakes of the SID chips, SIO timing). A longer wait is `sleep_ms`.
-4.1.10.3 It waits in `lib_register` of a library registered at core start too: the base has the machine's `CoreIo` for this call from the start. It does nothing in a loader that has no machine, such as the zip reader of the host application (3.2.12). Any task may call it.
+4.1.10.3 It waits in `lib_register` of a library registered at core start too: the base has the machine's `CoreIo` for this call from the start. It does nothing in a loader that has no machine, such as the registry application's loader in the host application (3.2.12). Any task may call it.
 
 #### 4.1.11 `api->sys->wall_time`
 
@@ -355,6 +356,7 @@ Since base 3.0 (T256 D13 documents them).
 4.3.3.5 `app.open` (arguments `app`, `action`, `file`, all strings; `action` and `file` may be empty) opens an application by name, as a menu row of an application does. The host takes the request at its next pass of the menu loop and loads the image there; the call does not wait for the application and returns 0 with the message `Opening <app> ...`.
 4.3.3.6 Only while the menu is open does the host take the request up (`AppHost::service`): a call made while the menu is closed waits until the menu opens. One request waits; a second call before the first is taken returns `OPE_BUSY`. One application is open at a time: while the screens or the task of another transient application are up the call returns `OPE_BUSY` with `Close <name> first.`; a resident application that is open is asked to end when another one is opened.
 4.3.3.7 `OPE_NOT_FOUND` says that the apps folder has no such application, `OPE_FAILED` that the core does not offer it, `OPE_UNSUPPORTED` that the build has no applications. The target `app:name[:action]` of `api->overlay->goto_screen` (4.17.19) makes the same request and opens the menu first.
+4.3.3.8 `app.close` closes the application that is open: its questions are answered as cancelled and its task is asked to stop. With none open the call fails with `No application is open.`; an application that does not end within 4 seconds stays, with a message that it is still working. The list `apps` of the service names the applications in the apps folders, each with `name`, `version` and `path`. A core and the host application answer all three; in the host the request is taken up as soon as no job of the host runs, with the menu open or not.
 
 ### 4.4 `api->fs` (`SvcFs`)
 
