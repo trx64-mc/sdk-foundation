@@ -113,7 +113,7 @@ int main()
     s = list(&c, "media", "");
     printf("%s\n", s.c_str());
     CHECK(has(s, "{\"type\":\"slot\",\"name\":\"Slot\",\"file\":\"game.tst\"},{\"type\":\"slot\",\"name\":\"Tape\",\"file\":null}"));
-    CHECK(has(s, "{\"type\":\"drive\",\"name\":\"sd\",\"path\":\"/sd\",\"writable\":true}"));
+    CHECK(has(s, "{\"type\":\"drive\",\"name\":\"sd\",\"path\":\"/sd\",\"writable\":true,\"free\":"));    // and what is free on it (T389 W5)
 
     U2a3Header h;
     memset(&h, 0, sizeof(h));
