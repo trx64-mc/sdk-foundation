@@ -889,7 +889,6 @@ public:
 
     bool arm_question(int act, int row, char *out, int n) override
     {
-        const HcNav &nv = hc_nav();
         if (act != HARM_FILE_DELETE || row < 0 || row >= nv.bn) {
             return false;
         }

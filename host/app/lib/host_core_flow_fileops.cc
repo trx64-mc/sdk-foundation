@@ -576,7 +576,7 @@ bool hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir
     char from[FO_PATH_MAX], dst[260];
     dir_of(from, sizeof(from), src);
     FoStat st;
-    if (pk_names.count() <= 1 && !(hostfs_fo()->stat(src, &st) && st.dir)) {       // one file: what stands against it is said now, and the pick goes on
+    if ((pk_names.count() <= 1 || strcmp(src, pk.src)) && !(hostfs_fo()->stat(src, &st) && st.dir)) {       // one file: what stands against it is said now, and the pick goes on
         join_path(dst, sizeof(dst), dir, base_of(src));
         if (hostown(dst, false)) {                              // nor does a copy or a move put another file in the place of one of the host's own
             note(e, HOSTOWN_WHY, HCT_WARN);
@@ -591,7 +591,7 @@ bool hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir
     }
     FoNames one;
     one.add(base_of(src));
-    const FoNames &names = pk_names.count() ? pk_names : one;
+    const FoNames &names = pk_names.count() && !strcmp(src, pk.src) ? pk_names : one;       // the pick's list only for the pick's own file
     static FoBatch check;
     if (!load(check, kind, from, dir, "", names) || !check.doable()) {
         char why[180];

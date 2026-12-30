@@ -316,7 +316,7 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     char dir[240], path[240];
     const char *why = "";
     FoStat st;
-    if (g_board && hc_marks().count() && !hc_browse_at_media()) {        // T393 D2: the board's DEL, armed and confirmed, is for the marked rows
+    if (g_board && hc_marks().count() && !hc_browse_at_media() && !strcmp(a.s(0), hc_nav().bpath)) {        // T393 D2: the board's DEL, armed and confirmed, is for the marked rows: its argument is their folder
         if (!hc_ui_env().fo) {
             return asks(o);
         }
