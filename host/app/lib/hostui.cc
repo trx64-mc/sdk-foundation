@@ -1161,7 +1161,7 @@ static lv_obj_t *n_eth, *n_ftp, *n_rest;
 
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
-// T389 D9: at 960 a legend wider than the line takes two too; the bar grows upward by what the second line needs
+// T389 D9: at 960 a legend wider than the line takes two too, inside the same 30 px bar (the page above covers whatever would stand out of it): the lines move closer
 static void set_foot(lv_obj_t *l, const char *s)
 {
     bool two = COMPACT;
@@ -1169,13 +1169,11 @@ static void set_foot(lv_obj_t *l, const char *s)
         lv_point_t sz;
         lv_text_get_size(&sz, s, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         two = sz.x > SW - 28;
-        lv_obj_t *bar = lv_obj_get_parent(l);
-        const int h = two ? FOOT_H + 8 : FOOT_H;
-        if (lv_obj_get_style_height(bar, LV_PART_MAIN) != h) {
-            lv_obj_set_height(bar, h);
-            lv_obj_set_y(bar, SH - h);
-            lv_obj_set_y(l, two ? 3 : 6);
-            lv_obj_set_height(l, (two ? 2 : 1) * lv_font_get_line_height(F_SMALL));
+        const int y = two ? 0 : 6;
+        if (lv_obj_get_style_y(l, LV_PART_MAIN) != y) {
+            lv_obj_set_y(l, y);
+            lv_obj_set_style_text_line_space(l, two ? -2 : 0, 0);
+            lv_obj_set_height(l, two ? FOOT_H : lv_font_get_line_height(F_SMALL));
         }
     }
     trx_lbl_keys(l, s, two, COMPACT ? SW - 24 : SW - 28);
