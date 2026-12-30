@@ -92,6 +92,9 @@ void hostapi_pick_end();
 void hostapi_hold(const char *kind);                                // "upload" or null: what the board's page holds, for the snapshot
 int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path, 2 make the config `name` under the open overlay (path unused), 3 the text of the row the settings overlay is on; 0 done, else the status
 
+// T324 D5: a question of an application is up (up) or gone. qkind: 0 one of the page's choices or rows (the page answers), else UQ_TEXT, UQ_FILE or UQ_FOLDER with its title;
+// `answer` then takes the client's text (null: cancel).
+void hostapi_app_question(bool up, int qkind, const char *title, bool (*answer)(const char *text, char *why, int n));
 // The modal wait itself: host_getch calls it so the service knows the screen waits for an answer now.
 void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.

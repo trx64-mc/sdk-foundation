@@ -17,7 +17,7 @@
 #include "host_core_job.h"
 #include "lineedit.h"
 
-enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE, HUF_TAKE, HUF_FILES, HUF_INSTALL };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
+enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_CHECKALL, HUF_ROMS, HUF_MCMOVE, HUF_TAKE, HUF_FILES, HUF_INSTALL };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
 enum HcUiColors { HUC_REPORT = 1, HUC_SINGLE, HUC_MULTI };                                              // the colour test's buffer actions
 
 struct HcUiEnv {
@@ -49,6 +49,7 @@ struct HcUiEnv {
     const HcWifiEnv *eth;                                                    // T328 D13: the same rows on the Ethernet store (HcWifiEnv::cfg_get / cfg_set)
     bool (*power)(void *ctx, bool off, const char **why);                   // T305: the ESP32 control module switches the board off (off) or off and on; true: the request was sent, else *why says why
     bool (*format_flash)(void *ctx, const char **why);                      // T327 D10: the flash drive /Flash is formatted; true: done, else *why says why
+    void (*open_file)(void *ctx, const char *path);                          // T324 D11: RETURN on a file: the applications' actions (hostapps_browse)
 };
 void hc_ui_init(const HcUiEnv *e);
 const HcUiEnv &hc_ui_env(void);

@@ -1,4 +1,5 @@
 #include "hostops.h"
+#include "appops.h"
 #include "hostdomain.h"
 #include "hostlists.h"
 #include "host_core.h"
@@ -850,7 +851,6 @@ static int file_flow(const char *path, int kind, const char *what, bool ok, cons
     return flow(o, kind, p, what, p);
 }
 static int op_convert(CoreCtx *, const OpArgs &a, OpOut &o) { return file_flow(a.s(0), HUF_CONVERT, "Converting", cfw_is_name(a.s(0)), "That is not a firmware file (.cfw, .ue2).", o); }
-static int op_unzip(CoreCtx *, const OpArgs &a, OpOut &o) { return file_flow(a.s(0), HUF_UNZIP, "Unpacking", hc_is_zip_name(a.s(0)), "That is not a .zip file.", o); }
 static int op_inspect(CoreCtx *, const OpArgs &a, OpOut &o) { return file_flow(a.s(0), HUF_INSPECT, "Looking into", hc_esp_pickable(a.s(0)), "That is not a .cfw or .ue2 file", o); }
 
 static int folder_flow(const char *pre, const char *path, OpOut &o)
@@ -1248,7 +1248,6 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "files.rename", A_REN, 2, op_file_rename },
     { "files.mkdir", A_NAME, 1, op_mkdir },
     { "files.start", A_FSTART, 4, op_file_start },
-    { "files.unzip", A_PATH, 1, op_unzip },
     { "firmware.convert", A_PATH, 1, op_convert },
     { "folder.use", A_PATH, 1, op_folder_use },
     { "folder.move", A_WHERE, 1, op_folder_move },
@@ -1312,7 +1311,6 @@ static const OpDesc DESC[] = {
     { "files.rename", "Rename a file", "Gives a file or folder another name in its folder.", "!ren", 0, 0 },
     { "files.mkdir", "New folder", "Makes a folder; name is its full path.", "!mkdir", 0, 0 },
     { "files.start", "Start a file", "Starts a core or firmware file once, without an entry in the boot menu.", "/run", 3, 0 },
-    { "files.unzip", "Unzip", "Unpacks a .zip file; it asks where to.", "!unzip", 0, OD_JOB | OD_ASKS },
     { "firmware.convert", "Convert a firmware", "Makes a .cor of a firmware file, or a patch of a file with only an application.", "/convert", 0, OD_JOB },
     { "folder.use", "Use a MultiCore folder", "Uses a folder that holds the folder cores as the MultiCore folder from the next start on.", "/usefolder", 0, OD_JOB | OD_ASKS },
     { "folder.move", "Move the MultiCore folder", "Gathers the files of MultiCore or moves its folder; without a path it asks where to.", "/movefolder", 1, OD_JOB | OD_ASKS },
@@ -1351,6 +1349,8 @@ void hostops_init(void)
         r->add_op(d.name, d.args, d.n, d.fn);
     }
     hoststates_add(*r);
+    ops_register_apps(*r);                                  // T324 D4: app.open, app.close (hostapps.cc installs what runs them)
+    svc_describe(app_op_descs, 2);
     svc_describe(DESC, (int)(sizeof(DESC) / sizeof(DESC[0])));
     hostlists_init();
     CoreCtx *c = new CoreCtx();

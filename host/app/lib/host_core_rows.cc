@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include "host_core_rows.h"
+#include "fsif.h"
 #include "setloc.h"
 #include "host_core_cfgov.h"
 #include "host_core_brread.h"
@@ -71,6 +72,23 @@ CorSource *open_src(const char *path)
 }  // namespace
 
 HcStatus &hc_status(void) { return g_st; }
+void (*hc_file_labels)(const char *path, char *out, int n);
+
+// T324 D11: the labels of the applications' actions for the file in the cursor.
+static bool app_labels(char *out, int n)
+{
+    char path[FS_PATH_MAX];
+    out[0] = 0;
+    if (hc_file_labels && hc_browse_sel_file(path, sizeof(path))) {
+        hc_file_labels(path, out, n);
+    }
+    return out[0] != 0;
+}
+static bool has_app_actions(void)
+{
+    char labels[120];
+    return app_labels(labels, sizeof(labels));
+}
 void hc_rows_init(const HcRowsPlatform *p)
 {
     memset(&g_pl, 0, sizeof(g_pl));
@@ -441,7 +459,7 @@ static const char *browse_foot_base(void)
     if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_txp_name(v.bl[v.bsel].name)) {
         return hc_foot(HCF_BR_TXP);                                                        // T271 D12: P registers a .txp
     }
-    return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (hc_is_zip_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_ZIP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
+    return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (has_app_actions() ? hc_foot(HCF_BR_APP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
 }
 
 // T209 D4: a list longer than its window names its paging keys, as the foot's last words ("+/- page", lowercase like every other word of a host foot).
@@ -828,7 +846,7 @@ void hc_browse_panel(HcPanel *p)
         p->msg_vis = false;
         p->err_vis = true;
         if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir) {
-            char sz[24], t[200];
+            char sz[24], t[200], labels[120];
             ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
             if (txu_is_name(v.bl[v.bsel].name)) {                   // T152: a MultiCore update says what it is and how it is installed (read when the keys have rested, T348 D2: the size till then)
                 char tp[200];
@@ -841,8 +859,10 @@ void hc_browse_panel(HcPanel *p)
                 }
             } else if (hc_txp_name(v.bl[v.bsel].name)) {                 // T271 D12
                 snprintf(t, sizeof(t), "%s\nApp patch. P registers it: every core it fits then offers it in its Config menu.", sz);
+            } else if (app_labels(labels, sizeof(labels))) {                // T324 D11
+                snprintf(t, sizeof(t), "%s\nRETURN: %s", sz, labels);
             } else if (hc_is_zip_name(v.bl[v.bsel].name)) {
-                snprintf(t, sizeof(t), "%s\nZip archive. Z unpacks it into this folder or into a folder named after it.", sz);
+                snprintf(t, sizeof(t), "%s\nZip archive. No application in the folder cores/apps opens it.", sz);
             } else {
                 snprintf(t, sizeof(t), "%s\nNot a boot menu file: the boot menu takes .cor bundles and .cfw firmware.", sz);
             }

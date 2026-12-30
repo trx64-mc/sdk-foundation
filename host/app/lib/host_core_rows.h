@@ -27,6 +27,8 @@ struct HcStatus {
     char emac[20];                                // its MAC, "AA:BB:CC:00:11:22", empty when there is none
 };
 HcStatus &hc_status(void);
+// T324 D11: what the applications offer on a file, the labels with " / " between them, "" none (hostapps.cc sets it; null: no applications).
+extern void (*hc_file_labels)(const char *path, char *out, int n);
 // What the rows need from the board's side: the REST route's line on the network page (the service's hostapi_rest_text), the WiFi page's note (the screen prints it to the
 // console and tells the service) and the app's version for its chip.
 struct HcRowsPlatform {

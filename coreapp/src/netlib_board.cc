@@ -16,7 +16,7 @@
 #include <string.h>
 
 // The instruction cache has no fence.i on this core: the 2 KB run of NOPs of libboard.cc (lib_icache_sweep) refills every block. This file has no sled of its own, and the
-// host application's zip loader (hostzip_board.cc) none either: every sled is 2,052 bytes of the host application's flash slot.
+// host's loader of applications (hostapps_board.cc) none either: every sled is 2,052 bytes of the host application's flash slot.
 extern "C" void lib_icache_sweep(void);
 #define NETLIB_SWEEP lib_icache_sweep
 

@@ -18,11 +18,11 @@
 #include "host_core_flow_move.h"
 #include "host_core_flow_roms.h"
 #include "host_core_flow_wifi.h"
-#include "host_core_flow_zip.h"
+#include "hostapps_board.h"
+#include "coretouch.h"
 #include "host_core_flow_guard.h"
 #include "guard.h"
 #include "guardnote.h"                              // the render bench too: the format holds the drive's lock (tests/hostapp/host_rig.h has the bench's fdrive_*)
-#include "hostzip_board.h"
 #include "host_core_job.h"
 #include "host_core_nav.h"
 #include "host_core_cm.h"
@@ -1347,13 +1347,13 @@ static void update_chips(void)
 #define foot_br_txu hc_foot(HCF_BR_TXU)
 #define foot_br_inspect hc_foot(HCF_BR_INSPECT)
 #define foot_br_cfw hc_foot(HCF_BR_CFW)
-#define foot_br_zip hc_foot(HCF_BR_ZIP)
+#define foot_br_app hc_foot(HCF_BR_APP)
 #define foot_cm_list hc_foot(HCF_CM_LIST)
 #define foot_cm_ask1 hc_foot(HCF_CM_ASK1)
 #define foot_cm_ask2 hc_foot(HCF_CM_ASK2)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
-static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
+static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_APP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
                                 HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_PICK_ROMS, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
@@ -1585,30 +1585,18 @@ static void browse_foot(void)
     }
 }
 
-// The key line under the title; with a .zip selected it names Z too, when the longer sentence still fits the column whole (T197).
+// The key line under the title.
 static void browse_sub_update(void)
 {
     EN(A_BROWSE);
     static const char *const base_full = "Media and files. A adds to the menu, C copy, M move, DEL delete, F format a medium.";
-    static const char *const zip_full = "Media and files. A adds to the menu, C copy, M move, DEL delete, F format, Z unzip.";
     static const char *const base_compact = "A adds to the menu, C copy, M move, DEL delete, F format.";
-    static const char *const zip_compact = "A adds to the menu, C copy, M move, DEL delete, F format, Z unzip.";
     if (nv.br_mode != HCB_NORMAL) {                          // a pick: none of those keys acts, the line says what is chosen
         trx_lbl_set(b_sub, nv.br_mode == HCB_INSPECT ? "Choose a .cfw or .ue2 file." : hc_fo_pick_roms() ? "Choose the folder that is searched for ROM files."
                            : hc_fo_pick_mc() ? "Choose the folder that MultiCore moves to." : hc_fo_pick_move() ? "Choose the folder to move to." : "Choose the folder to copy to.");
         return;
     }
-    HcBrowseRow sel;
-    bool zip = hc_browse_row(nv.bsel, &sel) && sel.mark[0] != '>' && hc_is_zip_name(sel.name) && !hc_browse_at_media();
     const char *t = COMPACT ? base_compact : base_full;
-    if (zip) {
-        const char *z = COMPACT ? zip_compact : zip_full;
-        lv_point_t sz;
-        lv_text_get_size(&sz, z, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        if (sz.x <= CW) {
-            t = z;
-        }
-    }
     trx_lbl_set(b_sub, t);
 }
 
@@ -4222,8 +4210,12 @@ static bool confirm_patch_esp(const char *file);   // T271: defined with the oth
 
 // A start from the menu: a .cfw goes the full-firmware way, a .cor the core way. ask: the person pressed RETURN or S
 // (a direct boot has no one to ask; a network request asks the same question, which is a service question).
+static bool apps_leave(void);
 static void start_any(const char *path, const char *title, const BootEntry *trusted, bool ask)
 {
+    if (!apps_leave()) {                                     // T324 D6
+        return;
+    }
     slog_started();
     if (is_full(path)) {
         // Alex 2026-10-28: "We don't need this requester before the start of a large core." Only foreign firmware (.cfw / .ue2) asks.
@@ -4268,6 +4260,7 @@ static void overlay_state_forget(void)
     dl_flow_up = false;
     trx_flow_forget(&fm);
 }
+static bool apps_up;                                  // T324: an application's page is drawn
 static const HcPage *fm_src;                                  // T389: the page of a flow that is drawn now: its answers, its list
 // The page as the service sees it (hostdomain.h): the same lines the panel shows, without colours.
 static void fm_tell(const FmPage &pg)
@@ -4425,7 +4418,7 @@ static void web_hold_poll(void)
         g_power_t = 0;
         uploads_go();
     }
-    if (sj_active() || fmt_active || hostapi_flow_running()) {
+    if (sj_active() || fmt_active || apps_up || hostapi_flow_running()) {
         wh.drawn = 0;                                           // another page of the board is up: nothing is drawn over it (an upload goes on without it); the overlay is drawn again after it
         return;
     }
@@ -4870,7 +4863,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN, SJ_CALL };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN, SJ_CALL };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4996,13 +4989,6 @@ static void sj_finish(void)
     case SJ_INSPECT:
         fm_close();
         fmt_active = false;
-        break;
-    case SJ_UNZIP:
-        fmt_active = false;
-        if (ok) {
-            set_note("Unzipped", HCT_OK);
-        }
-        browse_load();                                     // the folder holds what was unpacked
         break;
     case SJ_RENAME:
     case SJ_WIFI:
@@ -5132,12 +5118,6 @@ static void sj_start(int kind, const char *arg, int index)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_inspect_job(esp_env, sj.arg);
-        break;
-    case SJ_UNZIP:
-        sj.scope = new FlowScope("unzip", base_of(sj.arg), true);
-        fmt_active = true;
-        hc_ui_changed();
-        sj.job = hc_zip_job(*hostzip_env(&flow_env), sj.arg);
         break;
     case SJ_CHECKALL:
         sj.scope = new FlowScope("check", "all cores", true);
@@ -5534,6 +5514,10 @@ static void on_key(int k)
         return;
     }
     if (web_hold_key(k)) {
+        return;
+    }
+    if (hostapps_key(k)) {                                  // T324 D5: an application's question, its bar or the choice of an action has the keys
+        g_key_usb = false;
         return;
     }
     HcUiResult r;
@@ -6302,7 +6286,6 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_UPDATE: sj_start(SJ_UPDATE, arg); break;
     case HUF_FORMAT: sj_start(SJ_FORMAT, arg); break;
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
-    case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
     case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
     case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
     case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
@@ -6410,6 +6393,76 @@ static void ue_job(void *, HcJob *j)
     }
     sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_CALL ? SJ_CALL : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
 }
+// ---- T324: the host's applications (hostapps.cc) - the screen's side ----
+static bool apps_leave(void)
+{
+    char why[160];
+    if (hostapps_leave(why, sizeof(why))) {
+        return true;
+    }
+    set_note(why, HCT_WARN);
+    return false;
+}
+static void apps_note(const char *text, bool bad) { set_note(text, bad ? HCT_WARN : HCT_OK); }
+// T319 S4: what an application wrote lies beside the file or in a folder there: the core table forgets the .cor files below, the browser reads its rows again
+static void apps_ended(const char *file)
+{
+    if (file[0]) {
+        char where[FS_PATH_MAX];
+        snprintf(where, sizeof(where), "%s", file);
+        char *sl = strrchr(where, '/');
+        if (sl && sl != where) {
+            *sl = 0;
+        }
+        core_touched(where);
+    }
+    if (hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {
+        browse_load();
+        need_full = true;
+    }
+}
+static void apps_host_action(const char *, int what) { hostapi_push_key(what == HAPP_START ? 's' : 'u'); }   // the File Browser's own keys on the row the cursor is on
+static void ue_open_file(void *, const char *path)
+{
+    hostapps_browse(path);
+}
+// One pass: the application host, its progress as the service's job, its question and its page.
+static void apps_pass(void)
+{
+    if (!hostapps_ready()) {
+        return;
+    }
+    hostapps_service(!sj_active() && !fmt_active);
+    static HcPage pg, shown;
+    static bool flow;
+    const DlgView &v = hostapps_apphost()->dialog_view();
+    const int qkind = v.kind == DK_TEXT ? UQ_TEXT : v.kind == DK_PICK_FILE ? UQ_FILE : v.kind == DK_PICK_FOLDER ? UQ_FOLDER : 0;
+    hostapi_app_question(v.kind != DK_NONE, qkind, v.title, hostapps_answer);
+    if (flow && !v.bar) {
+        hostapi_flow_end(true, "");
+        flow = false;
+    }
+    if (hostapps_page(&pg)) {
+        if (!apps_up || memcmp(&pg, &shown, sizeof(pg))) {
+            apps_up = true;
+            shown = pg;
+            fe_draw(0, pg, true);
+        }
+    } else if (apps_up) {
+        apps_up = false;
+        fm_close();
+        need_full = true;
+    }
+    if (v.bar) {
+        if (!flow) {
+            flow = hostapi_flow_begin("app", v.bar_title, false);
+        }
+        if (flow) {
+            hostapi_flow_progress(v.bar_value, v.bar_total, v.bar_text);
+        }
+    }
+}
+
 static bool ue_key(void *, int k) { return hostapi_push_key(k); }
 static const char *ue_footer(void *) { return have_ui && foot_label ? lv_label_get_text(foot_label) : 0; }
 static const HcUiEnv &ui_env_ref(void)
@@ -6437,6 +6490,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.footer = ue_footer;
     env.web_result = ue_web_result;
     env.job = ue_job;
+    env.open_file = ue_open_file;
     env.fo = &fo_env;
     env.cm = &cm_env_ref();
     env.wifi = &wifi_env;
@@ -6544,6 +6598,7 @@ void hostui_run(void)
     hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
     hostops_init();
+    hostapps_board_init(apps_note, apps_ended, apps_host_action);      // T324
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif
@@ -6599,9 +6654,11 @@ void hostui_run(void)
             printf("[host] key %02x (%d queued): update %u ms, render+flush %u ms, key to screen %u ms, area %u px\n", last_key, nk,
                    (unsigned)(t1 - t0), (unsigned)(t2 - t1), (unsigned)(t2 - t_key), (unsigned)last_inv);
         }
+        apps_pass();                                        // T324
         uint32_t t = now_ms();
         if (t - last >= 3000 && t - last_key_ms >= 1500) {   // not while the user is typing
             last = t;
+            hostapps_rescan();
             // an entry whose medium has not shown up yet is looked at again
             bool redraw = false;
             {
@@ -6656,7 +6713,9 @@ void hostui_run(void)
                 cfg_after(or_);
             }
         }
-        snap_tick(t, nk);
+        if (!apps_up) {
+            snap_tick(t, nk);
+        }
         rows_tick(t, nk);                    // T229 D6: the file of the rows, when they have settled
         // T229: what the first frame did not need is built in steps within the pass budget, when no key came in this pass; with rows to read, in turn with them
         bool built_now = false;
