@@ -215,7 +215,9 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
     const int np = hc_entry_patches(i, pr, HC_TXP_ROWS);
     for (int k = from > l.n ? from - l.n : 0; k < np; k++) {
         const HcTxp &t = hc_txp(pr[k].reg);
-        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, t.file) || !json_put(w.out, w.cap, &w.p, ",\"patch\":true,\"title\":") ||
+        char name[sizeof(t.file) + 1];
+        snprintf(name, sizeof(name), "@%s", t.file);          // as config.default and menu.start take it
+        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, name) || !json_put(w.out, w.cap, &w.p, ",\"patch\":true,\"title\":") ||
             !json_put_string(w.out, w.cap, &w.p, t.ti.name) || !json_put(w.out, w.cap, &w.p, ",\"auto\":%s,\"fits\":%s,\"why\":", hc_txp_defcfg(def) && !strcasecmp(hc_txp_defcfg_file(def), t.file) ? "true" : "false", pr[k].grey ? "false" : "true") ||
             !json_put_string(w.out, w.cap, &w.p, pr[k].why) || !json_put(w.out, w.cap, &w.p, "}")) {
             w.full(l.n + k);

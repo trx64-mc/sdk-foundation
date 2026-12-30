@@ -33,6 +33,20 @@
 #include "regclient.h"
 #include "hostops.h"
 
+// A key whose operation makes the note itself. When the operation refuses before it made one, its sentence is the note: no key ends without a word.
+static void refused(int code, const char *was, const char *m)
+{
+    if (code != OPE_OK && m[0] && !strcmp(was, hc_nav().note)) {
+        hc_ui_note(m, HCT_WARN);
+    }
+}
+static void key_op(const char *op, const char *a, const char *b = 0, const char *c = 0, const char *d = 0)
+{
+    char m[200], was[HC_NOTE_MAX];
+    snprintf(was, sizeof(was), "%s", hc_nav().note);
+    refused(hostops_board(op, m, sizeof(m), a, b, c, d), was, m);
+}
+
 namespace {
 
 HcUiEnv g_env;
@@ -392,14 +406,14 @@ void hc_ui_pick_confirm(void)
             hc_browse_load();
             hc_ui_go(HCV_SET);
         }
-        hostops_board(mc ? "folder.move" : "roms.import", 0, 0, path);
+        key_op(mc ? "folder.move" : "roms.import", path);
         return;
     }
     if (hc_browse_at_media()) {
         hc_ui_note("Open a medium with RIGHT first, then choose the folder", HCT_WARN);
         return;
     }
-    hostops_board(hc_fo_pick_move() ? "files.move" : "files.copy", 0, 0, hc_fo_pick_src(), hc_nav().bpath);
+    key_op(hc_fo_pick_move() ? "files.move" : "files.copy", hc_fo_pick_src(), hc_nav().bpath);
 }
 
 // DEL on a browser row, the checks the first and the second DEL share. 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
@@ -416,7 +430,7 @@ void hc_ui_delete_arm(const char *path)
 }
 
 // The second DEL: the row is deleted.
-void hc_ui_delete_run(const char *path) { hostops_board("files.delete", 0, 0, path); }
+void hc_ui_delete_run(const char *path) { key_op("files.delete", path); }
 
 // menu.add: a core or a firmware goes into the boot menu, a .txp to the patches. The SHA-256 of a large .cor takes seconds: the board's screen says so first (the env's busy line).
 // Returns whether the menu has the entry now; msg is the sentence (the note the add left).
@@ -498,7 +512,7 @@ void hc_ui_start_run(const HcUiStart &s)
     hc_start_defaults_set(s.defaults);
     if (s.entry >= 0 && s.entry < cfg().n) {
         const BootEntry &e = cfg().e[s.entry];
-        if (hc_startable(s.entry)) {
+        if (hc_startable(s.entry) && !strcmp(s.path, e.path)) {      // the rows may have moved since the call
             g_env.start_any(g_env.ctx, e.path, e.name, &e, true);
         }
     } else if (s.entry < 0) {
@@ -534,14 +548,6 @@ static void row_set(int kind, const char *value, int bad = HCT_BAD)
     hc_ui_note(m, ok ? HCT_HOST : bad);
 }
 static const char *next_of(const char *const *names, int n, int now, int dir) { return names[(now + (dir < 0 ? n - 1 : 1)) % n]; }      // RIGHT / RETURN forward, LEFT back
-
-static void folder_op(const char *op, const char *path)
-{
-    char m[200];
-    if (hostops_board(op, m, sizeof(m), path) == OPE_BUSY) {
-        hc_ui_note(m, HCT_WARN);
-    }
-}
 
 // dir: -1 LEFT, +1 RIGHT / RETURN
 void hc_ui_settings_change(int kind, int dir)
@@ -592,7 +598,7 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_MCFOLDER:
         if (dir > 0) {
-            folder_op("folder.move", "");                        // T358 D9 (#423)
+            key_op("folder.move", "");                        // T358 D9 (#423)
         }
         break;
     case SK_SETUP:
@@ -1133,7 +1139,7 @@ void hc_ui_pm_key(int act)
         break;
     case PMA_APPLY:
         if (g_env.picture_set) {
-            hostops_board("settings.set", 0, 0, hc_set_key_name(SK_HDMI), g_pp.sel == 0 ? "auto" : video_hdmi_name(g_pm_list[g_pp.sel - 1]));
+            key_op("settings.set", hc_set_key_name(SK_HDMI), g_pp.sel == 0 ? "auto" : video_hdmi_name(g_pm_list[g_pp.sel - 1]));
         }
         hc_ui_pm_refresh(true);
         break;
@@ -1271,9 +1277,11 @@ bool cfgov_input(int act, HcUiResult *res)
         const char *mode = safe ? "safe" : defaults ? "defaults" : name[0] ? "" : "plain";
         const char *patch = name[0] == '@' ? name : "", *config = name[0] == '@' ? "" : name;
         if (entry >= 0) {
-            hostops_board_entry("menu.start", entry, 0, 0, config, patch, mode);
+            char m[200], was[HC_NOTE_MAX];
+            snprintf(was, sizeof(was), "%s", hc_nav().note);
+            refused(hostops_board_entry("menu.start", entry, m, sizeof(m), config, patch, mode), was, m);
         } else {
-            hostops_board("files.start", 0, 0, path, config, patch, mode);       // a file of the File Browser that is no menu entry: a firmware or a large core
+            key_op("files.start", path, config, patch, mode);       // a file of the File Browser that is no menu entry: a firmware or a large core
         }
         return true;
     }
@@ -1743,7 +1751,7 @@ void hc_ui_input(int k, HcUiResult *res)
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_BROWSE_OPEN) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_esp_pickable(v.bl[v.bsel].name)) {
-                hostops_board("esp.inspect", 0, 0, path);
+                key_op("esp.inspect", path);
                 hc_browse_load();
             } else {
                 hc_ui_note("That is not a .cfw or .ue2 file", HCT_WARN);
@@ -1772,24 +1780,24 @@ void hc_ui_input(int k, HcUiResult *res)
             pick_start(true);
         } else if (act == HCA_BROWSE_ADD) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {       // offered for the types the boot menu takes, nowhere else (T111 Q1)
-                hostops_board("menu.add", 0, 0, path);
+                key_op("menu.add", path);
             }
         } else if (act == HCA_BROWSE_CONVERT) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_txp_name(v.bl[v.bsel].name)) {     // T271 D12: P registers a .txp
-                hostops_board("menu.add", 0, 0, path);
+                key_op("menu.add", path);
                 hc_ui_changed();
                 res->redraw = true;
                 g_changed = true;
             } else if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_bundle(path, sizeof(path)) && cfw_is_name(path)) {     // T137: only a .cfw/.ue2
-                hostops_board("firmware.convert", 0, 0, path);
+                key_op("firmware.convert", path);
             }
         } else if (act == HCA_BROWSE_RESTORE) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_bundle(path, sizeof(path)) && (cfw_is_name(path) || hc_is_backup_cor(path))) {     // T137: R restores
-                hostops_board("firmware.restore", 0, 0, path);
+                key_op("firmware.restore", path);
             }
         } else if (act == HCA_BROWSE_UPDATE) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && txu_is_name(v.bl[v.bsel].name)) {     // T152: U installs a .txu
-                hostops_board("firmware.update", 0, 0, path);
+                key_op("firmware.update", path);
             }
         } else if (act == HCA_BROWSE_MCFOLDER) {                 // T358 D16: the folder in the cursor holds cores: MultiCore uses it from the next start on
             if (hc_browse_at_media() || env_busy() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].dir) {
@@ -1797,14 +1805,14 @@ void hc_ui_input(int k, HcUiResult *res)
             } else {
                 const bool up = !strcmp(v.bl[v.bsel].name, "..");
                 snprintf(path, sizeof(path), "%s%s%s", v.bpath, up ? "" : "/", up ? "" : v.bl[v.bsel].name);
-                folder_op("folder.use", path);
+                key_op("folder.use", path);
             }
         } else if (act == HCA_BROWSE_UNZIP) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_is_zip_name(v.bl[v.bsel].name)) {     // T197: Z unpacks a .zip
-                hostops_board("files.unzip", 0, 0, path);
+                key_op("files.unzip", path);
             }
         } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
-            hostops_board("files.format", 0, 0, v.bl[v.bsel].name);
+            key_op("files.format", v.bl[v.bsel].name);
         } else if (act == HCA_BROWSE_START) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {
                 HcBrowseProbe pr;
@@ -1813,7 +1821,7 @@ void hc_ui_input(int k, HcUiResult *res)
                     if (pr.res != CFW_OK) {
                         hc_ui_refuse_full(pr.res);
                     } else {
-                        hostops_board("files.start", 0, 0, path);
+                        key_op("files.start", path);
                     }
                 } else {
                     hc_ui_refuse(pr.res, *pr.ci);                  // T284: a .cor that is no large core is a partial core of 0.3.x: refused with the message that says why

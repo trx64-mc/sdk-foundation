@@ -1217,6 +1217,7 @@ static const ArgSpec A_DRIVE[] = { ARG_STRING("name", 23), ARG_STRING("fields", 
 static const ArgSpec A_PIN[] = { ARG_STRING("pin", UIC_PIN_LEN) };
 static const ArgSpec A_MOVE[] = { ARG_STRING("entry", 15), ARG_INT("to", 0, BOOT_MAX - 1) };
 static const ArgSpec A_PATH[] = { ARG_PATH("path") };
+static const ArgSpec A_WHERE[] = { ARG_STRING("path", 239) };      // may be empty: the operation asks
 static const ArgSpec A_FROM_TO[] = { ARG_PATH("from"), ARG_PATH("to") };
 static const ArgSpec A_WIFI[] = { ARG_STRING("ssid", 32), ARG_STRING("key", 64) };
 static const ArgSpec A_ID[] = { ARG_STRING("id", 63) };
@@ -1250,7 +1251,7 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "files.unzip", A_PATH, 1, op_unzip },
     { "firmware.convert", A_PATH, 1, op_convert },
     { "folder.use", A_PATH, 1, op_folder_use },
-    { "folder.move", A_PATH, 1, op_folder_move },
+    { "folder.move", A_WHERE, 1, op_folder_move },
     { "cores.download", A_ID, 1, op_download },
     { "cores.remove", A_ID, 1, op_core_remove },
     { "cores.update_all", 0, 0, op_update_all },
