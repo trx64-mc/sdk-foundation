@@ -23,6 +23,8 @@ struct BundleExtras {
     DescRecord *desc;                     // the decoded description, null: none (or refused: see why)
     uint8_t *desc_bytes;                  // the record, which desc points into
     char why[240];                        // what was refused, as a sentence; "" when nothing was
+    uint8_t *ui;                          // T389: record 12 (panels.h), null: none; the caller takes it over (uix_load copies) and frees it with delete[]
+    uint32_t ui_n;
 };
 
 // Reads the bundle ctx->cor_path names. A path that is no .cor, a bundle that is not this core's or a 0.3.x partial leaves

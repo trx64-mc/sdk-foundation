@@ -6,6 +6,7 @@
 #include "rest.h"
 #include "corereport.h"
 #include "rpc.h"
+#include "webcore.h"
 #include "uic.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -69,18 +70,33 @@ public:
 // The core application's side of the shared transport: REST and WS JSON-RPC over its registry and executor.
 class CoreNet : public NetApp {
 public:
-    int serve(const HttpReq &q, char *out, int cap, bool *ws) { return rest_serve(g_ctx, q, out, cap, ws); }
+    int serve(const HttpReq &q, char *out, int cap, bool *ws)
+    {
+        const int n = webcore_serve(q, out, cap);     // T389 S13: files up and down
+        if (n != -2) {
+            *ws = false;
+            return n;
+        }
+        return rest_serve(g_ctx, q, out, cap, ws);
+    }
     int serve_bad(const HttpReq &q, char *out, int cap) { return rest_serve_bad(q, out, cap); }
     bool starting() { return rest_start_gate(); }
     NetStream *open_stream(const HttpReq &q)
     {
+        if (NetStream *d = webcore_stream(q)) {
+            return d;
+        }
         if (strcmp(q.path, "/") || strcmp(q.method, "GET") || !rest_uic || !rest_open(q)) {
             return 0;                        // while the core starts, or with its services switched off, the base answers as before
         }
         PageStream *s = net_new<PageStream>();
         return s;
     }
-    int body_plan(HttpReq *q) { return rest_body_plan(g_ctx, q); }
+    int body_plan(HttpReq *q)
+    {
+        const int n = webcore_body_plan(q);
+        return n != -1 ? n : rest_body_plan(g_ctx, q);
+    }
     NetWs *ws_open_path(const char *path, bool terminal)
     {
         if (rest_uic && !strcmp(path, "/v1/ui/ws")) {
@@ -117,6 +133,11 @@ public:
     }
 };
 CoreNet g_net;
+
+bool fm_private(const char *path) { return FileManager::getFileManager()->is_private_path(path); }
+bool fm_busy(const char *path) { return FileManager::getFileManager()->is_open_for_writing(path); }
+void crit_enter() { portENTER_CRITICAL(); }
+void crit_exit() { portEXIT_CRITICAL(); }
 
 // T268 B1: the uploads' temp files are the file manager's managed temp files (create_temp_file, category "upload", as trx64g's attachment_writer.h), on the volume
 // "Temp" the tempdisk library mounts on the monolith; a board without it has no volume and an upload route answers 507.
@@ -176,6 +197,7 @@ void restsrv_start(CoreCtx *c, bool (*net_up)(char *, int))
     g_ctx = c;
     RestTemp t = { temp_create, temp_write, temp_close, temp_remove, temp_free };
     rest_set_temp(t);
+    webcore_start(c, fm_private, fm_busy, crit_enter, crit_exit);      // T389 S13
     NetConfig cfg;
     cfg.port = RESTSRV_PORT;
     cfg.clients_max = RESTSRV_CLIENTS_MAX;

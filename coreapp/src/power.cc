@@ -1,6 +1,8 @@
 #include "power.h"
 #include "engines.h"
 #include "wbwhy.h"
+#include "board.h"
+#include "ops_glue.h"
 #include <stdio.h>
 
 static PowerRpc g_rpc;
@@ -41,8 +43,27 @@ static int power_cmd(CoreCtx *c, uint8_t cmd, const char *what, OpOut &o)
 static int op_power_cycle(CoreCtx *c, const OpArgs &, OpOut &o) { return power_cmd(c, POWER_ESP_REBOOT, "Power cycle", o); }
 static int op_power_off(CoreCtx *c, const OpArgs &, OpOut &o) { return power_cmd(c, POWER_ESP_OFF, "Power off", o); }
 
+// T389 C9: the fixed row "Return to host menu" (menutree.cc EK_RETURN_HOST) by name: the media first, one that cannot be written back keeps the core (T180 D4). The board leaves
+// a moment later, from the menu's task (uiapp.cc), so the caller gets this answer; a success does not come back.
+static int op_to_host(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    if (!c->to_host || (c->board && !c->board->can_return_host)) {
+        snprintf(o.msg, o.msglen, "This core has no way back to the host: power cycle the board");
+        return OPE_UNSUPPORTED;
+    }
+    OpResult r;
+    if (ops_of(c)->find_op("media.flush_for_core") && ops_call_direct(c, "media.flush_for_core", 0, 0, &r) != OPE_OK) {
+        snprintf(o.msg, o.msglen, "%s", r.msg);
+        return OPE_FAILED;
+    }
+    c->want_host = true;
+    snprintf(o.msg, o.msglen, "Back to the host menu");
+    return OPE_OK;
+}
+
 void power_register(OpRegistry &r)
 {
+    r.add_op("machine.to_host", 0, 0, op_to_host);
     r.add_op(POWER_OP_CYCLE, 0, 0, op_power_cycle);
     r.add_op(POWER_OP_OFF, 0, 0, op_power_off);
 }

@@ -795,8 +795,31 @@ static int op_rename(CoreCtx *c, const OpArgs &a, OpOut &o)
     return OPE_OK;
 }
 
+// T389 C23: a name with a '/' is a folder by its whole path; one without stands for a folder of the menu, as before.
+static int mkdir_at(CoreCtx *c, const char *path, OpOut &o)
+{
+    char p[FS_PATH_MAX];
+    if (path[0] != '/' || !plain_path(path, p) || !strchr(p + 1, '/') || !name_ok(base_of(p))) {
+        snprintf(o.msg, o.msglen, "A new folder on a medium is wanted, with its full path");
+        return OPE_ARG;
+    }
+    if (hostown(p, false)) {
+        snprintf(o.msg, o.msglen, "%s", HOSTOWN_WHY);
+        return OPE_FAILED;
+    }
+    if (!c->fs->mkdir(p)) {
+        snprintf(o.msg, o.msglen, "Cannot create %s (exists as a file, or the medium is read only)", p);
+        return OPE_FAILED;
+    }
+    snprintf(o.msg, o.msglen, "Folder %s made", p);
+    return OPE_OK;
+}
+
 static int op_mkdir(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
+    if (strchr(a.s(0), '/')) {
+        return mkdir_at(c, a.s(0), o);
+    }
     if (!name_ok(a.s(0))) {
         snprintf(o.msg, o.msglen, "\"%s\" is not a name a folder can have", a.s(0));
         return OPE_FAILED;
@@ -833,17 +856,26 @@ static int op_show(CoreCtx *c, const OpArgs &a, OpOut &o)
     return OPE_OK;
 }
 
-static int op_set_home(CoreCtx *c, const OpArgs &, OpOut &o)
+// T389 C25: with a path that folder, without one the folder of the menu.
+static int op_set_home(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
-    if (!strcmp(c->lib.dir, "/")) {
+    char p[FS_PATH_MAX];
+    const char *dir = c->lib.dir;
+    if (a.s(0)[0]) {
+        if (a.s(0)[0] != '/' || !plain_path(a.s(0), p) || !is_dir(c, p) || strlen(p) >= sizeof(c->lib.home)) {
+            snprintf(o.msg, o.msglen, "The home folder is a folder on a medium, with its full path");
+            return OPE_ARG;
+        }
+        dir = p;
+    } else if (!strcmp(dir, "/")) {
         snprintf(o.msg, o.msglen, "Open a folder first");
         return OPE_FAILED;
     }
-    snprintf(c->lib.home, sizeof(c->lib.home), "%s", c->lib.dir);
-    OpIn in[2] = { in_str("key", HOME_DIR_KEY), in_str("value", c->lib.dir) };
+    snprintf(c->lib.home, sizeof(c->lib.home), "%s", dir);
+    OpIn in[2] = { in_str("key", HOME_DIR_KEY), in_str("value", dir) };
     OpResult r;
     ops_call(c, "settings.set", in, 2, &r);
-    snprintf(o.msg, o.msglen, "Home folder is %s", c->lib.dir);
+    snprintf(o.msg, o.msglen, "Home folder is %s", dir);
     return OPE_OK;
 }
 
@@ -872,7 +904,8 @@ static const char *state_in_media(CoreCtx *c) { return c->lib.dir[0] && strcmp(c
 static const ArgSpec value_arg[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec rename_args[] = { ARG_PATH("path"), ARG_STRING("name", 255) };
 static const ArgSpec state_arg[] = { ARG_STRING("state", 60) };
-static const ArgSpec name_arg[] = { ARG_STRING("name", 255) };
+static const ArgSpec name_arg[] = { ARG_STRING("name", FS_PATH_MAX - 1) };                  // a name, or a whole path (files.mkdir)
+static const ArgSpec home_arg[] = { { "path", AT_STRING, 1, 0, 0, FS_PATH_MAX - 1 } };      // lo 1: may be left out (ops.cc)
 static const ArgSpec from_to[] = { ARG_PATH("from"), ARG_PATH("to") };
 
 void libfiles_register(OpRegistry &r)
@@ -893,7 +926,7 @@ void libfiles_register(OpRegistry &r)
     r.add_op("files.mark_none", 0, 0, op_mark_none);
     r.add_op("files.rename", rename_args, 2, op_rename);
     r.add_op("files.mkdir", name_arg, 1, op_mkdir);
-    r.add_op("files.set_home", 0, 0, op_set_home);
+    r.add_op("files.set_home", home_arg, 1, op_set_home);
     r.add_op("lib.show", state_arg, 1, op_show);
     r.add_state("files.folder", state_folder);
     r.add_state("files.marked", state_marked);

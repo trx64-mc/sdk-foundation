@@ -354,6 +354,10 @@ static int bind_args(const char *opname, const ArgSpec *spec, int nspec, const O
                 given = &in[k];
             }
         }
+        static const OpIn empty = { "", "", 0, false, 0, 0 };
+        if (!given && spec[s].type == AT_STRING && spec[s].lo == 1) {
+            given = &empty;                     // a text whose `lo` is 1 may be left out by every caller, the menu's own too (files.set_home's path, T389 C25): it arrives as ""
+        }
         if (!given) {
             snprintf(why, whylen, "%s: argument \"%s\" is missing", opname, spec[s].name);
             return OPE_ARG;

@@ -18,7 +18,13 @@ static struct SetFolderHd { SetFolderHd() { sec_set_folderhd(folderhd_table()); 
 
 __attribute__((weak)) void libfiles_register(OpRegistry &) { }     // tests/coreapp/test_menuctl.cc links the real one
 __attribute__((weak)) void restinput_release_all(void) { }     // boot.cc's reset operations let go of REST's input; the unit that counts the calls (test_resetrelease.cc) defines its own
-void diag_register(OpRegistry &) { }
+// the bug report's name, as diag.cc registers it: ops_of adds the diagnostics to every core (#563), and a test can ask whether it did
+static int stub_bug_report(CoreCtx *, const OpArgs &, OpOut &) { return OPE_UNSUPPORTED; }
+void diag_register(OpRegistry &r)
+{
+    r.contributor("diag");
+    r.add_op("diag.bug_report", 0, 0, stub_bug_report);
+}
 void netops_register(OpRegistry &) { }
 
 const char *diag_text(int, int *n)

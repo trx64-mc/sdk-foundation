@@ -1374,6 +1374,36 @@ public:
 
     void set_text(const char *text) override { act()->replace_text(text); }
 
+    // T389 W5: what an operation asked of the board's screen (ctx.h): the tour plays in the menu, the board leaves for the host a moment after the caller had its answer.
+    void host_wishes()
+    {
+        if (!g_ctx) {
+            return;
+        }
+        if (g_ctx->want_tour) {
+            g_ctx->want_tour = false;
+            if (!is_open()) {
+                g_env.open_menu(g_env.user);
+            }
+            act()->tour_start();                              // a menu that is not on an idle page says nothing: the request is spent
+            uic_note(&g_svc);
+        }
+        if (!g_ctx->want_host) {
+            leave_at_ = 0;
+        } else if (!leave_at_) {
+            leave_at_ = g_ctx->io->now_ms() + 500;
+        } else if ((int32_t)(g_ctx->io->now_ms() - leave_at_) >= 0) {
+            g_ctx->want_host = false;
+            leave_at_ = 0;
+            char why[100] = "";
+            if (g_ctx->to_host && !g_ctx->to_host(why, sizeof(why))) {     // a success does not come back
+                snprintf(g_ctx->notice, sizeof(g_ctx->notice), "%s", why);          // the caller had "Back to the host menu" already: the board says why it stayed
+                g_ctx->notice_pending = true;
+            }
+        }
+    }
+    uint32_t leave_at_ = 0;
+
     void tick(uint32_t) override
     {
         MenuCtl *m = act();
@@ -1405,6 +1435,8 @@ public:
         if (!m->busy() && idle && libfiles_job()) {
             m->show_files_job();
         }
+        host_wishes();
+        m = act();
         g_busy = m->busy() ? "A job is running: wait for its end or cancel it." : idle ? 0 : "Something is open at the board: answer it or close it first.";
         if (is_open() && m->pump(g_quiet)) {                  // the controller's own clock (T192.3 leak 9): a job's chunk, a wizard's press, the relist, the toast that ran out
             g_pumped = true;

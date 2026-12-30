@@ -268,6 +268,7 @@ void diag_register(OpRegistry &r)
     r.add_state("diag.debugreg", state_debugreg);
     r.add_state("diag.board", state_board);
     r.add_state("diag.uptime", state_uptime);
+    r.add_state("machine.uptime", state_uptime);    // T389 D11: the row "Up" of the panel MACHINE (svclists.cc)
     r.add_state("host.multicore", state_host_multicore);
     r.add_state("diag.log", state_log);
     r.add_state("diag.suggest.log", state_suggest_log);

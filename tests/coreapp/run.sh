@@ -546,7 +546,7 @@ run identity test_identity.cc $BUNSRC
 CARGS="$BUN" RARGS="$BUN"
 # T104.2 D10: a library merged at pack time is not added again, the application's own record serves a start without a .cor and never beats the .cor's, the record's own menu replaces the descriptor's tables
 
-SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc opdesc.cc svclists.cc httpreq.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
+SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc opdesc.cc svclists.cc panels.cc httpreq.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
 RESTSRC="$SVC $PICSRC"
 unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
@@ -564,6 +564,12 @@ run jobs389 test_jobs389.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc ov
 control fj_inplace libfiles.cc 's/!beside(c, dst, ".part", j->out_path)/!snprintf(j->out_path, FS_PATH_MAX, "%s", dst)/' test_jobs389.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T389 3.2: the lists of a core (svclists.cc) and the descriptions of the base's operations (opdesc.cc)
 run lists389 test_lists389.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
+# #563: every core app has the bug report (diag.bug_report)
+run bugreport563 test_bugreport563.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
+# T389 S13: files up and down while a core runs (webcore.cc over webfile.cc)
+run webcore389 test_webcore389.cc webcore.cc webfile.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
+# T389 S10: the panels of a core (panels.cc) and the descriptions of its own operations
+run panels389 test_panels389.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
 # T389 S11: an operation with four arguments written with the declarations of SDK 0.10.0 registers through the loader and runs through svc_call
 run oldop389 test_oldop389.cc libload.cc libsvc.cc descrec.cc overlay.cc screensvc.cc libmenu.cc $SVC $BASEL
 # TRX64U-MultiCore #426: the UI task's look at the token file waits for no medium: a task of its own reads it; a file put there, a deleted one, one miss

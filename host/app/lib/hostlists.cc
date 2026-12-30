@@ -13,11 +13,15 @@
 #include "host_core_txp.h"
 #include "host_core_fh.h"
 #include "svc.h"
+#include "panels.h"
 #include "netalloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+// The host's own panels (host/app/panels.toml, linked by tools/app_build.py in the form a core's record 12 has): T389 D11.
+extern "C" const char app_panels[];
 
 // ---- on the task that asks -----------------------------------------------------------------------------------------------------------------------------------
 static int l_menu(CoreCtx *, const char *, int from, char *out, int cap, int *status)
@@ -39,6 +43,31 @@ static int l_menu(CoreCtx *, const char *, int from, char *out, int cap, int *st
     }
     snprintf(more, sizeof(more), ",\"rev\":%u,\"auto\":\"%s\"", webapi_snap_rev(s), id);
     return w.end(more);
+}
+
+static const UiExtra *g_panels;
+
+static const char *panel_value(void *user, const PanelRow &r, char *, int)
+{
+    CoreCtx *c = (CoreCtx *)user;
+    return c->ops->state(c, r.name, 0);
+}
+
+static int l_panels(CoreCtx *c, const char *, int from, char *out, int cap, int *status)
+{
+    return panels_list(g_panels ? g_panels->panel : 0, g_panels ? g_panels->npanels : 0, panel_value, c, from, out, cap, status);
+}
+
+static void panels_init(void)
+{
+    UiExtra *u = (UiExtra *)malloc(sizeof(UiExtra));
+    char *text = strdup(app_panels);                          // cut up in place and kept
+    char why[120] = "";
+    if (u && text && !uix_parse(text, u, why, sizeof(why))) {
+        g_panels = u;
+    } else {
+        printf("[host] panels: %s\n", why[0] ? why : "no memory");
+    }
 }
 
 static int l_media(CoreCtx *, const char *, int from, char *out, int cap, int *status)
@@ -331,7 +360,8 @@ void hostlists_init(void)
 {
     static const SvcList L[] = {
         { "menu", l_menu }, { "media", l_media }, { "files", l_files }, { "cores", l_ui<0> }, { "registry", l_ui<1> }, { "netdrives", l_ui<2> }, { "roms", l_ui<3> },
-        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> },
+        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> }, { "panels", l_panels },
     };
+    panels_init();
     svc_lists(L, (int)(sizeof(L) / sizeof(L[0])));
 }

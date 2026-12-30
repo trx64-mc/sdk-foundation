@@ -96,5 +96,7 @@ void rest_set_temp(const RestTemp &t);
 // True when a request passes the gates that stand before the token: the start is over, the services are on, the name in Host is the board's, no other site sent it, the password is right where one
 // is asked for (T377: the page at "/").
 bool rest_open(const HttpReq &q);
+// The same gates, the token's among them, as the status a request is refused with; 0: it passes. The file routes of a core (webcore.cc) stream and ask here.
+int rest_gate_http(const HttpReq &q);
 
 #endif

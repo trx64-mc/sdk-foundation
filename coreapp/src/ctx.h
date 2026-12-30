@@ -118,6 +118,10 @@ struct CoreCtx {
     // T180 D4: the picture while a write-back runs ("Saving media..."); the application sets it, null: nothing to show (the media code calls it
     // through MediaSaving, engines.h; saving_depth makes nested write-backs one display).
     void (*saving)(CoreCtx *c, bool on);
+    // T389 W5, at the end of the struct: what an operation asks of the board's screen, done by the UI service on the menu's task (uiapp.cc).
+    bool (*to_host)(char *msg, int n);    // the way back to the host menu (does not come back when it works); null: this build has none
+    bool want_host;                       // machine.to_host: the board leaves once the caller has had its answer
+    bool want_tour;                       // tour.start: the menu opens and plays the core's tour
     int saving_depth;
     // T226 S1: the picture while a cartridge / ROM image is read in ("Loading cartridge..."); the application sets it, null: nothing to show (MediaLoading, engines.h).
     void (*loading)(CoreCtx *c, bool on);

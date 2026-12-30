@@ -147,6 +147,8 @@ SRCS_CC	 =  u64ii_init.cc \
 			memops.cc \
 			svcjson.cc \
 			svc.cc \
+			panels.cc \
+			webfile.cc \
 			opdesc.cc \
 			svclists.cc \
 			httpreq.cc \

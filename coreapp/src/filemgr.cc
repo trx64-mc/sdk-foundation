@@ -1023,7 +1023,8 @@ void FileMgr::set_home()
 {
     OpResult r;
     lib_sync();
-    ops_call(c, "files.set_home", 0, 0, &r);
+    OpIn here = in_str("path", "");
+    ops_call(c, "files.set_home", &here, 1, &r);
     say(r.msg, false);
 }
 
