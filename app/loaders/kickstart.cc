@@ -1,4 +1,5 @@
 #include "kickstart.h"
+#include <stdio.h>
 
 #define KS_MAGIC_256 0x1111u
 #define KS_MAGIC_512 0x1114u
@@ -55,4 +56,28 @@ int ks_pick(const KsCandidate *list, int n, uint16_t want)
         }
     }
     return 0;
+}
+
+void ks_version_text(uint16_t ver, uint16_t rev, char *out, int n)
+{
+    const char *name = 0;
+    switch (ver) {
+    case 0:  name = "version unknown"; break;
+    case 30: name = "1.0"; break;
+    case 31:
+    case 32: name = "1.1"; break;
+    case 33: name = "1.2"; break;
+    case 34: name = "1.3"; break;
+    case 36: name = "2.0"; break;
+    case 37: name = rev < 299 ? "2.04" : "2.05"; break;       // 37.175 is 2.04, 37.299 and up 2.05
+    case 39: name = "3.0"; break;
+    case 40: name = "3.1"; break;
+    case 46: name = "3.1.4"; break;
+    case 47: name = "3.2"; break;
+    }
+    if (name) {
+        snprintf(out, n, "%s", name);
+    } else {
+        snprintf(out, n, "%u.%u", (unsigned)ver, (unsigned)rev);
+    }
 }

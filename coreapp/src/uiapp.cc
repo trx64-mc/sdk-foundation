@@ -7,6 +7,7 @@
 #include "rest.h"
 #include "settings.h"
 #include "settings_ops.h"
+#include "romsetspec.h"
 #include "picture.h"
 #include "picmodes.h"
 #include "contrib.h"
@@ -784,7 +785,12 @@ public:
                 w.ks("title", it->title);
                 if (it->sub[0]) w.ks("sub", it->sub);
                 if (it->chip[0]) w.ks("chip", it->chip);
-                if (it->value[0]) w.ks("value", it->value);
+                int si = !strncmp(ident, "set:", 4) && g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
+                const Setting *st = si >= 0 ? &g_ctx->desc->settings[si] : 0;
+                const bool offers = st && !st->kind && st->nvalues > 1 && st->nvalues <= 24 && choices_len(*st) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW;   // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
+                const bool set_choice = offers && g_ctx->desc->romset && st->values == g_ctx->desc->romset->labels->item;   // T396 D6: the row cuts a long name, the page's list needs the value as it stands among the choices
+                const char *value = set_choice ? st->values[g_ctx->settings->value(si)] : it->value;
+                if (value[0]) w.ks("value", value);
                 if (it->tone >= 0) w.ks("tone", tone_name(it->tone));
                 if (it->bkey) { char k[2] = { it->bkey, 0 }; w.ks("bkey", k); }
                 if (it->slot[0]) w.ks("slot", it->slot);
@@ -793,22 +799,18 @@ public:
                 if (it->dirty) w.kb("dirty", true);
                 if (it->primary) w.kb("primary", true);
                 if (it->toggle) { w.kb("toggle", true); w.kb("on", it->on); }
-                if (!strncmp(ident, "set:", 4)) {
-                    int si = g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
-                    if (si >= 0) {
-                        const Setting &s = g_ctx->desc->settings[si];
-                        w.kb("live", s.when == WHEN_LIVE);
-                        if (s.kind) {
-                            w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
-                        } else if (s.nvalues > 1 && s.nvalues <= 24 && choices_len(s) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW) {      // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
-                            w.kopen("choices", '[');
-                            for (int v = 0; v < s.nvalues; v++) {
-                                w.sep();
-                                w.str(s.values[v]);
-                            }
-                            w.close(']');
-                            w.ks("key", s.key);
+                if (st) {
+                    w.kb("live", st->when == WHEN_LIVE);
+                    if (st->kind) {
+                        w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
+                    } else if (offers) {
+                        w.kopen("choices", '[');
+                        for (int v = 0; v < st->nvalues; v++) {
+                            w.sep();
+                            w.str(st->values[v]);
                         }
+                        w.close(']');
+                        w.ks("key", st->key);
                     }
                 }
             } else if (c == C_LIBRARY) {

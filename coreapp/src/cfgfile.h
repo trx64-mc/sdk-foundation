@@ -7,7 +7,7 @@
 
 // Calls item(user, store, key, value) for every "key=value" line inside a "[store]" section; comment lines (# ;), blank
 // lines and lines outside a section are skipped. Spaces around the key and the value are ignored, CR is ignored. Lines longer than
-// 127 characters are skipped as a whole (they are not valid items). Returns the number of items passed.
+// 255 characters and values longer than 199 are skipped as a whole (they are not valid items). Returns the number of items passed.
 typedef void (*cfg_item_cb)(void *user, const char *store, const char *key, const char *value);
 int cfgfile_parse(const char *text, int len, cfg_item_cb item, void *user);
 

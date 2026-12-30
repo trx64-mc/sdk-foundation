@@ -236,7 +236,7 @@ int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
         }
     }
     c->rom_key_loaded = d->rom_key ? d->rom_key(c) : 0;      // T216 D16: what the ROMs now in the machine were chosen by
-    g_rom_gen++;
+    struct Bump { ~Bump() { g_rom_gen++; } } bump;      // T396 D5: the pages ask again once the ROM set's member is in too, on every way out
     // the ROM set (T104 5.2): the member the choice names, read like a named file and handed to the base's own placement
     if (d->romset) {
         RomHit hit;
@@ -364,7 +364,9 @@ static bool roms_stale(CoreCtx *c)
 
 static const char *roms_loaded(CoreCtx *c)
 {
-    return c->desc->romset ? romset_state().loaded : "";           // the member of the ROM set that went into the window
+    static char text[ROMSET_NAME];
+    romset_in_use(c, text, sizeof(text));                          // the member of the ROM set that went into the window, with its version
+    return text;
 }
 
 // base 3.3 (svc_board.h): a library puts back the ROM of one role of the descriptor, by the put operation that role names
@@ -401,7 +403,7 @@ const char *roms_extend(int slot, CoreDesc *d, Setting *store)
 
 static const RomsApi g_roms = {
     sizeof(RomsApi), roms_start, roms_reload_scan, roms_clear, boot_put_roms, roms_stale, boot_rom_choice_changed, rom_scan_chosen, rom_files_all_flash,
-    rom_choice_note, rom_choice_warning, rom_choice_list, boot_rom_generation, roms_loaded, rom_parts_one_line, rom_version,
+    rom_choice_note, rom_choice_warning, rom_choice_list, boot_rom_generation, roms_loaded, rom_parts_one_line, rom_version, romset_row,
 };
 
 const void *roms_table(void)

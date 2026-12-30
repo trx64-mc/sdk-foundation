@@ -16,7 +16,7 @@ enum RomStatus {
 
 struct RomHit {
     char dir[96];
-    char name[56];
+    char name[128];                      // a ROM set's member may be long (romsetspec.h ROMSET_NAME); a role's file comes from a listing that cuts at 55 characters
     uint32_t size;
 };
 
@@ -31,7 +31,7 @@ struct RomResult {
 
 // T311 D1: the key of the setting that holds a role's choice ("ROM " and the role), the marker of its row, and the row of the role in the descriptor's list (-1: none).
 #define ROM_CHOICE_PICK "rom.choice"
-#define ROM_CHOICE_MAX 56                      // the longest chosen name (RomHit::name)
+#define ROM_CHOICE_MAX 56                      // a role's chosen name, NUL included (a listing's FsEntryShort::name)
 static inline bool rom_choice_is(const Setting &s) { return s.kind == 1 && s.pick && !strcmp(s.pick, ROM_CHOICE_PICK); }
 
 #endif

@@ -2,6 +2,7 @@
 #include "romfind.h"
 #include "corefolder.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -12,8 +13,6 @@ RomSetState &romset_state()
     static RomSetState rs;                // one core per run: zero until the first scan
     return rs;
 }
-
-static FsEntryShort listing[LIST_MAX];
 
 static bool ext_is(const char *name, const char *ext)
 {
@@ -31,35 +30,42 @@ static bool size_ok(const RomSetSpec &s, uint64_t size)
     return false;
 }
 
-static void write_labels(const RomSetSpec &s, const RomSetState &rs)
+// The labels of the setting; true when one changed.
+static bool write_labels(const RomSetSpec &s, const RomSetState &rs)
 {
     RomSetLabels *l = s.labels;
-    snprintf(l->text[0], ROMSET_NAME, "%s", s.auto_label);
-    for (int i = 1; i <= ROMSET_MAX; i++) {
-        snprintf(l->text[i], ROMSET_NAME, "%s", i <= rs.count ? rs.m[i - 1].name : "-");
-    }
+    bool changed = false;
     for (int i = 0; i <= ROMSET_MAX; i++) {
+        const char *t = i == 0 ? s.auto_label : (i <= rs.count ? rs.m[i - 1].name : "-");
+        changed |= strncmp(l->text[i], t, ROMSET_NAME - 1) != 0;
+        snprintf(l->text[i], ROMSET_NAME, "%s", t);
         l->item[i] = l->text[i];
+    }
+    return changed;
+}
+
+// T396 D2: the setting that chooses has Auto and one value per file, no unused places (as picture.cc does for its row).
+static void set_nvalues(CoreCtx *c, const RomSetSpec &s, int files)
+{
+    for (int i = 0; i < c->desc->nsettings; i++) {
+        if (c->desc->settings[i].values == s.labels->item) {
+            const_cast<Setting &>(c->desc->settings[i]).nvalues = files + 1;
+        }
     }
 }
 
 // T148 D2: files of the set's kind that lie in the old places (the board's folder, <root>/roms/<folder>) are copied into the core folder,
 // verified, once. The roms folder beside the .cor is no source here: a set has no file name that says it belongs to this machine.
-static FsEntryShort implist[LIST_MAX];
-
-static void romset_import(CoreCtx *c, const char *own)
+// `ls` is room for LIST_MAX entries.
+static void romset_import(CoreCtx *c, const char *own, FsEntry *ls)
 {
     const RomSetSpec &s = *c->desc->romset;
     uint32_t impmax;
     uint8_t *impbuf = rom_scratch(&impmax);
-    static FsEntryShort have[LIST_MAX];
-    int nown = c->fs->list_short(own, have, LIST_MAX);
-    if (nown < 0) {                                   // no core folder yet: -1, and have[nown] below would write before the array
-        nown = 0;
-    }
+    int nown = c->fs->list(own, ls, LIST_MAX);            // -1: no core folder yet
     int total = 0;
     for (int i = 0; i < nown; i++) {
-        total += !have[i].dir && ext_is(have[i].name, s.ext);
+        total += !ls[i].dir && ext_is(ls[i].name, s.ext);
     }
     char srcs[8][96];
     int ns = 0;
@@ -74,35 +80,29 @@ static void romset_import(CoreCtx *c, const char *own)
         if (!strcasecmp(srcs[d], own)) {
             continue;
         }
-        int n = c->fs->list_short(srcs[d], implist, LIST_MAX);
+        int n = c->fs->list(srcs[d], ls, LIST_MAX);
         for (int i = 0; i < n && total < s.max; i++) {
-            const FsEntryShort &fe = implist[i];
-            if (fe.dir || fe.cut || !ext_is(fe.name, s.ext) || !size_ok(s, fe.size) || fe.size > impmax) {
+            const FsEntry &fe = ls[i];
+            if (fe.dir || !ext_is(fe.name, s.ext) || !size_ok(s, fe.size) || fe.size > impmax || strlen(fe.name) >= ROMSET_NAME) {
                 continue;
             }
-            bool there = false;
-            for (int k = 0; k < nown && !there; k++) {
-                there = !have[k].dir && !strcasecmp(have[k].name, fe.name);
-            }
-            if (there) {
-                continue;
-            }
-            char sp[200], dp[200];
+            char sp[96 + ROMSET_NAME], dp[96 + ROMSET_NAME];
             snprintf(sp, sizeof(sp), "%s/%s", srcs[d], fe.name);
             snprintf(dp, sizeof(dp), "%s/%s", own, fe.name);
+            uint64_t have = 0;
+            bool isdir = false;
+            if (c->fs->stat(dp, &have, &isdir)) {
+                continue;
+            }
             c->fs->mkdir(own);
             if (corefolder_copy_verified(c->fs, sp, dp, impbuf, impmax)) {
                 total++;
-                if (nown < LIST_MAX) {
-                    have[nown] = fe;
-                    nown++;
-                }
             }
         }
     }
 }
 
-RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
+static RomStatus scan_dirs(CoreCtx *c, char *summary, int sumlen, FsEntry *ls)
 {
     const RomSetSpec &s = *c->desc->romset;
     RomSetState &rs = romset_state();
@@ -113,7 +113,7 @@ RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
     bool own_only = rom_own_dir(c->cor_path, dirs[0], sizeof(dirs[0]));
     if (own_only) {                                                      // T148 D2: the core folder alone; the old places are copied from
         ndirs++;
-        romset_import(c, dirs[0]);
+        romset_import(c, dirs[0], ls);
     } else {
         if (c->board && c->board->rom_dir && c->board->rom_dir[0]) {
             snprintf(dirs[ndirs++], sizeof(dirs[0]), "%s", c->board->rom_dir);
@@ -123,30 +123,41 @@ RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
             snprintf(dirs[ndirs++], sizeof(dirs[0]), "%s/roms/%s", rr[r], c->desc->folder);
         }
     }
+    static RomSetMember list[ROMSET_MAX];
     char other[ROMSET_NAME] = "";
     for (int d = 0; d < ndirs; d++) {
-        int n = c->fs->list_short(dirs[d], listing, LIST_MAX);
+        int n = c->fs->list(dirs[d], ls, LIST_MAX);
         if (n < 0) {
             continue;
         }
-        int any = 0, cnt = 0;
-        RomSetMember list[ROMSET_MAX];
+        int any = 0, cnt = 0, over = 0, long_name = 0;
         for (int i = 0; i < n; i++) {
-            const FsEntryShort &fe = listing[i];
-            if (fe.dir || fe.cut || !ext_is(fe.name, s.ext)) {
+            const FsEntry &fe = ls[i];
+            if (fe.dir || !ext_is(fe.name, s.ext)) {
                 continue;
             }
             any++;
             if (!other[0]) {
-                snprintf(other, sizeof(other), "%s", fe.name);
+                snprintf(other, sizeof(other), "%.*s", ROMSET_NAME - 1, fe.name);
             }
-            if (!size_ok(s, fe.size) || cnt >= max || strlen(fe.name) >= ROMSET_NAME) {
+            if (!size_ok(s, fe.size)) {
                 continue;
+            }
+            if (strlen(fe.name) >= ROMSET_NAME) {
+                long_name++;
+                continue;
+            }
+            if (cnt == max) {                                            // the first `max` by name: the last one drops out, or this one does not get in
+                over++;
+                if (strcasecmp(list[max - 1].name, fe.name) <= 0) {
+                    continue;
+                }
+                cnt--;
             }
             KsCandidate cand = { fs_size32(fe.size), 0, 0 };
             uint8_t head[32];
             if (s.version && s.head_bytes && s.head_bytes <= sizeof(head) && fe.size >= s.head_bytes) {
-                char path[200];
+                char path[96 + ROMSET_NAME];
                 snprintf(path, sizeof(path), "%s/%s", dirs[d], fe.name);
                 CoreFile *f = c->fs->open(path, false);
                 if (f) {
@@ -169,25 +180,22 @@ RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
             continue;
         }
         if (cnt == 0) {
-            snprintf(summary, sumlen, "%s: %s in %s is neither %s. Put %s (%s) there.", s.role, other, dirs[d], s.size_text, s.example, s.size_text);
+            if (long_name) {
+                snprintf(summary, sumlen, "%s: the name of a file in %s is longer than %d characters. Give it a shorter one.", s.role, dirs[d], ROMSET_NAME - 1);
+            } else {
+                snprintf(summary, sumlen, "%s: %s in %s is neither %s. Put %s (%s) there.", s.role, other, dirs[d], s.size_text, s.example, s.size_text);
+            }
             return ROM_WRONG_SIZE;
         }
-        char before[(ROMSET_MAX + 1) * ROMSET_NAME];
-        before[0] = 0;
-        for (int i = 0; i <= ROMSET_MAX; i++) {
-            strncat(before, s.labels->text[i], sizeof(before) - strlen(before) - 1);
-        }
-        memcpy(rs.m, list, sizeof(list));
+        memcpy(rs.m, list, (size_t)cnt * sizeof(list[0]));
         rs.count = cnt;
+        rs.over = over;
+        rs.long_name = long_name;
         snprintf(rs.dir, sizeof(rs.dir), "%s", dirs[d]);
         rs.scanned = true;
-        write_labels(s, rs);
-        char after[(ROMSET_MAX + 1) * ROMSET_NAME];
-        after[0] = 0;
-        for (int i = 0; i <= ROMSET_MAX; i++) {
-            strncat(after, s.labels->text[i], sizeof(after) - strlen(after) - 1);
-        }
-        if (strcmp(before, after) != 0 && c->settings && !c->settings->safe() && !c->settings->fallback()) {
+        const bool changed = write_labels(s, rs);
+        set_nvalues(c, s, cnt);                       // before the settings are read again: a stored name is looked for among these values
+        if (changed && c->settings && !c->settings->safe() && !c->settings->fallback()) {
             c->settings->load();                      // the .cfg may name a file that was not in the list before (not in safe mode or the fallback start, T294 D8: it gives no value there)
         }
         summary[0] = 0;
@@ -200,6 +208,81 @@ RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
     snprintf(summary, sumlen, "%s not found. Put a %s %s file (e.g. %s) in roms/%s on a USB stick or SD card.", s.role, s.size_text, s.ext,
              s.example, c->desc->folder);
     return ROM_MISSING;
+}
+
+RomStatus romset_scan(CoreCtx *c, char *summary, int sumlen)
+{
+    // long names need the whole entry (FsEntry): the listing is on the heap for the time of the scan only
+    FsEntry *ls = (FsEntry *)malloc(LIST_MAX * sizeof(FsEntry));
+    if (!ls) {
+        snprintf(summary, sumlen, "%s: no memory to read the folder", c->desc->romset->role);
+        return ROM_MISSING;
+    }
+    const RomStatus st = scan_dirs(c, summary, sumlen, ls);
+    free(ls);
+    return st;
+}
+
+// A name in at most `width` characters: a longer one keeps its beginning and its end, so the version and the extension stay readable.
+static void cut_middle(char *out, int n, const char *name, int width)
+{
+    const int len = (int)strlen(name);
+    if (len <= width) {
+        snprintf(out, n, "%s", name);
+        return;
+    }
+    const int head = (width - 3) / 2, tail = width - 3 - head;
+    char h[ROMSET_NAME];                                             // the board's printf knows no string precision: the head is copied
+    memcpy(h, name, (size_t)head);
+    h[head] = 0;
+    snprintf(out, n, "%s...%s", h, name + len - tail);
+}
+
+#define SHOWN_NAME 44
+
+void romset_in_use(const CoreCtx *c, char *out, int n)
+{
+    const RomSetState &rs = romset_state();
+    out[0] = 0;
+    if (!c->desc->romset || !rs.loaded[0]) {
+        return;
+    }
+    char name[SHOWN_NAME + 1], ver[24];
+    cut_middle(name, sizeof(name), rs.loaded, SHOWN_NAME);
+    if (c->desc->romset->version) {
+        ks_version_text(rs.loaded_ver, rs.loaded_rev, ver, sizeof(ver));
+        snprintf(out, n, "%s (%s)", name, ver);
+    } else {
+        snprintf(out, n, "%s", name);
+    }
+}
+
+bool romset_row(const CoreCtx *c, const Setting &s, const char *value, char *right, int rn, char *sub, int sn)
+{
+    const RomSetSpec *spec = c->desc->romset;
+    if (!spec || s.values != spec->labels->item) {
+        return false;
+    }
+    const RomSetState &rs = romset_state();
+    cut_middle(right, rn, value, SHOWN_NAME);
+    if (!sub || sn <= 0) {
+        return true;
+    }
+    char use[SHOWN_NAME + 32], left[64] = "";
+    romset_in_use(c, use, sizeof(use));
+    if (rs.over && rs.long_name) {
+        snprintf(left, sizeof(left), "%d not listed (over %d, or long names)", rs.over + rs.long_name, ROMSET_MAX);
+    } else if (rs.over) {
+        snprintf(left, sizeof(left), "%d not listed: the list holds %d", rs.over, ROMSET_MAX);
+    } else if (rs.long_name) {
+        snprintf(left, sizeof(left), "%d not listed: name over %d characters", rs.long_name, ROMSET_NAME - 1);
+    }
+    if (use[0]) {
+        snprintf(sub, sn, "In use: %s%s%s", use, left[0] ? ". " : "", left);
+    } else if (left[0]) {
+        snprintf(sub, sn, "%s", left);
+    }
+    return true;
 }
 
 int romset_choice(CoreCtx *c)
@@ -278,6 +361,8 @@ int romset_put(CoreCtx *c, const uint8_t *data, uint32_t size, char *msg, int ms
     }
     if (rs.chosen >= 0 && rs.chosen < rs.count) {
         snprintf(rs.loaded, sizeof(rs.loaded), "%s", rs.m[rs.chosen].name);
+        rs.loaded_ver = rs.m[rs.chosen].c.ver;
+        rs.loaded_rev = rs.m[rs.chosen].c.rev;
         printf("[core] %s %s/%s (%u bytes, version %u.%u)\n", s.role, rs.dir, rs.m[rs.chosen].name, (unsigned)size,
                (unsigned)rs.m[rs.chosen].c.ver, (unsigned)rs.m[rs.chosen].c.rev);
     }

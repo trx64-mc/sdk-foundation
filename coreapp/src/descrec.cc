@@ -813,7 +813,7 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
                     q.sizes[ns++] = SW(1 + k);
                 }
             }
-            if (bad || fl > 3 || ns == 0 || !q.role || !q.role[0] || !q.ext || !q.ext[0] || !q.size_text || !q.size_text[0] || !q.example || !q.example[0] || !q.choice_key || !q.choice_key[0] || !q.auto_label || !q.auto_label[0] || max < 1 || max > ROMSET_MAX || want > 65535 ||
+            if (bad || fl > 3 || ns == 0 || !q.role || !q.role[0] || !q.ext || !q.ext[0] || !q.size_text || !q.size_text[0] || !q.example || !q.example[0] || !q.choice_key || !q.choice_key[0] || !q.auto_label || !q.auto_label[0] || max < 1 || max > ROMSET_REC_MAX || want > 65535 ||
                 head > 255) {
                 return r.fail("description record, section %s: a text is missing or outside the table, or a number is out of range", nm);
             }
@@ -1818,6 +1818,14 @@ int descrec_core(DescRecord *rec, const DescCode *hooks, CoreDesc *out, char *wh
         rec->sec->romset.version = rec->sec->romset_version ? hooks->romset_version : 0;
         rec->sec->romset.pick = rec->sec->romset_pick ? hooks->romset_pick : 0;
         out->romset = &rec->sec->romset;
+        // T396 D1: the record names at most ROMSET_REC_MAX files, the core application lists ROMSET_MAX: the set and the setting that chooses take the larger number.
+        // The scan then sets the setting's values to the files found (romset.cc).
+        rec->sec->romset.max = ROMSET_MAX;
+        for (int i = 0; i < rec->ncsettings; i++) {
+            if (rec->csettings[i].values == rec->sec->romset_labels.item) {
+                rec->csettings[i].nvalues = ROMSET_MAX + 1;
+            }
+        }
     }
     if (rec->sec->has_rawkeys) {
         if (rec->sec->rawkeys_held && (!hooks || !hooks->rawkeys_held)) {

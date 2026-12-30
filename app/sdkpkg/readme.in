@@ -367,6 +367,12 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new after 0.10.1 (base API 4.6, unchanged)
+
+- **A ROM set lists 32 files (T396).** A core with `[romset]` (the Amiga's Kickstart) lists the first 32 files of a fitting size by name, with names up to 127 characters; it was the first 8 in
+  the folder's order, up to 47 characters. The menu says which file is in, the version read from inside it and how many files are not listed. The record in the `.cor` is unchanged (`max` 8).
+  Source: `ROMSET_MAX` is 32, `ROMSET_NAME` 128, `RomHit::name` 128 characters; the macro `ROMSET_LABELS` is gone. Build the app with this SDK.
+
 ## What is new in 0.10.1 (base API 4.6, unchanged)
 
 - **The LEDs of the keyboard board work in every core.** In a core made from the current large-core host block (`host/top.v` with `bl_app_en`) the whole LED chain stayed dark: power lamp, SHIFT LOCK

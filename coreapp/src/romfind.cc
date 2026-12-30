@@ -613,7 +613,7 @@ bool rom_files_all_flash(const RomSpec *specs, int n, const RomResult *res)
 
 bool rom_read(CoreFs *fs, const RomHit *hit, uint8_t *buf)
 {
-    char path[160];
+    char path[sizeof(hit->dir) + sizeof(hit->name)];
     snprintf(path, sizeof(path), "%s/%s", hit->dir, hit->name);
     return fs->load(path, buf, hit->size) == (int)hit->size;
 }

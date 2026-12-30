@@ -28,9 +28,10 @@ struct RomsApi {
     bool (*warning)(const CoreDesc *d, char *out, int n);
     const char *(*list)(CoreCtx *c, int setting, bool fresh);
     uint32_t (*generation)(void);
-    const char *(*loaded)(CoreCtx *c);                                                    // the member of the ROM set now in the window ("" when none)
+    const char *(*loaded)(CoreCtx *c);                                                    // the member of the ROM set now in the window, with its version (romset.h romset_in_use); "" when none
     void (*parts_one_line)(char *text);
     const char *(*version)(const CoreDesc *d, const Setting *s);                          // T378: the label of the known dump the machine holds for the role of `s`, null s: for the ROM set; "": none, or not a known one
+    bool (*set_row)(const CoreCtx *c, const Setting &s, const char *value, char *right, int rn, char *sub, int sn);   // romset.h romset_row
 };
 
 // The table of the block, null in an application without it. One function (romsx.cc): the single places of the kernel ask it and test the pointer, the places that several files share go through the functions below.
@@ -43,5 +44,6 @@ bool rx_warning(const CoreDesc *d, char *out, int n);                           
 const char *rx_list(CoreCtx *c, int setting, bool fresh);                                 // ""
 uint32_t rx_generation(void);                                                             // 0
 const char *rx_version(const CoreDesc *d, const Setting *s);                              // ""
+bool rx_set_row(const CoreCtx *c, const Setting &s, const char *value, char *right, int rn, char *sub, int sn);   // false
 
 #endif

@@ -532,7 +532,8 @@ static void collect_rom_names(void)
     rom_names[0] = 0;
     rom_names_gen = rx_generation();
     if (ctx.desc->romset && roms_api()) {
-        const char *file = roms_api()->loaded(&ctx), *ver = file[0] ? rx_version(ctx.desc, 0) : "";       // the member of the ROM set that went into the window, T378: and its version when it is a known dump
+        const char *file = roms_api()->loaded(&ctx);                             // the member of the ROM set that went into the window, with its version (T396 D4)
+        const char *ver = file[0] && !(ctx.desc->romset && ctx.desc->romset->version) ? rx_version(ctx.desc, 0) : "";       // T378: a set without a version in its files: the label of a known dump
         snprintf(rom_names, sizeof(rom_names), "%s%s%s%s", file, ver[0] ? " (" : "", ver, ver[0] ? ")" : "");
     }
     if (!ctx.desc->nroms) {

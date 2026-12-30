@@ -33,4 +33,7 @@ int ks_header_version(const uint8_t *hdr, int len, uint16_t *ver, uint16_t *rev)
 // the list. Never fails: a list of n >= 1 always has an answer.
 int ks_pick(const KsCandidate *list, int n, uint16_t want);
 
+// The version as a person knows it ("1.3", "2.04", "3.1"), "35.2" for one without a name, "version unknown" for ver 0 (no header).
+void ks_version_text(uint16_t ver, uint16_t rev, char *out, int n);
+
 #endif
