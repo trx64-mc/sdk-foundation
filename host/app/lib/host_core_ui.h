@@ -49,6 +49,7 @@ struct HcUiEnv {
     bool (*power)(void *ctx, bool off, const char **why);                   // T305: the ESP32 control module switches the board off (off) or off and on; true: the request was sent, else *why says why
     bool (*format_flash)(void *ctx, const char **why);                      // T327 D10: the flash drive /Flash is formatted; true: done, else *why says why
     void (*open_file)(void *ctx, const char *path);                          // T324 D11: RETURN on a file: the applications' actions (hostapps_browse)
+    void (*open_apps)(void *ctx);                                            // T324 D15: F6, the page Apps (hostapps_open_page)
 };
 void hc_ui_init(const HcUiEnv *e);
 const HcUiEnv &hc_ui_env(void);

@@ -1597,6 +1597,11 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
+    case HCA_NAV_APPS:                                                          // T324 D15: a page over the view that is up
+        if (g_env.open_apps && !env_busy()) {
+            g_env.open_apps(g_env.ctx);
+        }
+        return;
     case HCA_START_LATER:
         if (g_later_set) {
             g_later_set = false;

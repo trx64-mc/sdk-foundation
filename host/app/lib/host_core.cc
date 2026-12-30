@@ -155,7 +155,7 @@ int hc_input_key(int k, bool from_usb, uint32_t now)
 
 static const HcKey KEYMAP[] = {
     // every context
-    K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_DOWNLOAD), K(HCX_GLOBAL, KEY_F7, NAV_EDIT), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
+    K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_DOWNLOAD), K(HCX_GLOBAL, KEY_F6, NAV_APPS), K(HCX_GLOBAL, KEY_F7, NAV_EDIT), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
     LET(HCX_GLOBAL, 'v', PICTURE_STEP),
     K(HCX_GLOBAL, HC_KEY_NONE, START_LATER),                 // a start an operation called: an intent no key reaches, queued with the keys
     K(HCX_GLOBAL, HC_KEY_NONE - 3, NAV_NET),                 // T328: the old F7 page's name: the service opens F8 tab 2 Network (no key)
@@ -317,6 +317,7 @@ static void name_of(int key, char *out, int cap)
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
+    case KEY_F6: snprintf(out, cap, "F6"); return;
     case KEY_F7: snprintf(out, cap, "F7"); return;
     case KEY_F8: snprintf(out, cap, "F8"); return;
     }
