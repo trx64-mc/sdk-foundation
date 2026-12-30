@@ -101,7 +101,7 @@ int main(int argc, char **argv)
         CHECK_EQ(got.video.w, 320u); CHECK_EQ(got.video.h, 200u); CHECK_EQ(got.video.reg_fb_stride, 0xC8);
         CHECK_EQ(got.video.aspect_x, 0); CHECK_EQ(got.video.aspect_y, 0);
         CHECK_EQ(got.picture_rows, 0x0FE7);
-        CHECK(got.romset != 0 && got.romset->version == 0 && got.romset->pick == 0 && got.romset->max == 4 && got.romset->sizes[0] == 8192 && got.romset->sizes[1] == 0);
+        CHECK(got.romset != 0 && got.romset->version == 0 && got.romset->pick == 0 && got.romset->max == ROMSET_MAX && got.romset->sizes[0] == 8192 && got.romset->sizes[1] == 0);
         CHECK_STR(got.romset->labels->text[0], "Auto");
         CHECK_EQ(got.nmedia, 3);
         if (got.nmedia == 3) {

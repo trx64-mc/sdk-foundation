@@ -36,7 +36,7 @@ RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, 
                    const char *first_dir = 0, const char *own_dir = 0, const char *const *chosen = 0);
 
 // T311 D2: the files a person may choose for a role: every regular file of the directories rom_scan reads (the core folder alone, or first_dir and the roots) whose size is one of the
-// role's sizes, under any name that fits RomHit::name; each name once (case-insensitive, the first directory's file), sorted by name. Returns the count (at most max).
+// role's sizes, under any name a short listing holds (FsEntryShort::name); each name once (case-insensitive, the first directory's file), sorted by name. Returns the count (at most max).
 struct RomCand {
     char name[56];
     uint32_t size;

@@ -15,7 +15,7 @@ typedef int (*RiPage)(const char *path, const char *after, bool after_dir, HostP
 #define RI_FILES 256         // files that some core takes
 #define RI_COPIES 512
 #define RI_DEPTH 8           // folders below the one that was picked
-#define RI_SET_MAX 8         // files of a ROM set a core reads (romsetspec.h ROMSET_MAX)
+#define RI_SET_MAX 8         // files of a ROM set the import brings per core (the core lists more, romsetspec.h ROMSET_MAX: more can be copied by hand)
 
 struct RiFile {
     char path[CM_PATH];

@@ -48,6 +48,12 @@ const char *rx_version(const CoreDesc *d, const Setting *s)
     return a ? a->version(d, s) : "";
 }
 
+bool rx_set_row(const CoreCtx *c, const Setting &s, const char *value, char *right, int rn, char *sub, int sn)
+{
+    const RomsApi *a = roms_api();
+    return a && a->set_row(c, s, value, right, rn, sub, sn);
+}
+
 uint32_t rx_generation(void)
 {
     const RomsApi *a = roms_api();

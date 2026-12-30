@@ -382,7 +382,7 @@ static int op_load_staged(CoreCtx *c, const OpArgs &, OpOut &o)
 }
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
 static const ArgSpec noop_args[] = { ARG_INT("value", -2000, 2000) };
-static const ArgSpec set_args[] = { ARG_STRING("key", 63), ARG_STRING("value", 63) };
+static const ArgSpec set_args[] = { ARG_STRING("key", 63), ARG_STRING("value", 127) };      // 127: a file name of a ROM set's choice (T396 D6)
 static const ArgSpec get_args[] = { ARG_STRING("key", 63) };
 
 void settings_register(OpRegistry &r)

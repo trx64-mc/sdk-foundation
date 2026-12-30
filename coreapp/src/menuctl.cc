@@ -1301,6 +1301,9 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
             snprintf(right, rn, "%s >", s.values[v]);
             break;
         }
+        if (rx_set_row(c_, s, s.values[v], right, rn, sub, sn)) {         // T396 D4: the ROM set's choice: a long name cut, the file in use in the foot
+            break;
+        }
         snprintf(right, rn, "%s", s.values[v]);                          // T187 D3/D9: a setting that takes effect at the next reset has no second line; row_reset() says it, the row draws a mark
         break;
     }
