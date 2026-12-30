@@ -40,7 +40,7 @@ bool denied(const char *n)
             return true;
         }
     }
-    return !strncmp(n, "web.", 4) || !strncmp(n, "wizard.", 7);
+    return !strncmp(n, "start.", 6) || !strncmp(n, "wizard.", 7);
 }
 
 bool known_act(const char *n)

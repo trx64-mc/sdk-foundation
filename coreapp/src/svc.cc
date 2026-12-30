@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 void svc_fail(OpResult *r, int code, const char *fmt, ...)
 {
@@ -424,4 +425,36 @@ int svc_list(CoreCtx *c, const char *name, const char *query, char *out, int cap
         }
     }
     return svc_list_fail(out, cap, status, 404, "There is no list of that name. GET /v1/list names them.");
+}
+
+bool svc_take_yes(JsonObj *a)
+{
+    for (int i = 0; i < a->n; i++) {
+        if (strcmp(a->key[i], "yes")) {
+            continue;
+        }
+        const JsonVal &v = a->v[i];
+        const bool yes = (v.t == J_BOOL && v.b) || (v.t == J_STR && !strcmp(v.s, "true"));      // a form or a query has text only
+        for (int k = i + 1; k < a->n; k++) {
+            memcpy(a->key[k - 1], a->key[k], sizeof(a->key[0]));
+            a->v[k - 1] = a->v[k];
+        }
+        a->n--;
+        return yes;
+    }
+    return false;
+}
+
+bool svc_yes_counts(const char *op, const JsonObj &a)
+{
+    if (!strncmp(op, "firmware.", 9) || !strncmp(op, "flash.", 6) || !strcmp(op, "files.format")) {
+        return false;
+    }
+    for (int i = 0; i < a.n; i++) {
+        const char *s = a.v[i].t == J_STR ? a.v[i].s : "";
+        if (!strncasecmp(s, "/flash", 6) && (!s[6] || s[6] == '/')) {
+            return false;
+        }
+    }
+    return true;
 }

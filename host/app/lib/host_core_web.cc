@@ -80,30 +80,6 @@ struct RomsRead {
     }
 };
 
-int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status)
-{
-    *status = 200;
-    RomsRead r(cor_path);
-    if (!r.rows) {
-        *status = 503;
-        return snprintf(out, (size_t)cap, "{\"error\":503,\"why\":\"No memory.\"}");
-    }
-    int p = 0, need = 0, have = 0;
-    bool ok = json_put(out, cap, &p, "{\"known\":%s,\"folder\":", r.known ? "true" : "false") && json_put_string(out, cap, &p, r.dir) && json_put(out, cap, &p, ",\"rows\":[");
-    for (int i = 0; ok && i < r.n(); i++) {
-        bool present;
-        ok = json_put(out, cap, &p, "%s", i ? "," : "") && r.put(i, out, cap, &p, &present);
-        need += r.required(i);
-        have += r.required(i) && present;
-    }
-    ok = ok && json_put(out, cap, &p, "],\"need\":%d,\"have\":%d}", need, have);
-    if (!ok) {
-        *status = 507;
-        return -1;
-    }
-    return p;
-}
-
 int hc_web_roms_list(const char *cor_path, int from, char *out, int cap)
 {
     RomsRead r(cor_path);

@@ -69,7 +69,7 @@ enum HcCtx {
     X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
-    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") X(WEB_MOVE, "web.move") \
+    X(START_LATER, "start.later") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
@@ -91,7 +91,7 @@ int hc_act_by_name(const char *name);          // HCA_NONE when there is none
 
 // ---- the key map -------------------------------------------------------------------------------------------------------------------------
 #define HC_KEY_ANY (-2)                         // any key that no entry before it in the context names
-#define HC_KEY_NONE (-3)                        // no key (-3 and below, one each): an intent only the service queues (the old web page's commands, web.*)
+#define HC_KEY_NONE (-3)                        // no key: an intent only the service queues (start.later)
 // T348 D1: SHIFT with + / - jumps HC_JUMP_PAGES pages in every list. The screen turns the key and the SHIFT into one of these two codes (hc_jump_key), as the core menu's volume keys
 // are made (menu_volume_key): the key map then has no SHIFT in it, and no character is used twice.
 #define HC_KEY_JUMP_DOWN 0x10001

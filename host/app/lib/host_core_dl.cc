@@ -1523,14 +1523,14 @@ const char *hc_dl_web_state(int *rows, const char **why)
            g_state == HDL_LOADING ? "reading" : "closed";
 }
 
-// The registry as JSON: the state, what the read is doing, every row. Returns the length, -1 when it does not fit.
-int hc_dl_web_json(char *out, int cap)
+// What the list cores says beside its rows: the state, what the read is doing, the gate and the sources, as members after the items. The length, -1 when it does not fit.
+int hc_dl_web_more(char *out, int cap)
 {
     int p = 0;
     int rows;
     const char *why;
     const char *st = hc_dl_web_state(&rows, &why);
-    bool ok = json_put(out, cap, &p, "{\"state\":\"%s\",\"busy\":%s,\"why\":", st, g_busy ? "true" : "false") && json_put_string(out, cap, &p, g_why);
+    bool ok = json_put(out, cap, &p, ",\"state\":\"%s\",\"busy\":%s,\"why\":", st, g_busy ? "true" : "false") && json_put_string(out, cap, &p, g_why);
     ok = ok && json_put(out, cap, &p, ",\"note\":") && json_put_string(out, cap, &p, g_note);
     if (g_rd) {
         wsnap();
@@ -1542,21 +1542,14 @@ int hc_dl_web_json(char *out, int cap)
                             g_gate.tls ? "true" : "false", g_gate.random ? "true" : "false") && json_put_string(out, cap, &p, g_gate.why) && json_put(out, cap, &p, "}");
     }
     if (g_rc && (g_state == HDL_LIST || g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd && !g_busy) {
-        char t[8];
         ok = ok && json_put(out, cap, &p, ",\"time\":%u,\"updates\":%d,\"sources\":[", (unsigned)g_rc->read_time(), g_rc->update_count());
         for (int i = 0; ok && i < g_rc->source_count(); i++) {
             const RcSource &s = g_rc->source(i);
             ok = json_put(out, cap, &p, "%s{\"name\":", i ? "," : "") && json_put_string(out, cap, &p, s.name) && json_put(out, cap, &p, ",\"ok\":%s,\"why\":", s.ok ? "true" : "false") &&
                  json_put_string(out, cap, &p, s.why) && json_put(out, cap, &p, "}");
         }
-        ok = ok && json_put(out, cap, &p, "],\"rows\":[");
-        (void)t;
-        for (int i = 0; ok && i < g_rc->count(); i++) {
-            ok = json_put(out, cap, &p, "%s", i ? "," : "") && hc_dl_web_put(i, out, cap, &p);
-        }
         ok = ok && json_put(out, cap, &p, "]");
     }
-    ok = ok && json_put(out, cap, &p, "}");
     return ok ? p : -1;
 }
 

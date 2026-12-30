@@ -23,6 +23,8 @@
 #include "host_core_nd.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow.h"
+#include "host_core_flow_roms.h"
+#include "romimport.h"
 #include "regclient.h"
 #include "hostfs.h"
 #include "setloc.h"
@@ -221,6 +223,18 @@ static int op_update(CoreCtx *, const OpArgs &a, OpOut &o)
     return started(o, "Installing", np);
 }
 
+static int op_roms_drop(CoreCtx *, const OpArgs &a, OpOut &o)      // T373: the empty folder on a drive that ROM files are uploaded into
+{
+    const char *why = "Which drive?";
+    char dir[220];
+    if (strlen(a.s(0)) >= 100 || !hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), a.s(0), dir, sizeof(dir), &why)) {
+        SAY(o, "%s", why);
+        return OPE_FAILED;
+    }
+    SAY(o, "%s", dir);
+    return OPE_OK;
+}
+
 static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     if (g_board) {
@@ -240,7 +254,11 @@ static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
         SAY(o, "That folder is not there.");
         return OPE_NOT_FOUND;
     }
-    return flow(o, HUF_ROMS, np, "Looking for ROMs in", np);
+    char drive[240];
+    snprintf(drive, sizeof(drive), "%s", np);                    // the folder roms.drop made: it is removed when the import ends
+    char *sl = strrchr(drive, '/');
+    const bool dropped = sl && sl != drive && !strcmp(sl + 1, HC_ROMS_DROP) && (*sl = 0, hc_roms_drop_root(drive)) && hc_roms_drop_ours(*hostfs_fo(), np);
+    return flow(o, HUF_ROMS, np, "Looking for ROMs in", np, dropped);
 }
 
 static int op_setting(CoreCtx *, const OpArgs &a, OpOut &o)
@@ -1227,7 +1245,7 @@ static const ArgSpec A_SET[] = { ARG_STRING("name", UIC_ID_MAX), ARG_STRING("val
 static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } OPS[] = {
     { "menu.start", A_START, 4, op_start },       { "menu.default", A_ENTRY, 1, op_default }, { "menu.move", A_MOVE, 2, op_move },
     { "menu.add", A_PATH, 1, op_add },            { "menu.remove", A_ENTRY, 1, op_remove },   { "firmware.update", A_PATH, 1, op_update },
-    { "roms.import", A_PATH, 1, op_roms },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
+    { "roms.import", A_PATH, 1, op_roms },        { "roms.drop", A_PATH, 1, op_roms_drop },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
     { "board.power_cycle", 0, 0, op_power_cycle }, { "board.power_off", 0, 0, op_power_off },  { "firmware.restore", A_PATH, 1, op_restore },
     { "files.format", A_MEDIUM, 1, op_format },   { "flash.format", 0, 0, op_flash_format },  { "flash.free", 0, 0, op_flash_free },
     { "flash.compact", 0, 0, op_flash_compact },  { "flash.delete_copy", 0, 0, op_flash_delcopy },
@@ -1282,6 +1300,7 @@ static const OpDesc DESC[] = {
     { "menu.remove", "Remove from the menu", "Takes an entry out of the boot menu; the file stays.", "/remove", 0, OD_ASKS },
     { "firmware.update", "Install an update", "Checks an update file (.txu), asks, and writes it to the flash.", "/update", 0, OD_JOB | OD_ASKS },
     { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder, shows what each core gets, asks, and copies them.", "/roms", 0, OD_JOB | OD_ASKS },
+    { "roms.drop", "Folder for ROM files", "Makes the empty folder on a drive that ROM files are uploaded into; roms.import takes it and removes it.", "/dropbox", 0, 0 },
     { "settings.set", "Change a setting", "Sets a setting of the host by its name; the list settings has the names and values.", "/set", 0, 0 },
     { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to the SD card or a USB stick.", "/report", 0, 0 },
     { "board.power_cycle", "Power cycle", "Switches the board off and on again.", "/power", 0, OD_ASKS },

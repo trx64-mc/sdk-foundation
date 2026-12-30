@@ -2,7 +2,7 @@
 // unique ID). Pure: the board's reads are boardinfo_board.cc (the DNA registers of host/dna.v, the JEDEC ID and the unique ID of the flash), the texts are made here
 // and benched in tests/hostapp/test_boardinfo.cc.
 //
-// Privacy (Alex, 2026-12-25): the two identifiers are shown on F8 System status, tab 1 ("Host menu"), and in the web page's copy of that box (T360 D14: GET /v1/web/settings,
+// Privacy (Alex, 2026-12-25): the two identifiers are shown on F8 System status, tab 1 ("Host menu"), and in the web page's copy of that box (T360 D14: GET /v1/list/f8,
 // behind the token): boardinfo_text() is the only place that formats them, and boardinfo_report_line() - the line of /v1/report and the bug report - has neither. No log line
 // or report takes them.
 #ifndef HOST_BOARDINFO_H

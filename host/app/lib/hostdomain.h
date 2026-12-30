@@ -95,7 +95,7 @@ int hostapi_name_commit(int kind, const char *path, const char *name, const char
 // The modal wait itself: host_getch calls it so the service knows the screen waits for an answer now.
 void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.
-// remote: the question was raised by a remote client (web.start); like every API question it answers no after 60 s. The board's own RETURN has no time-out.
+// remote: the question was raised by a remote client's start; like every API question it answers no after 60 s. The board's own RETURN has no time-out.
 // T360 D17: the access key of the board. hostapi_key_new makes one and ends the old one at once (the caller lets the open sockets go: webnet_drop_pages); false: it could not be stored, the old
 // one stays. hostapi_key_text: the key, false when there is none. UI task. Never for a log or a report.
 bool hostapi_key_new();
@@ -114,9 +114,6 @@ struct HostWebModel {
     bool (*reg_open)(void);                                                         // the client and the kept list; never a read (hc_dl_web_open)
     void (*reg_close)(void);
     bool (*reg_is_open)(void);
-    int (*reg_json)(char *out, int cap);
-    int (*roms_json)(const char *cor_path, char *out, int cap, int *status);
-    bool (*update_run)(const char *txu_path);                                       // the checked .txu goes to the host update's own flow (it asks at the board)
     int (*cfg_op)(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
     bool (*set_tab)(const char *field, int *tab);                                   // F8's tab of a settings field (the board's five tabs), false: on none
     const char *(*tab_title)(int tab);
@@ -125,13 +122,10 @@ struct HostWebModel {
     int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
     int (*set_data)(int tab, char *out, int cap);                                   // T360 D14: the data boxes of F8's tab that the board has up, as `,"data":{...}` (0: none, -1: no room)
     int (*set_order)(char *out, int cap);                                           // T360 D13: the rows of F8 per tab in the board's own order, the member "order" of the page's settings (-1: no room)
-    bool (*roms_drop)(const char *drive, const char **why);                         // T373: an empty folder on the drive for the ROM files dropped on the page
-    bool (*roms_run)(const char *folder);                                           // T373: the ROM files the page dropped into `folder` go to the cores (the board's import, its list and its question)
 };
 void hostapi_set_web_model(const HostWebModel *m);
-enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_LIST = 4 };      // HWR_LIST: hostlists.h
 // From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
-bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
+bool hostapi_web_read(const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();
 // T360 B/2 (S3): a question the page raised shows on the screen as well: pending once (its text), open while it waits, answered from the board.
 void hostapi_set_version(const char *v);                 // T360: what `hello` names as the host's version (the page shows it); set once at start
