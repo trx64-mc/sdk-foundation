@@ -5335,7 +5335,7 @@ static void web_video(int hdmi)
     snprintf(in.args, sizeof(in.args), "{\"name\":\"settings.hdmi\",\"value\":\"%s\"}", hdmi < 0 ? "screen" : video_hdmi_name(hdmi));
     UicReply r;
     hostapi_apply(in, &r);
-    web_result(r.why[0] ? r.why : r.r == UR_TAKEN ? "done" : "not done");
+    web_result(r.r != UR_TAKEN ? "picture not changed: the screen does not list it" : hv_state()->pending ? "picture changed, kept after a key on the host within 8 s" : "picture changed");
 }
 
 static void web_pump(void)
