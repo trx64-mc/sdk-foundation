@@ -121,7 +121,7 @@ public:
     bool chooser() const { return chooser_; }
     bool entering() const { return entry_; }                      // a prompt is up (an address, or a name)
     // The menu hotkey closes the menu only when nothing is under way: not while a key is learned and not in a stepped job (the job would stop with the machine held and its files open).
-    bool hotkey_leaves() const { return learn_ < 0 && !busy_ && !find_.open; }
+    bool hotkey_leaves() const { return learn_ < 0 && (!busy_ || job_files_) && !find_.open; }     // T389: a file job goes on without the menu
     bool learning() const { return learn_ >= 0; }                 // T207: "Press the new key" is up (entry_ too); the run loop runs no hotkey meanwhile
     const MenuTree &tree() const { return tree_; }
     bool closable() const;
@@ -269,8 +269,12 @@ public:
     // replace_text: the text field being edited holds this text (the entry history). entry_hook: told every text the person committed.
     bool select_index(int i);
     bool browsing() const { return is_browser(); }                 // the open tab is the file browser (its rows are files and folders)
-    void remote_ask(const char *question);
+    void remote_ask(const char *question, bool all = false);       // all: A answers "yes to all" (take_remote_answer: 2)
     bool remote_asking() const { return remote_q_; }
+    bool remote_all() const { return remote_all_; }
+    void show_files_job();                                         // T389: the job files.copy, .move or .delete started is the menu's job from here: shown, driven by tick(), cancelled by <-
+    // T389 D8: what the open prompt asks, for a client. 0 none, 1 a text, 2 a hidden text, 3 the rows of a list
+    int asks(char *text, int n);
     int take_remote_answer();
     void remote_close();
     bool replace_text(const char *text);
@@ -471,6 +475,9 @@ private:
     const char *confirm_wait_ = 0;                                 // T305 (third review): the fixed entry's `wait` line for the question that is up (run_fixed), null for any other question
     MenuNode wait_node_ = {};                                      // ... a copy of its node after RETURN (run_fixed's node is reused by the next question): it runs at the
     bool wait_on_ = false;                                         // next quiet pass (pump), after the loop drew the line; leave() drops it
+    bool remote_all_ = false;
+    bool job_files_ = false;
+    bool entry_secret() const { return (prompt_ && prompt_secret_) || (!prompt_ && !ask_node_ && entry_set_ >= 0 && c_->desc->settings[entry_set_].kind == 2); }
     bool remote_q_ = false;                                        // T192.1: a remote request's confirmation is up (confirm_q_ holds it)
     int remote_ans_ = -1;
     void item_ident(const MenuEntry &e, Item *it) const;
@@ -544,7 +551,7 @@ private:
     bool job_screen_ = false;                                      // T262 D4: the node's job started on a screen: the screen stays, the job's row carries the caption (busy_page() is false)
     int job_entry_ = -1;                                           // its row: the entry index in the tree
     mutable char title_buf_[64];
-    bool busy_page() const { return busy_ && !job_screen_; }       // the one-row page of a running job (a file written, a job from a list)
+    bool busy_page() const { return busy_ && !job_screen_ && !remote_q_; }       // the one-row page of a running job (a file written, a job from a list)
     bool job_node_, job_seen_pct_;                                 // T262 P4: the job is a node's (its caption is the node's, not a file write's); the operation has reported a percentage above 0
     char node_busy_[64];                                           // the node's `busy` spec (ui attribute), "": the node's label
     bool app_mode_;

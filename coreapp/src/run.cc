@@ -1170,6 +1170,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         env.dialog_key_intent = [](void *, int key, DlgIntent *out) { *out = AppDlg::resolve(key); };
         env.dialog_apply = [](void *, const DlgIntent *in) { s_apps->dialog_apply(*in); };
         env.dialog_view = [](void *) { return &s_apps->dialog_view(); };
+        env.dialog = [](void *) { return &s_apps->dialog(); };
         env.picture_left_s = [](void *) { return picture_confirm_left_s(); };
         uiapp_init(&ctx, &env, uiapp_board_platform());
     }

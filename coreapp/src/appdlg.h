@@ -93,6 +93,9 @@ public:
     static DlgIntent resolve(int k);
     bool apply(const DlgIntent &in);
     const DlgView &view();
+    // T389 D8: the answer of a client, in one step: a text (DK_TEXT), a path (the pickers) or the number of a row (DK_CHOOSE). It confirms as RETURN does; false: not taken, `why` says why.
+    bool answer(const char *text, char *why, int n);
+    const char *choice(int i) const { return cur_.kind == DK_CHOOSE && i >= 0 && i < cur_.nitems ? cur_.items[i] : 0; }     // row i of a DK_CHOOSE, also outside the window
     uint32_t revision() const { return rev_; }
 
 private:

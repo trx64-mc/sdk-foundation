@@ -429,6 +429,50 @@ bool AppDlg::take_key(int k)
     return apply(resolve(k));
 }
 
+bool AppDlg::answer(const char *text, char *why, int n)
+{
+    const int len = (int)strlen(text);
+    if (cur_.kind == DK_CHOOSE) {
+        const int i = text[0] >= '0' && text[0] <= '9' ? atoi(text) : -1;
+        if (i < 0 || i >= cur_.nitems) {
+            snprintf(why, n, "The list has no such row.");
+            return false;
+        }
+        finish(i);
+        return true;
+    }
+    if (cur_.kind != DK_TEXT && cur_.kind != DK_PICK_FILE && cur_.kind != DK_PICK_FOLDER) {
+        return false;
+    }
+    if (len >= cur_.max) {
+        snprintf(why, n, "At most %d characters.", cur_.max - 1);
+        return false;
+    }
+    if (cur_.kind == DK_TEXT) {
+        for (const char *p = text; *p; p++) {
+            if (*p < 0x20 || *p > 0x7E) {
+                snprintf(why, n, "Only plain characters can be taken.");
+                return false;
+            }
+        }
+    } else {
+        const bool folder = cur_.kind == DK_PICK_FOLDER;
+        uint64_t size;
+        bool dir = false;
+        if (text[0] != '/' || !fs_->stat(text, &size, &dir) || dir != folder) {
+            snprintf(why, n, "There is no such %s.", folder ? "folder" : "file");
+            return false;
+        }
+        if (!folder && !ends_with(text, pk_ext_)) {
+            snprintf(why, n, "A %s file is wanted.", pk_ext_);
+            return false;
+        }
+    }
+    snprintf(cur_.buf, cur_.max, "%s", text);
+    finish(1);
+    return true;
+}
+
 bool AppDlg::apply(const DlgIntent &in)
 {
     if (cur_.kind == DK_NONE) {

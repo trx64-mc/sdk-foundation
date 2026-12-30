@@ -1,6 +1,9 @@
 #include "uiapp.h"
 #include "webapi.h"
 #include "ops_glue.h"
+#include "libfiles.h"
+#include "opdesc.h"
+#include "svc.h"
 #include "rest.h"
 #include "settings.h"
 #include "settings_ops.h"
@@ -197,6 +200,7 @@ void dest_refresh(MenuCtl *m)
         }
     };
     add("files.delete_job", "Delete the file(s)?");
+    add("files.delete", "Delete it?");
     add("settings.reset_to_host", "Reset the settings to the host's?");
     add("settings.reset_defaults", "Reset the settings to their defaults?");
     add("settings.clear", "Clear the configuration?");
@@ -216,6 +220,27 @@ void dest_refresh(MenuCtl *m)
     memcpy(g_dest, tmp, sizeof(tmp));
     g_ndest = n;
     g_plat.unlock();
+}
+
+// The words of the question of a call: files.delete names what goes.
+void ask_words(const char *op, const char *query, const char *body, int body_len, char *text, int n)
+{
+    if (strcmp(op, "files.delete")) {
+        return;
+    }
+    char path[FS_PATH_MAX], name[60];
+    if (uic_json_get(body, body_len, "path", path, sizeof(path)) != 1 && !svc_qfield(query, "path", path, sizeof(path))) {
+        return;                                              // the operation says what is missing
+    }
+    const char *b = strrchr(path, '/');
+    b = b ? b + 1 : path;
+    if (snprintf(name, sizeof(name), "%s", b) >= (int)sizeof(name)) {
+        memcpy(name + sizeof(name) - 4, "...", 4);
+    }
+    uint64_t size;
+    bool dir = false;
+    g_ctx->fs->stat(path, &size, &dir);
+    snprintf(text, n, dir ? "Delete %s and all in it?" : "Delete %s?", name);
 }
 
 struct Pending {
@@ -276,6 +301,11 @@ bool dialog_yes_no()
 }
 
 // The answer to the question the service shows (the picture's, an application's yes/no): what a key or a remote `answer` does.
+bool g_conflict;                                         // the question on screen is a file job's: the target is there already (libfiles.h)
+bool g_answered;                                         // a client's answer was given: the question that follows it is a new one, also with the same words
+const char *volatile g_busy;                             // why no file job may start now (libfiles_busy, asked on the executor's task)
+const char *job_busy_why() { return g_busy; }
+
 void answer_owner(bool yes)
 {
     if (picture_up()) {
@@ -587,6 +617,20 @@ public:
             w.ki("sel", v->sel);
             w.ki("first", v->first);
             w.ki("total", v->nitems);
+            if (v->kind == DK_CHOOSE && g_env.dialog) {     // the rows a client answers with (T389 D8)
+                w.kopen("choices", '[');
+                const char *it;
+                for (int i = 0; (it = g_env.dialog(g_env.user)->choice(i)) != 0 && w.cap - w.p > SNAP_TAIL + 700; i++) {
+                    char id[12];
+                    snprintf(id, sizeof(id), "row:%d", i);
+                    w.sep();
+                    w.open('{');
+                    w.ks("id", id);
+                    w.ks("title", it);
+                    w.close('}');
+                }
+                w.close(']');
+            }
             w.kopen("rows", '[');
             for (int i = 0; i < v->rows; i++) {
                 w.sep();
@@ -1058,6 +1102,11 @@ public:
                 snprintf(r->why, sizeof(r->why), "the keys belong to %s now", owner_of(m));
                 return;
             }
+            if ((from_rest || uiapp_op_destructive(in.item)) && m->busy()) {        // its question cannot stand over a job
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "A job is running: wait for its end or cancel it.");
+                return;
+            }
             if (from_rest) {
                 if (g_pend.used) {
                     r->r = UR_BUSY;
@@ -1097,6 +1146,7 @@ public:
                 g_pend.query[0] = 0;
                 snprintf(g_pend.body, sizeof(g_pend.body), "%s", body);
                 g_pend.body_len = (int)strlen(g_pend.body);
+                ask_words(in.item, "", body, g_pend.body_len, g_pend.text, sizeof(g_pend.text));
             }
             if (!is_open()) {
                 g_env.open_menu(g_env.user);            // the screen shows the question too
@@ -1141,8 +1191,19 @@ public:
         }
     }
 
+    static void add_choice(UicQuestion *q, const char *id, const char *label)
+    {
+        UicChoice &c = q->choice[q->nchoice++];
+        snprintf(c.id, sizeof(c.id), "%s", id);
+        snprintf(c.label, sizeof(c.label), "%s", label);
+    }
+
     bool question(UicQuestion *q) override
     {
+        if (g_answered) {                                    // one pass without a question: the next one is a new one
+            g_answered = false;
+            return false;
+        }
         if (picture_up()) {                                  // Q7: the mode was changed and waits to be kept or to go back; any key on the screen keeps it
             char h[96];                                      // T288 D2: the hint is fixed when the question opens (g_cf.hint_hz), so the text stays constant while it is up
             picmodes_hint_text(picture_confirm_hint_hz(), h, sizeof(h));
@@ -1154,8 +1215,19 @@ public:
             q->timeout_ms = 8000;
             return true;
         }
-        if (dialog_up()) {                                   // an application's yes/no question (the others are shown as `appdlg` in the snapshot)
+        if (dialog_up()) {                                   // an application's dialog; its editable list is no question (T389 D8)
             const DlgView *v = g_env.dialog_view(g_env.user);
+            if (v->kind != DK_BUTTONS || !dialog_yes_no()) {
+                if (v->kind == DK_NONE || v->kind == DK_EDIT) return false;
+                snprintf(q->text, sizeof(q->text), "%s", v->text[0] && !v->live && v->kind != DK_PICK_FILE && v->kind != DK_PICK_FOLDER ? v->text : v->title);      // a timed one ends by its own clock
+                q->kind = v->kind == DK_CHOOSE ? UQ_LIST : v->kind == DK_TEXT ? UQ_TEXT : v->kind == DK_PICK_FILE ? UQ_FILE : v->kind == DK_PICK_FOLDER ? UQ_FOLDER : UQ_CHOICE;
+                if (q->kind == UQ_CHOICE) {
+                    if (v->kind == DK_MESSAGE || (v->buttons & SVC_BUTTON_OK)) add_choice(q, "ok", "OK");
+                    if (v->kind == DK_BUTTONS && (v->buttons & SVC_BUTTON_YES)) add_choice(q, "yes", "Yes");
+                    if (v->kind == DK_BUTTONS && (v->buttons & SVC_BUTTON_NO)) add_choice(q, "no", "No");
+                }
+                return true;
+            }
             if (v->kind == DK_BUTTONS && (v->buttons & SVC_BUTTON_YES) && (v->buttons & SVC_BUTTON_NO)) {
                 snprintf(q->text, sizeof(q->text), "%s", v->text);
                 q->destructive = false;
@@ -1171,7 +1243,17 @@ public:
         MenuCtl *m = act();
         char t[120];
         const char *d = m->dialog(t, sizeof(t));
-        if (strcmp(d, "confirm")) return false;
+        if (strcmp(d, "confirm")) {
+            const int k = m->asks(q->text, sizeof(q->text));
+            q->kind = k == 3 ? UQ_LIST : UQ_TEXT;
+            q->hidden = k == 2;
+            return k != 0;
+        }
+        if (m->remote_asking() && m->remote_all()) {
+            add_choice(q, "yes", "Yes");
+            add_choice(q, "no", "No");
+            add_choice(q, "all", "Yes to all");
+        }
         snprintf(q->text, sizeof(q->text), "%s", t);
         q->destructive = true;
         return true;
@@ -1194,6 +1276,12 @@ public:
             return;
         }
         MenuCtl *m = act();
+        if (m->remote_asking() && g_conflict) {
+            m->remote_close();
+            g_conflict = false;
+            libfiles_answer(!strcmp(choice, "all") ? 2 : !strcmp(choice, "yes") ? 1 : 0);
+            return;
+        }
         if (m->remote_asking() && g_pend.used) {
             m->remote_close();
             if (!strcmp(choice, "yes")) {
@@ -1207,9 +1295,48 @@ public:
         press_named(!strcmp(choice, "yes") ? "return" : "back");        // the keys the snapshot advertises (ret / esc: the menu's "<-" is ESC)
     }
 
+    // T389 D8: an answer of any kind sets the row or the text and confirms, as the key does.
+    bool answer_any(const UicQuestion &q, const char *choice, const char *text, char *why, int n) override
+    {
+        MenuCtl *m = act();
+        if (dialog_up() && !dialog_yes_no()) {
+            if (text) {
+                const char *t = q.kind == UQ_LIST && !strncmp(text, "row:", 4) ? text + 4 : text;
+                if (!g_env.dialog || !g_env.dialog(g_env.user)->answer(t, why, n)) return false;
+            } else {
+                DlgIntent di;
+                di.id = !strcmp(choice, "no") ? DI_STOP : DI_RETURN;
+                di.arg = 0;
+                if (g_env.dialog_view(g_env.user)->kind == DK_BUTTONS && strcmp(choice, "ok")) {
+                    di.id = DI_CHAR;
+                    di.arg = choice[0];
+                }
+                g_env.dialog_apply(g_env.user, &di);
+            }
+        } else if (text && q.kind == UQ_LIST) {
+            bool en = true;
+            const int i = find_row(m, ctx_of(m), text, &en);
+            if (i < 0 || !en || !m->select_index(i)) {
+                snprintf(why, n, "The list has no such row.");
+                return false;
+            }
+            press_named("return");
+        } else if (text) {
+            if (!m->replace_text(text)) {
+                snprintf(why, n, "No text field is open.");
+                return false;
+            }
+            press_named("return");
+        } else {
+            answer(choice);
+        }
+        g_answered = !picture_up();
+        return true;
+    }
+
     int jobs(UicJobInfo *out, int max) override
     {
-        if (!is_open() || max < 1) return 0;
+        if (max < 1) return 0;
         MenuCtl *m = act();
         if (!m->busy()) return 0;
         char l[120], rt[40];
@@ -1218,7 +1345,7 @@ public:
         snprintf(out[0].key, sizeof(out[0].key), "menu.job");
         snprintf(out[0].kind, sizeof(out[0].kind), "file");
         snprintf(out[0].title, sizeof(out[0].title), "%s", l);
-        snprintf(out[0].step, sizeof(out[0].step), "%s", rt);
+        snprintf(out[0].step, sizeof(out[0].step), "%s", m->remote_asking() ? "waits for an answer" : libfiles_job() ? l : rt);
         out[0].done = m->progress() < 0 ? 0 : m->progress();
         out[0].total = 100;
         out[0].cancelable = true;
@@ -1227,7 +1354,12 @@ public:
 
     bool cancel_job(const char *) override
     {
-        press_named("back");
+        if (g_conflict) {
+            act()->remote_close();
+            g_conflict = false;
+        }
+        g_ctx->job_cancel = true;                          // what the menu's key does (MI_BUSY_CANCEL)
+        act()->say("Cancelling ...", false);
         return true;
     }
 
@@ -1249,11 +1381,37 @@ public:
             g_ev_area = g_ev_tab = -1;
             g_ev_sel = -2;
         }
+        // T389 3.4: the file job goes on with the menu open or closed. A question of its is raised one pass after the step that found it, so two with the same words stay two.
+        const char *own = owner_of(m);
+        const bool idle = !strcmp(own, "menu") || !strcmp(own, "closed");
+        char ft[200];
+        bool all;
+        if (g_conflict && !is_open()) {                    // the menu was left with the question up: no
+            m->remote_close();
+            g_conflict = false;
+            libfiles_answer(0);
+        } else if (!g_conflict && m->busy() && (idle || !strcmp(own, "job")) && libfiles_question(ft, sizeof(ft), &all)) {
+            if (!is_open()) {
+                g_env.open_menu(g_env.user);
+            }
+            m->remote_ask(ft, all);
+            g_conflict = true;
+        }
+        if (!is_open() && m->busy() && m->tick()) {
+            uic_note(&g_svc);
+        }
+        if (!m->busy() && idle && libfiles_job()) {
+            m->show_files_job();
+        }
+        g_busy = m->busy() ? "A job is running: wait for its end or cancel it." : idle ? 0 : "Something is open at the board: answer it or close it first.";
         if (is_open() && m->pump(g_quiet)) {                  // the controller's own clock (T192.3 leak 9): a job's chunk, a wizard's press, the relist, the toast that ran out
             g_pumped = true;
         }
         int a = m->take_remote_answer();                  // the screen answered a remote request's question
-        if (a >= 0 && g_pend.used) {
+        if (a >= 0 && g_conflict) {
+            g_conflict = false;
+            libfiles_answer(a);
+        } else if (a >= 0 && g_pend.used) {
             if (a == 1) {
                 run_pending();
             } else {
@@ -1318,6 +1476,9 @@ void uiapp_init(CoreCtx *c, const UiAppEnv *env, const UiAppPlatform *plat)
     g_up = true;
     rest_ui_op_destructive = uiapp_op_destructive;
     rest_ui_op_ask = uiapp_op_ask;
+    core_describe();
+    svc_asks = uiapp_op_destructive;
+    libfiles_busy = job_busy_why;
     __asm__ volatile("" ::: "memory");               // the hooks first: whoever sees rest_uic finds them set
     rest_uic = &g_svc;
 }
@@ -1332,6 +1493,10 @@ void uiapp_reset_for_test()
     g_tokf.bg = false;
     g_ndest = 0;
     g_pend.used = false;
+    g_conflict = g_answered = false;
+    g_busy = 0;
+    libfiles_busy = 0;
+    svc_asks = 0;
     memset(g_rec, 0, sizeof(g_rec));
     g_toast_rev = 0;
     g_dest_at = 0;
@@ -1462,6 +1627,7 @@ bool uiapp_op_ask(const char *op, const char *query, const char *body, int body_
     if (!strcmp(op, "files.delete_job")) {                      // the words the menu asks with for what the operation will delete (the marks, else the file under the cursor)
         FileMgr::delete_question(g_ctx, text, sizeof(text));
     }
+    ask_words(op, query ? query : "", body, body_len, text, sizeof(text));
     int idx = -1;
     g_plat.lock();
     uint32_t now = g_ctx->io->now_ms();
