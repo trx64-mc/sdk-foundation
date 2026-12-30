@@ -546,7 +546,7 @@ run identity test_identity.cc $BUNSRC
 CARGS="$BUN" RARGS="$BUN"
 # T104.2 D10: a library merged at pack time is not added again, the application's own record serves a start without a .cor and never beats the .cor's, the record's own menu replaces the descriptor's tables
 
-SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc opdesc.cc svclists.cc appops.cc httpreq.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
+SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc opdesc.cc svclists.cc appops.cc applist.cc httpreq.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
 RESTSRC="$SVC $PICSRC"
 unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
