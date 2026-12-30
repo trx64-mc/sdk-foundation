@@ -54,7 +54,7 @@ int main()
         Rig r;
         Resp i = http(r, "GET", "/v1/info");
         CHECK_EQ(i.status, 200);
-        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"api\":1") && has(i.body, ",\"ultimate_rest\":false,\"errors\":[]}"));
+        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"api\":2") && has(i.body, ",\"ultimate_rest\":false,\"errors\":[]}"));
         CHECK_EQ(http(r, "GET", "/v1/ops").status, 200);
         CHECK_EQ(http(r, "GET", "/v1/ops/zz.fresh").status, 200);
         CHECK_EQ(http(r, "GET", "/v1/state").status, 200);

@@ -172,7 +172,8 @@ bool uic_intent_parse(const char *js, int n, UicIntent *in)
     uic_json_get(js, n, "choice", in->choice, sizeof(in->choice));
     uic_json_get(js, n, "job", in->job, sizeof(in->job));
     uic_json_get(js, n, "dir", in->dir, sizeof(in->dir));
-    uic_json_raw(js, n, "args", in->args, sizeof(in->args));
+    uic_json_raw(js, n, "args", in->args, sizeof(in->args), &in->args_cut);
+    if (in->kind == UD_ANSWER && uic_json_get(js, n, "text", in->value, sizeof(in->value)) == 1) in->has_text = true;
     if (uic_json_get(js, n, "menu", v, sizeof(v))) in->menu = !strcmp(v, "true");
     if (uic_json_get(js, n, "submit", v, sizeof(v))) in->submit = !strcmp(v, "true");
     if (in->kind == UD_SET && !in->item[0] && !in->key[0]) return false;

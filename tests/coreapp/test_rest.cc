@@ -163,7 +163,7 @@ int main()
         Rig r;
         Resp i = http(r, "GET", "/v1/info");
         CHECK_EQ(i.status, 200);
-        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"version\":\"0.7\"") && has(i.body, "\"api\":1"));
+        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"version\":\"0.7\"") && has(i.body, "\"api\":2"));
         CHECK(restx_api() != 0);                                              // T354 D16: the block is linked: /v1/info says nothing of it, as before, and the routes are there
         CHECK(!has(i.body, "ultimate_rest"));
         CHECK_EQ(http(r, "GET", "/v1/version").status, 200);

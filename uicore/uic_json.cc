@@ -202,8 +202,9 @@ int uic_json_get(const char *js, int n, const char *key, char *out, int cap)
     }
 }
 
-bool uic_json_raw(const char *js, int n, const char *key, char *out, int cap)
+bool uic_json_raw(const char *js, int n, const char *key, char *out, int cap, bool *cut)
 {
+    if (cut) *cut = false;
     const char *p = js, *e = js + n;
     if (cap > 0) out[0] = 0;
     p = skip_ws(p, e);
@@ -226,7 +227,10 @@ bool uic_json_raw(const char *js, int n, const char *key, char *out, int cap)
         if (!strcmp(k, key)) {
             if (*p != '{' && *p != '[') return false;
             int l = (int)(q - p);
-            if (l >= cap) return false;
+            if (l >= cap) {
+                if (cut) *cut = true;
+                return false;
+            }
             memcpy(out, p, l);
             out[l] = 0;
             return true;
