@@ -2,6 +2,7 @@
 // are the heap's through the NdHost table, so a back end runs on the Share's worker task without any state of the loader. A lingering task gives the image back when
 // no back end has held it for LINGER_MS: a down server, whose Share asks again every two seconds, loads it once.
 #include "netlib_board.h"
+#include "librtos.h"
 #include "setloc.h"
 #include "netlib.h"
 #include "netlib_host.h"
@@ -31,29 +32,11 @@ uint32_t tick_ms(void) { return (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_
 #define LINGER_MS 30000u
 #define REPAIR_GAP_MS 60000u
 
-class NlHost : public LibHost {
+class NlHost : public RtosLibHost<LibHost> {
 public:
-    void *alloc(uint32_t n) { return pvPortMalloc(n); }
-    void release(void *p) { vPortFree(p); }
-    uint32_t addr_of(const void *p) { return (uint32_t)(uintptr_t)p; }
     void sync_code(void *, uint32_t) { NETLIB_SWEEP(); }
     bool has_capability(const char *) { return false; }
     const char *core_name() { return "netlib"; }
-    int call_register(const Entry &e, const LibApi *api, LibRecord *rec)
-    {
-        lib_register_fn fn = (lib_register_fn)(uintptr_t)e.entry_addr;
-        return fn(api, rec);
-    }
-    int call_main(const Entry &e, const LibApi *api, AppCtx *ctx)
-    {
-        app_main_fn fn = (app_main_fn)(uintptr_t)e.entry_addr;
-        return fn(api, ctx);
-    }
-    uint32_t room() { return (uint32_t)xPortGetFreeHeapSize(); }
-    uint32_t now_ms() { return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS); }
-    void delay_ms(uint32_t ms) { vTaskDelay(ms >= 5 ? pdMS_TO_TICKS(ms) + 1 : 1); }
-    void enter() { portENTER_CRITICAL(); }
-    void leave() { portEXIT_CRITICAL(); }
 };
 
 // ---- the state
