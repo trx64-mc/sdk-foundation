@@ -22,6 +22,9 @@ static int plan(void *, HttpReq *q)
 
 static void feed(HttpReq *q, const std::string &raw)
 {
+    if (q->sink) {
+        q->sink->free_self();                  // as the transport does when a request is answered: the upload's slot is free again
+    }
     http_init(q);
     q->plan = plan;
     for (size_t i = 0; i < raw.size() && (q->state == HS_HEAD || q->state == HS_BODY); ) {
@@ -50,7 +53,7 @@ int main()
     c.desc = &testcore::desc; c.io = &io; c.fs = &fs;
     fs.dirs.insert("/sd");
     webcore_start(&c, 0, 0, 0, 0);
-    HttpReq *q = new HttpReq;
+    HttpReq *q = new HttpReq();
 
     std::string data;
     for (int i = 0; i < 70000; i++) data += (char)(i * 7 + (i >> 8));
