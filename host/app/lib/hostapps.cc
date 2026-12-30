@@ -445,7 +445,7 @@ bool hostapps_key(int k)
             g->sel++;
         } else if (k == KEY_RETURN) {
             take_act(g->sel);
-        } else if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT || k == KEY_LEFT_ARROW) {
+        } else if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT || k == 0x60) {          // 0x60: the C64's left arrow
             g->nact = 0;
         }
         return true;
