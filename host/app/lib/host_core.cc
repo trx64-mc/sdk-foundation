@@ -375,14 +375,14 @@ static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
                                       S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BROWSE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
-                                S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+                                S1("% move", BROWSE_MOVE), S2("% % deletes", BROWSE_DELETE, BROWSE_DELETE), PIC };
 static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), PIC };
 static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
 static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_FILE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open folder", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
                                  S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_DIR[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
-                                S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };
+                                S1("% MultiCore", BROWSE_MCFOLDER), PIC };
 static const Seg F_BR_MARKS[] = { SEL, S1("% mark", BROWSE_MARK), S1("% all", BROWSE_MARK_ALL), S1("% none", BROWSE_MARK_NONE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE),
                                   S1("% twice deletes", BROWSE_DELETE), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_PICK_COPY[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file copies here", BROWSE_OPEN),
@@ -404,7 +404,7 @@ static const Seg F_BR_APP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% actions", 
 static const Seg F_BR_INSPECT[] = { SEL, S1("% open folder", BROWSE_ENTER), S1("% up a folder", BROWSE_UP), S1("% inspects a .cfw/.ue2", BROWSE_OPEN),
                                     S1("% back", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_CFW[] = { SEL, S1("% mark", BROWSE_MARK), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
-                                S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+                                S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), PIC };
 static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                               S1("% configs", CONFIG_LIST), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),

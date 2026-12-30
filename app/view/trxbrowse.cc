@@ -73,7 +73,7 @@ void trx_browse_build_list(TrxBrowse &b, lv_obj_t *p, const TrxBrowseGeo &g)
     b.left = trx_box(p, g.x, b.top, lw, b.ph, C_PANEL, 1);
     b.right = 0;
     b.path = trx_lbl_fit(trx_txt(b.left, 10, 6, "", F_TEXT, C_OK, lw - 20), lw - 20);
-    b.pos = trx_txt(b.left, lw - 10 - 200, 8, "", F_SMALL, C_MUTED, 200);      // "13-24 of 784" on the path's line, right-aligned
+    b.pos = trx_txt(b.left, lw - 10 - 130, 8, "", F_SMALL, C_MUTED, 130);      // "13-24 of 784" on the path's line, right-aligned
     lv_obj_set_style_text_align(b.pos, LV_TEXT_ALIGN_RIGHT, 0);
     b.empty = trx_txt(b.left, 10, 40, "", F_SMALL, C_MUTED);
     const int x = 4, y = 34, w = lw - 8, h = 24;
@@ -114,6 +114,11 @@ void trx_browse_build_msgs(TrxBrowse &b)
 void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const char *empty)
 {
     int pw = b.lw - 20 - (!pos[0] ? 0 : strlen(pos) > 16 ? 210 : 140);      // the path gives way to the position; T393: "1-13 of 784, 3 marked" is longer
+    const int posw = strlen(pos) > 16 ? 200 : 130;                          // only the long form moves the label: a short one is drawn where it always was
+    if (lv_obj_get_style_width(b.pos, LV_PART_MAIN) != posw) {
+        lv_obj_set_width(b.pos, posw);
+        lv_obj_set_x(b.pos, b.lw - 10 - posw);
+    }
     lv_obj_set_width(b.path, pw);
     lv_obj_set_user_data(b.path, (void *)(intptr_t)pw);
     trx_lbl_set(b.pos, pos);
