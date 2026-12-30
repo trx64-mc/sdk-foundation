@@ -63,6 +63,7 @@ void esp_up_ask_page(HcPage &pg, const char *file, const EspInfo &ei)
     hp_line(&pg, 2, HCT_INK, "WiFi and the control module are off while it runs, up to a minute.");
     hp_line(&pg, 3, HCT_WARN, "Do not switch the power off.");
     snprintf(pg.hint, sizeof(pg.hint), "Y writes it    any other key cancels");
+    hp_yesno(&pg, "Write", 'y');
 }
 
 // What the write did, as a page (built; `again`: only after a failure that changed the ESP32's flash the page offers the write again). The drawing and the waiting are the job's.
@@ -113,6 +114,11 @@ void esp_up_result_page(const HcFlowEnv &e, HcPage &pg, bool &again, const EspIn
         e.write_failed(e.ctx, r.why ? r.why : "");
     }
     snprintf(pg.hint, sizeof(pg.hint), "%s", again ? "RETURN writes again    <- or LEFT leaves" : "any key returns to the File Browser");
+    if (again) {
+        hp_yesno(&pg, "Write again", KEY_RETURN, "Leave");
+    } else {
+        hp_ok(&pg);
+    }
 }
 
 }  // namespace
@@ -200,7 +206,11 @@ bool InspectJob::run()
     hp_line(&pg, n++, HCT_MUTED, "Nothing was written.");
     snprintf(last_esp_line, sizeof(last_esp_line), "%s", pg.line[0]);
     snprintf(pg.hint, sizeof(pg.hint), "%s", r == ESP_FOUND ? "U writes it into the ESP32    any other key returns" : "any key returns to the File Browser");
-    cenv.yes_key(cenv.ctx, r == ESP_FOUND ? 'u' : KEY_RETURN);
+    if (r == ESP_FOUND) {
+        hp_yesno(&pg, "Write into the ESP32", 'u', "Close");
+    } else {
+        hp_ok(&pg);
+    }
     state = HCJ_RESULT;
     draw(env, pg);
     if (r != ESP_FOUND) {
@@ -225,7 +235,6 @@ bool InspectJob::run()
     esp_up_ask_page(pg, file, ei);
     while ((k = env.getch_nowait(env.ctx)) >= 0) {
     }                                                          // a key from before the page is not an answer to it
-    cenv.yes_key(cenv.ctx, 'y');
     draw(env, pg);
     hook(env, -3, 0, 0);                                       // the bench looks at the question and answers it
     for (;;) {

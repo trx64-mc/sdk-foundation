@@ -277,6 +277,7 @@ bool uic_job_begin(UicService *s, const char *kind, const char *title, bool canc
 void uic_job_step(UicService *s, const char *id, int done, int total, const char *step);
 void uic_job_end(UicService *s, const char *id, bool ok, const char *text);
 bool uic_job_cancel_requested(UicService *s, const char *id);
+void uic_job_cancelable(UicService *s, const char *id, bool on);   // T389 3.4: the job reaches or leaves a part that cannot be stopped
 // The app's own abort key (the local ESC) reached a cancelable job: it counts as a cancel, so the job ends as cancelled like after the cancel intent. False if the job cannot be cancelled.
 bool uic_job_cancel_local(UicService *s, const char *id);
 // The snapshot now, rendered from the domain (UI task only; the network side takes the cached copy). Returns its length or -1.

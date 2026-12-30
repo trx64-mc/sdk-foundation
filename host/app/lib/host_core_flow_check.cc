@@ -84,7 +84,12 @@ void HcLines::draw(const HcFlowEnv &e, int border, const char *title, const char
     }
     pg.hint_foot = true;
     pg.scroll = n > ROWS;
-    snprintf(pg.yes, sizeof(pg.yes), "%s", yes);
+    if (strcmp(yes, "Close")) {
+        hp_yesno(&pg, yes, KEY_RETURN);
+    } else {
+        hp_ok(&pg, yes);
+    }
+    snprintf(pg.ask, sizeof(pg.ask), "%s", title);
     hcf::draw(e, pg);
 }
 

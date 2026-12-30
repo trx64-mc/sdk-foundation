@@ -89,6 +89,9 @@ bool g_flow_on;
 bool g_flow_cancel_sent;
 bool g_flow_bad;
 char g_flow_last_note[100];
+bool g_flow_remote;                        // the running flow was started by an operation: its questions that write answer no after a minute
+char g_flow_why[160];                      // why it cannot be stopped now
+bool g_answered;                           // an answer from outside is on its way to the screen as keys: until they are taken no question is reported
 
 // The destructive row action that waits for its answer. The screen owns the arm (hostmodel.h, HostModel::arm): the question is open exactly as long as the screen is
 // armed with `token`. `used` with token 0: the question is being raised (claimed, the arm not made yet).
@@ -395,6 +398,10 @@ bool text_field_open(bool *overlay = 0)
 // The field is emptied (a client sends the whole text, not a keystroke)
 void text_field_clear(bool overlay)
 {
+    if (!overlay && g_dlg.kind == DK_PAGE) {
+        for (int i = (int)strlen(g_dlg.page.typed); i > 0 && g_qn < QMAX - 2; i--) q_push(KEY_BACK);
+        return;
+    }
     if (!overlay) {
         q_push(KEY_CLEAR);
         return;
@@ -937,22 +944,10 @@ public:
                 snprintf(r->why, sizeof(r->why), "no text field is open");
                 return;
             }
-            int n = (int)strlen(in.value);
-            if (n + 2 + g_qn + (ovl ? 40 : 0) > QMAX) {
-                r->r = UR_BUSY;
+            r->r = type_in(in.value, g_dlg.kind == DK_ENTRY || ovl, ovl, in.submit) ? UR_TAKEN : UR_BUSY;
+            if (r->r == UR_BUSY) {
                 snprintf(r->why, sizeof(r->why), "too much text at once");
-                return;
             }
-            if (g_dlg.kind == DK_ENTRY || ovl) {
-                text_field_clear(ovl);
-            }
-            for (int i = 0; i < n; i++) {
-                q_push((unsigned char)in.value[i]);
-            }
-            if (in.submit) {
-                q_push(KEY_RETURN);
-            }
-            r->r = UR_TAKEN;
             return;
         }
         case UD_BACK: {
@@ -990,23 +985,50 @@ public:
         }
     }
 
+    static bool type_in(const char *text, bool clear, bool ovl, bool submit)
+    {
+        const int n = (int)strlen(text);
+        if (n + 2 + g_qn + (ovl ? 40 : 0) > QMAX) {
+            return false;
+        }
+        if (clear) {
+            text_field_clear(ovl);
+        }
+        for (int i = 0; i < n; i++) {
+            q_push((unsigned char)text[i]);
+        }
+        if (submit) {
+            q_push(KEY_RETURN);
+        }
+        return true;
+    }
+
+    // The cursor of the open pick list goes to the row of that id, and with `take` RETURN is pressed there
+    static bool pick_row(const char *id, bool take)
+    {
+        for (int i = 0; i < g_dlg.pick_n; i++) {
+            if (!strcmp(g_dlg.pick_id[i], id)) {
+                int delta = i - g_dlg.pick_sel;
+                for (int k = 0; k < (delta < 0 ? -delta : delta) && g_qn < QMAX - 2; k++) {
+                    q_push(delta < 0 ? KEY_UP : KEY_DOWN);
+                }
+                if (take) {
+                    q_push(KEY_RETURN);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     void select_or_activate(const UicIntent &in, UicReply *r)
     {
         const HostDecl &d = D();
         const HPage &pg = hd_current_page(d, *g_m);
         if (g_dlg.kind == DK_PICK) {
-            for (int i = 0; i < g_dlg.pick_n; i++) {
-                if (!strcmp(g_dlg.pick_id[i], in.item)) {
-                    int delta = i - g_dlg.pick_sel;
-                    for (int k = 0; k < (delta < 0 ? -delta : delta) && g_qn < QMAX - 2; k++) {
-                        q_push(delta < 0 ? KEY_UP : KEY_DOWN);
-                    }
-                    if (in.kind == UD_ACTIVATE) {
-                        q_push(KEY_RETURN);
-                    }
-                    r->r = UR_TAKEN;
-                    return;
-                }
+            if (pick_row(in.item, in.kind == UD_ACTIVATE)) {
+                r->r = UR_TAKEN;
+                return;
             }
             r->r = UR_GONE;
             snprintf(r->why, sizeof(r->why), "no choice with that id");
@@ -1492,15 +1514,15 @@ public:
             return true;
         }
         const char *what = "", *t = "";
-        if (g_pend.used || g_svc.q_open || g_ask_text[0]) {
-            what = "A question is open: ";
-            t = g_pend.used ? g_pend.ask : g_svc.q_open ? g_svc.q.text : g_ask_text;
-        } else if (g_dlg.kind == DK_ENTRY) {
+        if (g_dlg.kind == DK_ENTRY) {
             what = "A text field is open at the board: ";
             t = g_dlg.entry_title;
         } else if (g_dlg.kind == DK_PICK) {
             what = "A list is open at the board: ";
             t = g_dlg.pick_title;
+        } else if (g_pend.used || g_svc.q_open || g_ask_text[0]) {
+            what = "A question is open: ";
+            t = g_pend.used ? g_pend.ask : g_svc.q_open ? g_svc.q.text : g_ask_text;
         } else if (g_flow_on) {
             what = "A job is running: ";
             t = g_flow_title;
@@ -1731,8 +1753,18 @@ public:
     }
 
     // ---- questions ------------------------------------------------------------------------------------------------------------------
+    static void remote_no(UicQuestion *q)                     // D19a: a question a remote client raised answers no after 60 s; the board's own has no time-out
+    {
+        snprintf(q->def, sizeof(q->def), "no");
+        q->timeout_ms = 60000;
+    }
+
     bool question(UicQuestion *q) override
     {
+        if (g_answered) {
+            g_answered = g_qn > 0;
+            return false;
+        }
         if (g_pend.used) {
             snprintf(q->text, sizeof(q->text), "%s", g_pend.ask);
             q->destructive = true;
@@ -1751,26 +1783,60 @@ public:
             }
         }
         if (g_waiting && g_dlg.kind == DK_PAGE && g_dlg.page.bar < 0 && g_dlg.yes_key) {
-            int o = snprintf(q->text, sizeof(q->text), "%s", g_dlg.page.title);
-            for (int i = 0; i < g_dlg.page.nlines && o < (int)sizeof(q->text) - 2; i++) {
-                if (g_dlg.page.line[i][0]) {
-                    o += snprintf(q->text + o, sizeof(q->text) - o, " %s", g_dlg.page.line[i]);
+            const HostPageInfo &p = g_dlg.page;
+            int o = snprintf(q->text, sizeof(q->text), "%s", p.ask[0] ? p.ask : p.title);
+            for (int i = 0; !p.ask[0] && i < p.nlines && o < (int)sizeof(q->text) - 2; i++) {
+                if (p.line[i][0]) {
+                    o += snprintf(q->text + o, sizeof(q->text) - o, " %s", p.line[i]);
                 }
-            }
-            if (g_dlg.page.hint[0] && o < (int)sizeof(q->text) - 2) {
-                snprintf(q->text + o, sizeof(q->text) - o, " [%s]", g_dlg.page.hint);
             }
             q->destructive = g_dlg.destructive;
             key_name(g_dlg.yes_key, q->yes_key);
             key_name(g_dlg.no_key, q->no_key);
+            q->kind = p.input && !p.nchoice ? UQ_TEXT : UQ_CHOICE;
+            q->nchoice = p.nchoice;
+            for (int i = 0; i < p.nchoice; i++) {
+                snprintf(q->choice[i].id, sizeof(q->choice[i].id), "%s", p.choice[i].id);
+                snprintf(q->choice[i].label, sizeof(q->choice[i].label), "%s", p.choice[i].label);
+            }
+            if (g_flow_on && g_flow_remote && q->destructive && q->kind == UQ_CHOICE) {
+                remote_no(q);
+            }
+            return true;
+        }
+        if (g_dlg.kind == DK_ENTRY) {
+            snprintf(q->text, sizeof(q->text), "%s%s%s", g_dlg.entry_title, g_dlg.entry_sub[0] ? ": " : "", g_dlg.entry_sub);
+            q->kind = UQ_TEXT;
+            q->hidden = g_dlg.entry_secret;
+            return true;
+        }
+        if (g_dlg.kind == DK_PICK && !g_dlg.pick_cfg) {         // the config overlay is a page with keys of its own, no question
+            snprintf(q->text, sizeof(q->text), "%s%s%s", g_dlg.pick_title, g_dlg.pick_hint[0] ? ": " : "", g_dlg.pick_hint);
+            q->kind = UQ_LIST;
+            return true;
+        }
+        static HostOverlay o;
+        if (!g_dlg.kind && !g_ask_text[0] && g_m->overlay_open() && !g_m->find_open() && g_m->overlay(&o) && o.text) {
+            const char *what = o.sub;
+            for (int i = 0; i < o.nrows; i++) {
+                what = o.row[i].focused ? o.row[i].name : what;
+            }
+            snprintf(q->text, sizeof(q->text), "%s%s%s", o.title, what[0] ? ": " : "", what);
+            q->kind = UQ_TEXT;
+            q->hidden = o.masked > 0;
             return true;
         }
         if (g_ask_text[0]) {
             snprintf(q->text, sizeof(q->text), "%s", g_ask_text);
+            if (g_ask_yes == g_ask_no) {                        // it only says something: any key leaves
+                q->nchoice = 1;
+                snprintf(q->choice[0].id, sizeof(q->choice[0].id), "ok");
+                snprintf(q->choice[0].label, sizeof(q->choice[0].label), "OK");
+                return true;
+            }
             q->destructive = true;
-            if (g_ask_remote) {                                 // D19a: a question a remote client raised answers no after 60 s; the board's own has no time-out
-                snprintf(q->def, sizeof(q->def), "no");
-                q->timeout_ms = 60000;
+            if (g_ask_remote) {
+                remote_no(q);
             }
             key_name(g_ask_yes, q->yes_key);
             key_name(g_ask_no, q->no_key);
@@ -1801,8 +1867,14 @@ public:
             }
             return;
         }
-        if (g_waiting && g_dlg.kind == DK_PAGE) {
-            q_push(yes ? g_dlg.yes_key : g_dlg.no_key);
+        if (g_dlg.kind == DK_PAGE) {
+            int k = yes ? g_dlg.yes_key : g_dlg.no_key;
+            for (int i = 0; i < g_dlg.page.nchoice; i++) {
+                if (!strcmp(g_dlg.page.choice[i].id, choice)) {
+                    k = g_dlg.page.choice[i].key;
+                }
+            }
+            g_answered = q_push(k);
             return;
         }
         if (!g_dlg.kind && !g_ask_text[0]) {
@@ -1822,7 +1894,37 @@ public:
         }
     }
 
-    bool cancel_job(const char *) override { return false; }
+    // T389 D8: the answer becomes the keys the board's own person would press
+    bool answer_any(const UicQuestion &q, const char *choice, const char *text, char *why, int n) override
+    {
+        if (q.kind == UQ_CHOICE) {
+            answer(choice);
+            return true;
+        }
+        if (!text) {
+            g_answered = q_push(strcmp(choice, "yes") ? KEY_ESCAPE : KEY_RETURN);
+            return true;
+        }
+        if (q.kind == UQ_LIST) {
+            g_answered = pick_row(text, true);
+            if (!g_answered) {
+                snprintf(why, (size_t)n, "No such row: the answer is the id of one of the items.");
+            }
+            return g_answered;
+        }
+        bool ovl = false;
+        if (!text_field_open(&ovl)) {
+            snprintf(why, (size_t)n, "The field is not open any more.");
+            return false;
+        }
+        g_answered = type_in(text, true, ovl, true);
+        if (!g_answered) {
+            snprintf(why, (size_t)n, "The text is too long.");
+        }
+        return g_answered;
+    }
+
+    void cancel_why(char *why, int n) override { snprintf(why, (size_t)n, "%s", g_flow_why); }
     void set_text(const char *text) override
     {
         if (g_dlg.kind != DK_ENTRY) {
@@ -2491,12 +2593,22 @@ bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable)
         return false;
     }
     g_flow_on = true;
+    g_flow_remote = g_op_on;
+    g_flow_why[0] = 0;
     snprintf(g_flow_title, sizeof(g_flow_title), "%s", title);
     uic_quiet(&g_svc, true);                                  // no read of the key's file in the middle of a flash write
     g_flow_cancel_sent = false;
     g_flow_bad = false;
     g_flow_last_note[0] = 0;
     return true;
+}
+
+void hostapi_flow_cancelable(bool on, const char *why)
+{
+    if (g_flow_on) {
+        snprintf(g_flow_why, sizeof(g_flow_why), "%s", why);
+        uic_job_cancelable(&g_svc, g_flow_id, on);
+    }
 }
 
 void hostapi_flow_progress(int done, int total, const char *step)

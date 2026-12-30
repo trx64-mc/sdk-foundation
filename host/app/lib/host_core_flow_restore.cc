@@ -47,6 +47,7 @@ void fw_ask_page(HcPage &pg, const FwAsk &a, const FwConfirm &c, uint32_t now)
         hp_line(&pg, n++, HCT_WARN, "From the first erase on, no key stops the write.");
         hp_line(&pg, n++, HCT_MUTED, "The power must stay on until the result.");
         snprintf(pg.hint, sizeof(pg.hint), "Y starts the write    any other key cancels");
+        hp_yesno(&pg, "Start the write", 'y');
         return;
     }
     hp_line(&pg, n++, HCT_BAD, "This replaces the running firmware.");
@@ -65,6 +66,7 @@ void fw_ask_page(HcPage &pg, const FwAsk &a, const FwConfirm &c, uint32_t now)
     snprintf(t, sizeof(t), "Flash chip: %s. Nothing has been written yet.", a.chip);
     hp_line(&pg, n++, HCT_MUTED, t);
     snprintf(pg.hint, sizeof(pg.hint), "Y continues    any other key cancels");
+    hp_yesno(&pg, "Continue", 'y');
 }
 
 void fw_ask_page_cb(HcPage &pg, const void *ask, const FwConfirm &c, uint32_t now) { fw_ask_page(pg, *(const FwAsk *)ask, c, now); }
@@ -179,9 +181,11 @@ void fw_result_page_fail(const HcRestoreEnv &re, HcPage &pg, const FwWriteResult
         hp_line(&pg, 3, HCT_INK, "RETURN writes it again from the copy in memory.");
         hp_line(&pg, 4, HCT_MUTED, "If you leave, the board needs to be repaired with a JTAG cable.");
         snprintf(pg.hint, sizeof(pg.hint), "RETURN writes again    <- or LEFT leaves");
+        hp_yesno(&pg, "Write again", KEY_RETURN, "Leave");
     } else {
         hp_line(&pg, 2, HCT_INK, "The flash is as it was.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
     }
     if (re.write_failed) {
         re.write_failed(re.ctx, r.why ? r.why : "");
@@ -343,6 +347,7 @@ bool RestoreJob::run()
         hp_line(&pg, 0, HCT_OK, "The flash already holds exactly this firmware.");
         hp_line(&pg, 1, HCT_MUTED, "Nothing was written.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
         draw(env, pg);
         HJ_WAIT_KEY(k);
         return finish(false);

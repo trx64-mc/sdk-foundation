@@ -121,6 +121,7 @@ void ZipJob::refuse(const char *a, const char *b)
     }
     hp_line(&pg, 4, HCT_INK, "Nothing was unpacked.");
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+    hp_ok(&pg);
     snprintf(last_zip_why, sizeof(last_zip_why), "%s", a);
     draw(env, pg);
 }
@@ -160,6 +161,7 @@ void ZipJob::ask_message(const char *t, const char *text)
         while (*p == ' ' || *p == '\n') p++;
     }
     snprintf(pg.hint, sizeof(pg.hint), "any key continues");
+    hp_ok(&pg);
     draw(env, pg);
     hook(env, -3, 0, 0);                                        // the application's page is up
     wait_key();
@@ -172,6 +174,7 @@ int ZipJob::ask_buttons(const char *t, const char *text, int buttons)
     hp_page(&pg, HCT_WARN, t && t[0] ? t : "Unzip");
     hp_line(&pg, 0, HCT_INK, text ? text : "");
     snprintf(pg.hint, sizeof(pg.hint), yes ? "RETURN yes    any other key no" : "RETURN continues    <- cancels");
+    hp_yesno(&pg, yes ? "Yes" : "Continue", KEY_RETURN, yes ? "No" : "Cancel");
     draw(env, pg);
     int c = wait_key();
     if (c == KEY_RETURN) {
@@ -204,6 +207,10 @@ int ZipJob::ask_choose(const char *t, const char *const *items, int n, int sel)
         }
         snprintf(pg.pct, sizeof(pg.pct), "%d / %d", sel + 1, n);
         snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN select    RETURN takes it    <- cancels");
+        const int from = sel > 12 ? sel - 12 : 0;                // the rows for a client: 24 around the cursor
+        pg.rows = items + from;
+        pg.nrows = n - from < 24 ? n - from : 24;
+        pg.sel = sel - from;
         draw(env, pg);
         hook(env, -4, (uint64_t)sel, (uint64_t)n);               // the list is up
         int c = wait_key();
@@ -338,6 +345,10 @@ bool ZipJob::run()
     hp_line(&pg, 1, HCT_INK, "H   unpack here, next to the .zip");
     hp_line(&pg, 2, HCT_INK, "O   extract one file of the archive");
     snprintf(pg.hint, sizeof(pg.hint), "F, H or O    any other key cancels");
+    hp_choice(&pg, "folder", "Into a new folder", 'f');
+    hp_choice(&pg, "here", "Next to the .zip", 'h');
+    hp_choice(&pg, "one", "One file", 'o');
+    hp_choice(&pg, "no", "Cancel", KEY_ESCAPE);
     draw(env, pg);
     for (;;) {
         hook(env, -2, 0, 0);                                    // the question is up
@@ -412,6 +423,7 @@ bool ZipJob::run()
         hp_line(&pg, 0, HCT_WARN, l0);
         hp_line(&pg, 2, HCT_INK, "Files unpacked so far are in the folder. The .zip is untouched.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        hp_ok(&pg);
         snprintf(last_zip_why, sizeof(last_zip_why), "%s", l0);
         draw(env, pg);
         HJ_WAIT_KEY(k);
@@ -432,6 +444,7 @@ bool ZipJob::run()
     snprintf(l1, sizeof(l1), "%s", file);
     hp_line(&pg, 1, HCT_MUTED, l1);
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+    hp_ok(&pg);
     draw(env, pg);
     HJ_WAIT_KEY(k);
     return finish(true);

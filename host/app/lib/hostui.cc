@@ -4238,11 +4238,7 @@ static void overlay_state_forget(void)
     dl_flow_up = false;
     trx_flow_forget(&fm);
 }
-// The key a page takes as its "yes" (T192: the service answers a page's question with it); RETURN unless the page's flow sets another before it draws.
-static int fm_yes_key = KEY_RETURN;
-static bool fm_scroll;                                        // T373: the page of the next draw scrolls, and what its RETURN does (HcPage::scroll, ::yes); one draw only
-static char fm_yes_text[16];
-
+static const HcPage *fm_src;                                  // T389: the page of a flow that is drawn now: its answers, its list
 // The page as the service sees it (hostdomain.h): the same lines the panel shows, without colours.
 static void fm_tell(const FmPage &pg)
 {
@@ -4260,14 +4256,28 @@ static void fm_tell(const FmPage &pg)
     snprintf(hp.typed, sizeof(hp.typed), "%s", pg.typed);
     hp.bar = pg.bar;
     snprintf(hp.pct, sizeof(hp.pct), "%s", pg.pct);
-    // A page that only says what happened ("any key returns ...") asks nothing destructive; every other page that waits is a question whose yes writes or replaces.
-    bool destructive = pg.bar < 0 && strncmp(pg.hint, "any key", 7) != 0 && strcmp(fm_yes_text, "Close") != 0;
-    hp.scroll = fm_scroll;
-    snprintf(hp.yes, sizeof(hp.yes), "%s", fm_yes_text);
-    fm_scroll = false;
-    fm_yes_text[0] = 0;
-    hostapi_page(hp, fm_yes_key, KEY_ESCAPE, destructive);
-    fm_yes_key = KEY_RETURN;                                  // one draw only
+    if (const HcPage *p = fm_src) {
+        if (p->nrows) {                                       // the service has it as a list: its rows are the items, the keys move the page's own cursor
+            char sub[260];
+            snprintf(sub, sizeof(sub), "%s%s%s", p->line[0], p->line[0][0] ? "    " : "", p->hint);
+            hostapi_pick(p->title, p->rows, p->nrows, p->sel, sub);
+            hostapi_pump();
+            return;
+        }
+        hp.scroll = p->scroll;
+        snprintf(hp.ask, sizeof(hp.ask), "%s", p->ask);
+        for (int i = 0; i < p->nchoice; i++) {
+            HostChoice &c = hp.choice[hp.nchoice++];
+            snprintf(c.id, sizeof(c.id), "%s", p->choice[i].id);
+            snprintf(c.label, sizeof(c.label), "%s", p->choice[i].label);
+            c.key = p->choice[i].key;
+        }
+        if (hp.nchoice) {
+            snprintf(hp.yes, sizeof(hp.yes), "%s", hp.choice[0].label);
+        }
+    }
+    const bool waits = pg.bar < 0 && (hp.nchoice || hp.input);
+    hostapi_page(hp, !waits ? 0 : hp.nchoice ? hp.choice[0].key : KEY_RETURN, KEY_ESCAPE, waits && hp.nchoice != 1);
     hostapi_pump();                                           // a progress page is drawn between steps: the service runs, a remote cancel arrives
 }
 
@@ -4308,7 +4318,7 @@ static bool fm_keep;                 // the bench keeps the page up to take its 
 static void fm_close(void)
 {
     hostapi_page_end();
-    fm_yes_key = KEY_RETURN;
+    hostapi_pick_end();
 #ifdef HOSTUI_RENDER_TEST
     if (fm_keep) {
         return;
@@ -4559,9 +4569,15 @@ static void fe_draw(void *, const HcPage &p, bool force)
 {
     FmPage pg;
     page_to_fm(p, &pg);
-    fm_scroll = p.scroll;
-    snprintf(fm_yes_text, sizeof(fm_yes_text), "%s", p.yes);
+    if (HcJob *j = hc_job_current()) {
+        const bool done = j->state == HCJ_RESULT;
+        char why[160];
+        snprintf(why, sizeof(why), done ? "It is done: the board shows how it went (%s)." : "%s: what is being written now cannot be stopped.", p.title);
+        hostapi_flow_cancelable(j->can_cancel && !done, why);
+    }
+    fm_src = &p;
     fm_draw(pg, force);
+    fm_src = 0;
 }
 static int fe_getch_nowait(void *) { return host_getch_nowait(); }
 static int fe_getch(void *) { return host_getch(); }
@@ -4615,7 +4631,6 @@ static bool confirm_patch_esp(const char *file)
     hc_patch_esp_page(&pg, q);
     fmt_active = true;                                  // nothing else starts while the question is up
     hc_ui_changed();
-    fm_yes_key = 'y';
     fe_draw(0, pg, true);
     int k;
     while ((k = host_getch()) < 0) {
@@ -4800,8 +4815,7 @@ static uint8_t *cve_buf(void *, uint32_t *len)
 static const HcConvertEnv convert_env = { &flow_env, cve_icon, cve_buf, 0 };
 
 // ---- T152 D8/S8/S9: the ESP32 inspection and write are the core's (host_core_flow_esp.cc); this is the screen's side. ------------------------------
-static void ese_yes_key(void *, int key) { fm_yes_key = key; }
-static const HcEspEnv esp_env = { &flow_env, ese_yes_key, 0 };
+static const HcEspEnv esp_env = { &flow_env, 0 };
 
 // T265: the guard's board half is not in the render bench; there the answers are "no guard"
 #ifdef HOSTUI_RENDER_TEST

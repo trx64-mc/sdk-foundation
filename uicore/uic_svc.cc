@@ -161,6 +161,10 @@ static void do_answer(UicService *s, const UicIntent &in, UicReply *r)
     if (q.kind == UQ_CHOICE) {
         bool known = !q.nchoice && (!strcmp(choice, "yes") || !strcmp(choice, "no"));
         for (int i = 0; i < q.nchoice; i++) known = known || !strcmp(choice, q.choice[i].id);
+        if (!known && q.nchoice == 1 && (!strcmp(choice, "yes") || !strcmp(choice, "no"))) {     // a page of before: it knows only these two
+            choice = q.choice[0].id;
+            known = true;
+        }
         if (!known || text) {
             r->r = UR_BAD;
             int o = snprintf(r->why, sizeof(r->why), "The answer is one of:%s", q.nchoice ? "" : " yes no");
@@ -283,6 +287,14 @@ bool uic_job_cancel_requested(UicService *s, const char *id)
 {
     UicJob *j = job_find_id(s, id);
     return j && j->cancel_req;
+}
+
+void uic_job_cancelable(UicService *s, const char *id, bool on)
+{
+    UicJob *j = job_find_id(s, id);
+    if (!j || j->phase >= 3 || j->cancelable == on) return;
+    j->cancelable = on;
+    ev_job(s, *j);
 }
 
 static void poll_jobs(UicService *s)

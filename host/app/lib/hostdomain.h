@@ -54,6 +54,11 @@ int hostapi_render(char *out, int cap);
 
 // ---- the app tells the service what it is doing --------------------------------------------------------------------------------------
 // A page of a flow (hostui.cc's FmPage): the lines, the typed text, the bar. A page with a bar is progress; one that waits for a key is a question.
+struct HostChoice {              // T389 D8: an answer and the key that gives it at the board
+    char id[12];
+    char label[24];
+    int key;
+};
 struct HostPageInfo {
     char title[72];
     char line[8][124];
@@ -65,7 +70,10 @@ struct HostPageInfo {
     int bar;                   // -1: none, else 0..100
     char pct[16];
     bool scroll;               // the lines are a window of a longer list: the page's keys move it
-    char yes[16];              // what the yes key does ("Copy", "Close"); empty: Yes
+    char yes[24];              // what the yes key does ("Copy", "Close"); empty: Yes
+    char ask[124];             // the question's words when the lines change while it waits; empty: title and lines
+    int nchoice;               // the answers; none: yes_key and no_key are yes and no
+    HostChoice choice[UIC_CHOICES];
 };
 // yes_key / no_key: the keys the page takes as yes and no (RETURN / ESC unless it says otherwise); destructive: the question writes or erases.
 void hostapi_page(const HostPageInfo &p, int yes_key, int no_key, bool destructive);
@@ -129,6 +137,7 @@ void hostapi_set_version(const char *v);                 // T360: what `hello` n
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);
+void hostapi_flow_cancelable(bool on, const char *why);       // T389: the flow reaches or leaves a part that cannot be stopped, and why
 void hostapi_flow_progress(int done, int total, const char *step);
 // The board's screen between the chunks of a job the page asked for (a copy, a move, an add to the menu): the screen draws `text` as its note and returns true when it drew (it
 // limits itself to a few draws a second); the service then runs once, so a cancel arrives. Null (a test): the job runs without.

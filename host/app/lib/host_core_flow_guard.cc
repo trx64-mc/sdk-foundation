@@ -110,6 +110,7 @@ bool RepairJob::run()
         hp_line(&pg, 2, HCT_INK, "Put the hostrecovery.bin of the installed release on a stick or the SD card, then restart.");
         hp_line(&pg, 3, HCT_INK, "Nothing was written. The flash is as it was.");
         snprintf(pg.hint, sizeof(pg.hint), "any key opens the boot menu");
+        hp_ok(&pg);
         draw(env, pg);
         flog(env, "[host] guard: no repair: %s", why);
         HJ_WAIT_KEY(k);
@@ -126,6 +127,7 @@ bool RepairJob::run()
             hp_line(&pg, 1, HCT_INK, "Restart the board. The recovery program starts this application again.");
             hp_line(&pg, 2, HCT_INK, "Nothing was written. The flash is as it was.");
             snprintf(pg.hint, sizeof(pg.hint), "any key opens the boot menu");
+            hp_ok(&pg);
             draw(env, pg);
             HJ_WAIT_KEY(k);
             return finish(false);
@@ -161,6 +163,7 @@ bool RepairJob::run()
         hp_line(&pg, 0, HCT_WARN, l);
         hp_line(&pg, 1, HCT_INK, "Do not switch the power off. Press a key to write it again.");
         snprintf(pg.hint, sizeof(pg.hint), "any key writes again");
+        hp_ok(&pg);
         draw(env, pg);
         if (env.write_failed) {
             env.write_failed(env.ctx, wr.why ? wr.why : "");
@@ -181,6 +184,7 @@ bool RepairJob::run()
     }
     hp_line(&pg, 4, HCT_MUTED, "The next power-on starts normally.");
     snprintf(pg.hint, sizeof(pg.hint), "any key opens the boot menu");
+    hp_ok(&pg);
     draw(env, pg);
     HJ_WAIT_KEY(k);
     return finish(true);
