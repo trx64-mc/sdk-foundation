@@ -72,6 +72,7 @@ int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 // T268 B8: `t` is the UI service's token (uic_token_ok of rest_uic); false without the service. SvcNet::token_ok (appsvc.cc) is this.
 bool rest_token_ok(const char *t);
 int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *body, int body_len, OpResult *r);
+bool rest_body_yes(const char *op, const char *body);      // T389 §6: the body brought "yes":true, and it counts for this operation
 
 // The answer for a request that never became ready (HS_BAD): a status and a short JSON body.
 int rest_serve_bad(const HttpReq &q, char *out, int cap);

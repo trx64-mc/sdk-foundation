@@ -1122,7 +1122,7 @@ public:
                     return;
                 }
                 const char *body = in.args[0] ? in.args : "{}";
-                if (!uiapp_op_destructive(in.item)) {
+                if (!uiapp_op_destructive(in.item) || rest_body_yes(in.item, body)) {       // T389 §6: the answer came with the call
                     OpResult res;
                     int rc = rest_op_exec(g_ctx, in.item, "", body, (int)strlen(body), &res);
                     snprintf(r->why, sizeof(r->why), "%s", res.msg);

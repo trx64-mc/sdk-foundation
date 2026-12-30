@@ -275,6 +275,23 @@ int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *bo
     net_delete(q);
     return rc;
 }
+bool rest_body_yes(const char *op, const char *body)
+{
+    HttpReq *q = net_new<HttpReq>();
+    JsonObj *a = net_new<JsonObj>();
+    bool yes = false;
+    if (q && a) {
+        memset(q, 0, sizeof(*q));
+        const int n = (int)strlen(body) < HTTP_BODY_MAX ? (int)strlen(body) : HTTP_BODY_MAX;
+        memcpy(q->body, body, n);
+        q->body_len = n;
+        char why[160];
+        yes = rest_args_of(*q, a, why, sizeof(why)) && svc_take_yes(a) && svc_yes_counts(op, *a);
+    }
+    net_delete(a);
+    net_delete(q);
+    return yes;
+}
 int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 {
     if (rest_ui_op_destructive && rest_ui_op_destructive(name)) {
