@@ -138,7 +138,7 @@ static RomStatus scan_dirs(CoreCtx *c, char *summary, int sumlen, FsEntry *ls)
             }
             any++;
             if (!other[0]) {
-                snprintf(other, sizeof(other), "%.*s", ROMSET_NAME - 1, fe.name);
+                snprintf(other, sizeof(other), "%s", fe.name);
             }
             if (!size_ok(s, fe.size)) {
                 continue;
