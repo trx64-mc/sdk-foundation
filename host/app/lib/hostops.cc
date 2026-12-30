@@ -227,7 +227,7 @@ static int op_roms_drop(CoreCtx *, const OpArgs &a, OpOut &o)      // T373: the 
 {
     const char *why = "Which drive?";
     char dir[220];
-    if (!hc_ui_env().cm || strlen(a.s(0)) >= 100 || !hc_roms_drop_open(*hostfs_fo(), *hc_ui_env().cm, a.s(0), dir, sizeof(dir), &why)) {
+    if (strlen(a.s(0)) >= 100 || !hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), a.s(0), dir, sizeof(dir), &why)) {
         SAY(o, "%s", why);
         return OPE_FAILED;
     }
