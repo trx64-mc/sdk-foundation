@@ -2235,7 +2235,7 @@ static bool is_source_name(const char *n, uint64_t size)
 
 static bool is_update_name(const char *n)
 {
-    return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5);
+    return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5) || !strncasecmp(n, "TRX64-MC-Install", 16);
 }
 
 // Looks for the update file in dir and, with depth left, in the folders below it and lists the .cor and .cfw files in its folder.
@@ -3673,6 +3673,9 @@ ask_cores:
     pg_field(2, TX_POWERON, su.boot_menu ? TX_POWER_MENU : old_name);
     pg_field(3, TX_CORES, su.copy ? what : TX_NONE);
     pg_field(4, TX_BACKUP, TX_BACKUP_ALL);
+    if (fpga_name()) {
+        pg_field(5, TX_BOARD, fpga_name());                    // T391 D8: the hint row holds "F1 back" here, not the part
+    }
     pg_text(6, PG_GREY, TX_KEEP_FILE);
     pg_text(8, PG_YELLOW, TX_WARRANTY_1);
     pg_text(9, PG_YELLOW, TX_WARRANTY_2);
