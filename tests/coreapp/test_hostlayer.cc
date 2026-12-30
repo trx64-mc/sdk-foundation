@@ -100,6 +100,25 @@ static int sysval(Settings &s) { return s.value(s.find("System Mode")); }
 int main()
 {
     items_init();
+    {   // T385 S4: the host's LED rows: [LED] LED 1=Drive, LED 2=Audio filter give 0x84 and 0x91; a row not named, an unknown value, no section and no file give 0x00
+        FakeFs fs;
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[Video]\nSystem=PAL 60 Hz\n\n[LED]\nLED 1=Drive\nLED 2=Audio filter\n");
+        HostCfgLayer hl(&fs);
+        CHECK_EQ(hl.led(0), 0x84);
+        CHECK_EQ(hl.led(1), 0x91);
+        CHECK_EQ(hl.led(2), 0x00);
+        Settings s(items, 2, "C128", &fs, CFG, &hl);                    // the settings' own read of the file afterwards gives the same
+        settings_start(&s, SS_NORMAL);
+        CHECK_STR(SYS[sysval(s)], "PAL-60");
+        CHECK_EQ(hl.led(0), 0x84);
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[LED]\nLED 1=Rainbow\n");
+        HostCfgLayer bad(&fs);
+        CHECK_EQ(bad.led(0), 0x00);
+        FakeFs none;
+        HostCfgLayer empty(&none);
+        CHECK_EQ(empty.led(0), 0x00);
+        printf("T385 S4: the host's LED rows\n");
+    }
     {   // a core without a .cfg takes the host's PAL-60; its layer is the host's
         FakeFs fs;
         fs.put_text(setloc_cpath(SETF_HOST_CFG), HOSTCFG);

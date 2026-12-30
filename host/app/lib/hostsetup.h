@@ -45,6 +45,12 @@ bool hs_joystick_menu(void);
 // Sets it and writes host.cfg; false when the write did not land (the value stays as it was).
 bool hs_joystick_menu_set(bool on);
 
+// T385 D1, D2, D6: host.cfg [LED] "LED 1" .. "LED 3" (n = 0..2), the value as ledshare.h numbers them (0 = Auto, the default, also a host.cfg without [LED]).
+// The host's own case LEDs follow at once (the registers are written at the host's start and at every saved change); a core reads them at its start.
+int hs_led(int n);
+// Sets it, writes host.cfg and then the register; false when the write did not land (value and register stay as they were).
+bool hs_led_set(int n, int value);
+
 // T327 D6, S7: host.cfg [Flash] Application slot - the clusters of the application slot /Flash/legacy/fullcore.app, 256 .. 1024 in steps of 64 (default 512, also a
 // host.cfg without [Flash]). hostui.cc hands it to fh_board_set_app_clusters before the direct start (which writes the slot) and before the guard's boot check.
 uint32_t hs_app_slot(void);

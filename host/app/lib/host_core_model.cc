@@ -15,6 +15,7 @@
 #include <string.h>
 #include <strings.h>
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "find.h"
 #include "host_core_wiz.h"
 #include "host_core_webcfg.h"
@@ -535,6 +536,22 @@ public:
                 return 1;
             }
             snprintf(why, n, "%s", m ? "Joystick in menus: On - a core follows at its next start" : "Joystick in menus: Off - the menus answer the keyboard only");
+            touched();
+            return 0;
+        }
+        if (kind >= SK_LED1 && kind <= SK_LED3) {         // T385 D1: one of ledshare.h's values by name
+            const int led = kind - SK_LED1, v = ledshare_index(value);
+            if (v < 0) {
+                snprintf(why, n, "auto, off, power, drive, drive idle, hard disk or audio filter");
+                return 1;
+            }
+            if (!hs_led_set(led, v)) {
+                char b[96], m[48];
+                snprintf(m, sizeof(m), "%s: host.cfg could not be written", ledshare_item(led));
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), m));
+                return 1;
+            }
+            snprintf(why, n, "%s: %s - a core follows at its next start", ledshare_item(led), ledshare_labels()[v]);
             touched();
             return 0;
         }

@@ -3,6 +3,7 @@
 #include "cfgfile.h"
 #include "picture.h"
 #include "hostshare.h"
+#include "ledshare.h"
 #include "setloc_corefs.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -739,6 +740,12 @@ void HostCfgLayer::on_item(void *user, const char *store, const char *key, const
             snprintf(it.val, sizeof(it.val), "%s", value);
         }
     }
+    for (int i = 0; cfgfile_label_equal(store, LEDSHARE_SECTION) && i < LED_HOST_COUNT; i++) {
+        const int v = cfgfile_label_equal(key, ledshare_item(i)) ? ledshare_index(value) : -1;
+        if (v >= 0) {
+            l->led_[i] = (int8_t)v;
+        }
+    }
     int n;
     const HostShare *t = hostshare_table(&n);
     for (int i = 0; i < n && i < SHARED; i++) {
@@ -754,6 +761,7 @@ void HostCfgLayer::read(const char *store)
     snprintf(store_, sizeof(store_), "%s", store ? store : "");
     nitem_ = 0;
     memset(shared_, 0, sizeof(shared_));
+    memset(led_, 0, sizeof(led_));
     char *text = fs_ ? (char *)malloc(HOSTSHARE_CFG_MAX + 1) : 0;        // only while it is read: the items it holds are kept, not the file
     if (!text) {
         return;
@@ -787,6 +795,14 @@ bool HostCfgLayer::get(const char *store, const char *key, char *val, int n)
         }
     }
     return false;
+}
+
+uint8_t HostCfgLayer::led(int n)
+{
+    if (!read_) {
+        read("");                                        // no store's items: a later get() reads again for its own
+    }
+    return ledshare_byte(n >= 0 && n < LED_HOST_COUNT ? led_[n] : 0);
 }
 
 void settings_start(Settings *s, int mode)
