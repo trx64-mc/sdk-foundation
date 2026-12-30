@@ -526,11 +526,11 @@ int main(int argc, char **argv)
         CHECK(!w.probed && w.desc == 0);
     }
 
-    // ---- T239.4.4 S3: a bundle with a record of a type the reader does not know (12) is read as it is without it: its description and libraries come out
+    // ---- T239.4.4 S3: a bundle with a record of a type the reader does not know (13) is read as it is without it: its description and libraries come out
     {
         std::vector<uint8_t> plain = slurp(dir + "/new.cor");
         std::vector<uint8_t> more = plain;
-        const uint8_t extra[12] = { 12, 0, 0, 0, 4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD };
+        const uint8_t extra[12] = { 13, 0, 0, 0, 4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD };
         more.insert(more.end(), extra, extra + 12);
         uint32_t len = (uint32_t)more.size() - 12;
         memcpy(&more[8], &len, 4);

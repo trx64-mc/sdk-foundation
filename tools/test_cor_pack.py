@@ -334,23 +334,23 @@ class LargeTest(unittest.TestCase):
             make_large(pre=b"")
 
     def test_unknown_record_types_are_skipped_like_the_reader_does(self):
-        """T239.4.4 review L3: check skips a type above 11 (increasing, inside the file); a type not above the one before it, a short record and more than 32 records are refused."""
+        """T239.4.4 review L3: check skips a type above 12 (increasing, inside the file); a type not above the one before it, a short record and more than 32 records are refused."""
         def with_records(blob, extra):
             body = blob[12:] + b"".join(C.rec(t, v) for t, v in extra)
             return C.MAGIC + struct.pack("<I", len(body)) + body
         base = make_large(post=b"[x]\n")
         m0, r0 = C.parse(base)
-        m, r = C.parse(with_records(base, [(12, b"abcd"), (40, b"")]))
+        m, r = C.parse(with_records(base, [(13, b"abcd"), (40, b"")]))
         self.assertEqual((m, r), (m0, r0))
-        m, r = C.parse(with_records(make()[0], [(12, b"zz")]))
+        m, r = C.parse(with_records(make()[0], [(13, b"zz")]))
         self.assertEqual(r[C.T_APP], APP)
-        for bad in ([(12, b"a"), (12, b"b")], [(13, b"a"), (12, b"b")], [(10, b"[x]\n")], [(11, b"not announced")]):
+        for bad in ([(13, b"a"), (13, b"b")], [(14, b"a"), (13, b"b")], [(10, b"[x]\n")], [(11, b"not announced")], [(12, b"not announced")]):
             with self.assertRaises(C.CorError):
                 C.parse(with_records(base, bad))
         with self.assertRaises(C.CorError):                          # the length runs past the end of the file
-            C.parse(with_records(base, [(12, b"abcd")])[:-2])
+            C.parse(with_records(base, [(13, b"abcd")])[:-2])
         with self.assertRaises(C.CorError):
-            C.parse(with_records(base, [(12 + i, b"") for i in range(C.REC_MAX)]))
+            C.parse(with_records(base, [(13 + i, b"") for i in range(C.REC_MAX)]))
 
     def test_rom_sums(self):
         """T378 (#517): the `sha1` lists of --desc become record 11, announced by the manifest; record 6 and every other record stay what they are without the lists."""

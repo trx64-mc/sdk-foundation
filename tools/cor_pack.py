@@ -755,7 +755,7 @@ def parse_large(m, recs, order):
     if m.get("format") != LARGE_FORMAT:
         raise CorError("large core: format %r, this tool reads %d" % (m.get("format"), LARGE_FORMAT))
     if order[:1] != [T_MANIFEST] or order != sorted(order) or T_APP not in recs or T_BIT not in recs \
-            or set(order) - {T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST, T_SUMS}:
+            or set(order) - {T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST, T_SUMS, T_UI}:
         raise CorError("large core: records missing, extra or out of order: %s" % order)
     for k in ("id", "name", "version", "fpga", "idcode", "map", "bit_size", "bit_sha256", "app_size", "app_load",
               "app_entry", "app_sha256"):

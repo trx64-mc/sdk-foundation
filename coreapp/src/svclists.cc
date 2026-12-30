@@ -306,7 +306,7 @@ static int default_panels(CoreCtx *c, PanelDef (*p)[2], char *core, int ncore, c
     snprintf(core, ncore, "=%s %s", c->desc->cor_name ? c->desc->cor_name : "", c->core_version);
     add(m, "Core", core);
     add(m, "Picture", "video.line");
-    add(m, "Up", "diag.uptime");
+    add(m, "Up", "machine.uptime");
     d.title = "MEDIA";
     for (int i = 0; i < c->desc->nmedia && i < PANEL_ROWS_MAX - 2; i++) {
         char *l = (*label)[i];
