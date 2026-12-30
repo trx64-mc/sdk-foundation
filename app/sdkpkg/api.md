@@ -99,6 +99,8 @@ Since base 3.0.
 2.2.9 The base runs one application at a time. A request for another application is refused with `OPE_BUSY` and a sentence that names the open application and asks to close it first, while the first has screens open, or still runs and is not resident.
 2.2.10 When the first application is resident and has no screens open, the base asks it to end and waits up to 4 seconds.
 2.2.11 An application that has to stop when the person closes its screens polls `api->job->stop_requested`.
+2.2.11 `apps_page = true` in the `app.toml` of an application asks for it to be shown on the page `Apps`. It is a top-level key: write it above the first table. Without the key, or with `false`, the application is not shown there; it starts from a file and by name as before.
+2.2.12 The packer does not put the key into the menu record. It writes it into the manifest of the `.u2a` as `{"apps_page":true}`, so a base that does not know it loads the file. The list `apps` has `apps_page`, `true` or `false`, in every item. The packer refuses the key in a library, a value that is not a boolean, and the key together with `--manifest`.
 
 ### 2.3 `AppCtx`
 

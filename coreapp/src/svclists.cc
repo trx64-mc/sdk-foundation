@@ -161,6 +161,7 @@ struct AppRow {
     char name[U2A3_NAME_MAX];
     uint32_t version;
     char path[APP_PATH_MAX];
+    bool apps_page;                       // T324 D15
 };
 
 static bool app_head(CoreCtx *c, AppRow *a)
@@ -177,6 +178,9 @@ static bool app_head(CoreCtx *c, AppRow *a)
             nd.name[U2A3_NAME_MAX - 1] = 0;
             ok = !(!strcmp(nd.name, PRG_APP_NEED) && (!c->board || c->board->can_return_host)) && !(!strcmp(nd.name, CART_APP_NEED) && !core_lists_cart_port);
         }
+    }
+    if (ok) {
+        a->apps_page = app_wants_apps_page(f, h);
     }
     c->fs->close(f);
     if (ok) {
@@ -217,7 +221,7 @@ static int list_apps(CoreCtx *c, const char *, int from, char *out, int cap, int
     ListW w(out, cap, "apps");
     for (int i = from; i < na; i++) {
         if (!w.item() || !put_name(w, "name", a[i].name) || !json_put(w.out, w.cap, &w.p, ",\"version\":\"%u.%u\"", (unsigned)(a[i].version >> 16), (unsigned)(a[i].version & 0xFFFF)) ||
-            !put_text(w, "path", a[i].path) || !json_put(w.out, w.cap, &w.p, "}")) {
+            !put_text(w, "path", a[i].path) || !json_put(w.out, w.cap, &w.p, ",\"apps_page\":%s}", a[i].apps_page ? "true" : "false")) {
             w.full(i);
             break;
         }

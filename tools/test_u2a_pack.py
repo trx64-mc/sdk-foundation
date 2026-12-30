@@ -365,6 +365,16 @@ def menu_record():
         check(P.main([os.path.join(FIX, "testlib.at0.elf"), "-o", out, "--name", "testlib", "--menu", t]) == 0 and os.path.exists(out), "a library's menu record with a [[key]] row packs")
         os.remove(out)
         check(P.main([os.path.join(FIX, "testlib.at0.elf"), "-o", out, "--name", "testlib", "--kind", "app", "--menu", t]) == 1 and not os.path.exists(out), "an application's menu record with a key table is refused")
+        # T324 D15: apps_page of an app.toml goes into the manifest; without it there is none
+        app = os.path.join(d, "app.elf")
+        open(app, "wb").write(data.replace(b"lib_register\0", b"app_main\0\0\0\0\0"))          # as tests/coreapp/gen_unzip.py: an application of the loader's fixture
+        for body, want in (("apps_page = true\n", b'{"apps_page":true}\0'), ("", b"")):
+            open(t, "w").write(body)
+            check(P.main([app, "-o", out, "--name", "testlib", "--kind", "app", "--menu", t]) == 0, "an app.toml with and without apps_page packs")
+            blob3 = open(out, "rb").read()
+            f3 = struct.unpack_from("<IHHHHBBBBI16sI16sIIIIIIIIIIII", blob3, 0)
+            check(blob3[f3[22]:f3[22] + f3[23]] == want, "apps_page is in the manifest, and only when the app.toml says so")
+            os.remove(out)
         open(t, "w").write('[[window]]\nname = "video"\naddress = 0xA0000A00\nsize = 0x14\n')
         check(P.main([os.path.join(FIX, "testlib.at0.elf"), "-o", out, "--name", "testlib", "--menu", t]) == 1 and not os.path.exists(out), "a menu record with windows is refused")
 

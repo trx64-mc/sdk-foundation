@@ -158,6 +158,7 @@ bool AppIndex::read_file(CoreFs *fs, const char *path, AppEntry &a, LibLog *log)
     a.residence = h.residence;
     a.fsize = fsize;
     a.image_bytes = h.payload_size + h.bss_size + h.align;
+    a.apps_page = app_wants_apps_page(cf, h);
     for (int k = 0; k < h.needs_count && k < U2A3_NEEDS_MAX; k++) {
         U2a3Need nd;
         if (src.read(h.needs_offset + k * U2A3_NEED_SIZE, &nd, sizeof(nd))) {
