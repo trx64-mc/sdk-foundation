@@ -374,8 +374,8 @@ static const Seg F_MENU_EMPTY[] = { S1("% download", NAV_DOWNLOAD), S1("% add", 
 static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
                                       S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
-static const Seg F_BROWSE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
-                                S1("% move", BROWSE_MOVE), S2("% % deletes", BROWSE_DELETE, BROWSE_DELETE), PIC };
+static const Seg F_BROWSE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% config", CONFIG_LIST), S1("% copy", BROWSE_COPY),
+                                S1("% move", BROWSE_MOVE), S2("% % delete", BROWSE_DELETE, BROWSE_DELETE), PIC };
 static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), PIC };
 static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
 static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), PIC };
