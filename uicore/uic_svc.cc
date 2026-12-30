@@ -157,6 +157,11 @@ static void do_answer(UicService *s, const UicIntent &in, UicReply *r)
         return;
     }
     const UicQuestion &q = s->q;
+    if (q.destructive && !in.q[0] && !in.local) {             // which question a client means it has to say: another one may have opened since it looked
+        r->r = UR_BAD;
+        snprintf(r->why, sizeof(r->why), "An answer to this question names it: \"q\" is its id.");
+        return;
+    }
     const char *choice = in.choice, *text = in.has_text ? in.value : 0;
     if (q.kind == UQ_CHOICE) {
         bool known = !q.nchoice && (!strcmp(choice, "yes") || !strcmp(choice, "no"));
@@ -314,7 +319,7 @@ static void poll_jobs(UicService *s)
             j->total = ji[k].total;
             snprintf(j->step, sizeof(j->step), "%s", ji[k].step);
             ev_job(s, *j);
-        } else if (j->done != ji[k].done || j->total != ji[k].total || strcmp(j->step, ji[k].step)) {
+        } else if (j->done != ji[k].done || j->total != ji[k].total || strcmp(j->step, ji[k].step) || j->cancelable != ji[k].cancelable) {
             j->done = ji[k].done;
             j->total = ji[k].total;
             snprintf(j->step, sizeof(j->step), "%s", ji[k].step);
