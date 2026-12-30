@@ -72,6 +72,11 @@ int svc_list_fail(char *out, int cap, int *status, int code, const char *why);  
 bool svc_qfield(const char *query, const char *key, char *out, int max);                           // one member of a query, percent-decoded; false: not there, or a %00 in it
 int svc_from(const char *query);                  // its `from`, 0 without
 
+// T389 §6: the answer that comes with a call. svc_take_yes() takes the member "yes" out of the arguments and says whether it was true; svc_yes_counts() says whether it may stand in
+// for the question: not for an update, a restore, a format or anything on the flash (no operation of those names, no argument that names a place on /Flash).
+bool svc_take_yes(JsonObj *a);
+bool svc_yes_counts(const char *op, const JsonObj &a);
+
 // A result of this layer's own (not an operation's): code and sentence.
 void svc_fail(OpResult *r, int code, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 

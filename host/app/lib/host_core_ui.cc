@@ -51,8 +51,6 @@ namespace {
 
 HcUiEnv g_env;
 bool g_changed;
-const int WEB_ARG_NONE = -0x7fffffff;
-int g_web_arg = WEB_ARG_NONE;          // set by the web page just before its video intent; used once
 
 bool env_busy(void) { return g_env.busy && g_env.busy(g_env.ctx); }
 
@@ -66,7 +64,6 @@ void hc_ui_init(const HcUiEnv *e)
 }
 
 void hc_ui_changed(void) { g_changed = true; }
-void hc_ui_web_arg(int a) { g_web_arg = a; }
 static bool g_remote_ask;
 // T327 Q7 review: the question of Format / Compact / Delete the core copy takes a board RETURN only as a new press, by the rule of fmtconfirm.h (T111): not within
 // FMTC_MIN_GAP_MS of the question opening (the first repeat of a held key comes 250-660 ms after the press), and not within FMTC_REPEAT_MS of the previous RETURN,
@@ -100,19 +97,6 @@ void hc_ui_web_name(int kind, const char *path)
     if (g_web_name && g_env.flow) {
         g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : kind == 1 ? -4 : kind == 2 ? -5 : -6);   // the rename job's four more cases: a file (-3), a folder to make (-4), a config to make under the open overlay (-5), the text of a setting in the settings overlay (-6; `path` is its present text)
     }
-}
-static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
-static bool g_web_cfg_none;                                          // T360: the start of g_web_cfg_path takes no config at all (not even the auto config), once
-void hc_ui_web_config_none(const char *path)
-{
-    hc_ui_web_config(path, "");
-    g_web_cfg_none = true;
-}
-void hc_ui_web_config(const char *path, const char *name)
-{
-    g_web_cfg_none = false;
-    snprintf(g_web_cfg_path, sizeof(g_web_cfg_path), "%s", path ? path : "");
-    snprintf(g_web_cfg_name, sizeof(g_web_cfg_name), "%s", name ? name : "");
 }
 bool hc_ui_remote_ask(void) { return g_remote_ask; }
 const HcUiEnv &hc_ui_env(void) { return g_env; }
@@ -535,7 +519,7 @@ static bool g_later_set;
 bool hc_ui_start_later(const HcUiStart &s)
 {
     g_later = s;
-    g_later_set = g_env.key && g_env.key(g_env.ctx, HC_ACT_KEY(HCA_WEB_START));
+    g_later_set = g_env.key && g_env.key(g_env.ctx, HC_ACT_KEY(HCA_START_LATER));
     return g_later_set;
 }
 
@@ -1613,74 +1597,15 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
-    // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
-    case HCA_WEB_START:
+    case HCA_START_LATER:
         if (g_later_set) {
             g_later_set = false;
             g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
             hc_ui_start_run(g_later);
             g_remote_ask = false;
             res->redraw = true;
-            return;
-        }
-        if (v.sel >= 0 && v.sel < cfg().n && hc_startable(v.sel)) {
-            if (g_env.web_result) {
-                g_env.web_result(g_env.ctx, cfw_is_name(cfg().e[v.sel].path) ? "start requested; foreign firmware asks first (answer on the screen or by the service)" : "starting");
-            }
-            g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
-            char dc[CONFIG_NAME_MAX + 1];
-            if (g_web_cfg_none && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
-                hc_start_config_set("");                 // T360: "no config" for this start; the auto config stays as it is (nothing is written)
-            } else if (g_web_cfg_name[0] && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
-                hc_start_config_set(g_web_cfg_name);     // armed for this entry's start only; start_any is synchronous (the question included)
-            } else {
-                hc_entry_start_config(v.sel, dc, sizeof(dc));
-                hc_start_config_set(dc);                 // T290 D8: no config named: the entry starts with its auto config, as RETURN on its row does
-            }
-            g_web_cfg_name[0] = 0;
-            g_web_cfg_none = false;
-            g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);      // D18/D19a: the same question as RETURN, a service question; nothing starts before yes
-            hc_start_config_set("");                     // answered no or refused: nothing stays armed
-            g_remote_ask = false;
-        } else {
-            g_web_cfg_name[0] = 0;
-            if (g_env.web_result) {
-                g_env.web_result(g_env.ctx, "that entry cannot be started");
-            }
-        }
-        res->redraw = true;
-        return;
-    case HCA_WEB_DEFAULT:
-        if (v.sel >= 0 && v.sel < cfg().n) {
-            hc_ui_cfg_after(hc_entry_default(v.sel));
-            if (g_env.web_result) {
-                g_env.web_result(g_env.ctx, "default changed");
-            }
-        }
-        res->redraw = true;
-        return;
-    case HCA_WEB_MOVE: {                                 // T360 D19: one drop on the web page is one change of the order, whatever the distance
-        const int to = g_web_arg;
-        g_web_arg = WEB_ARG_NONE;
-        if (v.sel != to && hc_ui_entry_move_to(v.sel, to)) {
-            res->redraw = true;
         }
         return;
-    }
-    case HCA_WEB_VIDEO: {
-        if (g_web_arg == WEB_ARG_NONE) {                 // no argument was handed over (a client other than the web page): nothing to apply
-            return;
-        }
-        int arg = g_web_arg;
-        g_web_arg = WEB_ARG_NONE;
-        bool pic = g_env.picture_set && g_env.picture_set(g_env.ctx, arg, "from the network");
-        if (g_env.web_result) {
-            g_env.web_result(g_env.ctx, pic ? (hv_state()->pending ? "picture changed, kept after a key on the host within 8 s" : "picture changed")
-                                            : "picture not changed: the screen does not list it");
-        }
-        res->redraw = true;
-        return;
-    }
     // The way back from a black screen: V opens the Picture page from any view (hc_ui_picture_step); RETURN or SPACE on a mode applies it and asks "Keep this picture?" (T105, T187 D5).
     case HCA_PICTURE_STEP:
         hc_arm_take_wifi();                 // this key returns before the WiFi page's keys: it ends the F arm like any other key (the arm's token ends in HcKeyArm)

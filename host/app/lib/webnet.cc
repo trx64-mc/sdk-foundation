@@ -387,9 +387,11 @@ static int serve_gate(const HttpReq &q, View *v, char *out, int cap)
         if (!web_form_field(q.body, "index", val, sizeof(val)) || atoi(val) < 0 || atoi(val) >= v->s.n || !val[0]) {
             return respond_error(out, cap, 400);
         }
-        in.kind = UD_OP;
-        snprintf(in.item, sizeof(in.item), "entry.remove");
-        snprintf(in.target, sizeof(in.target), "#%d", atoi(val));
+        in.kind = UD_OP;                                      // another name for the operation menu.remove (T389 3.2)
+        char id[16];
+        webapi_make_id(atoi(val), v->s.path[atoi(val)], id);
+        snprintf(in.item, sizeof(in.item), "menu.remove");
+        snprintf(in.args, sizeof(in.args), "{\"entry\":\"%s\"}", id);
     } else {
         char qid[12], choice[8];
         if (!web_form_field(q.body, "q", qid, sizeof(qid)) || !web_form_field(q.body, "choice", choice, sizeof(choice)) || (strcmp(choice, "yes") && strcmp(choice, "no"))) {
@@ -446,15 +448,7 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
     }
     char *b = out + BODY_AT;
     int c = cap - BODY_AT - 1, st = 404, n;
-    if (!strcmp(q.path, "/v1/web/menu")) {
-        n = webapi_menu(&v->s, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/fs/volumes")) {
-        n = webapi_volumes(b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/fs/list")) {
-        n = webapi_list(q.query, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings")) {
-        n = webapi_model(&v->s, !strcmp(q.path, "/v1/web/registry") ? 1 : !strcmp(q.path, "/v1/web/roms") ? 2 : 3, q.query, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/icon")) {
+    if (!strcmp(q.path, "/v1/web/icon")) {
         uint32_t tag = 0;
         if (c < 2048) {
             return -1;

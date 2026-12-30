@@ -268,6 +268,7 @@ int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *bo
         svc_fail(r, OPE_ARG, "%s", why);
         rc = OPE_ARG;
     } else {
+        svc_take_yes(a);                    // T389 §6: a call that brought it and was asked anyway (svc_yes_counts)
         rc = svc_call(c, name, a, r);
     }
     net_delete(a);
@@ -586,17 +587,18 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         if (!post) {
             return rest_respond_text(out, cap, 405, "GET describes an operation, POST calls it");
         }
-        // T389 §6 question 1: an answer sent with the call would be read here
-        if (rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: no REST path runs a destructive operation unasked
+        JsonObj a;
+        char why[160];
+        const bool parsed = rest_args_of(q, &a, why, sizeof(why));
+        const bool yes = parsed && svc_take_yes(&a) && svc_yes_counts(name, a);             // T389 §6: the answer that came with the call
+        if (!yes && rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: else no REST path runs a destructive operation unasked
             char b[300];
             int status = 202;
             rest_ui_op_ask(name, q.query, q.body, q.body_len, b, sizeof(b), &status);
             return rest_respond(out, cap, status, b, (int)strlen(b));
         }
-        JsonObj a;
-        char why[160];
         OpResult r;
-        if (!rest_args_of(q, &a, why, sizeof(why))) {
+        if (!parsed) {
             svc_fail(&r, OPE_ARG, "%s", why);
             return respond_result(out, cap, r);
         }

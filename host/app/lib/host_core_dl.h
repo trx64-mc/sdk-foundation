@@ -115,7 +115,7 @@ bool hc_reg_show_test_toggle(char *note, int n);
 bool hc_dl_web_open(void);                               // the kept list (the client is loaded when needed); never a read of the registries: that is F5's, on the board and in the page
 void hc_dl_web_close(void);                              // lets the client go (a read that runs is stopped, the client goes when it has ended)
 bool hc_dl_web_open_now(void);
-int hc_dl_web_json(char *out, int cap);                  // state, the read's step, the gate, the sources and every row; the length, -1 when it does not fit
+int hc_dl_web_more(char *out, int cap);                  // what the list cores says beside its rows: state, the read's step, the gate, the sources; -1 when it does not fit
 bool hc_dl_web_put(int i, char *out, int cap, int *p);   // one row of it; false: no room
 const char *hc_dl_web_state(int *rows, const char **why);   // "list", "reading", "noindex", "gate", "noclient", "closed"; the rows there are now
 bool hc_dl_web_select(const char *rid);                  // T360 D13: the board's own cursor of F5 goes to the row; false: not in the list now, or the board is in a question or a download

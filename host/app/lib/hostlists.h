@@ -1,5 +1,5 @@
 // T389 3.2: the lists of the host application, GET /v1/list/<name> (svc.h SvcList). menu, media and files are read on the task that asks; the others read models that belong to the UI task
-// and are made there (hostapi_web_read, HWR_LIST).
+// and are made there (hostapi_web_read).
 #ifndef HOST_HOSTLISTS_H
 #define HOST_HOSTLISTS_H
 

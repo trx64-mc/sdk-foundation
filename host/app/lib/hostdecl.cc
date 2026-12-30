@@ -29,11 +29,6 @@ const HAction ACTIONS[] = {
     KEYS("back", "Back", -1, 0, 0, 0, -1, "<- of the page"),
     // ---- the boot menu (F1) and the editor (F7): the same entries ------------------------------------------------------------------------
     KEYS("entry.start", "Start", HVW_MENU, "entry", HAF_ROW | HAF_FLOW, 0, -1, "a startable entry; foreign firmware asks first"),
-    // ---- the old web page's commands (T106) as intents of the service: from any view, the screen stays where it is; the question for foreign firmware is not asked (nobody there can answer it)
-    KEYS("web.start", "Start (web page)", -1, "entry", HAF_ROW | HAF_FLOW, 0, -1, "the T106 page's start: as Start, with no question"),
-    KEYS("web.default", "Make auto (web page)", -1, "entry", HAF_ROW, 0, -1, "the T106 page's default"),
-    KEYS("web.video", "Picture (web page)", -1, 0, 0, 0, -1, "the T106 page's picture: the argument is the mode"),
-    KEYS("web.move", "Move to a place (web page)", HVW_EDIT, "entry", HAF_ROW, 0, -1, "a row dropped on the web page: the entry goes to its new place in one step (web.menu.move)"),
     KEYS("config.list", "Configs", HVW_MENU, "entry", HAF_ROW, 0, -1, "a core with configs: opens the list, the cursor on its auto config; none: nothing happens"),
     KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row, No config, is the start with no config)"),
     KEYS("config.rename", "Rename the config", -1, 0, HAF_FLOW, 0, -1, "while the config list is open: opens the name field"),

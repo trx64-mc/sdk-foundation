@@ -5298,27 +5298,43 @@ static void web_snapshot(void)
     }
 }
 
-// The old web page's commands (T106) go in as intents of the service (hostdomain.h: hostapi_apply), the same dispatcher a remote client's `entry.default` takes: the row is
-// focused, the intent is queued with the keys, and the screen acts on it in the core (host_core_ui.cc, web.*), which also sets the answer the page shows (ue_web_result).
-// What the service refuses (a flow or a question owns the keys; the row is not there) is the answer here.
-static bool web_apply(const char *action, int row, const char *always_text)
+// The old addresses of the T106 forms (/v1/boot, /v1/default, /v1/video, /v1/powercycle) are other names for operations (T389 3.2): the same intent a client's POST /v1/ops
+// makes (hostdomain.cc do_op). What the call says, or why it was refused, is the answer the old page shows.
+static void web_op_run(const char *op, int entry, const char *key, const char *value)
 {
     UicIntent in;
     memset(&in, 0, sizeof(in));
     in.kind = UD_OP;
-    snprintf(in.item, sizeof(in.item), "%s", action);
-    if (row >= 0) {
-        snprintf(in.target, sizeof(in.target), "#%d", row);
+    snprintf(in.item, sizeof(in.item), "%s", op);
+    int p = 0;
+    json_put(in.args, sizeof(in.args), &p, "{");
+    if (entry >= 0 && entry < cfg.n) {
+        char id[16];
+        webapi_make_id(entry, cfg.e[entry].path, id);
+        json_put(in.args, sizeof(in.args), &p, "\"entry\":\"%s\"%s", id, key ? "," : "");
     }
+    if (key) {
+        json_put(in.args, sizeof(in.args), &p, "\"%s\":", key);
+        json_put_string(in.args, sizeof(in.args), &p, value);
+    }
+    json_put(in.args, sizeof(in.args), &p, "}");
     UicReply r;
     hostapi_apply(in, &r);
-    if (r.r != UR_TAKEN) {
-        web_result(always_text ? always_text : (r.why[0] ? r.why : "not done"));
-        return false;
-    }
-    return true;
+    web_result(r.why[0] ? r.why : r.r == UR_TAKEN ? "done" : "not done");
 }
 
+
+static void web_video(int hdmi)
+{
+    UicIntent in;
+    memset(&in, 0, sizeof(in));
+    in.kind = UD_OP;
+    snprintf(in.item, sizeof(in.item), "settings.set");
+    snprintf(in.args, sizeof(in.args), "{\"name\":\"settings.hdmi\",\"value\":\"%s\"}", hdmi < 0 ? "screen" : video_hdmi_name(hdmi));
+    UicReply r;
+    hostapi_apply(in, &r);
+    web_result(r.why[0] ? r.why : r.r == UR_TAKEN ? "done" : "not done");
+}
 
 static void web_pump(void)
 {
@@ -5328,33 +5344,19 @@ static void web_pump(void)
     if (web_take(&c)) {
         switch (c.kind) {
         case WEB_VIDEO:
-            hc_ui_web_arg(c.b);
-            web_apply("web.video", -1, 0);
+            web_video(c.b);
             break;
-        case WEB_BOOT: {
-            // T198 S13: the intent only queues keys (hostapi_pass), the start runs a few passes later in HCA_WEB_START, which arms the name for that entry's start
-            // alone (path-bound, around the synchronous start_any, question included) and clears it when the start returns, yes or no, started or refused.
-            // The name is set on every web start (also ""), so one that never reached HCA_WEB_START is overwritten by the next.
-            const char *wpath = c.a >= 0 && c.a < cfg.n ? cfg.e[c.a].path : "";
-            hc_ui_web_config(wpath, c.config);
-            if (c.config[0] && !hc_cfgov_exists(wpath, c.config)) {
-                hc_ui_web_config("", "");
-                web_result("that entry has no config of that name");
-                break;
-            }
-            if (!web_apply("web.start", c.a, "that entry cannot be started")) {
-                hc_ui_web_config("", "");                // refused by the service: nothing stays armed
-            }
+        case WEB_BOOT:
+            web_op_run("menu.start", c.a, c.config[0] ? "config" : 0, c.config);
             break;
-        }
         case WEB_REMOVE:                                          // D19a: the page's remove is a question (webnet.cc); no path removes unasked
             web_result("a removal asks first: answer the question on the page");
             break;
         case WEB_DEFAULT:
-            web_apply("web.default", c.a, 0);
+            web_op_run("menu.default", c.a, 0, 0);
             break;
         case WEB_POWERCYCLE:
-            web_apply("board.power_cycle", -1, "a power cycle asks first: answer the question");
+            web_op_run("board.power_cycle", -1, 0, 0);
             break;
         case WEB_NONE:
             break;
@@ -6304,7 +6306,7 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
     case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
-    case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
+    case HUF_ROMS: sj_start(SJ_ROMS, arg, idx); break;          // idx 1: the folder the page dropped the files into, removed at the end
     case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
     case HUF_TAKE: sj_start(SJ_TAKE, arg); break;
     case HUF_FILES: sj_start(SJ_FILES, arg); break;
@@ -6322,13 +6324,6 @@ static void dl_update_txu(void *, const char *path)
 }
 // T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
-static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
-static bool wm_roms_drop(const char *drive, const char **why)
-{
-    char dir[220];
-    return hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), drive, dir, sizeof(dir), why);
-}
-static bool wm_roms(const char *folder) { sj_start(SJ_ROMS, folder, 1); return true; }
 static bool web_key_new(void)                                // T360 D17: the old key ends, and with it the sockets that were opened with it (before the next snapshot shows the new key)
 {
     const bool ok = hostapi_key_new();
@@ -6337,8 +6332,8 @@ static bool web_key_new(void)                                // T360 D17: the ol
     }
     return ok;
 }
-static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
-                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };
+static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now,
+                                        hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm || (sj.job && sj.granted));
@@ -6394,7 +6389,6 @@ static bool ue_report(void *, char *name, int ncap, char *why, int wcap)
 static void ue_report_dir(void *, char *out, int cap) { snprintf(out, cap, "%s", hostreport_dir()); }
 static void ue_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
 static void ue_history(void *, const char *value) { hostapi_history(value); }
-static void ue_web_result(void *, const char *text) { web_result(text); }
 static void ue_job(void *, HcJob *j)
 {
     if (j->kind == HCJK_ASK && !sj.job) {
@@ -6435,7 +6429,6 @@ static const HcUiEnv &ui_env_ref(void)
     env.history = ue_history;
     env.key = ue_key;
     env.footer = ue_footer;
-    env.web_result = ue_web_result;
     env.job = ue_job;
     env.fo = &fo_env;
     env.cm = &cm_env_ref();
