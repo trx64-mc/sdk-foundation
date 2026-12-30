@@ -71,6 +71,15 @@ public:
     // T256 D13 (exit_to_machine, goto_screen): the screens end, and with them the application unless it is resident and `keep_app`. Without `keep_app` a resident application in the background ends too
     // (its task and jobs are waited for, 4 s, as open_now does for another application). True when nothing is left to end or it ended; false when a task or job cannot stop (`why` says so).
     bool leave_app(bool keep_app, char *why, int whylen);
+    // T324 D4, D6: the operation `app.close`, any task: nothing open says so; an application without screens is asked to stop and waited for (4 s), else "still working".
+    int request_close(char *msg, int msglen);
+    static int close_op(CoreCtx *c, char *msg, int msglen);
+    // T324 D6: a job of the application runs or its progress bar is up: it may be writing.
+    bool working() const { return handle_ >= 0 && (ld_->jobs_running(handle_) || dlg_.bar_on()); }
+    // T324 D7: where the status line goes when there is no core menu (the host's note line).
+    void set_note_sink(void (*fn)(const char *text, bool bad)) { note_ = fn; }
+    // T324: a host that cannot draw an application's screens refuses such an application (app.open says so).
+    void set_screens(bool on) { screens_ = on; }
     // Is `app` the application whose screens are up?
     bool session_is(const char *app) const { return sess_ && handle_ >= 0 && !strcasecmp(name_, app); }
     // Is an application loaded or running (any of it)?
@@ -129,6 +138,15 @@ private:
     SvcJobH jobs_[APPJOB_MAX];
     uint32_t sess_started_;
     void (*end_hook_)(void);
+    void (*note_)(const char *, bool) = 0;
+    bool screens_ = true;
+    void *volatile menu_task_ = 0;        // the task of service()
+    volatile bool close_req_ = false;     // app.close from another task: taken up by service()
+    volatile bool close_done_ = false;
+    int close_rc_ = 0;
+    char close_msg_[160];
+
+    int close_now(char *msg, int msglen);
 
     void open_now();                      // the request becomes an open application
     bool build_session(const AppEntry *e);

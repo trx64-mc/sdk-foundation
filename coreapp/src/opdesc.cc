@@ -1,5 +1,6 @@
 // T389 D3: one line for every operation the base registers. A new add_op in coreapp/src needs its line here (tests/coreapp/test_lists389.cc).
 #include "opdesc.h"
+#include "appops.h"
 #include "mediarec.h"
 #include "picture.h"
 #include "home.h"
@@ -19,7 +20,6 @@ static const OpDesc g_ops[] = {
     INTERNAL("romset.put"),
     { POWER_OP_CYCLE, "Power cycle", "Switches the board off and on again.", "/powercycle", 0, 0 },
     { POWER_OP_OFF, "Power off", "Switches the board off.", "/poweroff", 0, 0 },
-    { "app.open", "Open an application", "Opens an application of the core by its name, with an action and a file if it takes them.", "/app", 2, 0 },
 
     // ---- media
     { "window.mount", "Mount a disk", "Puts a disk image into a floppy drive; without a number into the first.", "/mount", 1, 0 },
@@ -123,5 +123,6 @@ static const OpDesc g_ops[] = {
 void core_describe()
 {
     svc_describe(g_ops, (int)(sizeof(g_ops) / sizeof(g_ops[0])));
+    svc_describe(app_op_descs, 2);
     svc_lists(core_lists, core_nlists);
 }
