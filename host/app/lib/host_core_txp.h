@@ -31,6 +31,7 @@ struct HcTxp {
 // The listing of /SD/patches and the SD card's presence: the board's (hostfs_cm / hostfs_fo) or a bench's. hc_cfgov_io() hands the same two over.
 void hc_txp_io(CmFs *cm, FoFs *fo);
 void hc_txp_forget(void);                          // a new generation: the folder is listed and the manifests read again at the next question (called by hc_cfgov_forget)
+bool hc_txp_changed(void);                         // T392 D1: a .txp came or went since the folders were read (FTP, a PC)
 bool hc_txp_place(void);                           // there is a place for patches: the MultiCore folder, or an SD card
 int hc_txp_n(void);                                // the patches that parse (a file that does not is not offered), sorted by file name, case-insensitively
 const HcTxp &hc_txp(int i);

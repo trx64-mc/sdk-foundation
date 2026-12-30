@@ -12,6 +12,13 @@ enum { HWC_CREATE = 1, HWC_RENAME, HWC_DELETE, HWC_AUTO, HWC_SET, HWC_EDIT, HWC_
 // ("" none; the entry at `entry` of the boot menu); HWC_SET a = key, b = value, c = the config ("" the saved settings); HWC_EDIT opens the settings overlay (a = the core's name, c = the config); HWC_EDITTEXT a = the text of the row the overlay is on.
 int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
 
+// T389: row `i` of the settings of a core (config "": its saved settings) as JSON {"name","value","choices":[..],"note"}. *n: how many there are. 0 written, else a status with *why; 507: no room.
+// Every call opens the files anew; hc_web_cfg_rows keeps them open for a whole page of a list.
+struct HcCfgRows { void *d, *v, *rec; int n; const char *ro; };
+int hc_web_cfg_rows(const char *cor_path, const char *config, HcCfgRows *r, const char **why);
+void hc_web_cfg_rows_end(HcCfgRows *r);
+bool hc_web_cfg_put(const HcCfgRows &r, int i, char *out, int cap, int *p);
+bool hc_web_cfg_value(const HcCfgRows &r, const char *key, char *out, int cap);      // the value as the two displays show it
 void hc_web_cfg_settle(const char *cor_path);   // the core's own settings file, before the core starts: what a power cut left of a change is put right (cfgswap.h)
 void hc_web_cfg_back(void);                     // the settings overlay closed: the config list it was opened from (if any) comes back
 

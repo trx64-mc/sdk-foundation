@@ -9,6 +9,7 @@
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
 #include "host_core_ui.h"
+#include "hostkeys.h"
 #include "keyboard.h"
 #include "regaccess.h"
 #include "regrow.h"
@@ -411,6 +412,13 @@ void home_ask(int act, int row)
 }
 
 void act(int row, int what);
+int g_pend_what = 1;                                               // T389: what the job of the row does: 1 install, 2 download, 3 update all
+// T391 D5: a host that is not newer than the one that runs is not installed, on no way (rc_row_act says which); D downloads it
+const char *const NOT_NEWER = "Not newer than the host that runs. D downloads it.";
+bool host_refused(int row)
+{
+    return g_rc->entry_of(row).kind == RCK_HOST && !rc_row_act(g_rc->row(row), RCK_HOST)[0];
+}
 int g_pend_row = -1;                                               // #499: the row of the host update the question was asked for
 
 bool g_act_ok;                                                     // the last act did what it was asked to
@@ -428,6 +436,10 @@ void act(int row, int what)                                       // what: 1 ins
         return;
     }
     const RcEntry e = g_rc->entry_of(row);
+    if (what == 1 && host_refused(row)) {
+        note(NOT_NEWER, HCT_WARN);
+        return;
+    }
     if (e.kind == RCK_HOST && what == 1 && g_e.locked && g_e.locked(g_e.ctx)) {
         g_pend_row = row;                                          // #499: the question is up, the update is not downloaded (D only downloads: no write follows); a yes to "once" goes on (hc_dl_resume)
         return;
@@ -903,6 +915,42 @@ const char *hc_dl_foot(const HcDlView *v)
     return hc_foot_page(buf, sizeof(buf), base, HCX_DOWNLOAD);
 }
 
+static void remove_row(int row)                                     // DEL after its question
+{
+    char name[RC_NAME_MAX];
+    const bool patch = g_rc->has_entry(row) && g_rc->entry_of(row).kind == RCK_PATCH;
+    copy(name, sizeof(name), name_of(row));                        // the rows are made again by the remove
+    RcOutcome o;
+    memset(&o, 0, sizeof(o));
+    g_cancelled = false;                                           // a cancel of an earlier download is not this remove's reason (review C7)
+    const RcResult r = g_rc->remove(row, &o);
+    g_act_ok = r == RCR_OK;
+    menu_changed();
+    clamp();
+    if (r != RCR_OK) {
+        fail_note(name, r, o);
+        return;
+    }
+    char m[200];
+    snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
+    note(m, HCT_OK);
+}
+
+static bool removable(int row)                                      // T328 D16: only an installed core of this source
+{
+    return row < g_rc->count() && (g_rc->row(row).flags & RCF_INSTALLED) && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
+}
+
+// T389: a key of the list calls its operation with the row's id
+static bool web_rid_of(int i, char *rid, int n);
+static void row_op(const char *op, int row)
+{
+    char id[RC_ID_MAX + 8];
+    if (web_rid_of(row, id, sizeof(id))) {
+        hostops_board(op, 0, 0, id);
+    }
+}
+
 void hc_dl_key(int a)
 {
     const int ctx = hc_dl_ctx();
@@ -915,7 +963,7 @@ void hc_dl_key(int a)
     }
     if (ctx == HCX_DL_GATE) {
         if (a == HCA_DL_RETRY) {
-            load(true);
+            hostops_board("cores.read");
         }
         return;
     }
@@ -930,7 +978,7 @@ void hc_dl_key(int a)
             return;
         }
         g_rc->set_home(g_home[g_home_i]);                          // T239.4.2 S16: asked once; the answer holds for this session
-        act(g_ask_row, g_home_act == 2 || g_home_act == 4 ? 2 : 1);
+        row_op(g_home_act == 2 || g_home_act == 4 ? "cores.download" : "cores.install", g_ask_row);
         return;
     }
     if (ctx == HCX_DL_ASK) {
@@ -941,24 +989,9 @@ void hc_dl_key(int a)
             return;
         }
         if (q == HDQ_ALL) {
-            update_all();
+            hostops_board("cores.update_all");
         } else if (q == HDQ_REMOVE) {
-            char name[RC_NAME_MAX];
-            const bool patch = g_rc->has_entry(g_ask_row) && g_rc->entry_of(g_ask_row).kind == RCK_PATCH;
-            copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
-            RcOutcome o;
-            memset(&o, 0, sizeof(o));
-            g_cancelled = false;                                       // a cancel of an earlier download is not this remove's reason (review C7)
-            const RcResult r = g_rc->remove(g_ask_row, &o);
-            menu_changed();
-            clamp();
-            if (r != RCR_OK) {
-                fail_note(name, r, o);
-            } else {
-                char m[200];
-                snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
-                note(m, HCT_OK);
-            }
+            row_op("cores.remove", g_ask_row);
         }
         return;
     }
@@ -983,14 +1016,14 @@ void hc_dl_key(int a)
     case HCA_DL_INSTALL:
     case HCA_DL_KEY_INSTALL:                                       // T328 D15: RETURN and I do the same
         g_note[0] = 0;
-        act(g_sel, 1);
+        row_op("cores.install", g_sel);
         break;
     case HCA_DL_DOWNLOAD:
         g_note[0] = 0;
-        act(g_sel, 2);
+        row_op("cores.download", g_sel);
         break;
-    case HCA_DL_REMOVE:                                            // T328 D16: after a question; only an installed core of this source
-        if (g_sel < g_rc->count() && (g_rc->row(g_sel).flags & RCF_INSTALLED) && (!g_rc->has_entry(g_sel) || g_rc->entry_of(g_sel).kind != RCK_HOST)) {
+    case HCA_DL_REMOVE:                                            // T328 D16: after a question
+        if (removable(g_sel)) {
             g_ask = HDQ_REMOVE;
             g_ask_row = g_sel;
         }
@@ -1002,7 +1035,7 @@ void hc_dl_key(int a)
         }
         break;
     case HCA_DL_READ:                                              // T239.4.2 D10: R reads the registries anew, behind the list
-        load(true);
+        hostops_board("cores.read");
         break;
     }
 }
@@ -1233,35 +1266,49 @@ void hc_dl_web_close(void)
 
 bool hc_dl_web_open_now(void) { return g_rc != 0 || g_rd; }
 
+static bool web_rid_of(int i, char *rid, int n);
 static int web_find_row(const char *rid)
 {
-    if (!g_rc) {
-        return -1;
-    }
     char want[RC_ID_MAX + 8];
-    for (int i = 0; i < g_rc->count(); i++) {
-        if (g_rc->has_entry(i)) {
-            snprintf(want, sizeof(want), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
-        } else {
-            snprintf(want, sizeof(want), "%s@-", g_rc->loose_of(i).id);
-        }
-        if (!strcmp(want, rid)) {
+    if (web_rid_of(g_sel, want, sizeof(want)) && !strcmp(want, rid)) {
+        return g_sel;                                              // a core that no registry lists may be on two media: the one under the cursor
+    }
+    for (int i = 0; g_rc && i < g_rc->count(); i++) {
+        if (web_rid_of(i, want, sizeof(want)) && !strcmp(want, rid)) {
             return i;
         }
     }
     return -1;
 }
 
+// The board's keys (F5's list is up, its box shows what runs): at once, on this task
+int hc_dl_act_now(const char *id, int what)
+{
+    const int row = web_find_row(id);
+    if (row < 0) {
+        return 1;
+    }
+    act(row, what);
+    return g_act_ok ? 0 : 2;
+}
+void hc_dl_update_all_now(void) { update_all(); }
+void hc_dl_read_now(void) { load(true); }
+
+
 class InstallJob : public HcJob {
 public:
-    explicit InstallJob(const HcFlowEnv &en) : HcJob(en), row(g_pend_row) { }
+    explicit InstallJob(const HcFlowEnv &en) : HcJob(en), row(g_pend_row), what(g_pend_what) { g_pend_what = 1; }
 
 protected:
     bool run() override
     {
         HJ_BEGIN();
         state = HCJ_RUNNING;
-        act(row, 1);
+        if (what == 3) {
+            update_all();
+            return finish(g_note_tone == HCT_OK);
+        }
+        act(row, what);
         if (g_ask == HDQ_HOME) {                                 // S16: no medium holds cores yet
             g_ask = HDQ_NONE;
             state = HCJ_ASKING;
@@ -1287,43 +1334,122 @@ protected:
             }
             state = HCJ_RUNNING;
             g_rc->set_home(g_home[k - '1']);
-            act(row, 1);
+            act(row, what);
         }
         return finish(g_act_ok);
         HJ_END();
     }
 
 private:
-    int row, k;
+    int row, what, k;
     HcPage pg;
 };
 
 HcJob *hc_dl_install_job(const HcFlowEnv &env) { return new InstallJob(env); }
 
-int hc_dl_install_start(const char *id, char *msg, int n)
+static bool list_there(char *msg, int n)
 {
     if (!hc_dl_web_open() || g_state != HDL_LIST) {
         copy(msg, n, g_why[0] ? g_why : "The registries were not read yet.");
-        return 2;
+        return false;
+    }
+    return true;
+}
+
+bool hc_dl_op_row(const char *id, char *msg, int n, int *code)
+{
+    *code = 2;
+    if (!list_there(msg, n)) {
+        return false;
     }
     const int row = web_find_row(id);
     if (row < 0) {
+        *code = 1;
         copy(msg, n, "No such row. Read the list cores again.");
-        return 1;
-    }
-    if (!g_rc->has_entry(row)) {
-        copy(msg, n, "No registry lists this core.");
-        return 2;
+        return false;
     }
     g_note[0] = 0;
     g_sel = row;
     clamp();
+    return true;
+}
+
+static int row_start(const char *id, int what, char *msg, int n)
+{
+    int code;
+    if (!hc_dl_op_row(id, msg, n, &code)) {
+        return code;
+    }
+    const int row = g_sel;
+    if (!g_rc->has_entry(row)) {
+        copy(msg, n, "No registry lists this core.");
+        return 2;
+    }
+    if (what == 1 && host_refused(row)) {                          // before the question about the write lock and the job
+        copy(msg, n, NOT_NEWER);
+        return 2;
+    }
     g_pend_row = row;
-    if (g_rc->entry_of(row).kind == RCK_HOST && g_e.locked && g_e.locked(g_e.ctx)) {
+    if (what == 1 && g_rc->entry_of(row).kind == RCK_HOST && g_e.locked && g_e.locked(g_e.ctx)) {
         return 0;                                                  // its yes goes on with the install
     }
+    g_pend_what = what;
     hc_ui_env().flow(hc_ui_env().ctx, HUF_INSTALL, name_of(row), 0);
     return 0;
+}
+
+int hc_dl_install_start(const char *id, char *msg, int n) { return row_start(id, 1, msg, n); }
+int hc_dl_download_start(const char *id, char *msg, int n) { return row_start(id, 2, msg, n); }
+
+int hc_dl_updates(char *msg, int n) { return list_there(msg, n) ? g_rc->update_count() : -1; }
+
+int hc_dl_update_all_start(char *msg, int n)
+{
+    if (!list_there(msg, n)) {
+        return 2;
+    }
+    mixed_now();
+    g_note[0] = 0;
+    g_pend_row = -1;
+    g_pend_what = 3;
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_INSTALL, "all updates", 0);
+    return 0;
+}
+
+bool hc_dl_removable(const char *id, char *name, int nn, char *msg, int n, int *code)
+{
+    if (!hc_dl_op_row(id, msg, n, code)) {
+        return false;
+    }
+    copy(name, nn, name_of(g_sel));
+    if (!removable(g_sel)) {
+        copy(msg, n, "That one is not installed.");
+        return false;
+    }
+    return true;
+}
+
+bool hc_dl_remove_run(const char *id, char *msg, int n)
+{
+    int code;
+    if (!hc_dl_op_row(id, msg, n, &code)) {
+        return false;
+    }
+    remove_row(g_sel);
+    copy(msg, n, g_note);
+    return g_act_ok;
+}
+
+bool hc_dl_read_start(char *msg, int n)
+{
+    if (!hc_dl_web_open()) {
+        copy(msg, n, g_why);
+        return false;
+    }
+    if (!g_rd) {
+        load(true);
+    }
+    return true;
 }
 
 const char *hc_dl_note(int *tone)
@@ -1381,7 +1507,7 @@ bool hc_dl_web_put(int i, char *out, int cap, int *p)
     }
     return json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, rid) && json_put(out, cap, p, ",\"name\":") &&
          json_put_string(out, cap, p, name_of(i)) && json_put(out, cap, p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
-         json_put_string(out, cap, p, mark_text(r.mark)) && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
+         json_put_string(out, cap, p, r.mark != RCM_HOST ? mark_text(r.mark) : (r.flags & RCF_HOST_NEWER) ? "host update" : "not newer") && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
          json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
          json_put(out, cap, p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, p, e ? r.origin : g_rc->loose_of(i).source) &&
          json_put(out, cap, p, ",\"site\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).site : "") &&

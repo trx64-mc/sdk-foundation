@@ -37,9 +37,9 @@ bool webnet_ui_done(UicClient *c);
 // Scripts and other clients of the HTTP routes are not sessions of this socket and keep the slots they have.
 struct WebnetPage {
     uint32_t epoch, drop;
-    bool told;
+    bool terminal, told;
 };
-void webnet_page_claim(WebnetPage *p);                    // this session is now the page
+void webnet_page_claim(WebnetPage *p, bool terminal = false);   // this session is now the page, or the terminal beside it (/v1/ui/ws?client=terminal, T386 D12)
 int webnet_page_next(WebnetPage *p, char *out, int cap);  // the one message of a session that was taken over; 0 otherwise (and after it)
 bool webnet_page_gone(const WebnetPage *p);               // taken over and told, or dropped: the transport closes the connection
 void webnet_drop_pages();                                 // a new access key was made: every open session of the socket ends (the key is looked at only when one opens)

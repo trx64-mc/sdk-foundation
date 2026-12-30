@@ -478,6 +478,7 @@ public:
                 return 1;
             }
             hc_av_set(m);
+            snprintf(why, n, "%s", m == 2 ? "Analogue out: S-Video" : m ? "Analogue out: RGB" : "Analogue out: off");
             touched();
             return 0;
         }
@@ -488,6 +489,7 @@ public:
                 return 1;
             }
             hc_avcol_set(m);
+            snprintf(why, n, "%s", m == 2 ? "A/V colour: PAL" : m ? "A/V colour: NTSC" : "A/V colour: Auto");
             touched();
             return 0;
         }
@@ -499,9 +501,10 @@ public:
             }
             if (!hs_app_flash_set(m == 1)) {
                 char b[96];
-                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "Core program: host.cfg could not be written"));
                 return 1;
             }
+            snprintf(why, n, "%s", m ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores");
             touched();
             return 0;
         }
@@ -513,9 +516,10 @@ public:
             }
             if (!hs_core_check_set(m == 1)) {
                 char b[96];
-                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "Check the core copy: host.cfg could not be written"));
                 return 1;
             }
+            snprintf(why, n, "%s", m ? "Check the core copy: On - every core start takes longer" : "Check the core copy: Off");
             touched();
             return 0;
         }
@@ -527,9 +531,10 @@ public:
             }
             if (!hs_joystick_menu_set(m == 1)) {
                 char b[96];
-                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "Joystick in menus: host.cfg could not be written"));
                 return 1;
             }
+            snprintf(why, n, "%s", m ? "Joystick in menus: On - a core follows at its next start" : "Joystick in menus: Off - the menus answer the keyboard only");
             touched();
             return 0;
         }
@@ -541,6 +546,8 @@ public:
                 return 1;
             }
             hc_ui_cfg_after(hc_boot_set(m));
+            snprintf(why, n, "%s", m == BOOT_AUTO ? "Auto: the auto core starts at power-on" : m == BOOT_LAST ? "Last: the core started last starts at power-on"
+                                                                                                     : "Menu: the boot menu comes up at power-on");
             touched();
             return 0;
         }
@@ -554,9 +561,17 @@ public:
                 snprintf(why, n, "this build has no flash lock");
                 return 1;
             }
-            if (hc_set_toggle_state(kind) != want) {
-                return field_step(key, 1, why, n);
+            if (kind == SK_PROTECT) {
+                hc_protect_set(want);
+                snprintf(why, n, "%s", want ? "Flash protection on: a large core cannot write the host or its app" : "Flash protection off: a large core can write the whole flash");
+            } else if (kind == SK_FTP) {
+                hc_ftp_set(want);                         // stored in host.cfg and effectuated (ftpd.cc follows its setting)
+                snprintf(why, n, "%s", want ? "FTP service on" : "FTP service off");
+            } else {
+                ntp_state_set(want);                      // T331 P5 (#436): the same for the SNTP client
+                snprintf(why, n, "%s", want ? "NTP on" : "NTP off");
             }
+            touched();
             return 0;
         }
         if (kind == SK_HDMI) {
@@ -586,6 +601,7 @@ public:
                 if (!why[0]) snprintf(why, n, "256 to 1024 clusters in steps of 64");
                 return 1;
             }
+            hc_fh_app_slot_text(why, n);
             touched();
             return 0;
         }
@@ -609,6 +625,7 @@ public:
                     snprintf(why, n, "%s", m);
                     return 1;
                 }
+                snprintf(why, n, "%s", m);
                 touched();
             }
             return 0;
@@ -620,16 +637,9 @@ public:
                 snprintf(why, n, "on or off");
                 return 1;
             }
-            HField f;
-            field(key, &f);
-            if (!f.enabled) {
-                snprintf(why, n, "does nothing now");
-                return 1;
-            }
-            if (f.on != want) {
-                return field_step(key, 1, why, n);
-            }
-            return 0;
+            const int r = hc_wifi_set_on(*g_env.wifi, wr, want, why, n);
+            touched();
+            return r;
         }
         if (wr >= NS_IP) {
             if (hc_wifi_set_addr(*g_env.wifi, wr, value, why, n)) {
@@ -646,21 +656,10 @@ public:
                 snprintf(why, n, "on or off");
                 return 1;
             }
-            if (!hc_status().ecfg_ok) {
-                snprintf(why, n, "The Ethernet settings are not available");
-                return 1;
-            }
-            if (hc_status().ecfg.dhcp != want) {
-                WifiNetCfg c = hc_status().ecfg;
-                c.dhcp = want;
-                if (!g_env.eth || !g_env.eth->cfg_set(&c)) {
-                    snprintf(why, n, "The Ethernet settings could not be saved");
-                    return 1;
-                }
-                g_env.eth->cfg_get(&hc_status().ecfg);
-                touched();
-            }
-            return 0;
+            const int r = g_env.eth ? hc_wifi_set_on(*g_env.eth, NS_DHCP, want, why, n) : 1;
+            if (!g_env.eth) snprintf(why, n, "no Ethernet store");
+            touched();
+            return r;
         }
         if (er >= EN_IP) {
             if (!g_env.eth || hc_wifi_set_addr(*g_env.eth, NS_DHCP + er, value, why, n)) {

@@ -11,14 +11,15 @@ inline const char *rc_row_version(const RcRow &r, const char *listed)
     return r.mark == RCM_INSTALLED && r.installed[0] ? r.installed : listed;
 }
 
-// "install", "update" or "bind" (a file without a source record is replaced and gets one); "" when the client refuses the row (RCR_CURRENT, RCR_OTHER_SOURCE, RCR_NO_FIT, no entry)
+// "install", "update" or "bind" (a file without a source record is replaced and gets one); "" when the row is refused: by the client (RCR_CURRENT, RCR_OTHER_SOURCE, RCR_NO_FIT, no entry)
+// or, for a host that is not newer than the one that runs, here alone (T391 D5: the client downloads it, D)
 inline const char *rc_row_act(const RcRow &r, int kind)
 {
     if (r.entry < 0 || (r.flags & RCF_OTHER_SOURCE)) {
         return "";
     }
     if (kind == RCK_HOST) {
-        return (r.flags & RCF_HOST_NEWER) ? "update" : "install";
+        return (r.flags & RCF_HOST_NEWER) ? "update" : "";
     }
     const bool there = (r.flags & RCF_INSTALLED) != 0, bind = r.mark == RCM_NOSOURCE;
     if (kind == RCK_PATCH) {

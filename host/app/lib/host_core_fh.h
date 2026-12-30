@@ -37,7 +37,8 @@ const char *hc_fh_legend(int cls);                                // "free", "sl
 
 uint32_t hc_fh_app_slot(void);                                    // D6: the application slot setting in clusters
 bool hc_fh_app_slot_set(uint32_t clusters, char *why, int n);     // 256 .. 1024 in steps of 64; false: why, "" for a value that is none
-void hc_fh_app_slot_step(int dir, char *note, int n);             // LEFT / RIGHT, RETURN: 64 clusters a step, 256 .. 1024; stored in host.cfg and set at once
+uint32_t hc_fh_app_slot_next(int dir);                            // LEFT / RIGHT, RETURN: 64 clusters a step, 256 .. 1024
+void hc_fh_app_slot_text(char *note, int n);                      // the sentence for the value that is set
 bool hc_fh_backup_medium(void);                                   // D7: the backup of a compaction goes to the medium (else DDR2)
 const char *hc_fh_backup_text(void);                              // "DDR2" or "SD card" / "USB stick" ("DDR2" when no medium is in)
 void hc_fh_backup_step(char *note, int n);

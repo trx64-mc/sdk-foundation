@@ -31,5 +31,12 @@ int main()
     CHECK(n == 13 && !memcmp(b, "{\"t\":\"taken\"}", 13) && a.told);
     CHECK_EQ(webpage_next(&a, b, sizeof(b)), 0);
     CHECK_EQ(webpage_next(&c, b, sizeof(b)), 0);
+    WebPageClaim t, u;                                              // T386 D12: a terminal beside the page; the second terminal takes over from the first
+    webpage_claim(&t, true);
+    CHECK_EQ(webpage_next(&c, b, sizeof(b)), 0);
+    webpage_claim(&a);
+    CHECK(webpage_next(&c, b, sizeof(b)) == 13 && webpage_next(&t, b, sizeof(b)) == 0);
+    webpage_claim(&u, true);
+    CHECK(webpage_next(&t, b, sizeof(b)) == 13 && webpage_next(&a, b, sizeof(b)) == 0 && webpage_next(&u, b, sizeof(b)) == 0);
     DONE("test_webpage");
 }

@@ -9,6 +9,7 @@
 #include "cfw.h"
 #include "cfgfile.h"
 #include "cfgswap.h"
+#include "svcjson.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,23 +57,6 @@ bool target_file(const char *cor_path, const char *config, const ConfigList &l, 
     }
     *legacy = l.legacy[at];
     return config_file_path(dir, config, *legacy, out, cap);
-}
-
-// Every boot menu entry of this core whose default is `from` takes `to` ("" clears it): the file of the config was renamed or deleted (the overlay's own follow_default, without its state).
-void follow(const char *dir, const char *from, const char *to)
-{
-    const BootCfg &c = hc_cfg();
-    for (int i = 0; i < c.n; i++) {
-        char d[200];
-        if (c.e[i].defcfg[0] && !strcmp(c.e[i].defcfg, from) && config_core_dir(c.e[i].path, d, sizeof(d)) && !strcmp(d, dir)) {
-            hc_entry_defcfg(i, to);
-        }
-    }
-    const int li = bootcfg_last_index(&c);
-    char d[200];
-    if (li >= 0 && config_core_dir(c.e[li].path, d, sizeof(d)) && !strcmp(d, dir)) {
-        hc_last_follow(from, to);
-    }
 }
 
 }
@@ -143,6 +127,92 @@ static bool open_settings(const char *cor_path, const char *title, int entry, co
     return ok;
 }
 
+int hc_web_cfg_rows(const char *cor_path, const char *config, HcCfgRows *r, const char **why)
+{
+    static ConfigList l;
+    char dir[200], file[300], w[120];
+    memset(r, 0, sizeof(*r));
+    r->ro = "";
+    *why = "This core file has no settings here.";
+    if (is_firmware(cor_path) || !hc_cfgov_names(cor_path, &l, dir, sizeof(dir))) {
+        return 404;
+    }
+    bool legacy = false;
+    if (!target_file(cor_path, config, l, file, sizeof(file), &legacy)) {
+        *why = "That config is not there.";
+        return 404;
+    }
+    uint32_t rn = 0;
+    uint8_t *rec = read_record(cor_path, &rn);
+    DescRecord *d = rec ? new DescRecord : 0;
+    r->rec = rec;
+    r->d = d;
+    if (!d || descrec_parse(rec, rn, d, w, sizeof(w)) != 0) {
+        hc_web_cfg_rows_end(r);
+        *why = "This core file carries no description of its settings.";
+        return 404;
+    }
+    int n = 0;
+    char *text = legacy ? 0 : read_text(file, &n, 0);
+    r->ro = legacy ? "This config is a set of media only: it holds no settings." : !text && n != CFGSWAP_ABSENT ? "The settings file could not be read." : "";
+    WebCsetVal *v = d->ncsettings > 0 ? new WebCsetVal[d->ncsettings] : 0;
+    r->v = v;
+    r->n = v ? webcset_values(*d, text, text ? n : 0, v) : 0;
+    free(text);
+    if (r->n <= 0) {
+        hc_web_cfg_rows_end(r);
+        *why = "This core describes no settings.";
+        return 404;
+    }
+    *why = "";
+    return 0;
+}
+
+void hc_web_cfg_rows_end(HcCfgRows *r)
+{
+    delete[] (WebCsetVal *)r->v;
+    delete (DescRecord *)r->d;
+    free(r->rec);
+    r->v = r->d = r->rec = 0;
+    r->n = 0;
+}
+
+bool hc_web_cfg_put(const HcCfgRows &r, int i, char *out, int cap, int *p)
+{
+    const Setting &s = ((const DescRecord *)r.d)->csettings[i];
+    char t[120];
+    webcset_show(s, ((const WebCsetVal *)r.v)[i], t, sizeof(t));
+    if (!json_put(out, cap, p, "{\"name\":") || !json_put_string(out, cap, p, s.key ? s.key : "") || !json_put(out, cap, p, ",\"value\":") || !json_put_string(out, cap, p, t)) {
+        return false;
+    }
+    if (s.label && (!json_put(out, cap, p, ",\"title\":") || !json_put_string(out, cap, p, s.label))) {
+        return false;
+    }
+    if (!s.kind) {
+        for (int k = 0; k < s.nvalues; k++) {
+            if (!json_put(out, cap, p, k ? "," : ",\"choices\":[") || !json_put_string(out, cap, p, s.values[k])) {
+                return false;
+            }
+        }
+        if (s.nvalues > 0 && !json_put(out, cap, p, "]")) {
+            return false;
+        }
+    }
+    return json_put(out, cap, p, ",\"note\":") && json_put_string(out, cap, p, webcset_note(s, r.ro)) && json_put(out, cap, p, "}");
+}
+
+bool hc_web_cfg_value(const HcCfgRows &r, const char *key, char *out, int cap)
+{
+    const DescRecord &d = *(const DescRecord *)r.d;
+    for (int i = 0; i < r.n; i++) {
+        if (d.csettings[i].key && !strcmp(d.csettings[i].key, key)) {
+            webcset_show(d.csettings[i], ((const WebCsetVal *)r.v)[i], out, cap);
+            return true;
+        }
+    }
+    return false;
+}
+
 // Where the settings were opened from: the config list of the core (its state at that moment), so that closing them returns to it, on the board and in the page.
 static struct {
     bool valid, browse;
@@ -194,6 +264,9 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
     }
     if (op == HWC_EDITTEXT) {
         return hc_setov_text_commit(a, why);
+    }
+    if (op == HWC_AUTO || op == HWC_RENAME || op == HWC_DELETE) {
+        return hc_config_change(op, cor_path, entry, a, b, why);
     }
     static ConfigList l;
     char dir[200];
@@ -254,26 +327,6 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
         free(rec);
         return st;
     }
-    if (op == HWC_AUTO) {
-        if (entry < 0) {
-            *why = "Add the core to the boot menu first; then it can have an auto config.";
-            return 409;
-        }
-        if (a[0] && configlist_find(&l, a) < 0) {
-            *why = "That config is not there.";
-            return 404;
-        }
-        const int r = hc_entry_defcfg(entry, a);
-        if (r == HCR_REFUSED) {
-            *why = "That name cannot be the auto config.";
-            return 403;
-        }
-        if (r == HCR_SAVE_FAILED) {
-            *why = "The boot menu could not be written.";
-            return 500;
-        }
-        return 0;
-    }
     if (op == HWC_CREATE) {
         const char *bad = config_name_patch(a) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(a);
         if (bad[0]) {
@@ -326,52 +379,5 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
         hc_cfgov_forget();
         return st;
     }
-    const int k = configlist_find(&l, a);
-    if (k < 0) {
-        *why = "That config is not there.";
-        return 404;
-    }
-    char from[300];
-    config_file_path(dir, l.name[k], l.legacy[k], from, sizeof(from));
-    FoFs *fo = hostfs_fo();
-    if (op == HWC_RENAME) {
-        const char *bad = config_name_patch(b) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(b);
-        if (bad[0]) {
-            *why = bad;
-            return 400;
-        }
-        if (!strcmp(a, b)) {
-            return 0;
-        }
-        const int clash = configlist_find(&l, b);
-        if (clash >= 0 && strcasecmp(a, b)) {
-            *why = "A config of that name exists.";
-            return 409;
-        }
-        char to[300];
-        config_file_path(dir, b, l.legacy[k], to, sizeof(to));
-        if (!fo->rename(from, to)) {
-            *why = "The file could not be renamed.";
-            return 500;
-        }
-        char old[CONFIG_NAME_MAX + 1], lf[300];
-        snprintf(old, sizeof(old), "%s", l.name[k]);
-        if (!l.legacy[k] && config_file_path(dir, old, true, lf, sizeof(lf))) {
-            fo->remove(lf);
-        }
-        follow(dir, old, b);
-    } else if (op == HWC_DELETE) {
-        char old[CONFIG_NAME_MAX + 1], lf[300];
-        snprintf(old, sizeof(old), "%s", l.name[k]);
-        if (!fo->remove(from)) {
-            *why = "The file could not be deleted.";
-            return 500;
-        }
-        if (!l.legacy[k] && config_file_path(dir, old, true, lf, sizeof(lf))) {
-            fo->remove(lf);
-        }
-        follow(dir, old, "");
-    }
-    hc_cfgov_forget();
-    return 0;
+    return 400;
 }

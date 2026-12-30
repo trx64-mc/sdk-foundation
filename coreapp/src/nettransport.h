@@ -36,8 +36,8 @@ public:
     virtual int serve_bad(const HttpReq &q, char *out, int cap) = 0;
     // After an accepted upgrade: the connection's session, and its end. A null session closes the connection.
     virtual NetWs *ws_open() = 0;
-    // The same, told the path that was upgraded (an application with more than one socket); the default ignores it.
-    virtual NetWs *ws_open_path(const char *path) { (void)path; return ws_open(); }
+    // The same, told the path that was upgraded (an application with more than one socket) and whether the client named itself a terminal (http_terminal); the default ignores both.
+    virtual NetWs *ws_open_path(const char *path, bool terminal) { (void)path; (void)terminal; return ws_open(); }
     virtual void ws_close(NetWs *w) = 0;
     // True while the application answers every request with a short fixed refusal (the core app's start gate): the transport then serves one client at a
     // time from static buffers and allocates nothing, so a client polling a long start cannot take heap the start itself needs.

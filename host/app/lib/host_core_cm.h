@@ -21,6 +21,8 @@ struct HcCmEnv {
 };
 
 bool hc_cm_open(const HcCmEnv &e);                  // the scan, the list, the cursor on the top; false when ESC ended the scan (the page does not open)
+int hc_cm_clean_scan(const HcCmEnv &e, char *msg, int n);      // T389: the scan of the page; how many entries belong to no core, -1 with msg
+bool hc_cm_clean_run(const HcCmEnv &e, char *msg, int n);     // deletes what the last scan found; the page's second Y runs it too
 void hc_cm_close(void);
 void hc_cm_key(const HcCmEnv &e, int act);          // one intent of the page (UP / DOWN scroll, ESC closes, DEL asks, Y answers yes, anything else is No); the question for the service follows
 int hc_cm_lines(void);                              // the lines of the page now

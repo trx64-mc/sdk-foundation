@@ -260,7 +260,7 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
     return finish(out, cap, st, "application/json", n, "");
 }
 
-static volatile uint32_t g_page_epoch, g_page_drop;
+static volatile uint32_t g_page_epoch[2], g_page_drop;          // the page, the terminal
 static void (*g_crit_enter)();
 static void (*g_crit_leave)();
 // What ends the open pages: webnet_drop_pages, and a key that ended in the service by any way (its file exchanged or gone, the settings moved; T360 D17).
@@ -303,18 +303,19 @@ static bool mark_take(uint32_t *gen)
     if (g_crit_leave) g_crit_leave();
     return found;
 }
-void webnet_page_claim(WebnetPage *p)
+void webnet_page_claim(WebnetPage *p, bool terminal)
 {
     uint32_t gen = 0;
     if (g_crit_enter) g_crit_enter();
-    p->epoch = ++g_page_epoch;
+    p->terminal = terminal;
+    p->epoch = ++g_page_epoch[terminal];
     if (g_crit_leave) g_crit_leave();
     p->drop = mark_take(&gen) ? gen : page_gen();
     p->told = false;
 }
 int webnet_page_next(WebnetPage *p, char *out, int cap)
 {
-    if (p->told || p->epoch == g_page_epoch) return 0;
+    if (p->told || p->epoch == g_page_epoch[p->terminal]) return 0;
     static const char m[] = "{\"t\":\"taken\"}";
     if (cap < (int)sizeof(m)) return 0;
     memcpy(out, m, sizeof(m) - 1);

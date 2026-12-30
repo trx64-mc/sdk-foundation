@@ -223,20 +223,40 @@ const char *refuse_src(const char *path, bool move)
            is_menu_cfg(path) ? "menu.cfg is the boot menu's list and is not copied or moved here" : move && hostown(path, true) ? HOSTOWN_WHY : 0;
 }
 
-struct { FoPlan plan; bool move; } next_job;             // what hc_fo_paths planned
+struct { FoPlan plan; bool move; char reg[FO_PATH_MAX]; } next_job;             // what hc_fo_paths planned; reg: the .txp that hc_fo_register_next named instead
+enum { REG_DONE, REG_COPY, REG_ASK };                    // register_plan: refused or there already (the note says it); to be copied; a patch of that file name is registered: `ask` says so
+int register_plan(const HcFoEnv &e, const char *path, FoPlan *plan, char *ask, int an, bool *ok);
 
 class FilesJob : public HcJob {
 public:
-    explicit FilesJob(const HcFoEnv &en) : HcJob(*en.base), e(en), plan(next_job.plan), move(next_job.move) { }
+    explicit FilesJob(const HcFoEnv &en) : HcJob(*en.base), e(en), plan(next_job.plan), move(next_job.move)
+    {
+        snprintf(reg, sizeof(reg), "%s", next_job.reg);
+        next_job.reg[0] = 0;
+    }
 
 protected:
     bool run() override
     {
         HJ_BEGIN();
+        if (reg[0]) {
+            state = HCJ_RUNNING;
+            HJ_YIELD();
+            k = register_plan(e, reg, &plan, q, sizeof(q), &ok);
+            if (k == REG_DONE) {
+                return finish(ok);
+            }
+            move = false;
+            plan.exists = k == REG_ASK;
+        }
         if (plan.exists) {
             state = HCJ_ASKING;
-            hp_page(&pg, HCT_WARN, move ? "Move" : "Copy");
-            snprintf(pg.ask, sizeof(pg.ask), "%s is there already. Write over it?", base_of(plan.dst));
+            hp_page(&pg, HCT_WARN, reg[0] ? "Register a patch" : move ? "Move" : "Copy");
+            if (reg[0]) {
+                snprintf(pg.ask, sizeof(pg.ask), "%s Replace it?", q);
+            } else {
+                snprintf(pg.ask, sizeof(pg.ask), "%s is there already. Write over it?", base_of(plan.dst));
+            }
             hp_line(&pg, 0, HCT_WARN, pg.ask);
             hp_line(&pg, 1, HCT_MUTED, strlen(plan.dst) < sizeof(pg.line[1]) ? plan.dst : plan.dst + strlen(plan.dst) + 1 - sizeof(pg.line[1]));
             snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
@@ -254,7 +274,9 @@ protected:
         snprintf(t, sizeof(t), "%s %s", move ? "Moving" : "Copying", base_of(plan.src));
         hp_page(&pg, HCT_HOST, t);
         snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+        pk.reg = reg[0] != 0;
         ok = fo_run(e, plan, move, plan.exists, &pg);
+        pk.reg = false;
         hostapi_fs_touched();                                    // F3 reads its folder again
         return finish(ok);
         HJ_END();
@@ -265,7 +287,7 @@ private:
     FoPlan plan;
     bool move;
     int k;
-    char t[72];
+    char t[72], reg[FO_PATH_MAX], q[96];
     HcPage pg;
 };
 
@@ -328,26 +350,23 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
     return true;
 }
 
-// RETURN in the target pick: the folder the browser shows is the target.
-void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
+// The board's copy and move: `src` into the folder `dir`; a file that is there already is the browser's question (RETURN replaces it).
+void hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir)
 {
-    if (at_media) {
-        note(e, "Open a medium with RIGHT first, then choose the folder", HCT_WARN);
-        return;
-    }
     FoPlan plan;
     char dst[260];
-    join_path(dst, sizeof(dst), bpath, base_of(pk.src));
+    pk.move = move;
+    join_path(dst, sizeof(dst), dir, base_of(src));
     if (hostown(dst, false)) {                                  // nor does a copy or a move put another file in the place of one of the host's own
         note(e, HOSTOWN_WHY, HCT_WARN);
         return;
     }
-    FoResult r = fo_plan(*hostfs_fo(), pk.src, bpath, pk.move, &plan);
+    FoResult r = fo_plan(*hostfs_fo(), src, dir, move, &plan);
     if (r == FO_EXISTS) {
         pk.rp = plan;
         pk.rp_pending = true;
         char t[160];
-        snprintf(t, sizeof(t), "%s is already in %s. RETURN replaces it, any other key cancels.", base_of(plan.src), bpath);
+        snprintf(t, sizeof(t), "%s is already in %s. RETURN replaces it, any other key cancels.", base_of(plan.src), dir);
         note(e, t, HCT_WARN);
         if (e.ask) {
             e.ask(e.ctx, t);
@@ -358,7 +377,7 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
         fo_say(e, r, &plan);
         return;
     }
-    fo_run(e, plan, pk.move, false);
+    fo_run(e, plan, move, false);
 }
 
 const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, int n, bool *gone)
@@ -385,6 +404,8 @@ const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, 
     return why;
 }
 
+void hc_fo_register_next(const char *path) { snprintf(next_job.reg, sizeof(next_job.reg), "%s", path); }
+
 HcJob *hc_fo_job(const HcFoEnv &e) { return new FilesJob(e); }
 
 void hc_fo_pick_roms_start(const char *bpath, int bsel)
@@ -407,6 +428,7 @@ void hc_fo_pick_mc_start(const char *bpath, int bsel)
 bool hc_fo_pick_roms(void) { return pk.roms; }
 bool hc_fo_pick_mc(void) { return pk.mc; }
 bool hc_fo_pick_move(void) { return pk.move; }
+const char *hc_fo_pick_src(void) { return pk.src; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }
 bool hc_fo_replace_pending(void) { return pk.rp_pending; }
@@ -415,25 +437,25 @@ bool hc_fo_replace_is_reg(void) { return pk.rp_pending && pk.reg; }
 // ---- register a .txp (T271 D12, D14) ------------------------------------------------------------------------------------------------------------------
 // P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to the patches folder (the copy is read back), and the note says which cores
 // of the boot menu offer it; none: it is registered anyway and the note names the firmware it needs. No place for it: nothing is registered. A name that is there asks Replace? Y/N.
-void hc_fo_register_txp(const HcFoEnv &e, const char *path)
+namespace {
+int register_plan(const HcFoEnv &e, const char *path, FoPlan *plan, char *ask, int an, bool *ok)
 {
-    Scope flow_(e, "register", base_of(path));
-    pk.reg = false;
+    *ok = false;
     if (!hc_txp_place()) {
         note(e, "Cannot register: there is no SD card and no MultiCore folder.", HCT_BAD);
-        return;
+        return REG_DONE;
     }
     if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {
         char t[120];
         snprintf(t, sizeof(t), "Cannot register: name over %d characters. Rename it.", HC_TXP_FILE_MAX);
         note(e, t, HCT_WARN);
-        return;
+        return REG_DONE;
     }
     char as[HC_TXP_FILE_MAX + 4];                          // the patch is an entry's default config "@<file>": the name must pass the config name rule as such
     snprintf(as, sizeof(as), "@%s", base_of(path));
     if (!config_name_ok(as)) {
         note(e, "Cannot register: plain ASCII, no special characters. Rename it.", HCT_WARN);
-        return;
+        return REG_DONE;
     }
     e.busy(e.ctx, "checking the patch (SHA-256)...");
     FileSource fs(path);
@@ -450,42 +472,59 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
             snprintf(t, sizeof(t), "Cannot register: %s.", txp_result_str(r));
         }
         note(e, t, r == TXP_ERR_FORMAT ? HCT_WARN : HCT_BAD);
-        return;
+        return REG_DONE;
     }
     FoFs &ffs = *hostfs_fo();
     FoStat st;
     if (!ffs.stat(HC_TXP_DIR, &st) && !ffs.make_dir(HC_TXP_DIR)) {
         note(e, "Cannot register: the patches folder could not be made.", HCT_BAD);
-        return;
+        return REG_DONE;
     }
-    FoPlan plan;
-    FoResult pr = fo_plan(ffs, path, HC_TXP_DIR, false, &plan);
+    const FoResult pr = fo_plan(ffs, path, HC_TXP_DIR, false, plan);
     if (pr == FO_ERR_SAME) {
         reg_report(e, path, "Already registered");
-        return;
+        *ok = true;
+        return REG_DONE;
     }
     if (pr == FO_EXISTS) {
+        static TxpInfo old;                                // the patch that is registered under that file name (D14: "prkl 1.2.1s2p19 is already registered. Replace? Y/N")
+        CorSource *os = hc_fs() ? hc_fs()->open(plan->dst) : 0;
+        const TxpInfo &w = os && txp_probe(*os, old) == TXP_OK ? old : ti;
+        delete os;
+        snprintf(ask, (size_t)an, "%s %s is already registered.", w.name, w.version);
+        return REG_ASK;
+    }
+    if (pr != FO_OK) {
+        fo_say(e, pr, plan);
+        return REG_DONE;
+    }
+    return REG_COPY;
+}
+}  // namespace
+
+void hc_fo_register_txp(const HcFoEnv &e, const char *path)
+{
+    Scope flow_(e, "register", base_of(path));
+    pk.reg = false;
+    FoPlan plan;
+    char ask[160], t[200];
+    bool ok;
+    const int r = register_plan(e, path, &plan, ask, sizeof(ask), &ok);
+    if (r == REG_DONE) {
+        return;
+    }
+    pk.reg = true;
+    if (r == REG_ASK) {
         pk.rp = plan;
         pk.rp_pending = true;
         pk.move = false;
-        pk.reg = true;
-        char t[200];
-        static TxpInfo old;                                // the patch that is registered under that file name (D14: "prkl 1.2.1s2p19 is already registered. Replace? Y/N")
-        CorSource *os = hc_fs() ? hc_fs()->open(plan.dst) : 0;
-        const TxpInfo &w = os && txp_probe(*os, old) == TXP_OK ? old : ti;
-        delete os;
-        snprintf(t, sizeof(t), "%s %s is already registered. Replace? Y/N", w.name, w.version);
+        snprintf(t, sizeof(t), "%s Replace? Y/N", ask);
         note(e, t, HCT_WARN);
         if (e.ask) {
             e.ask(e.ctx, t);
         }
         return;
     }
-    if (pr != FO_OK) {
-        fo_say(e, pr, &plan);
-        return;
-    }
-    pk.reg = true;
     fo_run(e, plan, false, false);
     pk.reg = false;
 }

@@ -677,7 +677,7 @@ static struct {
     const char *rows_why;
     bool reported;
     int tries;
-    char area_name[8][32];           // the mark names of the areas built after the first frame
+    char area_name[9][32];           // the mark names of the areas built after the first frame
     uint32_t t_loop, t_key1;         // the first main-loop pass (keys are read from here), the first key handled
 } g_mt;
 static uint32_t mt_now(void) { return startlog_ms(); }
@@ -1370,7 +1370,7 @@ static lv_obj_t *view_box(int v)
 // overlay panels (rename, wifi, start); its builder is written as STEPS: each BSTEP block runs in one call, the builder runs through again for the next
 // one (the values outside the blocks are computed again, they only read). A step is a few objects (about 7 ms each on the board), so the main loop can
 // build between two key checks, as much as the pass budget leaves (95 ms less the recent render time, build_pass); a key that opens an area not built yet builds the rest of it at once (EN).
-enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_RENAME, A_WIFI, A_START, A_N };
+enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_RENAME, A_WIFI, A_START, A_ASK, A_N };      // A_ASK: the picture question's box alone (T391 D1)
 #ifdef HOSTUI_RENDER_TEST
 static bool lazy_build = false;                 // the benches build everything at the start, as before (the lazy bench turns it on)
 #else
@@ -2765,8 +2765,9 @@ static void layout_counts(void)
 
 // The canvas changed (a mode below 960 wide, or back): the view, the port and the display take it; the widgets of the first frame are built again for it at once, the areas are built
 // again by the build passes (all at once when lazy_build is off; areas_forget), all drawn at the next render. The state of the pages (selection, windows, notes) is kept; the widgets are not.
+// `show` false (T391 D1): only the shell; the caller calls show_view() itself.
 static void show_view(View v);
-static void canvas_apply(const TrxCanvas &c)
+static void canvas_apply(const TrxCanvas &c, bool show)
 {
     if (c.w == trx_canvas_w() && c.h == trx_canvas_h()) {
         return;
@@ -2793,13 +2794,15 @@ static void canvas_apply(const TrxCanvas &c)
     if (!lazy_build) {
         build_rest_all();
     }
-    show_view(cur_view());                                 // build_ui() makes every view's container hidden: without this the page in view (and its message line) stays blank
+    if (show) {
+        show_view(cur_view());                             // build_ui() makes every view's container hidden: without this the page in view (and its message line) stays blank
+    }
     need_full = true;
 }
 
 // The menu canvas (trxcanvas.h) in the mode that is up: 960 x 540 at a whole factor, max(1, active height / 540), or the mode's own size below 960 wide,
 // centred in the active area, the rest black (the core app's Video::place_menu does the same). The pixel layer scales to this size (PX_OSIZE).
-static void menu_place(void)
+static void menu_place(bool show = true)
 {
     int fw = 0, fh = 0;
     video_active_size(hc_picture_hdmi() < 0 ? VID_HDMI_1080P : hc_picture_hdmi(), hc_picture_sys(), &fw, &fh);
@@ -2807,15 +2810,15 @@ static void menu_place(void)
         video_active_size(VID_HDMI_1080P, hc_picture_sys(), &fw, &fh);
     }
     TrxCanvas c = trx_canvas_for(fw, fh);
-    canvas_apply(c);
+    canvas_apply(c, show);
     trx_lv_set_place(c.x0, c.y0, c.w * c.factor, c.h * c.factor);
 }
 
 // T164 WP17: the picture the host runs follows hostvideo.cc. hc_picture_sys() / hc_picture_hdmi() mirror what is up.
-static void picture_sync(void)
+static void picture_sync(bool show = true)
 {
     hc_picture_sync();
-    menu_place();
+    menu_place(show);
 }
 
 // The V key's work, shared with the settings page and the web page: `hdmi` (-1 = from the screen) is asked of the screen's list and put up; with
@@ -2843,7 +2846,7 @@ static void pq_update(void)
         pq_hide();
         return;
     }
-    EN(A_START);
+    EN(A_ASK);
     if (!pq.root) {
         return;
     }
@@ -2869,6 +2872,24 @@ static void pq_update(void)
     trx_qbox_show(&pq, SW, SH, "Keep this picture?", l0, l1, keys);
     trx_lv_handler();
 }
+// T391 D1: the question is on the screen before the page of a new canvas is built (that takes seconds). Keys from before it are dropped (any key
+// but LEFT keeps the mode); the 8 s start when it stands, and again after the page, in which time no key was read.
+static void picture_ask(void)
+{
+    if (have_ui) {
+        EN(A_ASK);
+        while (host_getch_nowait() >= 0) {
+        }
+        hv_confirm_start();
+        pic_shown = hv_seconds_left();
+        pq_update();
+        lv_refr_now(NULL);
+        printf("[host] picture question drawn\n");
+        show_view(cur_view());
+        printf("[host] page behind the question built\n");
+    }
+    hv_confirm_start();
+}
 static bool picture_set(int hdmi, const char *how)
 {
     char why[64];
@@ -2879,18 +2900,20 @@ static bool picture_set(int hdmi, const char *how)
         need_full = true;
         return false;
     }
-    picture_sync();
+    const bool ask = hv_state()->pending;
+    picture_sync(!ask);                      // T391 D1: with a question the page waits, only the shell is built
     video_current = video_pack(hc_picture_sys(), hc_picture_hdmi());
-    if (hv_state()->pending) {
-        pic_shown = hv_seconds_left();
+    if (ask) {
         snprintf(m, sizeof(m), "Picture: %s", video_hdmi_name(hc_picture_hdmi()));
-        pq_update();
     } else {
         snprintf(m, sizeof(m), "Picture: %s (%s)", video_hdmi_name(hc_picture_hdmi()), how);
         pq_hide();
     }
     set_note(m, HCT_HOST);
     need_full = true;
+    if (ask) {
+        picture_ask();
+    }
     return true;
 }
 
@@ -3331,9 +3354,6 @@ static void build_start(void)
         coach_build(&co_o, trx_overlay(), SW, SH, co_style());
     }
     BSTEP {
-        trx_qbox_build(&pq, SW);
-    }
-    BSTEP {
         trx_flow_build(&fm, NAV_W, TOP_H, SW - NAV_W, CH, FM_W, FM_P, COMPACT ? CH - 20 : 440);
     }
     for (int i = 0; i < TRX_FLOW_LINES; i++) {
@@ -3343,6 +3363,13 @@ static void build_start(void)
     }
     BSTEP {
         trx_flow_build_rest(&fm);
+    }
+}
+
+static void build_ask(void)
+{
+    BSTEP {
+        trx_qbox_build(&pq, SW);
     }
 }
 
@@ -3810,6 +3837,7 @@ static bool area_step(int a)
     case A_RENAME: build_rename(); break;
     case A_WIFI: build_wifi_panels(); break;
     case A_START: build_start(); break;
+    case A_ASK: build_ask(); break;
     }
     b_stage[a]++;
     if (b_stage[a] < bs.idx) {
@@ -3818,11 +3846,11 @@ static bool area_step(int a)
     b_done[a] = true;
     // the panels sit in one container, in the order the eager build made them: rename, wifi list, config overlay, entry, start, confirm, wizard, picture, format
     // only when a panel of a later area was built before this one (a key asked for it): moving a panel to the front redraws its area
-    bool later = false;
+    bool later = a == A_ASK && b_done[A_START];       // the question's box stands under the flow page, as the panels of the start were built
     for (int x = a + 1; x < A_N; x++) {
         later = later || (x >= A_RENAME && b_done[x]);
     }
-    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st.root, cf_root, wz_root, pq_root, fm.root };
+    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st.root, cf_root, wz_root, co_o.root, pq_root, fm.root };
     if (a >= A_RENAME && later) {
         for (lv_obj_t *o : ord) {
             if (o) {
@@ -3830,7 +3858,7 @@ static bool area_step(int a)
             }
         }
     }
-    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "rename", "wifi panels", "start panels" };
+    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "rename", "wifi panels", "start panels", "question" };
     if (g_mt.t_frame) {
         char *nm = g_mt.area_name[a];
         snprintf(nm, sizeof(g_mt.area_name[a]), "area built: %s", names[a]);
@@ -4842,7 +4870,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE, SJ_ASK, SJ_FILES, SJ_INSTALL, SJ_JOIN, SJ_CALL };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4954,6 +4982,11 @@ static void sj_finish(void)
         hostapi_flow_end(ok, ok ? hc_wifi_op_text() : "");
         break;
     case SJ_FILES:
+        fm_close();
+        fmt_active = false;
+        hostapi_flow_end(ok, "");
+        break;
+    case SJ_CALL:
         fm_close();
         fmt_active = false;
         hostapi_flow_end(ok, "");
@@ -6371,7 +6404,11 @@ static void ue_job(void *, HcJob *j)
     if (j->kind == HCJK_JOIN && !sj.job) {
         sj.scope = new FlowScope("wifi", "Join a WiFi", true);
     }
-    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
+    if (j->kind == HCJK_CALL && !sj.job) {
+        sj.scope = new FlowScope("call", hc_call_title(j));
+        fmt_active = true;
+    }
+    sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_CALL ? SJ_CALL : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
 }
 static bool ue_key(void *, int k) { return hostapi_push_key(k); }
 static const char *ue_footer(void *) { return have_ui && foot_label ? lv_label_get_text(foot_label) : 0; }

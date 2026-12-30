@@ -1,6 +1,7 @@
 #include "hostlists.h"
 #include "hostdomain.h"
 #include "webapi.h"
+#include "webfile.h"
 #include "webui.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
@@ -8,11 +9,15 @@
 #include "host_core_nd.h"
 #include "host_core_rows.h"
 #include "host_core_web.h"
+#include "host_core_webcfg.h"
+#include "host_core_txp.h"
+#include "host_core_fh.h"
 #include "svc.h"
 #include "netalloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 // ---- on the task that asks -----------------------------------------------------------------------------------------------------------------------------------
 static int l_menu(CoreCtx *, const char *, int from, char *out, int cap, int *status)
@@ -164,21 +169,100 @@ static int u_roms(const char *query, int from, char *out, int cap, int *status)
     return i < 0 ? len : hc_web_roms_list(hc_cfg().e[i].path, from, out, cap);
 }
 
+// configs and config also take entry=<path of a file>, as the operations config.* do. False: the answer is made
+static bool file_of(const char *query, char *path, int pcap, int *entry, char *out, int cap, int *status, int *len)
+{
+    char e[240];
+    const char *why = "";
+    if (!svc_qfield(query, "entry", e, sizeof(e)) || e[0] != '/') {
+        *entry = entry_of(query, out, cap, status, len);
+        if (*entry >= 0) {
+            snprintf(path, (size_t)pcap, "%s", hc_cfg().e[*entry].path);
+        }
+        return *entry >= 0;
+    }
+    if (webfile_check(e, path, pcap, &why)) {
+        *len = svc_list_fail(out, cap, status, 404, why[0] ? why : "That is not a file of a drive.");
+        return false;
+    }
+    *entry = hc_in_menu(path);
+    return true;
+}
+
 static int u_configs(const char *query, int from, char *out, int cap, int *status)
 {
-    int len;
-    const int i = entry_of(query, out, cap, status, &len);
-    if (i < 0) {
+    int len, i;
+    char path[240];
+    if (!file_of(query, path, sizeof(path), &i, out, cap, status, &len)) {
         return len;
+    }
+    const char *def = i >= 0 ? hc_cfg().e[i].defcfg : "";
+    if (hc_txp_changed()) {
+        hc_cfgov_forget();                                 // T392: a patch file came or went unseen, as the overlay asks when it opens
     }
     static ConfigList l;
     char dir[200];
-    hc_cfgov_names(hc_cfg().e[i].path, &l, dir, sizeof(dir));
+    hc_cfgov_names(path, &l, dir, sizeof(dir));
     ListW w(out, cap, "configs");
     for (int k = from; k < l.n; k++) {
         if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, l.name[k]) ||
-            !json_put(w.out, w.cap, &w.p, ",\"auto\":%s}", strcmp(l.name[k], hc_cfg().e[i].defcfg) ? "false" : "true")) {
+            !json_put(w.out, w.cap, &w.p, ",\"auto\":%s}", strcmp(l.name[k], def) ? "false" : "true")) {
             w.full(k);
+            return w.end();
+        }
+    }
+    HcPatchRow pr[HC_TXP_ROWS];
+    const int np = hc_entry_patches(i, pr, HC_TXP_ROWS);
+    for (int k = from > l.n ? from - l.n : 0; k < np; k++) {
+        const HcTxp &t = hc_txp(pr[k].reg);
+        char name[sizeof(t.file) + 1];
+        snprintf(name, sizeof(name), "@%s", t.file);          // as config.default and menu.start take it
+        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, name) || !json_put(w.out, w.cap, &w.p, ",\"patch\":true,\"title\":") ||
+            !json_put_string(w.out, w.cap, &w.p, t.ti.name) || !json_put(w.out, w.cap, &w.p, ",\"auto\":%s,\"fits\":%s,\"why\":", hc_txp_defcfg(def) && !strcasecmp(hc_txp_defcfg_file(def), t.file) ? "true" : "false", pr[k].grey ? "false" : "true") ||
+            !json_put_string(w.out, w.cap, &w.p, pr[k].why) || !json_put(w.out, w.cap, &w.p, "}")) {
+            w.full(l.n + k);
+            break;
+        }
+    }
+    return w.end();
+}
+
+// The settings of a core that is not running: entry=, config= (without one its saved settings)
+static int u_config(const char *query, int from, char *out, int cap, int *status)
+{
+    int len, i;
+    char path[240];
+    if (!file_of(query, path, sizeof(path), &i, out, cap, status, &len)) {
+        return len;
+    }
+    char c[CONFIG_NAME_MAX + 1] = "";
+    svc_qfield(query, "config", c, sizeof(c));
+    HcCfgRows r;
+    const char *why;
+    if (const int st = hc_web_cfg_rows(path, c, &r, &why)) {
+        return svc_list_fail(out, cap, status, st, why);
+    }
+    ListW w(out, cap, "config");
+    for (int k = from; k < r.n; k++) {
+        if (!w.item() || !hc_web_cfg_put(r, k, w.out, w.cap, &w.p)) {
+            w.full(k);
+            break;
+        }
+    }
+    hc_web_cfg_rows_end(&r);
+    return w.end();
+}
+
+// H93: the four lines of F8 > Flash; the drive is read when nobody has read it yet
+static int u_flash(const char *, int from, char *out, int cap, int *)
+{
+    static HcFhView v;
+    hc_fh_view(&v, HC_FH_CELLS);
+    ListW w(out, cap, "flash");
+    for (int i = from; i < HC_FH_LINES; i++) {
+        if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, v.lab[i]) || !json_put(w.out, w.cap, &w.p, ",\"value\":") ||
+            !json_put_string(w.out, w.cap, &w.p, v.val[i]) || !json_put(w.out, w.cap, &w.p, "}")) {
+            w.full(i);
             break;
         }
     }
@@ -217,7 +301,7 @@ static int u_settings(const char *, int from, char *out, int cap, int *)
 }
 
 static const struct { const char *name; int (*page)(const char *query, int from, char *out, int cap, int *status); } UI[] = {
-    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings },
+    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings }, { "config", u_config }, { "flash", u_flash },
 };
 
 int hostlists_now(const char *q, char *out, int cap, int *status)
@@ -247,7 +331,7 @@ void hostlists_init(void)
 {
     static const SvcList L[] = {
         { "menu", l_menu }, { "media", l_media }, { "files", l_files }, { "cores", l_ui<0> }, { "registry", l_ui<1> }, { "netdrives", l_ui<2> }, { "roms", l_ui<3> },
-        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> },
+        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> },
     };
     svc_lists(L, (int)(sizeof(L) / sizeof(L[0])));
 }

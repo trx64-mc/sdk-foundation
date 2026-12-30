@@ -426,13 +426,15 @@ bool hc_fh_app_slot_set(uint32_t v, char *why, int n)
     return true;
 }
 
-void hc_fh_app_slot_step(int dir, char *note, int n)
+uint32_t hc_fh_app_slot_next(int dir)
 {
-    uint32_t v = hs_app_slot();
-    v = dir < 0 ? (v <= 256 ? 1024 : v - 64) : (v >= 1024 ? 256 : v + 64);
-    if (!hc_fh_app_slot_set(v, note, n)) {
-        return;
-    }
+    const uint32_t v = hs_app_slot();
+    return dir < 0 ? (v <= 256 ? 1024 : v - 64) : (v >= 1024 ? 256 : v + 64);
+}
+
+void hc_fh_app_slot_text(char *note, int n)
+{
+    const uint32_t v = hs_app_slot();
     char s[24];
     mib(s, sizeof(s), (uint64_t)v * 4096);
     // the slot is made at the host's next start, and only from a free run of that size (the Slots line says `needs room` when there is none); a larger slot that is there stays (a slot is never given back, D1)

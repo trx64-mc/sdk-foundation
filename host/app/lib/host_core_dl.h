@@ -75,7 +75,17 @@ bool hc_dl_busy(void);                                                      // a
 bool hc_dl_reading(void);                                                   // D10: the indexes are being read (on their task)
 
 // T389: the install of a row by its id (the list `cores`): 0 it began (a host update that is locked asks first), 1 no such row, 2 not now or not at all (msg says why)
+int hc_dl_act_now(const char *id, int what);                               // cores.install (1) and cores.download (2) at the board: 0 done, 1 no such row, 2 not (the note says why, or a question is up)
+void hc_dl_update_all_now(void);                                           // cores.update_all at the board
+void hc_dl_read_now(void);                                                 // cores.read at the board: R, and RETURN on the box of the checks
 int hc_dl_install_start(const char *id, char *msg, int n);
+bool hc_dl_op_row(const char *id, char *msg, int n, int *code);            // the row by its id, the cursor on it; false: code 1 no such row, 2 not now
+int hc_dl_download_start(const char *id, char *msg, int n);                // D: as hc_dl_install_start
+int hc_dl_update_all_start(char *msg, int n);                              // U after its question
+int hc_dl_updates(char *msg, int n);                                       // how many updates U would install; -1: the list is not there, msg says why
+bool hc_dl_removable(const char *id, char *name, int nn, char *msg, int n, int *code);     // DEL is offered on this row
+bool hc_dl_remove_run(const char *id, char *msg, int n);                   // DEL after its question
+bool hc_dl_read_start(char *msg, int n);                                   // R: the read runs behind the list, state "reading"
 class HcJob;
 struct HcFlowEnv;
 HcJob *hc_dl_install_job(const HcFlowEnv &env);                             // HUF_INSTALL

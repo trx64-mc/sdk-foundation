@@ -1,5 +1,7 @@
 #include "host_core_cfgov.h"
 #include "host_core.h"
+#include "host_core_webcfg.h"
+#include "hostkeys.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_flow.h"
 #include "listwin.h"
@@ -198,26 +200,34 @@ void patch_label(const HcTxp &p, char *out, int cap) { snprintf(out, (size_t)cap
 // The boot.cfg entry a path belongs to (a patch row needs the entry's bitstream hash); -1 when the file is not in the boot menu.
 int entry_of(const char *path, int entry) { return entry >= 0 ? entry : hc_in_menu(path); }
 
-void file_of(int k, char *out, int cap)
-{
-    config_file_path(g_ov.dir, g_ov.l.name[k], g_ov.l.legacy[k], out, cap);
-}
-
-// Every boot.cfg entry of this core whose default is `from` gets `to` ("" clears it).
-void follow_default(const char *from, const char *to)
+// Every boot.cfg entry of the core in `dir` whose default is `from` gets `to` ("" clears it).
+void follow_default(const char *dir, const char *from, const char *to)
 {
     const BootCfg &c = hc_cfg();
     for (int i = 0; i < c.n; i++) {
         char d[200];
-        if (c.e[i].defcfg[0] && !strcmp(c.e[i].defcfg, from) && config_core_dir(c.e[i].path, d, sizeof(d)) && !strcmp(d, g_ov.dir)) {
+        if (c.e[i].defcfg[0] && !strcmp(c.e[i].defcfg, from) && config_core_dir(c.e[i].path, d, sizeof(d)) && !strcmp(d, dir)) {
             hc_entry_defcfg(i, to);
         }
     }
     int li = bootcfg_last_index(&c);                     // T290 D8: Last starts the core with the config it was recorded with: that one follows too
     char d[200];
-    if (li >= 0 && config_core_dir(c.e[li].path, d, sizeof(d)) && !strcmp(d, g_ov.dir)) {
+    if (li >= 0 && config_core_dir(c.e[li].path, d, sizeof(d)) && !strcmp(d, dir)) {
         hc_last_follow(from, to);
     }
+}
+
+// T389: the overlay's keys call the operations config.*, for its entry or for a file that is not in the boot menu
+int ov_call(const char *op, const char *b, const char *c, char *msg, int n)
+{
+    return g_ov.entry >= 0 ? hostops_board_entry(op, g_ov.entry, msg, n, b, c) : hostops_board(op, msg, n, g_ov.path, b, c);
+}
+
+// A config was renamed, deleted or made: the auto config and the list as they are now
+void ov_read(void)
+{
+    snprintf(g_ov.def, sizeof(g_ov.def), "%s", g_ov.entry >= 0 && g_ov.entry < hc_cfg().n ? hc_cfg().e[g_ov.entry].defcfg : "");
+    read_list(g_ov.path, g_ov.dir, sizeof(g_ov.dir), &g_ov.l);
 }
 }
 
@@ -332,6 +342,9 @@ bool hc_cfgov_recount_step(int *idx, bool *changed)
 
 bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool browse)
 {
+    if (hc_txp_changed()) {
+        hc_cfgov_forget();                                  // T392 D1: a patch file came or went unseen: the patches and the counts are read again
+    }
     HcCfgOv o;
     memset(&o, 0, sizeof(o));
     read_list(cor_path, o.dir, sizeof(o.dir), &o.l);         // T224 D1: a core with no config (or no folder) opens too, the last row is the rescue start
@@ -564,12 +577,25 @@ void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a)
     }
 }
 
+bool hc_cfgov_stock(const char *path) { return cfw_is_name(path) || stock_cor(path); }
+
+bool hc_cfgov_take_has(const char *path)
+{
+    char last[200] = "";
+    if (!g_take) {
+        return false;
+    }
+    g_take->last(last, sizeof(last));
+    return g_take->has(last, path);
+}
+
+bool hc_cfgov_take_paths_run(const char *src, const char *dst, const char **why) { return g_take && g_take->take(src, dst, why); }
+
 bool hc_cfgov_take(const HcTakeFw &src)
 {
-    const char *why = "";
-    char s[21], m[96];                                   // short enough that the whole note fits one line at 480p
-    if (!g_take || !g_take->take(src.path, g_ov.path, &why)) {
-        setmsg(why, HCT_BAD);
+    char s[21], m[240];                                  // the note short enough that it fits one line at 480p
+    if (hostops_board("config.take", m, sizeof(m), g_ov.path, src.path) != OPE_OK) {
+        setmsg(m, HCT_BAD);
         return false;
     }
     name_ver(src, s, sizeof(s));
@@ -581,8 +607,7 @@ bool hc_cfgov_take(const HcTakeFw &src)
 bool hc_cfgov_default(void)
 {
     hc_cfgov_disarm();
-    int e = g_ov.entry;
-    if (e < 0) {
+    if (g_ov.entry < 0) {
         setmsg("Add the core to the boot menu first (F3, A), then it can have an auto config.", HCT_WARN);
         return false;
     }
@@ -595,14 +620,15 @@ bool hc_cfgov_default(void)
     const char *nm = hc_cfgov_cur_name();
     bool same = nm[0] && !strcmp(g_ov.def, nm);
     const char *to = same ? "" : nm;
-    int r = hc_entry_defcfg(e, to);
-    if (r == HCR_REFUSED) {
-        setmsg("That name cannot be the auto config.", HCT_WARN);
+    char m[160];
+    const int r = ov_call("config.default", to, "", m, sizeof(m));
+    if (r != OPE_OK && r != OPE_IO) {
+        setmsg(m, HCT_WARN);
         return false;
     }
     snprintf(g_ov.def, sizeof(g_ov.def), "%s", to);
-    if (r == HCR_SAVE_FAILED) {
-        setmsg("Could not write the boot menu.", HCT_BAD);
+    if (r == OPE_IO) {
+        setmsg(m, HCT_BAD);
     } else if (!to[0]) {
         setmsg(nm[0] ? "No auto config any more." : "No auto config: the core starts without one.", HCT_OK);
     } else {
@@ -630,29 +656,17 @@ int hc_cfgov_delete(void)
         return 1;
     }
     g_ov.ask = 0;
-    int k = g_ov.cur - 1;
-    char f[260], name[CONFIG_NAME_MAX + 1];
-    snprintf(name, sizeof(name), "%s", g_ov.l.name[k]);
-    file_of(k, f, sizeof(f));
-    if (!g_fo || !g_fo->remove(f)) {
-        setmsg("The file could not be deleted.", HCT_BAD);
+    char name[CONFIG_NAME_MAX + 1], m[160];
+    snprintf(name, sizeof(name), "%s", g_ov.l.name[g_ov.cur - 1]);
+    if (ov_call("config.delete", name, "", m, sizeof(m)) != OPE_OK) {
+        setmsg(m, HCT_BAD);
         return 0;
     }
-    if (!g_ov.l.legacy[k]) {
-        char lf[260];                                    // a legacy media/<name>.mnt of that name would show up as the config again
-        if (config_file_path(g_ov.dir, name, true, lf, sizeof(lf))) {
-            g_fo->remove(lf);                            // absent or not removable: the list shows what is left
-        }
-    }
-    follow_default(name, "");
-    snprintf(g_ov.def, sizeof(g_ov.def), "%s", g_ov.entry >= 0 && g_ov.entry < hc_cfg().n ? hc_cfg().e[g_ov.entry].defcfg : "");
-    read_list(g_ov.path, g_ov.dir, sizeof(g_ov.dir), &g_ov.l);
-    hc_cfgov_forget();
+    ov_read();
     if (g_ov.cur > g_ov.l.n) {
         g_ov.cur = g_ov.l.n;
     }
     window();
-    char m[96];
     snprintf(m, sizeof(m), "Deleted \"%s\".", name);
     setmsg(m, HCT_OK);
     return 2;
@@ -664,43 +678,20 @@ bool hc_cfgov_rename(const char *to)
     if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_on_take() || hc_cfgov_on_patch()) {
         return false;
     }
-    int k = g_ov.cur - 1;
-    const char *why = config_name_patch(to) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(to);
-    if (why[0]) {
-        setmsg(why, HCT_WARN);
-        return false;
-    }
-    char old[CONFIG_NAME_MAX + 1];
-    snprintf(old, sizeof(old), "%s", g_ov.l.name[k]);
+    char old[CONFIG_NAME_MAX + 1], m[160];
+    snprintf(old, sizeof(old), "%s", g_ov.l.name[g_ov.cur - 1]);
     if (!strcmp(old, to)) {
         return true;
     }
-    int clash = configlist_find(&g_ov.l, to);
-    if (clash >= 0 && strcasecmp(old, to)) {
-        setmsg("A config of that name exists.", HCT_WARN);
+    const int r = ov_call("config.rename", old, to, m, sizeof(m));
+    if (r != OPE_OK) {
+        setmsg(m, r == OPE_IO ? HCT_BAD : HCT_WARN);
         return false;
     }
-    char from[260], dst[260];
-    file_of(k, from, sizeof(from));
-    config_file_path(g_ov.dir, to, g_ov.l.legacy[k], dst, sizeof(dst));
-    if (!g_fo || !g_fo->rename(from, dst)) {
-        setmsg("The file could not be renamed.", HCT_BAD);
-        return false;
-    }
-    if (!g_ov.l.legacy[k]) {
-        char lf[260];                                    // the legacy .mnt of the old name would show up as that config again
-        if (config_file_path(g_ov.dir, old, true, lf, sizeof(lf))) {
-            g_fo->remove(lf);
-        }
-    }
-    follow_default(old, to);
-    snprintf(g_ov.def, sizeof(g_ov.def), "%s", g_ov.entry >= 0 && g_ov.entry < hc_cfg().n ? hc_cfg().e[g_ov.entry].defcfg : "");
-    read_list(g_ov.path, g_ov.dir, sizeof(g_ov.dir), &g_ov.l);
-    hc_cfgov_forget();
+    ov_read();
     int at = configlist_find(&g_ov.l, to);
     g_ov.cur = at >= 0 ? at + 1 : 0;
     window();
-    char m[96];
     snprintf(m, sizeof(m), "Renamed to \"%s\".", to);
     setmsg(m, HCT_OK);
     return true;
@@ -718,6 +709,66 @@ void hc_cfgov_created(const char *name)
     char m[96];
     snprintf(m, sizeof(m), "Made config \"%s\".", name);
     setmsg(m, HCT_OK);
+}
+
+int hc_config_change(int op, const char *cor_path, int entry, const char *a, const char *b, const char **why)
+{
+    *why = "";
+    if (op == HWC_AUTO) {
+        if (entry < 0) {
+            *why = "Add the core to the boot menu first; then it can have an auto config.";
+            return 409;
+        }
+        if (a[0] && !hc_cfgov_exists(cor_path, a)) {
+            *why = hc_txp_defcfg(a) ? "That patch does not fit this entry." : "That config is not there.";
+            return 404;
+        }
+        const int r = hc_entry_defcfg(entry, a);
+        *why = r == HCR_REFUSED ? "That name cannot be the auto config." : r == HCR_SAVE_FAILED ? "Could not write the boot menu." : "";
+        return r == HCR_REFUSED ? 403 : r == HCR_SAVE_FAILED ? 500 : 0;
+    }
+    static ConfigList l;
+    char dir[200], from[300], to[300], lf[300];
+    if (!read_list(cor_path, dir, sizeof(dir), &l)) {
+        *why = "This core file has no configs.";
+        return 404;
+    }
+    const int k = configlist_find(&l, a);
+    if (k < 0) {
+        *why = "That config is not there.";
+        return 404;
+    }
+    char old[CONFIG_NAME_MAX + 1];
+    snprintf(old, sizeof(old), "%s", l.name[k]);
+    config_file_path(dir, old, l.legacy[k], from, sizeof(from));
+    if (op == HWC_RENAME) {
+        const char *bad = config_name_patch(b) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(b);
+        if (bad[0]) {
+            *why = bad;
+            return 400;
+        }
+        if (!strcmp(old, b)) {
+            return 0;
+        }
+        if (configlist_find(&l, b) >= 0 && strcasecmp(old, b)) {
+            *why = "A config of that name exists.";
+            return 409;
+        }
+        config_file_path(dir, b, l.legacy[k], to, sizeof(to));
+        if (!g_fo || !g_fo->rename(from, to)) {
+            *why = "The file could not be renamed.";
+            return 500;
+        }
+    } else if (!g_fo || !g_fo->remove(from)) {
+        *why = "The file could not be deleted.";
+        return 500;
+    }
+    if (!l.legacy[k] && config_file_path(dir, old, true, lf, sizeof(lf))) {
+        g_fo->remove(lf);                                // a legacy media/<name>.mnt of the old name would show up as that config again; absent or not removable: the list shows what is left
+    }
+    follow_default(dir, old, op == HWC_RENAME ? b : "");
+    hc_cfgov_forget();
+    return 0;
 }
 
 bool hc_cfgov_names(const char *cor_path, ConfigList *l, char *dir, int dcap) { return read_list(cor_path, dir, dcap, l); }

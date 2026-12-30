@@ -65,6 +65,7 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_H_READY      "Ready to install"
 #define TX_MEDIUM       "Medium"
 #define TX_SETTINGS_L   "Settings"
+#define TX_BOARD        "Board"
 #define TX_POWERON      "Power-on"
 #define TX_CORES        "Cores"
 #define TX_NONE         "none"

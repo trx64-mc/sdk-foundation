@@ -1081,6 +1081,75 @@ private:
 };
 }  // namespace
 
+namespace {
+class CallJob : public HcJob {
+public:
+    CallJob(const HcFlowEnv &e, const char *t, bool (*f)(const char *, char *, int), const char *a, int (*q)(const char *, char *, int)) : HcJob(e), fn(f), look(q)
+    {
+        kind = HCJK_CALL;
+        can_cancel = false;
+        msg[0] = 0;
+        snprintf(title, sizeof(title), "%s", t);
+        snprintf(arg, sizeof(arg), "%s", a);
+    }
+    char title[72];
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        state = HCJ_RUNNING;
+        HJ_YIELD();
+        if (look) {
+            k = look(arg, msg, sizeof(msg));
+            if (k <= 0) {
+                if (env.note) {
+                    env.note(env.ctx, msg, k ? HCT_BAD : HCT_OK);
+                }
+                return finish(!k);
+            }
+            state = HCJ_ASKING;
+            hp_page(&pg, HCT_WARN, title);
+            snprintf(pg.ask, sizeof(pg.ask), "%s", msg);
+            hp_line(&pg, 0, HCT_WARN, msg);
+            snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+            hp_yesno(&pg, "Yes", KEY_RETURN);
+            hcf::draw(env, pg);
+            do {
+                HJ_WAIT_KEY(k);
+            } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
+            if (k != KEY_RETURN) {
+                if (env.note) {
+                    env.note(env.ctx, "Not done. Nothing was changed.", HCT_MUTED);
+                }
+                return finish(false);
+            }
+            state = HCJ_RUNNING;
+            msg[0] = 0;
+        }
+        ok = fn(arg, msg, sizeof(msg));
+        if (msg[0] && env.note) {
+            env.note(env.ctx, msg, ok ? HCT_OK : HCT_BAD);
+        }
+        return finish(ok);
+        HJ_END();
+    }
+
+private:
+    bool (*fn)(const char *, char *, int);
+    int (*look)(const char *, char *, int);
+    int k;
+    char arg[240], msg[200];
+    HcPage pg;
+};
+}  // namespace
+
+HcJob *hc_call_job(const HcFlowEnv &e, const char *title, bool (*fn)(const char *arg, char *msg, int n), const char *arg, int (*look)(const char *arg, char *msg, int n))
+{
+    return new CallJob(e, title, fn, arg, look);
+}
+const char *hc_call_title(const HcJob *j) { return static_cast<const CallJob *>(j)->title; }
+
 HcJob *hc_ask_job(const HcFlowEnv &e, const char *title, const char *text) { return new AskJob(e, title, text); }
 
 bool hc_update_run(const HcFlowEnv &e, const char *path) { return hc_job_run(new UpdateJob(e, path)); }

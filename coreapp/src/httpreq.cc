@@ -608,3 +608,15 @@ bool http_read_overdue(const HttpReq *q, unsigned elapsed_ms)
     const unsigned long long allowed = HTTP_READ_GRACE_MS + (unsigned long long)(q->body_total > 0 ? q->body_total : 0) * 1000u / HTTP_READ_MIN_BPS;
     return elapsed_ms > allowed;
 }
+
+bool http_terminal(const char *query)
+{
+    static const char want[] = "client=terminal";
+    const size_t n = sizeof(want) - 1;
+    for (const char *s = query; s; s = strchr(s, '&') ? strchr(s, '&') + 1 : 0) {
+        if (!strncmp(s, want, n) && (!s[n] || s[n] == '&')) {
+            return true;
+        }
+    }
+    return false;
+}
