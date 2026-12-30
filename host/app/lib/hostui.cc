@@ -6909,7 +6909,9 @@ static void tp_pass(void)
     hostapi_pass(false);
     tp_on = was;
 }
-static void tp_sleep(int) { tp_pass(); }
+static bool tp_stalled;
+static void tp_sleep(int) { if (!tp_stalled) tp_pass(); }
+void hostui_test_api_stall(bool on) { tp_stalled = on; }    // T389 S7: the UI task sits in a long read and takes nothing
 static uint32_t tp_now(void) { static uint32_t t = 1000; return t += 50; }
 void hostui_test_ui_task(bool on) { tp_on = on; }           // the bench plays the UI task while a modal wait pumps the service (the question's time-out runs then)
 void hostui_test_api_init(void)
@@ -6918,6 +6920,7 @@ void hostui_test_api_init(void)
     hostops_init();
     hostapi_init(hc_model(), &pl);
 }
+void hostui_test_web_publish(void) { web_snapshot(); }
 void hostui_test_web_model(void) { hostapi_set_web_model(&web_model); }
 // One main-loop pass of the service: the keys that come out of the queue go to the screen. Returns how many.
 static void tp_redraw(void)

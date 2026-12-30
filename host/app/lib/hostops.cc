@@ -31,7 +31,7 @@ static int asks(OpOut &o)                   // the reply when nobody can be aske
 static int started(OpOut &o, const char *what, const char *arg)
 {
     if (!hostapi_flow_running()) {
-        SAY(o, "Not started. %s", hc_nav().note);
+        SAY(o, "Not started: %s", hc_nav().note[0] ? hc_nav().note : "the screen is busy.");
         return OPE_BUSY;
     }
     const char *nm = strrchr(arg, '/');

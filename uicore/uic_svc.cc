@@ -588,7 +588,7 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
     case UD_OP:
         if (s->q_open) {
             r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "a question is open: answer it first");
+            snprintf(r->why, sizeof(r->why), "A question is open: %s", s->q.text);
         } else if (in.args_cut) {
             r->r = UR_BAD;
             snprintf(r->why, sizeof(r->why), "the arguments are longer than %d characters", UIC_ARGS_MAX - 1);

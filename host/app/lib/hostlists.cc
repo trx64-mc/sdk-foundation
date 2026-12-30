@@ -137,7 +137,13 @@ static int u_members(const char *name, int n, bool (*put)(int, char *, int, int 
     }
     return w.end();
 }
-static int u_registry(const char *, int from, char *out, int cap, int *) { return u_members("registry", hc_reg_count(), hc_web_put_source, from, out, cap); }
+static int u_registry(const char *, int from, char *out, int cap, int *)
+{
+    if (!hc_reg_count()) {
+        hc_reg_refresh();                                  // F8's tab reads them when it opens; nobody opened it yet
+    }
+    return u_members("registry", hc_reg_count(), hc_web_put_source, from, out, cap);
+}
 static int u_netdrives(const char *, int from, char *out, int cap, int *) { return u_members("netdrives", hc_nd_count(), hc_web_put_drive, from, out, cap); }
 
 // entry=<id of the list menu>; -1: the answer is made
