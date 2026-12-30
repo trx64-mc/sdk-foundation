@@ -225,7 +225,7 @@ let opening = false
 async function reopen() {
   if (opening || ws || !net.token || net.taken || net.conn !== 'online') return
   opening = true
-  try { await get(APP === 'host' ? '/v1/web/fs/volumes' : '/v1/ui/state'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
+  try { await get(APP === 'host' ? '/v1/list/media' : '/v1/ui/state'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
 }
 export function openWs() {
   if (ws || !net.token || net.taken || net.conn !== 'online') return  // not online: the probe goes on and opens it when the board is back
