@@ -7174,10 +7174,13 @@ uint32_t hostui_test_key(int k)
 {
     g_key_usb = false;
     on_key(k);
+    apps_screen_sync();                                       // T324: as the main loop, before anything is drawn
     if (hc_order_flush() == HCR_SAVE_FAILED) {                // T347 D5: the bench has no clock that rests: a moved order is written after each key, as before
         cfg_after(HCR_SAVE_FAILED);
     }
-    apply_updates();
+    if (!apps_scr) {
+        apply_updates();
+    }
     uint32_t px = inv_pixels();
     lv_refr_now(NULL);
     return px;
@@ -7857,7 +7860,27 @@ bool hostui_test_board_cell(int i, int lab[4], int bx[4], int *textw, int *room)
     return true;
 }
 const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help.help) : which == -2 ? lv_label_get_text(s_help.note) : ""; }
-void hostui_test_pump(void) { web_pump(); picture_tick(); apply_updates(); lv_refr_now(NULL); }
+// T324: the host's applications in the bench and the host simulator: the caller brings the machine (LibHost, files, tasks, clock), the screen's side is this file's.
+void hostui_test_apps(HostAppsEnv env)
+{
+    hostops_init();
+    ui_attach(scr, 0);
+    env.note = apps_note;
+    env.ended = apps_ended;
+    env.host_action = apps_host_action;
+    env.text_screen = apps_text_screen;
+    hostapps_init(env);
+}
+void hostui_test_pump(void)
+{
+    web_pump();
+    picture_tick();
+    apps_pass();
+    if (!apps_scr) {
+        apply_updates();
+    }
+    lv_refr_now(NULL);
+}
 // The browser's rows as the person reads them: "name|size" per visible row.
 int hostui_test_browse_rows(char *out, int max)
 {

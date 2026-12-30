@@ -152,7 +152,7 @@ static void shell_info(TrxShellInfo *i, const char *section, const char *activit
     memset(i, 0, sizeof(*i));
     i->product = "TRX64";
     i->section = section;
-    i->activity = activity;
+    i->activity = g_desc ? activity : 0;                       // T324 D7: the host has no core, so no machine whose state it could say
     if (g_desc) {
         i->chips[i->nchips].label = g_desc->short_title ? g_desc->short_title : g_desc->cor_name;
         i->chips[i->nchips].tone = t.ok;
