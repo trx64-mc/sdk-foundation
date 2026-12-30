@@ -1359,7 +1359,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
         snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
-        help = "RETURN writes report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.";
+        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
         break;
     case SK_POWER_CYCLE:
         name = hc_set_name(SK_POWER_CYCLE);
