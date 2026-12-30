@@ -2795,6 +2795,7 @@ void hostapi_op_answered(bool yes)
     if (!g_pend.used || !g_pend.op) {
         return;
     }
+    yes = yes && g_pend.key != KEY_ESCAPE;                    // a "no" from outside or the clock is on its way: a RETURN pressed in the same pass does not win
     g_pend.used = g_pend.op = false;
     uic_close(&g_svc, "screen", yes ? "yes" : "no");          // answered at the board; from outside or by the clock it is closed already
     if (!yes) {

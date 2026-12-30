@@ -1399,7 +1399,7 @@ public:
             m->remote_ask(ft, all);
             g_conflict = true;
         }
-        if (!is_open() && m->busy() && m->tick()) {
+        if (!is_open() && m->busy() && libfiles_job() && m->tick()) {
             uic_note(&g_svc);
         }
         if (!m->busy() && idle && libfiles_job()) {

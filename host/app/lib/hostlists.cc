@@ -117,7 +117,7 @@ static int u_cores(const char *, int from, char *out, int cap, int *)
     }
     char more[200];
     int p = 0;
-    json_put(more, sizeof(more), &p, ",\"state\":\"%s\"", st);
+    json_put(more, sizeof(more), &p, ",\"state\":\"%s\",\"busy\":%s", st, hc_dl_busy() ? "true" : "false");
     int q = p;
     if (!json_put(more, sizeof(more), &q, ",\"why\":") || !json_put_string(more, sizeof(more), &q, why)) {
         more[p] = 0;
@@ -140,7 +140,7 @@ static int u_members(const char *name, int n, bool (*put)(int, char *, int, int 
 static int u_registry(const char *, int from, char *out, int cap, int *)
 {
     if (!hc_reg_count()) {
-        hc_reg_refresh();                                  // F8's tab reads them when it opens; nobody opened it yet
+        hc_reg_read();                                     // F8's tab reads them when it opens; nobody opened it yet
     }
     return u_members("registry", hc_reg_count(), hc_web_put_source, from, out, cap);
 }

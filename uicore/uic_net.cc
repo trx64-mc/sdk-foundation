@@ -247,11 +247,13 @@ void uic_submit(UicService *s, const UicIntent &in, UicReply *r)
         uic_unlock(s);
         return;
     }
-    s->slot[idx].state = s->slot[idx].state == 1 ? 0 : 3;   // not yet taken: free it; being applied: the UI task frees it
+    const bool taken = s->slot[idx].state != 1;
+    s->slot[idx].state = taken ? 3 : 0;               // not yet taken: free it; being applied: the UI task frees it
     uic_unlock(s);
     r->r = UR_BUSY;
     r->rev = s->rev;
-    snprintf(r->why, sizeof(r->why), "the UI is still busy with an earlier action: send it again");
+    snprintf(r->why, sizeof(r->why), "%s", taken ? "still being carried out: do not send it again, read the state for its result" :
+             "the UI is still busy with an earlier action: send it again");
 }
 
 // ---- snapshot ----------------------------------------------------------------------------------------------------------------------------

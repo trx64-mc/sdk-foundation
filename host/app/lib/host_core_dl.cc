@@ -1054,7 +1054,7 @@ void tab_copy(RegClient *rc)
 }
 }  // namespace
 
-void hc_reg_refresh(void)
+bool hc_reg_read(void)
 {
     bool opened;
     RegClient *rc = tab_open(&opened);
@@ -1062,7 +1062,12 @@ void hc_reg_refresh(void)
     if (opened) {
         reg_close();
     }
-    if (!rc) {
+    return rc != 0;
+}
+
+void hc_reg_refresh(void)
+{
+    if (!hc_reg_read()) {
         hc_ui_note(g_rwhy, HCT_WARN);                                  // without the client the tab has no source rows: the note says why (review C4)
     }
 }
@@ -1265,7 +1270,9 @@ protected:
             for (k = 0; k < g_nhome; k++) {
                 const size_t l = strlen(pg.hint);
                 snprintf(pg.hint + l, sizeof(pg.hint) - l, "%d %s    ", k + 1, g_home[k]);
-                hp_choice(&pg, g_home[k], g_home[k], '1' + k);
+                if (k < HC_CHOICES - 1) {                        // the last place is Cancel's
+                    hp_choice(&pg, g_home[k], g_home[k], '1' + k);
+                }
             }
             snprintf(pg.hint + strlen(pg.hint), sizeof(pg.hint) - strlen(pg.hint), "<- cancels");
             hp_choice(&pg, "no", "Cancel", KEY_ESCAPE);

@@ -86,6 +86,7 @@ void hc_dl_medium_pick(const char *name);                                   // .
 
 // ---- F8 tab 4 Registries: the sources (T328 D14, D16, D19; T239.4.2 D1, S21) ----------------------------------------------------------------------
 #define HC_REG_SRC_MAX 8
+bool hc_reg_read(void);                                                     // reads the sources once and says nothing on the screen; false: hc_reg_why()
 void hc_reg_refresh(void);                                                  // the tab opens: the list of sources is read once (reg_open, copied, reg_close)
 int hc_reg_count(void);                                                     // sources (0: the client could not be had; hc_reg_why says why)
 const char *hc_reg_name(int i);                                             // "trx64-mc/registry"
