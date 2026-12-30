@@ -201,15 +201,8 @@ int rpc_handle(RpcSession *s, const char *msg, int n, char *out, int cap)
                 len = reply_result(*r, result, out, cap);
             }
         } else {
-            json_put(result, sizeof(result), &rp, "{\"count\":%d,\"state\":[", reg->nstates());
-            for (int i = 0; i < reg->nstates(); i++) {
-                int mark = rp;
-                if ((i && !json_put(result, sizeof(result) - 8, &rp, ",")) || !svc_put_state(s->c, result, sizeof(result) - 8, &rp, *reg->state_at(i))) {
-                    rp = mark;
-                    break;
-                }
-            }
-            json_put(result, sizeof(result), &rp, "]}");
+            const JsonVal *f = r->params.get("from");
+            svc_states_page(s->c, f && f->t == J_NUM ? f->n : 0, result, sizeof(result));
             len = reply_result(*r, result, out, cap);
         }
     } else if (!strcmp(m, "service.subscribe") || !strcmp(m, "service.unsubscribe")) {
