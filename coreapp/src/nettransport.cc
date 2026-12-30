@@ -307,12 +307,14 @@ void client_task(void *arg)
     bool ws = false;
     char wspath[HTTP_PATH_MAX];
     wspath[0] = 0;
+    bool terminal = false;
     NetStream *stream = (q->state == HS_READY && !gated) ? g_app->open_stream(*q) : 0;     // T360 B: a file goes out in blocks, the shared answer buffer is not held for it
     if (stream) {
         send_stream(fd, stream);
         stream->free_self();
     } else if (q->state == HS_READY || q->state == HS_BAD) {
         snprintf(wspath, sizeof(wspath), "%s", q->path);
+        terminal = http_terminal(q->query);
         const int OUT = gated ? GATE_OUT : g_cfg.out_max;     // T162: the bug report goes out in one piece
         bool locked = false;
         char *out = 0;
@@ -365,7 +367,7 @@ void client_task(void *arg)
         free(q);
     }                                                              // (the request and the buffer are not kept for the length of a WS connection)
     if (ws) {
-        NetWs *rs = g_app->ws_open_path(wspath);
+        NetWs *rs = g_app->ws_open_path(wspath, terminal);
         if (rs) {
             ws_loop(fd, rs);
             g_app->ws_close(rs);

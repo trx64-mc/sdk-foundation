@@ -10,9 +10,9 @@ int webpage_size();
 
 struct WebPageClaim {
     uint32_t epoch;
-    bool told;
+    bool terminal, told;
 };
-void webpage_claim(WebPageClaim *p);                   // a new session has the page
+void webpage_claim(WebPageClaim *p, bool terminal = false);   // a new session has the page; a terminal has a place of its own beside it (T386 D12)
 int webpage_next(WebPageClaim *p, char *out, int cap); // the message for a session that lost it (once), else 0
 
 #endif

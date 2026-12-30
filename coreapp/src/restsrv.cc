@@ -44,14 +44,9 @@ public:
 // The UI contract's socket (T192.1 D-H): hello, snapshot, events, intents over the service's client session; closes after `resync` (S11).
 class UiWs : public AppWs {
 public:
-    UiWs() : AppWs(true)
-    {
-        portENTER_CRITICAL();
-        webpage_claim(&page);
-        portEXIT_CRITICAL();
-    }
+    UiWs() : AppWs(true) { }
     UicClient c;
-    WebPageClaim page;                       // one page at a time (T360 D14): the newest session has it, the one before is told and closed
+    WebPageClaim page;                       // one page and one terminal at a time (T360 D14, T386 D12): the newest session has the place, the one before is told and closed
     int handle(const char *msg, int n, char *out, int cap) { return page.told ? 0 : uic_client_in(rest_uic, &c, msg, n, out, cap); }
     int next(char *out, int cap)
     {
@@ -86,11 +81,14 @@ public:
         return s;
     }
     int body_plan(HttpReq *q) { return rest_body_plan(g_ctx, q); }
-    NetWs *ws_open_path(const char *path)
+    NetWs *ws_open_path(const char *path, bool terminal)
     {
         if (rest_uic && !strcmp(path, "/v1/ui/ws")) {
             UiWs *w = net_new<UiWs>();
             if (w) {
+                portENTER_CRITICAL();
+                webpage_claim(&w->page, terminal);
+                portEXIT_CRITICAL();
                 uic_client_open(rest_uic, &w->c);
             }
             return w;

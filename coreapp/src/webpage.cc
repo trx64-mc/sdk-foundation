@@ -30,18 +30,19 @@ int webpage_read(int *at, char *out, int cap)
     return n;
 }
 
-static volatile uint32_t g_epoch;
+static volatile uint32_t g_epoch[2];                    // the page, the terminal
 
-void webpage_claim(WebPageClaim *p)
+void webpage_claim(WebPageClaim *p, bool terminal)
 {
-    p->epoch = g_epoch = g_epoch + 1;
+    p->terminal = terminal;
+    p->epoch = g_epoch[terminal] = g_epoch[terminal] + 1;
     p->told = false;
 }
 
 int webpage_next(WebPageClaim *p, char *out, int cap)
 {
     static const char m[] = "{\"t\":\"taken\"}";
-    if (p->told || p->epoch == g_epoch || cap < (int)sizeof(m)) {
+    if (p->told || p->epoch == g_epoch[p->terminal] || cap < (int)sizeof(m)) {
         return 0;
     }
     memcpy(out, m, sizeof(m) - 1);

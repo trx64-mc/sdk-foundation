@@ -98,4 +98,6 @@ bool http_read_overdue(const HttpReq *q, unsigned elapsed_ms);
 // Percent decoding (and '+' as a space when `plus`) of s[0..n) into out[0..max). False when it does not fit or an escape is bad.
 bool http_unescape(const char *s, int n, char *out, int max, bool plus);
 
+bool http_terminal(const char *query);    // client=terminal (T386 D12): the client stands beside the web page instead of taking its place
+
 #endif

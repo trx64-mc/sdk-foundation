@@ -375,7 +375,7 @@ class UiWsConn : public HostWs {
 public:
     UicClient *c;
     WebnetPage page;                     // T360 D14: one page at a time
-    UiWsConn() : HostWs(true), c(0) { page.epoch = page.drop = 0; page.told = false; }
+    UiWsConn() : HostWs(true), c(0) { page.epoch = page.drop = 0; page.terminal = page.told = false; }
     int kept(int n) { return webnet_page_gone(&page) ? 0 : n; }      // T360 D17: a new access key was made while the message was made: it may show the new key
     int handle(const char *msg, int n, char *out, int cap) { return webnet_page_gone(&page) ? 0 : kept(webnet_ui_handle(c, msg, n, out, cap)); }
     int next(char *out, int cap)
@@ -393,7 +393,7 @@ public:
     int serve_bad(const HttpReq &q, char *out, int cap) { return webnet_serve_bad(q, out, cap); }
     int body_plan(HttpReq *q) { return strcmp(q->method, "PUT") ? -1 : webfile_plan(q, webnet_guard(*q)); }        // T360 B: the page's upload; every other body stays inline
     NetStream *open_stream(const HttpReq &q) { return strcmp(q.method, "GET") ? 0 : webfile_open_download(q, webnet_guard(q)); }
-    NetWs *ws_open_path(const char *path)
+    NetWs *ws_open_path(const char *path, bool terminal)
     {
         if (!strcmp(path, "/v1/ui/ws")) {
             UiWsConn *w = net_new<UiWsConn>();
@@ -405,7 +405,7 @@ public:
                 net_delete(w);
                 return 0;
             }
-            webnet_page_claim(&w->page);            // the newest page wins; the one before is told on its next turn (<= 100 ms)
+            webnet_page_claim(&w->page, terminal);  // the newest page wins; the one before is told on its next turn (<= 100 ms)
             return w;
         }
         return ws_open();
@@ -474,7 +474,7 @@ void web_start(void)
     NetConfig cfg;
     cfg.port = WEB_PORT;
     cfg.clients_max = 4;                     // a browser opens several connections at once
-    cfg.ws_max = 2;                          // the other two slots stay for plain requests
+    cfg.ws_max = 3;                          // the page, a terminal and the one that takes a place over; the last slot stays for plain requests
     cfg.out_max = HOST_REPORT_OUT_MAX > WEB_PAGE_MAX ? HOST_REPORT_OUT_MAX : WEB_PAGE_MAX;   // the bug report (HOST_REPORT_MAX) goes out in one piece with its headers, and the page lists every entry (T347)
     cfg.share_out = true;                    // ... in one buffer for all clients
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
