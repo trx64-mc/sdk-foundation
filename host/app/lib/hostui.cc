@@ -1,4 +1,6 @@
 #include "hostui.h"
+#include "webapi.h"       // the config list's extras (ids) and their JSON
+#include "svcjson.h"
 #include "boardinfo.h"
 #include "drawgate.h"
 #include "hostdomain.h"
