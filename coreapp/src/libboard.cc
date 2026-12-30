@@ -1,5 +1,6 @@
 #include "libboard.h"
 #include "libexports.h"
+#include "librtos.h"
 #include "mediaapi.h"
 #include "libtab.h"
 #include "menuflows.h"
@@ -49,42 +50,13 @@ namespace {
 extern "C" void SetVideoPll(t_video_mode mode, int ppm);
 extern "C" void ResetHdmiPll(void);
 
-class BoardLibHost : public DescLibHost {
+class BoardLibHost : public RtosLibHost<DescLibHost> {
 public:
-    explicit BoardLibHost(const CoreDesc *d) : DescLibHost(d) { memset(ts_, 0, sizeof(ts_)); }
-    // FreeRTOS' heap (heap_5) hands out 16-byte aligned blocks; the loader asks for size + alignment and aligns inside, so a 4096 alignment works too
-    void *alloc(uint32_t n) { return pvPortMalloc(n); }
-    void release(void *p) { vPortFree(p); }
-    uint32_t addr_of(const void *p) { return (uint32_t)(uintptr_t)p; }          // no MMU: the CPU sees the byte where it is
+    explicit BoardLibHost(const CoreDesc *d) : RtosLibHost<DescLibHost>(d) { }
     void sync_code(void *, uint32_t) { lib_icache_sweep(); }
-    int call_register(const Entry &e, const LibApi *api, LibRecord *rec)
-    {
-        lib_register_fn fn = (lib_register_fn)(uintptr_t)e.entry_addr;           // image + lib_register's offset, relocated by being placed
-        return fn(api, rec);
-    }
-    int call_main(const Entry &e, const LibApi *api, AppCtx *ctx)
-    {
-        app_main_fn fn = (app_main_fn)(uintptr_t)e.entry_addr;                   // image + app_main's offset (T104.3 D2)
-        return fn(api, ctx);
-    }
-    uint32_t room() { return (uint32_t)xPortGetFreeHeapSize(); }
-    uint32_t now_ms() { return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS); }
-    void delay_ms(uint32_t ms) { vTaskDelay(ms >= 5 ? pdMS_TO_TICKS(ms) + 1 : 1); }
-    void enter() { portENTER_CRITICAL(); }
-    void leave() { portEXIT_CRITICAL(); }
-    // base 3.3 (svc_sync.h, svc_sys.h, svc_board.h). A mutex is a FreeRTOS one with priority inheritance; the lock waits the ticks of timeout_ms rounded up to the 5 ms tick.
-    void *mutex_new() { return (void *)xSemaphoreCreateMutex(); }
-    bool mutex_lock(void *m, uint32_t timeout_ms)
-    {
-        TickType_t t = timeout_ms == 0xFFFFFFFFu ? portMAX_DELAY : (timeout_ms == 0 ? 0 : pdMS_TO_TICKS(timeout_ms) + 1);
-        return m && xSemaphoreTake((SemaphoreHandle_t)m, t) == pdTRUE;
-    }
-    void mutex_unlock(void *m) { if (m) { xSemaphoreGive((SemaphoreHandle_t)m); } }
-    void mutex_free(void *m) { if (m) { vSemaphoreDelete((SemaphoreHandle_t)m); } }
     uint16_t ms_timer() { return getMsTimer(); }
     const char *app_version() { return APP_VERSION_STRING; }
     const char *app_git() { return APP_VERSION_HASH; }
-    void yield() { taskYIELD(); }
     uint32_t fpga_caps() { return getFpgaCapabilities(); }
     bool is_commodore() { return isCommodoreBoard(); }
     int esp32_rpc(uint8_t cmd, const uint8_t *args, int nargs, uint8_t *reply, int maxreply, int timeout_ms) { return hw_esp32_rpc(cmd, args, nargs, reply, maxreply, timeout_ms); }
@@ -116,52 +88,6 @@ public:
     void joy_set(int port, uint8_t pressed) { restinput_joy_set(port, pressed); }
     void joy_release_all() { restinput_joy_release_all(); }
     bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) { return restinput_held(m, restore, joy); }
-    // The owner of the handler a task runs (libload.h): kept by task, as the build has no thread-local storage. A task that is in no handler has no entry.
-    // A table that is full drops the new entry: the task's allocations then go to the application that is open, as before the scope existed.
-    int task_scope()
-    {
-        void *t = (void *)xTaskGetCurrentTaskHandle();
-        int v = -1;
-        portENTER_CRITICAL();
-        for (int i = 0; i < SCOPE_TASKS; i++) {
-            if (ts_[i].task == t) {
-                v = ts_[i].slot;
-                break;
-            }
-        }
-        portEXIT_CRITICAL();
-        return v;
-    }
-    void set_task_scope(int slot)
-    {
-        void *t = (void *)xTaskGetCurrentTaskHandle();
-        portENTER_CRITICAL();
-        int at = -1, free_at = -1;
-        for (int i = 0; i < SCOPE_TASKS; i++) {
-            if (ts_[i].task == t) {
-                at = i;
-                break;
-            }
-            if (!ts_[i].task && free_at < 0) {
-                free_at = i;
-            }
-        }
-        if (slot < 0) {
-            if (at >= 0) {
-                ts_[at].task = 0;
-            }
-        } else if (at >= 0) {
-            ts_[at].slot = slot;
-        } else if (free_at >= 0) {
-            ts_[free_at].task = t;
-            ts_[free_at].slot = slot;
-        }
-        portEXIT_CRITICAL();
-    }
-
-private:
-    enum { SCOPE_TASKS = 24 };
-    struct { void *task; int slot; } ts_[SCOPE_TASKS];
 };
 
 class ConsoleLog : public LibLog {

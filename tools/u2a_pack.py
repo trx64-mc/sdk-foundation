@@ -462,6 +462,13 @@ def main(argv=None):
                 raise PackError("a menu record has no windows, and an application's has no key table; those are a core's description (base 3.3: the core's menu.toml and desc.toml). A library's record may carry [[key]] rows (base 3.6)")
             if "hide" in doc or "rename" in doc or ("area" in doc and (a.kind != "app" or any(ar.get("key") != "APP" for ar in doc["area"]))):
                 raise PackError("a menu record gives no route of the core's and hides or renames nothing; that is a core's description (an application's own screens are the area APP)")
+            # T324 D15: the one entry of an app.toml that is no part of the menu record. It goes into the manifest, which every loader only range-checks: a new header
+            # flag or record key would make an older base refuse the file
+            page = doc.pop("apps_page", False)
+            if not isinstance(page, bool) or (page and (a.kind != "app" or manifest)):
+                raise PackError("apps_page is true or false, stands in an application's app.toml only and takes no --manifest beside it")
+            if page:
+                manifest = b'{"apps_page":true}\0'
             menu = descrec.compile_desc(doc)
         if a.raw_image:
             img, _bss = build_image(Elf(data), a.link_base)

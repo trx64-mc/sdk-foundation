@@ -4,6 +4,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include "appindex.h"
 #include "check.h"
 #include "cores.h"
 #include "fakes.h"
@@ -128,7 +129,19 @@ int main()
     fs.put("/sd/cores/apps/unzip.u2a", app);
     s = list(&c, "apps", "");
     printf("%s\n", s.c_str());
-    CHECK(has(s, "\"items\":[{\"name\":\"unzip\",\"version\":\"1.2\",\"path\":\"/sd/cores/test/apps/unzip.u2a\"}],\"next\":null"));
+    CHECK(has(s, "\"items\":[{\"name\":\"unzip\",\"version\":\"1.2\",\"path\":\"/sd/cores/test/apps/unzip.u2a\",\"apps_page\":false}],\"next\":null"));
+    // T324 D15: a file whose manifest the packer wrote apps_page into has the mark, in the list and in the index
+    const char mark[] = "{\"apps_page\":true}";
+    h.manifest_offset = sizeof(h);
+    h.manifest_size = sizeof(mark);
+    strcpy(h.name, "term");
+    std::vector<uint8_t> shown((uint8_t *)&h, (uint8_t *)&h + sizeof(h));
+    shown.insert(shown.end(), mark, mark + sizeof(mark));
+    fs.put("/sd/cores/apps/term.u2a", shown);
+    CHECK(has(list(&c, "apps", ""), "\"path\":\"/sd/cores/apps/term.u2a\",\"apps_page\":true}"));
+    AppIndex idx;
+    CHECK(idx.adhoc(&fs, "/sd/cores/apps/term.u2a", 0) && idx.find("term")->apps_page);
+    CHECK(idx.adhoc(&fs, "/sd/cores/apps/unzip.u2a", 0) && !idx.find("unzip")->apps_page);
 
     fs.put_size("/sd/my games/one.tst", 1234);
     fs.put_size("/sd/my games/sub/two.tst", 1);

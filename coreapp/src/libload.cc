@@ -12,9 +12,37 @@
 
 static void no_log(const char *) { }
 
-// The service table's functions are plain C pointers without a context: they reach the one loader of the application through this.
+// The service table's functions are plain C pointers without a context: they reach their loader through self(). s_ld is the default, the application's loader; a task inside
+// a LibLoader::Use has an entry of its own in s_use (T324 D2).
 static LibLoader *s_ld;
-LibLoader *LibLoader::self() { return s_ld; }
+static struct UseEntry {
+    void *task;
+    LibLoader *ld;
+    bool used;
+} s_use[LIB_USE_MAX];
+static LibLoader::Tasks s_tasks;
+
+static void *task_id() { return s_tasks.self ? s_tasks.self() : 0; }
+
+// The entry of the calling task, -1 none. Only that task writes its entry after it has claimed it.
+static int use_find()
+{
+    void *t = task_id();
+    for (int i = 0; i < LIB_USE_MAX; i++) {
+        if (s_use[i].used && s_use[i].task == t) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void LibLoader::set_tasks(const Tasks *t) { s_tasks = *t; }
+
+LibLoader *LibLoader::self()
+{
+    int i = use_find();
+    return i >= 0 ? s_use[i].ld : s_ld;
+}
 
 LibLoader::LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor)
     : host_(host), reg_(reg), base_minor_(base_minor), polls_(0), count_(0), discard_notify_(0), cur_(-1), ctx_(0), apply_(0), gated_(0), sid_ctrl_(0), services_(false), extra_state_(0), base_net_(0), base_job_(0), job_cancel_(0), board_io_(0), announce_owner_(ANNOUNCE_NONE), windows_rec_(0), media_src_(0)
@@ -27,7 +55,12 @@ LibLoader::LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor)
     memset(jobs_, 0, sizeof(jobs_));
     memset(&net_, 0, sizeof(net_));
     memset(&job_, 0, sizeof(job_));
-    s_ld = this;
+    int use = use_find();
+    if (use >= 0) {
+        s_use[use].ld = this;                           // made inside a Use: it takes that task's place only
+    } else {
+        s_ld = this;
+    }
     reg_->set_scope(this);
     sys_.size = sizeof(sys_);
     sys_.log = svc_log;
@@ -135,6 +168,11 @@ LibLoader::~LibLoader()
     if (s_ld == this) {
         s_ld = 0;
     }
+    for (int i = 0; i < LIB_USE_MAX; i++) {
+        if (s_use[i].ld == this) {
+            s_use[i].ld = 0;
+        }
+    }
 }
 
 // The registry runs a handler of the image in `slot`: it is the owner of the calling task until leave(), which puts back what that task had. Other tasks keep theirs.
@@ -189,29 +227,61 @@ LibLoader::Scope::~Scope()
     }
 }
 
-LibLoader::Use::Use(LibLoader *l) : prev_(s_ld)
+LibLoader::Use::Use(LibLoader *l) : prev_(0), had_(false), on_(false)
 {
-    if (l) {
-        s_ld = l;
+    int i = use_find();
+    had_ = i >= 0;
+    prev_ = had_ ? s_use[i].ld : 0;
+    LibLoader *to = l ? l : (had_ ? prev_ : s_ld);
+    if (!had_) {
+        void *t = task_id();
+        if (s_tasks.enter) {
+            s_tasks.enter();
+        }
+        for (int k = 0; k < LIB_USE_MAX && i < 0; k++) {
+            if (!s_use[k].used) {
+                s_use[k].task = t;
+                s_use[k].ld = to;
+                s_use[k].used = true;
+                i = k;
+            }
+        }
+        if (s_tasks.leave) {
+            s_tasks.leave();
+        }
+    }
+    if (i >= 0) {
+        s_use[i].ld = to;
+        on_ = true;
+    } else {
+        printf("[lib] more than %d tasks are inside a LibLoader::Use\n", LIB_USE_MAX);
     }
 }
 
 LibLoader::Use::~Use()
 {
-    s_ld = prev_;
+    int i = on_ ? use_find() : -1;
+    if (i < 0) {
+        return;
+    }
+    if (had_) {
+        s_use[i].ld = prev_;
+    } else {
+        s_use[i].used = false;
+    }
 }
 
 // ---- the service table (T104.3 D2)
 
-void LibLoader::svc_log(const char *text) { s_ld->api_.log(text); }
-uint32_t LibLoader::svc_ms(void) { return s_ld->host_->now_ms(); }
-void LibLoader::svc_sleep(uint32_t ms) { s_ld->host_->delay_ms(ms); }
-const char *LibLoader::svc_core_name(void) { return s_ld->host_->core_name(); }
-bool LibLoader::svc_has_capability(const char *c) { return c && s_ld->host_->has_capability(c); }
+void LibLoader::svc_log(const char *text) { self()->api_.log(text); }
+uint32_t LibLoader::svc_ms(void) { return self()->host_->now_ms(); }
+void LibLoader::svc_sleep(uint32_t ms) { self()->host_->delay_ms(ms); }
+const char *LibLoader::svc_core_name(void) { return self()->host_->core_name(); }
+bool LibLoader::svc_has_capability(const char *c) { return c && self()->host_->has_capability(c); }
 
 void *LibLoader::svc_malloc(uint32_t n)
 {
-    return s_ld->alloc_for(s_ld->owner_at(__builtin_return_address(0)), n);
+    return self()->alloc_for(self()->owner_at(__builtin_return_address(0)), n);
 }
 
 void *LibLoader::alloc_for(int owner, uint32_t n)
@@ -273,7 +343,7 @@ void LibLoader::svc_free(void *p)
     if (!p) {
         return;
     }
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     Blk *b = (Blk *)p - 1;
     L->host_->enter();
     Blk **head = L->list_of(b->owner);
@@ -294,7 +364,7 @@ void LibLoader::svc_free(void *p)
 
 void *LibLoader::svc_realloc(void *p, uint32_t n)
 {
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     int owner = L->owner_at(__builtin_return_address(0));
     if (!p) {
         return L->alloc_for(owner, n);
@@ -315,7 +385,7 @@ void *LibLoader::svc_realloc(void *p, uint32_t n)
 
 int LibLoader::svc_call(const char *name, const OpIn *in, int nin, OpResult *r)
 {
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     if (!L->ctx_) {
         if (r) {
             r->code = OPE_UNSUPPORTED;
@@ -420,7 +490,7 @@ const void *LibLoader::svc_lib_need(uint32_t n, uint32_t *table_size)
     if (table_size) {
         *table_size = 0;
     }
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     int o = L->owner_at(__builtin_return_address(0));
     if (o < 0 || o >= LIB_MAX || !L->slot_[o].used || n >= (uint32_t)L->slot_[o].nneed || !L->slot_[o].need_tab[n]) {
         return 0;
@@ -433,7 +503,7 @@ const void *LibLoader::svc_lib_need(uint32_t n, uint32_t *table_size)
 
 const char *LibLoader::svc_state(const char *name, uint32_t *rev)
 {
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     if (!L->ctx_) {
         return 0;
     }
@@ -455,11 +525,11 @@ struct SvcFile {
     int32_t owner;
 };
 
-CoreFs *LibLoader::fs_of() { return s_ld->ctx_ ? s_ld->ctx_->fs : 0; }
+CoreFs *LibLoader::fs_of() { return self()->ctx_ ? self()->ctx_->fs : 0; }
 
 SvcFile *LibLoader::svc_open(const char *path, bool rw)
 {
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     CoreFs *fs = fs_of();
     if (!fs || !path) {
         return 0;
@@ -508,7 +578,7 @@ void LibLoader::svc_close(SvcFile *f)
     if (!f) {
         return;
     }
-    LibLoader *L = s_ld;
+    LibLoader *L = self();
     L->host_->enter();
     SvcFile **head = &L->files_[f->owner < 0 ? LIB_MAX : f->owner];
     if (f->prev) {
@@ -536,7 +606,7 @@ int LibLoader::svc_list(const char *dir, SvcFsEntry *out, int max)
         FsEntry none;
         return fs->list(dir, &none, 0);
     }
-    FsEntry *tmp = (FsEntry *)s_ld->host_->alloc((uint32_t)max * sizeof(FsEntry));
+    FsEntry *tmp = (FsEntry *)self()->host_->alloc((uint32_t)max * sizeof(FsEntry));
     if (!tmp) {
         return -1;
     }
@@ -550,7 +620,7 @@ int LibLoader::svc_list(const char *dir, SvcFsEntry *out, int max)
         out[i].dir = tmp[i].dir;
         out[i].size = tmp[i].size;
     }
-    s_ld->host_->release(tmp);
+    self()->host_->release(tmp);
     return n;
 }
 // base 3.3 list_long: SvcFsEntryLong is FsEntry (libapi.h checks it), so the caller's array is the listing's. max <= 0 counts: CoreFs::list stops at max, so the count is taken with the
@@ -565,32 +635,32 @@ int LibLoader::svc_list_long(const char *dir, SvcFsEntryLong *out, int max)
         return fs->list(dir, (FsEntry *)out, max);
     }
     for (int cap = 64; cap <= 16384; cap *= 2) {
-        FsEntryShort *tmp = (FsEntryShort *)s_ld->host_->alloc((uint32_t)cap * sizeof(FsEntryShort));
+        FsEntryShort *tmp = (FsEntryShort *)self()->host_->alloc((uint32_t)cap * sizeof(FsEntryShort));
         if (!tmp) {
             return -1;
         }
         int n = fs->list_short(dir, tmp, cap);
-        s_ld->host_->release(tmp);
+        self()->host_->release(tmp);
         if (n < cap) {
             return n;
         }
     }
     return -1;
 }
-uint16_t LibLoader::svc_ms_timer(void) { return s_ld->host_->ms_timer(); }
-void LibLoader::svc_yield(void) { s_ld->host_->yield(); }
-const char *LibLoader::svc_app_version(void) { return s_ld->host_->app_version(); }
-const char *LibLoader::svc_app_git(void) { return s_ld->host_->app_git(); }
+uint16_t LibLoader::svc_ms_timer(void) { return self()->host_->ms_timer(); }
+void LibLoader::svc_yield(void) { self()->host_->yield(); }
+const char *LibLoader::svc_app_version(void) { return self()->host_->app_version(); }
+const char *LibLoader::svc_app_git(void) { return self()->host_->app_git(); }
 void LibLoader::svc_delay_us(uint32_t us)
 {
-    CoreIo *io = s_ld->ctx_ && s_ld->ctx_->io ? s_ld->ctx_->io : s_ld->board_io_;
+    CoreIo *io = self()->ctx_ && self()->ctx_->io ? self()->ctx_->io : self()->board_io_;
     if (io) {
         io->delay_us(us);
     }
 }
 bool LibLoader::svc_wall_time(uint8_t t[6])
 {
-    CoreIo *io = s_ld->ctx_ && s_ld->ctx_->io ? s_ld->ctx_->io : s_ld->board_io_;
+    CoreIo *io = self()->ctx_ && self()->ctx_->io ? self()->ctx_->io : self()->board_io_;
     uint8_t w[6];
     if (!io || !io->wall_time(w) || w[0] < 20) {                      // no clock, or one that was never set (the year reads before 2020)
         return false;

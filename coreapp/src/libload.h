@@ -133,6 +133,7 @@ enum LibRc {
 #define LIB_MAX 12              // images loaded at once
 #define LIB_NET_MAX 16          // sockets of api->net held at once (the base's own table is as big)
 #define LIB_JOB_MAX 8           // jobs of api->job held at once, ended ones not yet joined included (the base has 4 slots)
+#define LIB_USE_MAX 24          // tasks that are inside a LibLoader::Use at once
 #define LIB_ERR_MAX 240
 
 struct DescRecord;
@@ -161,8 +162,8 @@ int lib_read_exports(LibSource *src, const U2a3Header &h, U2a3ExportName *out);
 
 class LibLoader : private OpScope {
 public:
-    // base_minor: the minor of the ABI this base offers (a library `needs base >= 3.x`). A loader that does not call add_services has the five groups of base 3.3 null
-    // and passes 2 (base 3.2), so that an image which needs base>=3.3 is refused; the host application's zip reader does. The tests lower it too.
+    // base_minor: the minor of the ABI this base offers (a file that `needs base` above it is refused). A loader that does not call add_services has the groups sync,
+    // settings, ctx, board, overlay, wb and screen null (the registry app's loader in the host). The tests lower it.
     LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor = U2A_BASE_MINOR);
     ~LibLoader();
 
@@ -274,17 +275,25 @@ public:
         int prev_;
         bool on_;
     };
-    // The service functions of api carry no context: they reach the loader made last. An application that keeps two loaders (the host's: the File Browser's unzip,
-    // host_core_flow_zip.cc, and the registry app, T239.4.2 D9) puts a Use around every call into the image of one of them, and around the making of it: from here to the
-    // end of the object the service functions reach `l` (null: the loader they reach stays, and one made inside the Use takes the place until its end); then the one
-    // before again.
+    // The service functions of api carry no context: they reach the default loader, the one made last outside a Use (the application's). An application that keeps more
+    // loaders (the host's registry app, T239.4.2 D9; the network drives, netlib_board.cc) puts a Use around every call into the image of one of them, and around the making of
+    // it: from here to the end of the object the service functions reach `l` on the CALLING TASK ONLY (null: the loader they reach stays, and one made inside the Use takes its
+    // place until the end); then the one before again (T324 D2).
     class Use {
     public:
         explicit Use(LibLoader *l);
         ~Use();
     private:
         LibLoader *prev_;
+        bool had_, on_;
     };
+    // The machine's tasks, for Use: the id of the calling task and a critical section. Without it (a test with one thread) there is one task. librtos.h gives the board's.
+    struct Tasks {
+        void *(*self)(void);
+        void (*enter)(void);
+        void (*leave)(void);
+    };
+    static void set_tasks(const Tasks *t);
 
     // Where a library's api->log goes (nothing, until this is called).
     void set_log(void (*fn)(const char *text));

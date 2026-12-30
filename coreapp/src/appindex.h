@@ -16,6 +16,8 @@
 #include "descrec.h"
 #include "libload.h"
 #include "libscan.h"
+#include "svcjson.h"
+#include <string.h>
 
 #define APP_FOLDER "apps"
 #define APPS_MAX 8
@@ -26,6 +28,21 @@
 #define PRG_APPS_MAX 16                   // T228 R21 #14: the <ext>.prg files of the flash's apps folder that the library offers as "Run with App" (FW user_file_interaction.cc:55-76)
 #define PRG_APP_OP "files.run_with_app"   // the operation a core registers to take them; a core without it gets no such action
 #define APP_AREA "APP"                    // the key of the area an application's own route is made of
+
+// T324 D15: does the file ask to be shown on the page Apps? The packer writes the app.toml entry `apps_page = true` into the manifest (tools/u2a_pack.py),
+// which a loader that does not know it only range-checks. No manifest, one that is no flat JSON object or a longer one than the packer's: no.
+static inline bool app_wants_apps_page(CoreFile *f, const U2a3Header &h)
+{
+    char m[64];
+    JsonObj o;
+    char why[80];
+    if (!h.manifest_size || h.manifest_size > sizeof(m) || !f->read(h.manifest_offset, m, h.manifest_size) ||
+        json_parse_object(m, (int)strnlen(m, h.manifest_size), &o, why, sizeof(why))) {
+        return false;
+    }
+    const JsonVal *v = o.get("apps_page");
+    return v && v->t == J_BOOL && v->b;
+}
 
 struct AppEntry {
     char path[APP_PATH_MAX];
@@ -41,6 +58,7 @@ struct AppEntry {
     LibRecord screens;                    // the application's own nodes, anchored in "APP"
     LibNodeDecl *nodes;                   // both halves of the node list, host first
     bool has_screens;                     // the record gives the application a route of its own
+    bool apps_page;                       // T324 D15: it asks to be shown on the page Apps
     uint32_t image_bytes;                 // T197: what the image takes from the heap (image + bss + alignment)
     uint8_t nneeds;                       // the libraries it needs (not "base"), by name and minimum version
     U2a3Need needs[U2A3_NEEDS_MAX];
