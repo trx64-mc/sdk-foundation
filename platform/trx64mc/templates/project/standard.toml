@@ -119,6 +119,7 @@ components = [
 "host/rv_icache.vhd"                                                        = "blocks/host-platform/large-core-host/rv_icache.vhd"
 "host/rvlite_wrapper_dc.vhd"                                                = "blocks/host-platform/large-core-host/rvlite_wrapper_dc.vhd"
 "host/sd_port.vhd"                                                          = "blocks/host-platform/sd-slow/sd_port.vhd"
+"host/spdif_out.v"                                                          = "blocks/host-platform/large-core-host/spdif_out.v"
 "host/tmds_rep.v"                                                           = "blocks/host-platform/large-core-host/tmds_rep.v"
 "host/top.v"                                                                = "blocks/host-platform/large-core-host/variants/core-example/top.v"
 "host/trx_gain.v"                                                           = "blocks/host-platform/large-core-host/trx_gain.v"

@@ -94,6 +94,7 @@ identical_in_large_core_host = [
     "pseudo_dpram_8x32_x7.vhd",
     "rv_dbg.v",
     "rvlite_wrapper_dc.vhd",
+    "spdif_out.v",
     "tmds_rep.v",
     "trx_gain.v",
     "trx_tone.v",
@@ -128,7 +129,7 @@ differs_see_variants_of_large_core_host = [
 "bootrom/linker.ld" = "f3c0b33e1f98c3e2148c60d005c6c77fd61c32d87f4e6cf1a233a114415a068c"
 "bootrom/mkpkg.py" = "5f8225457ae7ab9cf64112955dcb3aa0b0324e7a95fed2eae5c14293159bec7a"
 "bootrom/packages.sha256" = "15f8233d40e9332670f1e8238ff8f92c9fdef1411ed829eff35546f1f6fa1ec6"
-"build.tcl" = "42169e23dc47cb4ae89db4be5e952b8b90ed0ce9da7f5bd03259aa5612ace5eb"
+"build.tcl" = "3349cb8dfda71c7030ce50b5875b013040515b95f499e224684aba584c170c23"
 "c64u.xdc" = "1e0e1474dfa43df9a3bfd6a87e9bd9b7675c2dc5d0db697f4011ff04ef3c066b"
 "cdce_i2c.v" = "a2da3dc90db2f5e1103eca67e8b1b34a6acd8fcdab183c6c55cafdc30ce852f2"
 "check/trx_constraints.tcl" = "dbfa25a570aa1fa2586e6bb817510763278107926eb9818c2d029604c8063306"
@@ -143,7 +144,7 @@ differs_see_variants_of_large_core_host = [
 "host_menu.v" = "d97c6781191d6d784683b09932d99422f2c592a2f063b0c3f3514a9ef03d82c9"
 "host_pins.v" = "a7fab75a6ab4241edc70f53251330a03e79a8464c6dff578881b7f2d011f0092"
 "key_epoch.txt" = "fa07ca148a61a7666f0f0ae3247efcfe2a3d16e18a1c3a5b15ba9d9301f96d98"
-"layers.txt" = "917a7ac42616abd315971b9131babc3d188cc1d1cba3397afc31295d07f220b0"
+"layers.txt" = "48bc01a8e1f67ac4fef2213d0709339c7751bb596f56aed0622691fa5b89ef46"
 "mig_ddr2.prj" = "a0d1d3d9a56e86f407e0c1e7ea0129a16aa0651ba6230d35a8d7c9466916f09d"
 "trng.v" = "5588ace7e691882527cc40f4960a5b40bf10a7e0119fd42feee78f7e7f8990cf"
 "trng.xdc" = "804adb232a6d91c73cc7b73c133fe61e5e8e1f3153152ca356bf2e9083e4dd20"

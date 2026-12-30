@@ -122,6 +122,7 @@ files = [
     "rv_dcache.vhd",
     "rv_icache.vhd",
     "rvlite_wrapper_dc.vhd",
+    "spdif_out.v",
     "tmds_rep.v",
     "top.v",
     "trx_gain.v",
@@ -401,16 +402,18 @@ files = [
     "case_leds.v",
     "esp_ctl.v",
     "pins.xdc",
+    "spdif_out.v",
     "ui_buttons.v",
 ]
 provides = [
     "board:c64u pins",
     "keyboard:c64 matrix",
     "led:case+bling",
+    "audio-out:spdif",
     "buttons:menu+reset",
 ]
 needs = [
-    "pins:KBJOY_*, BLING_*, LED_*",
+    "pins:KBJOY_*, BLING_*, LED_*, AUDIO_SPDIF",
 ]
 
 [[part]]
@@ -1399,7 +1402,7 @@ origin = "cores/c64scpu/mono/host/vic_scaler.v"
 "cache_cfg_pkg.vhd" = "67a1cf45d1d470533ffa3534d001c92142c36011919759d2c5cbbdbdcb3978e9"
 "cal_seq.v" = "c007f73250cd72b6850d894222d0891a62026883a5adead472fdb9026bc62236"
 "cart_fill.v" = "234c00a1e1e1e07312682477ab5afea643bc533e2ff6fcd97204d9aa645f201d"
-"case_leds.v" = "22b0d1a93de85f2e23c0b3e5617790cb25cb42dea46575e161fecc7cbcebccba"
+"case_leds.v" = "0b0425d1bc0562eacde81e8eb9735107d1248367fc6bb1c08b8b20ba3a3e55fd"
 "cdce_mode.v" = "38c385347918ba079946873cb82d82e4cf99ab0ead4d08afc7ba58e51ba13512"
 "con_ring.v" = "64140e6e8d80a39f4bfaaaa767aa611987a495ccd8b8a5fa7559915269dcd4b3"
 "contract/VERSION" = "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
@@ -1436,7 +1439,7 @@ origin = "cores/c64scpu/mono/host/vic_scaler.v"
 "mode_req.v" = "166aa061a1bea60715486973268ccbc5ab1ba6ddfaba1c9cf726f3d85a31719d"
 "overlay.v" = "7d4febd5271b0efb6a341ba78cedc3837ee42092897d8ab0dd846e23c2bc621c"
 "pal_ram.v" = "edfad4b74fb88e9c122f74d2359b11e69ca56a50e6ad6c956744656b6e1a37bd"
-"pins.xdc" = "4285a41fb9db6ab860be263191ba739110a3cf20e22a16496595c2aa7957632f"
+"pins.xdc" = "b34680f478ae435e68957f747a94840ef4f567172cd5bf3943511a6bf2736a2f"
 "pix_layer.v" = "8a6bd970465bdac750580fda1e0e9229c6748e00569881c0d01fbf26e72c5ab9"
 "pktport_host.v" = "1992075a38a2f9641193fcfa67cc8d104e9df46955d24a6fe783d70312535809"
 "portlock_clk.v" = "9557a50c17396c6f9ae13413486ad33ff042e9ee558107f2d1e4e0e973ae7ba8"
@@ -1447,13 +1450,14 @@ origin = "cores/c64scpu/mono/host/vic_scaler.v"
 "rv_icache.vhd" = "6bdb07d1de94fa277d5a9a814c0f8718075ff06b816a49a347e97c49170d631e"
 "rvlite_wrapper_dc.vhd" = "28012962994c96b5426fe792929eb64468cd8990b183573dd0d49f35f215f3d9"
 "scpu_hdmi_modes.vh" = "49f11c391d5c1b62c2d00e128b424a7d5b6a3cd07b290623c871fad6609baf73"
+"spdif_out.v" = "7d5ccc5606918a7523be9db16a9683c6d4851e7f91ad6ae071f60463d85fb50d"
 "tmds_rep.v" = "e03eb52fc0bb63b5d80b1163e2ef1b9c6367ba2ce1dc3c3bec5cb70edfa12eed"
-"top.v" = "7983db46ccc672d25d2743ef99b6286d875d0796cb9b8fc88266bb6877d29c2c"
+"top.v" = "89b573741b513cce79ee6e98133d6a60a0144e10ea7100900d777b9617c29051"
 "trx_gain.v" = "fcd5d2eb97271b07cd1f69459ac0d71cbfab026778e744644537b7e093fde497"
 "trx_tone.v" = "c705f7e9bf822a32804c871d649016b72d93aaab998b9aa980b423861b81121a"
 "uci_unit.vhd" = "705179702e4be82a2d0235d6c9cb1706f79dedadcdbab760fd7c1219e697fc2a"
 "ui_buttons.v" = "c275c19ecf8826bce31eb0a7e4cddd49ef3b7b4fc2124d188a1ef5055217bb03"
-"ultimate_sys.vhd" = "85a87ae623ccd96aa4d1035bf633e2fd825970ea055c8b10d8b895dc484cb219"
+"ultimate_sys.vhd" = "159a543b3f880d6a9dfd8da955e8804a45b7795d31305b61f01d572726742609"
 "usb_dpram.vhd" = "a82bd587f45786ffffdc016840d1b388e74f1d5ad663d0d91f5d1089b4c37af0"
 "usb_phy.v" = "edf86e3ce3ad9783da85f123a61ba31a3a3ba59403c67a730522e5c3bbf26a82"
 "usb_pins.xdc" = "a54bef36e0616d4a55b58e5838c1d909aca4e0110cead44879c516c1bd3a99e2"

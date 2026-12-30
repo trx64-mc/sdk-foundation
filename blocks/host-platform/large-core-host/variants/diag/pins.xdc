@@ -224,6 +224,11 @@ set_property PACKAGE_PIN AB6 [get_ports SPEAKER_DATA]
 set_property IOSTANDARD LVCMOS18 [get_ports SPEAKER_DATA]
 set_property DRIVE 4 [get_ports SPEAKER_DATA]
 
+# T385 D15: optical S/PDIF in the 3.5 mm audio jack (spdif_out.v); ball and standard as in Gideon's XDC (host/c64u.xdc). XC7A100T: not measured.
+set_property PACKAGE_PIN H22 [get_ports AUDIO_SPDIF]
+set_property IOSTANDARD LVCMOS33 [get_ports AUDIO_SPDIF]
+set_property DRIVE 4 [get_ports AUDIO_SPDIF]
+
 # ESP32 UART (WiFi / control module), 3.3 V. WIFI_BOOT (L13, ESP32 GPIO0) and
 # WIFI_DIS (M13, ESP32 EN) are driven by esp_ctl.v only after the app arms it; until then high-Z.
 set_property PACKAGE_PIN P14 [get_ports WIFI_TXD]
