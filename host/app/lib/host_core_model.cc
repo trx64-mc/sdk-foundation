@@ -682,6 +682,10 @@ public:
             snprintf(out, n, "%s", nv.bpath);
             return true;
         }
+        if (!strcmp(what, "marks")) {                       // T393: how many rows are marked, and the marks' revision
+            snprintf(out, n, "%d/%u", hc_marks().count(), hc_marks_rev());
+            return true;
+        }
         if (!strcmp(what, "bpath")) {                       // the browser's folder, whatever the view
             snprintf(out, n, "%s", nv.bpath);
             return true;
@@ -882,6 +886,27 @@ public:
     }
 
     bool armed(uint32_t token) override { return hc_arm().act && hc_arm().token == token; }
+
+    bool arm_question(int act, int row, char *out, int n) override
+    {
+        const HcNav &nv = hc_nav();
+        if (act != HARM_FILE_DELETE || row < 0 || row >= nv.bn) {
+            return false;
+        }
+        const char *warn = 0;
+        if (hc_marks().count()) {
+            return !hc_fo_delete_list(nv.bpath, hc_marks(), false, out, n, &warn);
+        }
+        if (!nv.bl[row].dir || !strcmp(nv.bl[row].name, "..")) {
+            return false;
+        }
+        const HcFoRow r = { true, nv.bpath, nv.bl[row].name, true };
+        char path[200];
+        snprintf(path, sizeof(path), "%s%s%s", nv.bpath, strcmp(nv.bpath, "/") ? "/" : "", nv.bl[row].name);
+        FoNames one;
+        one.add(nv.bl[row].name);
+        return hc_fo_delete_folder(r, path) && !hc_fo_delete_list(nv.bpath, one, false, out, n, &warn);
+    }
 
     uint32_t arm_open(char *note, int n, int *act) override
     {

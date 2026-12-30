@@ -9,6 +9,7 @@
 #include "host_core_cfgov.h"
 #include "host_core_dl.h"
 #include "host_core_nd.h"
+#include "host_core_nav.h"
 #include "host_core_rows.h"
 #include "host_core_web.h"
 #include "host_core_webcfg.h"
@@ -175,6 +176,9 @@ static int u_registry(const char *, int from, char *out, int cap, int *)
     }
     return u_members("registry", hc_reg_count(), hc_web_put_source, from, out, cap);
 }
+// T393 D8: the marked names of the File Browser's folder
+static bool put_mark(int i, char *out, int cap, int *p) { return json_put(out, cap, p, "\"name\":") && json_put_string(out, cap, p, hc_marks().at(i)); }
+static int u_marks(const char *, int from, char *out, int cap, int *) { return u_members("marks", hc_marks().count(), put_mark, from, out, cap); }
 static int u_netdrives(const char *, int from, char *out, int cap, int *) { return u_members("netdrives", hc_nd_count(), hc_web_put_drive, from, out, cap); }
 
 // entry=<id of the list menu>; -1: the answer is made
@@ -341,7 +345,7 @@ static int u_settings(const char *, int from, char *out, int cap, int *)
 }
 
 static const struct { const char *name; int (*page)(const char *query, int from, char *out, int cap, int *status); } UI[] = {
-    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings }, { "config", u_config }, { "flash", u_flash }, { "f8", 0 },      // f8: hostdomain.cc, from the declaration
+    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings }, { "config", u_config }, { "flash", u_flash }, { "f8", 0 }, { "marks", u_marks },      // f8: hostdomain.cc, from the declaration
 };
 
 int hostlists_now(const char *q, char *out, int cap, int *status)
@@ -378,7 +382,7 @@ void hostlists_init(void)
 {
     static const SvcList L[] = {
         { "menu", l_menu }, { "media", l_media }, { "files", l_files }, { "cores", l_ui<0> }, { "registry", l_ui<1> }, { "netdrives", l_ui<2> }, { "roms", l_ui<3> },
-        { "configs", l_ui<4> }, { "apps", l_apps }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> }, { "f8", l_ui<9> }, { "panels", l_panels },
+        { "configs", l_ui<4> }, { "apps", l_apps }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> }, { "f8", l_ui<9> }, { "marks", l_ui<10> }, { "panels", l_panels },
     };
     panels_init();
     svc_lists(L, (int)(sizeof(L) / sizeof(L[0])));

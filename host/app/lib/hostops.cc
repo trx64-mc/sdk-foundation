@@ -104,7 +104,7 @@ static int started(OpOut &o, const char *what, const char *arg)
 }
 
 // A path of a drive: webfile_check's rules, and the file is there
-static int file_arg(const char *path, char *np, int cap, OpOut &o)
+static int file_arg(const char *path, char *np, int cap, OpOut &o, bool folders = false)      // folders (T393): copy and move take one
 {
     if (g_board) {                          // the row under the cursor: the File Browser made the path
         snprintf(np, (size_t)cap, "%s", path);
@@ -116,7 +116,7 @@ static int file_arg(const char *path, char *np, int cap, OpOut &o)
         SAY(o, "%s", why[0] ? why : "That is not a file of a drive.");
         return OPE_ARG;
     }
-    if (!hostfs_fo()->stat(np, &st) || st.dir) {
+    if (!hostfs_fo()->stat(np, &st) || (st.dir && !folders)) {
         SAY(o, "That file is not there.");
         return OPE_NOT_FOUND;
     }
@@ -277,11 +277,10 @@ static int op_report(CoreCtx *, const OpArgs &, OpOut &o) { return hc_ui_report_
 static int copy_or_move(bool move, const OpArgs &a, OpOut &o)
 {
     if (g_board) {
-        hc_fo_copy_to(*hc_ui_env().fo, move, a.s(0), a.s(1));
-        return OPE_OK;
+        return hc_fo_copy_to(*hc_ui_env().fo, move, a.s(0), a.s(1)) ? flow(o, HUF_FILES, a.s(0), move ? "Moving" : "Copying", a.s(0)) : OPE_OK;
     }
     char from[240], to[240], t[300];
-    int r = file_arg(a.s(0), from, sizeof(from), o);
+    int r = file_arg(a.s(0), from, sizeof(from), o, true);
     if (r != OPE_OK) {
         return r;
     }
@@ -317,6 +316,13 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     char dir[240], path[240];
     const char *why = "";
     FoStat st;
+    if (g_board && hc_marks().count() && !hc_browse_at_media()) {        // T393 D2: the board's DEL, armed and confirmed, is for the marked rows
+        if (!hc_ui_env().fo) {
+            return asks(o);
+        }
+        hc_fo_delete_next(hc_nav().bpath, hc_marks(), true);
+        return flow(o, HUF_FILES, hc_nav().bpath, "Deleting", hc_nav().bpath);
+    }
     if (g_board) {
         snprintf(dir, sizeof(dir), "%s", a.s(0));
     } else if (webfile_check(a.s(0), dir, sizeof(dir), &why)) {
@@ -333,6 +339,21 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     if (hc_fo_delete_check(row, path, sizeof(path), &why)) {
         SAY(o, "%s", why);
         return OPE_FAILED;
+    }
+    if (hc_fo_delete_folder(row, path)) {                        // T393 D9: with everything in it, as one job; the question names the folder, its files and the menu entries below
+        FoNames one;
+        one.add(name);
+        char ask[220];
+        const char *warn = 0;
+        if (hc_fo_delete_list(dir, one, false, ask, sizeof(ask), &warn)) {
+            SAY(o, "%s", warn);
+            return OPE_FAILED;
+        }
+        if (!hc_ui_env().fo || !confirmed("Delete", ask)) {
+            return asks(o);
+        }
+        hc_fo_delete_next(dir, one, false);
+        return flow(o, HUF_FILES, path, "Deleting", path);
     }
     int idx[1];
     char q[200];
@@ -1310,9 +1331,9 @@ static const OpDesc DESC[] = {
     { "flash.free", "Free lost clusters", "Gives clusters of the flash drive back that belong to no file.", "/flashfree", 0, OD_ASKS },
     { "flash.compact", "Compact the flash drive", "Backs the files of the flash drive up and writes them again without gaps.", "/compact", 0, OD_JOB | OD_ASKS },
     { "flash.delete_copy", "Delete the core copy", "Deletes the core copy on the flash drive; the next large core start writes it again.", "/delcopy", 0, OD_ASKS },
-    { "files.copy", "Copy", "Copies a file into a folder or to a full path and reads it back; asks before it writes over a file.", "!copy", 0, OD_JOB },
-    { "files.move", "Move", "Moves a file into a folder or to a full path; asks before it writes over a file.", "!move", 0, OD_JOB },
-    { "files.delete", "Delete", "Deletes a file or an empty folder.", "!delete", 0, OD_ASKS },
+    { "files.copy", "Copy", "Copies a file, or a folder with everything in it, into a folder or to a full path and reads each file back; asks before it writes over a file.", "!copy", 0, OD_JOB },
+    { "files.move", "Move", "Moves a file, or a folder with everything in it, into a folder or to a full path; asks before it writes over a file.", "!move", 0, OD_JOB },
+    { "files.delete", "Delete", "Deletes a file, or a folder with everything in it.", "!delete", 0, OD_ASKS },
     { "wifi.join", "Join a WiFi", "Joins an access point by its name; without the key it asks for it as a hidden text.", "/join", 1, OD_JOB },
     { "cores.install", "Install a core", "Downloads a row of the list cores, checks it and installs or updates it.", "/install", 0, OD_JOB },
     { "menu.rename", "Rename an entry", "Gives an entry of the boot menu another name; the file keeps its own.", "!rename", 0, 0 },

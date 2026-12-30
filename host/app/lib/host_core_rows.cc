@@ -392,7 +392,7 @@ bool hc_browse_row(int k, HcBrowseRow *r)
     }
     r->mark[0] = v.bl[k].dir ? '>' : '*';
     r->mark[1] = 0;
-    snprintf(r->name, sizeof(r->name), "%s", v.bl[k].name);
+    snprintf(r->name, sizeof(r->name), "%s%s", hc_marked(v.bl[k].name) ? "* " : "", v.bl[k].name);      // T393 D1: as in the core's Library
     r->size[0] = 0;
     if (!v.bl[k].dir) {
         ui_size_text(r->size, sizeof(r->size), v.bl[k].size64);
@@ -440,6 +440,9 @@ static const char *browse_foot_base(void)
     }
     if (hc_browse_at_media()) {
         return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
+    }
+    if (hc_marks().count()) {
+        return hc_foot(HCF_BR_MARKS);                      // T393 D2: the keys that act on the marks
     }
     if (hc_browse_sel_bundle(path, sizeof(path))) {
         // T348 D2: the foot knows what has been read (hc_brread_*); until the keys have rested it is the plain one, and no file is opened to choose it

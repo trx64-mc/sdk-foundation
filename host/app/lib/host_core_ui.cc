@@ -272,7 +272,7 @@ unsigned hc_ui_fingerprint(void)
     return g_list_rev * 7207 + est * 8191 + (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
-           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + (unsigned)hc_setov_rev() * 101 + (unsigned)hc_setov_is_open() * 103 + hc_find_rev() * 83;
+           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + (unsigned)hc_setov_rev() * 101 + (unsigned)hc_setov_is_open() * 103 + hc_find_rev() * 83 + hc_marks_rev() * 107;
 }
 
 // ---- the browser's pick, delete and add ----------------------------------------------------------------------------------------------------
@@ -294,7 +294,11 @@ void pick_start(bool move)
     const HcNav &v = hc_nav();
     char path[200];
     bool media = hc_browse_at_media();
-    if (hc_fo_pick_start(*g_env.fo, move, media, !media && hc_browse_sel_file(path, sizeof(path)) ? path : 0, v.bpath, v.bsel)) {
+    const bool row = !media && v.bsel >= 0 && v.bsel < v.bn && strcmp(v.bl[v.bsel].name, "..");      // T393 D9: a folder, too
+    if (row) {
+        snprintf(path, sizeof(path), "%s%s%s", v.bpath, strcmp(v.bpath, "/") ? "/" : "", v.bl[v.bsel].name);
+    }
+    if (hc_fo_pick_start(*g_env.fo, move, media, row ? path : 0, v.bpath, v.bsel, hc_marks().count() ? &hc_marks() : 0)) {
         hc_nav_set_br_mode(HCB_PICK);
         hc_note_clear();
         g_changed = true;
@@ -364,6 +368,9 @@ void hc_ui_pick_end(void)
     hc_browse_load();
     hc_nav_set_bsel(hc_fo_pick_bsel());
     hc_nav_bsel_clamp();                              // after a move the neighbour moved up into the row
+    if (hc_fo_pick_marks()) {
+        hc_mark_set(hc_fo_pick_back(), hc_fo_pick_marks());        // T393 D3: the folder comes back with its marks
+    }
     if (hc_fo_pick_roms()) {
         hc_ui_cores_reopen();
     }
@@ -401,14 +408,31 @@ void hc_ui_pick_confirm(void)
 }
 
 // DEL on a browser row, the checks the first and the second DEL share. 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
-int hc_ui_delete_check(char *path, int pcap, const char **warn) { return hc_fo_delete_check(fo_row(), path, pcap, warn); }
+int hc_ui_delete_check(char *path, int pcap, const char **warn)
+{
+    const HcNav &v = hc_nav();
+    if (hc_marks().count() && !hc_browse_at_media() && v.bsel >= 0 && v.bsel < v.bn) {      // T393 D2: DEL is for the marked rows
+        char ask[160];
+        snprintf(path, (size_t)pcap, "%s", v.bpath);
+        return hc_fo_delete_list(v.bpath, hc_marks(), true, ask, sizeof(ask), warn);
+    }
+    return hc_fo_delete_check(fo_row(), path, pcap, warn);
+}
 
 // The first DEL: arms the row and says what the second one does.
 void hc_ui_delete_arm(const char *path)
 {
     const HcNav &v = hc_nav();
     char t[160];
-    hc_fo_delete_arm_text(fo_row(), path, t, sizeof(t));
+    if (hc_marks().count()) {                            // T393 D5: one question for the list
+        const char *warn = 0;
+        if (hc_fo_delete_list(v.bpath, hc_marks(), true, t, sizeof(t), &warn)) {
+            hc_ui_note(warn, HCT_WARN);
+            return;
+        }
+    } else {
+        hc_fo_delete_arm_text(fo_row(), path, t, sizeof(t));
+    }
     hc_arm_register(AR_FILE, v.bsel, v.bl[v.bsel].name, t);
     hc_ui_note(t, HCT_WARN);
 }

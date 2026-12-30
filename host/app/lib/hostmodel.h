@@ -101,6 +101,8 @@ public:
     // The view is not left when the user is in a modal state or a typed entry. HARM_ARMED: *token names this arm. HARM_REFUSED: the screen's own words in `why` (what its
     // note says when the key bails). HARM_BUSY: not now, `why` says what holds the keys.
     virtual int arm(int act, int row, const char *ident, uint32_t *token, char *why, int n) = 0;
+    // The question of the screen's own for this arm, when the declared one does not say what happens (T393: a list of marks, a folder with everything in it); false: the declared one.
+    virtual bool arm_question(int act, int row, char *out, int n) { (void)act; (void)row; (void)out; (void)n; return false; }
     // The armed action runs, only while the screen is still armed with that token. False (reason in `why`): it is not armed any more, or the action cannot run now.
     virtual bool confirm(uint32_t token, char *why, int n) = 0;
     // The arm goes away (and its note), only while the screen is still armed with that token.

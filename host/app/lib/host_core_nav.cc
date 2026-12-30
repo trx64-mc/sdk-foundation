@@ -13,6 +13,10 @@ namespace {
 
 HcNav g_nav;
 HcNavPlatform g_plat;
+FoNames g_marks;                          // T393: the marked names, of the folder g_mfolder
+char g_mfolder[sizeof(((HcNav *)0)->bpath)];
+unsigned g_mrev;
+
 struct StartState {                       // the state a fresh start has, before anything runs
     StartState() { hc_nav_reset(); }
 } g_start_state;
@@ -70,6 +74,8 @@ void hc_nav_init(const HcNavPlatform *p)
 
 void hc_nav_reset(void)
 {
+    g_marks.clear();
+    g_mfolder[0] = 0;
     memset(&g_nav, 0, sizeof(g_nav));
     g_nav.view = HCV_MENU;
     strcpy(g_nav.bpath, "/");
@@ -212,14 +218,22 @@ void hc_browse_pos_text(char *b, int n, int first, int rows)
     const HcNav &v = g_nav;
     int skip = v.bup && v.bn > 0 ? 1 : 0;
     int total = v.bn - skip;
+    const int marked = g_marks.count() && !strcmp(v.bpath, g_mfolder) ? g_marks.count() : 0;       // T393 D1: the position line says how many are marked
     if (hc_browse_nrows() <= rows || total <= 0) {
         b[0] = 0;
+        if (marked) {
+            snprintf(b, n, "%d marked", marked);
+        }
         return;
     }
     int a = first - skip < 0 ? 0 : first - skip;
     int z = first + rows - skip > total ? total : first + rows - skip;
     a = a >= total ? total - 1 : a;
     snprintf(b, n, "%d-%d of %d", a + 1, z, total);
+    if (marked) {
+        const size_t l = strlen(b);
+        snprintf(b + l, (size_t)n - l, ", %d marked", marked);
+    }
 }
 
 void hc_browse_load(void)
@@ -297,9 +311,95 @@ void hc_browse_load(void)
     if (n.bsel >= n.bn) {
         n.bsel = n.bn ? n.bn - 1 : 0;
     }
+    if (g_marks.count() && strcmp(n.bpath, g_mfolder)) {      // T393 D2: another folder drops the marks
+        hc_mark_none();
+    } else if (g_marks.count() && c >= 0 && !part && !n.bmore) {          // a marked name that is gone goes with it
+        FoNames keep;
+        for (int i = 0; i < n.bn; i++) {
+            if (g_marks.has(n.bl[i].name)) {
+                keep.add(n.bl[i].name);
+            }
+        }
+        if (keep.count() != g_marks.count()) {
+            g_marks.set(keep);
+            g_mrev++;
+        }
+    }
     if (g_plat.loaded) {
         g_plat.loaded();
     }
+}
+
+const FoNames &hc_marks(void) { return g_marks; }
+bool hc_marked(const char *name) { return g_marks.count() && !strcmp(g_nav.bpath, g_mfolder) && g_marks.has(name); }
+unsigned hc_marks_rev(void) { return g_mrev; }
+
+static bool mark_folder(void)              // false: nothing is marked here (the media level)
+{
+    if (hc_browse_at_media()) {
+        return false;
+    }
+    if (strcmp(g_mfolder, g_nav.bpath)) {
+        g_marks.clear();
+        snprintf(g_mfolder, sizeof(g_mfolder), "%s", g_nav.bpath);
+    }
+    return true;
+}
+
+void hc_mark_toggle(void)
+{
+    HcNav &n = g_nav;
+    if (n.bsel < 0 || n.bsel >= n.bn || !strcmp(n.bl[n.bsel].name, "..") || !mark_folder()) {
+        return;
+    }
+    plat_arm_drop();                       // an armed delete named other rows
+    if (g_marks.has(n.bl[n.bsel].name)) {
+        g_marks.remove(n.bl[n.bsel].name);
+    } else {
+        g_marks.add(n.bl[n.bsel].name);
+    }
+    g_mrev++;
+    if (n.bsel + 1 < n.bn) {
+        n.bsel++;
+    }
+}
+
+void hc_mark_all(void)
+{
+    HcNav &n = g_nav;
+    if (!mark_folder()) {
+        return;
+    }
+    plat_arm_drop();
+    for (int i = 0; i < n.bn; i++) {
+        if (strcmp(n.bl[i].name, "..")) {
+            g_marks.add(n.bl[i].name);
+        }
+    }
+    g_mrev++;
+}
+
+void hc_mark_none(void)
+{
+    if (g_marks.count()) {
+        plat_arm_drop();
+        g_marks.clear();
+        g_mrev++;
+    }
+}
+
+void hc_mark_set(const char *folder, const FoNames *names)
+{
+    if (strcmp(folder, g_nav.bpath) || !mark_folder()) {
+        return;
+    }
+    plat_arm_drop();
+    if (names) {
+        g_marks.set(*names);
+    } else {
+        g_marks.clear();
+    }
+    g_mrev++;
 }
 
 void hc_browse_up(void)
@@ -502,6 +602,14 @@ int hc_nav_act(int ctx, int act)
         r = browse_page(act);
         if (r) {
             return r;
+        }
+        if (ctx == HCX_BROWSE && act == HCA_BROWSE_MARK) {       // T393 D1
+            hc_mark_toggle();
+            return HCN_DONE | HCN_SELMOVE;
+        }
+        if (ctx == HCX_BROWSE && (act == HCA_BROWSE_MARK_ALL || act == HCA_BROWSE_MARK_NONE)) {
+            act == HCA_BROWSE_MARK_ALL ? hc_mark_all() : hc_mark_none();
+            return HCN_DONE;
         }
         if (act == HCA_BROWSE_UP && !hc_browse_at_media()) {
             hc_browse_up();

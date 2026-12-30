@@ -13,6 +13,7 @@
 #include "host_core_cfgov.h"
 #include "configlist.h"
 #include "coretouch.h"
+#include "fobatch.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -38,7 +39,8 @@ struct Scope {                                  // the flow the service tells, f
 
 struct Pick {
     bool move;                                  // the file is moved, not copied
-    char src[200];                              // the file
+    bool marked;                                // T393 D3: the list is the browser's marks
+    char src[200];                              // the file (of a list: the first one)
     char back[160];                             // the folder the browser comes back to
     int bsel;                                   // ... and the row
     FoPlan rp;                                  // a copy or move that waits for the answer "replace the file that is there?"
@@ -47,16 +49,24 @@ struct Pick {
     bool roms, mc;                           // T373: the pick is the folder of the ROM import
 };
 Pick pk;
+FoNames pk_names;                               // T393 D3: the names the pick takes along, of the folder pk.back
 
 char fo_label[56];                              // the file the progress line speaks of
 const HcFoEnv *fo_env;                          // the operation that runs (the progress callback has no other way to its environment)
 HcPage *fo_page;                                // a copy or move that is a job: its page, the bar is drawn there
+int fo_line;                                    // ... and the line of the page that says "copying" (below "File 2 of 7" and the name)
 
-bool is_boot_cfg(const char *path) { return !strcasecmp(path, BOOTCFG_PATH); }
-bool is_menu_cfg(const char *path) { return !strcasecmp(path, MENUCFG_PATH) || !strcasecmp(path, MENUNEW_PATH); }          // T347 D1: the list of the boot menu, and the copy it is written to first (a whole menu.new is the list when a cut left no menu.cfg)
 void note(const HcFoEnv &e, const char *text, int tone) { e.base->note(e.base->ctx, text, tone); }
 const char *base_of(const char *p) { return hcf::base_of(p); }
 void join_path(char *out, int n, const char *dir, const char *name) { snprintf(out, n, "%s%s%s", dir, strcmp(dir, "/") ? "/" : "", name); }
+void dir_of(char *out, int n, const char *path)
+{
+    snprintf(out, (size_t)n, "%s", path);
+    char *sl = strrchr(out, '/');
+    if (sl) {
+        sl[sl == out ? 1 : 0] = 0;
+    }
+}
 
 int fo_progress(void *, int phase, uint64_t done, uint64_t total)
 {
@@ -77,7 +87,7 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
     const char *what = phase == FO_PHASE_COPY ? "copying" : "reading back";
     if (fo_page) {
         fo_page->bar = pct;
-        hp_line(fo_page, 0, HCT_MUTED, what);
+        hp_line(fo_page, fo_line, HCT_MUTED, what);
         hcf::draw(*e.base, *fo_page, false);
     } else {
         e.progress(e.ctx, pct, what, line[0] ? line : 0);
@@ -162,77 +172,97 @@ void reg_report(const HcFoEnv &e, const char *src, const char *verb)
     }
 }
 
-bool fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace, HcPage *page = 0)      // page: a job's, no pick of the browser ends with it
+// The copy of a .txp into the patches folder (the registering, T271); every other copy, move and delete of the browser is the job's list (T393 D4).
+bool reg_copy(const HcFoEnv &e, const FoPlan &plan, bool replace, HcPage *page = 0)
 {
-    Scope flow_(e, move ? "move" : "copy", base_of(plan.src));
-    const bool reg = pk.reg && !move;                     // T271: the registering of a .txp (the pick's end below drops the flag; the browser was not in a pick)
+    Scope flow_(e, "copy", base_of(plan.src));
     snprintf(fo_label, sizeof(fo_label), "%s", base_of(plan.src));
-    int idx[BOOT_MAX];
-    int nref = move ? fo_boot_refs(hc_cfg(), plan.src, idx, BOOT_MAX) : 0;
-    FoFs &fs = *hostfs_fo();
     fo_env = &e;
     fo_page = page;
-    FoResult r = move ? fo_move(fs, plan, replace, e.buf, e.buf_size, fo_progress, 0) : fo_copy(fs, plan, replace, e.buf, e.buf_size, fo_progress, 0);
+    fo_line = 0;
+    const FoResult r = fo_copy(*hostfs_fo(), plan, replace, e.buf, e.buf_size, fo_progress, 0);
     fo_env = 0;
     fo_page = 0;
-    core_touched(plan.dst);                               // T319 S4: a .cor copied or moved in (or replaced), and the one a move took away: the core table hears it, also after
-    if (move) {                                           // a failure (a part may have been written or removed)
-        core_touched(plan.src);
-    }
-    char dir[160];
-    snprintf(dir, sizeof(dir), "%s", plan.dst);
-    char *sl = strrchr(dir, '/');
-    if (sl && sl != dir) {
-        *sl = 0;
-    }
-    hcf::flog(*e.base, "[host] %s %s -> %s: %s", move ? "move" : "copy", plan.src, plan.dst, fo_text(r));
-    if (!reg && !page) {
-        e.pick_end(e.ctx);
-    }
+    core_touched(plan.dst);
+    hcf::flog(*e.base, "[host] copy %s -> %s: %s", plan.src, plan.dst, fo_text(r));
     if (r != FO_OK) {
         fo_say(e, r, &plan);
         return false;
     }
-    if (hc_txp_under(plan.src) || hc_txp_under(plan.dst)) {
-        hc_cfgov_forget();                                // T271: a file that came into or left a patches folder changes what the Config menus offer (a plain copy changes nothing there)
-    }
-    if (reg) {
-        pk.reg = false;
-        reg_report(e, plan.dst, "Registered");
-        return true;
-    }
-    char t[160];
-    if (move && nref > 0) {
-        for (int k = 0; k < nref && k < BOOT_MAX; k++) {
-            e.mark(e.ctx, idx[k]);
-        }
-        snprintf(t, sizeof(t), "Moved %s to %s. %d menu entr%s now point%s at a file that is not there.", fo_label, dir, nref, nref == 1 ? "y" : "ies",
-                 nref == 1 ? "s" : "");
-        note(e, t, HCT_WARN);
-    } else {
-        snprintf(t, sizeof(t), move ? "Moved %s to %s" : "Copied %s to %s (read back, SHA-256 equal)", fo_label, dir);
-        note(e, t, HCT_OK);
-    }
+    hc_cfgov_forget();                                    // T271: a file that came into a patches folder changes what the Config menus offer
+    reg_report(e, plan.dst, "Registered");
     return true;
 }
 
-// Why this file is not copied or moved here; null: it may be
-const char *refuse_src(const char *path, bool move)
+struct {                                        // what the next hc_fo_job does
+    int kind;                                   // FbKind
+    char from[FO_PATH_MAX], to[FO_PATH_MAX], as[256];
+    bool marked;                                // the list is the browser's marks: what is left out stays marked
+    char reg[FO_PATH_MAX];                      // the .txp that hc_fo_register_next named instead
+} next_job;
+FoNames next_names;
+
+void job_next(int kind, const char *from, const char *to, const char *as, const FoNames &names, bool marked)
 {
-    return is_boot_cfg(path) ? "Flash:/boot.cfg is the boot menu itself and is not copied or moved here" :
-           is_menu_cfg(path) ? "menu.cfg is the boot menu's list and is not copied or moved here" : move && hostown(path, true) ? HOSTOWN_WHY : 0;
+    next_job.kind = kind;
+    snprintf(next_job.from, sizeof(next_job.from), "%s", from);
+    snprintf(next_job.to, sizeof(next_job.to), "%s", to);
+    snprintf(next_job.as, sizeof(next_job.as), "%s", as);
+    next_job.marked = marked;
+    next_job.reg[0] = 0;
+    next_names.set(names);
 }
 
-struct { FoPlan plan; bool move; char reg[FO_PATH_MAX]; } next_job;             // what hc_fo_paths planned; reg: the .txp that hc_fo_register_next named instead
-enum { REG_DONE, REG_COPY, REG_ASK };                    // register_plan: refused or there already (the note says it); to be copied; a patch of that file name is registered: `ask` says so
+// A list of one, or of many, looked at before anything is changed.
+bool load(FoBatch &b, int kind, const char *from, const char *to, const char *as, const FoNames &names)
+{
+    b.begin(kind, from, to, as);
+    for (int i = 0; i < names.count(); i++) {
+        if (!b.add(names.at(i))) {
+            return false;
+        }
+    }
+    return b.scan(*hostfs_fo(), hostfs_page);
+}
+
+// Why a list cannot be done at all: the refusal of its first name.
+void check_why(FoBatch &b, char *out, int n)
+{
+    if (!b.items()) {
+        snprintf(out, (size_t)n, "Not enough memory for this list. Nothing was changed.");
+        return;
+    }
+    b.refusal(out, n);
+}
+
+// Why the first one was left out, as a sentence; `named`: with its name in front (a list).
+void batch_why(const FoBatch &b, char *out, int n, bool named)
+{
+    char t[160] = "";
+    FoResult r = b.first;
+    if (b.first_text) {
+        snprintf(t, sizeof(t), "%s", b.first_text);
+    } else if (r != FO_OK) {
+        fo_text_of(r, b.first_plan.src[0] ? &b.first_plan : 0, t, sizeof(t));
+        named = named && !(r == FO_ERR_NOROOM && b.first_plan.src[0]) && r != FO_CANCELLED;      // "No room for x" names it already
+    }
+    snprintf(out, (size_t)n, "%s%s%s", named ? b.first_name : "", named ? ": " : "", t);
+}
+
 int register_plan(const HcFoEnv &e, const char *path, FoPlan *plan, char *ask, int an, bool *ok);
+enum { REG_DONE, REG_COPY, REG_ASK };                    // register_plan: refused or there already (the note says it); to be copied; a patch of that file name is registered: `ask` says so
 
 class FilesJob : public HcJob {
 public:
-    explicit FilesJob(const HcFoEnv &en) : HcJob(*en.base), e(en), plan(next_job.plan), move(next_job.move)
+    explicit FilesJob(const HcFoEnv &en) : HcJob(*en.base), e(en), marked(next_job.marked), kind_(next_job.kind)
     {
         snprintf(reg, sizeof(reg), "%s", next_job.reg);
         next_job.reg[0] = 0;
+        snprintf(from, sizeof(from), "%s", next_job.from);
+        snprintf(to, sizeof(to), "%s", next_job.to);
+        snprintf(as, sizeof(as), "%s", next_job.as);
+        names.set(next_names);
+        memset(hit, 0, sizeof(hit));
     }
 
 protected:
@@ -246,48 +276,224 @@ protected:
             if (k == REG_DONE) {
                 return finish(ok);
             }
-            move = false;
-            plan.exists = k == REG_ASK;
-        }
-        if (plan.exists) {
-            state = HCJ_ASKING;
-            hp_page(&pg, HCT_WARN, reg[0] ? "Register a patch" : move ? "Move" : "Copy");
-            if (reg[0]) {
+            if (k == REG_ASK) {
+                state = HCJ_ASKING;
+                hp_page(&pg, HCT_WARN, "Register a patch");
                 snprintf(pg.ask, sizeof(pg.ask), "%s Replace it?", q);
-            } else {
-                snprintf(pg.ask, sizeof(pg.ask), "%s is there already. Write over it?", base_of(plan.dst));
+                question(plan.dst);
+                snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+                hp_yesno(&pg, "Write over it", KEY_RETURN);
+                hcf::draw(env, pg);
+                do {
+                    HJ_WAIT_KEY(k);
+                } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
+                if (k != KEY_RETURN) {
+                    note(e, "Not done. Nothing was changed.", HCT_MUTED);
+                    return finish(false);
+                }
+                k = REG_ASK;
             }
-            hp_line(&pg, 0, HCT_WARN, pg.ask);
-            hp_line(&pg, 1, HCT_MUTED, strlen(plan.dst) < sizeof(pg.line[1]) ? plan.dst : plan.dst + strlen(plan.dst) + 1 - sizeof(pg.line[1]));
-            snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
-            hp_yesno(&pg, "Write over it", KEY_RETURN);
-            hcf::draw(env, pg);
-            do {
-                HJ_WAIT_KEY(k);
-            } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
-            if (k != KEY_RETURN) {
-                note(e, "Not done. Nothing was changed.", HCT_MUTED);
-                return finish(false);
-            }
+            state = HCJ_RUNNING;
+            snprintf(t, sizeof(t), "Copying %s", base_of(plan.src));
+            hp_page(&pg, HCT_HOST, t);
+            snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+            ok = reg_copy(e, plan, k == REG_ASK, &pg);
+            hostapi_fs_touched();                                    // F3 reads its folder again
+            return finish(ok);
         }
         state = HCJ_RUNNING;
-        snprintf(t, sizeof(t), "%s %s", move ? "Moving" : "Copying", base_of(plan.src));
+        if (names.count() == 1) {
+            snprintf(t, sizeof(t), "%s %s", doing(), names.at(0));
+        } else {
+            snprintf(t, sizeof(t), "%s %d marked", doing(), names.count());
+        }
         hp_page(&pg, HCT_HOST, t);
         snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
-        pk.reg = reg[0] != 0;
-        ok = fo_run(e, plan, move, plan.exists, &pg);
-        pk.reg = false;
-        hostapi_fs_touched();                                    // F3 reads its folder again
+        if (!load(b, kind_, from, to, as, names)) {
+            note(e, "Not enough memory for this list. Nothing was changed.", HCT_BAD);
+            return finish(false);
+        }
+        for (;;) {
+            k = step();
+            if (k == FB_DONE) {
+                break;
+            }
+            if (k == FB_ASK) {
+                state = HCJ_ASKING;
+                ask();
+                do {
+                    HJ_WAIT_KEY(k);
+                } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT && (b.one_file() || (k != 'a' && k != 'A' && k != 'n' && k != 'N')));
+                state = HCJ_RUNNING;
+                if (b.one_file()) {
+                    b.answer(k == KEY_RETURN ? FB_YES : FB_NO);
+                } else if (k == KEY_ESCAPE || k == KEY_BREAK) {
+                    b.stop();
+                } else {
+                    b.answer(k == KEY_RETURN ? FB_YES : k == 'a' || k == 'A' ? FB_ALL : FB_NO);
+                }
+                hp_page(&pg, HCT_HOST, t);
+                snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+                continue;
+            }
+            k = poll_key_nowait();                                   // between two files; during one the progress callback listens
+            if (k == KEY_ESCAPE || k == KEY_BREAK) {
+                b.stop();
+            }
+            HJ_YIELD();
+        }
+        ok = report();
         return finish(ok);
         HJ_END();
     }
 
 private:
+    const char *doing(void) const { return kind_ == FB_DELETE ? "Deleting" : kind_ == FB_MOVE ? "Moving" : "Copying"; }
+    void question(const char *path)
+    {
+        hp_line(&pg, 0, HCT_WARN, pg.ask);
+        hp_line(&pg, 1, HCT_MUTED, strlen(path) < sizeof(pg.line[1]) ? path : path + strlen(path) + 1 - sizeof(pg.line[1]));
+    }
+    // D5: a file is there already. A list of one file asks as before; a list (or a folder) has All, and No leaves this file out.
+    void ask(void)
+    {
+        hp_page(&pg, HCT_WARN, kind_ == FB_MOVE ? "Move" : "Copy");
+        snprintf(pg.ask, sizeof(pg.ask), "%s is there already. Write over it?", base_of(b.ask_path()));
+        question(b.ask_path());
+        if (b.one_file()) {
+            snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+            hp_yesno(&pg, "Write over it", KEY_RETURN);
+        } else {
+            snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    A all    N no    <- stops");
+            pg.nchoice = 0;
+            hp_choice(&pg, "yes", "Yes", KEY_RETURN);
+            hp_choice(&pg, "no", "No", 'n');
+            hp_choice(&pg, "all", "All", 'a');
+        }
+        hcf::draw(env, pg);
+    }
+    // One step of the engine: at most one file.
+    int step(void)
+    {
+        const FbHooks h = { this, on_file, on_progress, on_did };
+        fo_env = &e;
+        fo_page = &pg;
+        const int r = b.step(*hostfs_fo(), e.buf, e.buf_size, h);
+        fo_env = 0;
+        fo_page = 0;
+        return r;
+    }
+    static int on_progress(void *, int phase, uint64_t done, uint64_t total) { return fo_progress(0, phase, done, total); }
+    static void on_file(void *c, int k, int n, const char *name)          // D6: one progress page
+    {
+        FilesJob &j = *(FilesJob *)c;
+        snprintf(fo_label, sizeof(fo_label), "%s", name);
+        fo_line = 0;
+        if (n > 1) {
+            char t[40];
+            snprintf(t, sizeof(t), "File %d of %d", k, n);
+            hp_line(&j.pg, 0, HCT_INK, t);
+            hp_line(&j.pg, 1, HCT_MUTED, fo_label);
+            fo_line = 2;
+        }
+        const uint32_t now = j.e.base->now(j.e.base->ctx);
+        if (j.kind_ == FB_DELETE && (k == 1 || now - j.drawn >= 150)) {
+            j.drawn = now;
+            hcf::draw(*j.e.base, j.pg, false);
+        }
+    }
+    static void on_did(void *c, const char *src, const char *dst, bool folder, bool ok_)
+    {
+        FilesJob &j = *(FilesJob *)c;
+        if (dst) {
+            core_touched(dst);                              // T319 S4: a .cor copied or moved in (or replaced), and the one a move or delete took away: the core table hears it,
+        }                                                   // also after a failure (a part may have been written or removed)
+        if (j.kind_ != FB_COPY) {
+            core_touched(src);
+        }
+        if (folder || hc_txp_under(src) || (dst && hc_txp_under(dst))) {
+            hc_cfgov_forget();                              // T271: a file that came into or left a patches folder changes what the Config menus offer
+        }
+        if (ok_ && j.kind_ != FB_COPY) {
+            fb_refs(hc_cfg(), src, folder, j.hit);
+        }
+        if (ok_ && !folder && j.kind_ == FB_DELETE && hc_txp_under(src) && strlen(base_of(src)) <= HC_TXP_FILE_MAX) {
+            hc_txp_gone(base_of(src));
+        }
+    }
+    // D7: one line at the end. A list of one says what it said before.
+    bool report(void)
+    {
+        const char *verb = kind_ == FB_DELETE ? "deleted" : kind_ == FB_MOVE ? "moved" : "copied";
+        int nref = 0;
+        for (int i = 0; i < BOOT_MAX; i++) {
+            if (hit[i]) {
+                e.mark(e.ctx, i);                           // the menu shows them as missing, as for any file that is gone
+                nref++;
+            }
+        }
+        hcf::flog(*e.base, "[host] %s %s/%s%s -> %s: %d done, %d left", kind_ == FB_DELETE ? "delete" : kind_ == FB_MOVE ? "move" : "copy", from,
+                  names.count() ? names.at(0) : "", names.count() > 1 ? " and more" : "", to[0] ? to : "-", b.done, b.left);
+        if (marked && e.batch_end) {
+            e.batch_end(e.ctx, from, &b.failed);
+        }
+        hostapi_fs_touched();                                        // F3 reads its folder again
+        char out[220], why[180];
+        int tone = HCT_OK;
+        const bool one = names.count() == 1;
+        if (b.left == 0) {
+            if (one && kind_ == FB_DELETE) {
+                snprintf(out, sizeof(out), "Deleted %s", names.at(0));
+            } else if (one && kind_ == FB_MOVE) {
+                snprintf(out, sizeof(out), "Moved %s to %s", names.at(0), to);
+            } else if (one) {
+                snprintf(out, sizeof(out), "Copied %s to %s (read back, SHA-256 equal)", names.at(0), to);
+            } else {
+                snprintf(out, sizeof(out), "%d %s", b.done, verb);
+            }
+        } else if (one && !b.done && b.cancelled) {
+            snprintf(out, sizeof(out), "Cancelled. The source is untouched; no half copy is left.");
+            tone = HCT_MUTED;
+        } else if (b.one_file() && !b.done && b.first == FO_OK && b.first_text && !strcmp(b.first_text, "It is there already.")) {
+            snprintf(out, sizeof(out), "Not done. Nothing was changed.");
+            tone = HCT_MUTED;
+        } else if (one && !b.done) {
+            batch_why(b, out, sizeof(out), false);
+            const FoResult r = b.first;
+            tone = b.first_text || r == FO_ERR_NOROOM || r == FO_ERR_SAME || r == FO_ERR_NOTDIR || r == FO_ERR_DIR_NOTEMPTY ? HCT_WARN : HCT_BAD;
+        } else {
+            batch_why(b, why, sizeof(why), true);
+            if (b.cancelled) {
+                snprintf(out, sizeof(out), "Cancelled. %d %s, %d left where they were; no half file.", b.done, verb, b.left);
+            } else {
+                snprintf(out, sizeof(out), "%d %s, %d left out: %s", b.done, verb, b.left, why);
+            }
+            tone = HCT_WARN;
+        }
+        if (nref) {
+            const size_t l = strlen(out);
+            if (kind_ == FB_MOVE) {
+                snprintf(out + l, sizeof(out) - l, "%s %d menu entr%s now point%s at a file that is not there.", l && out[l - 1] == '.' ? "" : ".", nref, nref == 1 ? "y" : "ies",
+                         nref == 1 ? "s" : "");
+            } else {
+                snprintf(out + l, sizeof(out) - l, "%s %d menu entr%s now show%s as missing.", l && out[l - 1] == '.' ? "" : ".", nref, nref == 1 ? "y" : "ies", nref == 1 ? "s" : "");
+            }
+            tone = HCT_WARN;
+        }
+        note(e, out, tone);
+        return b.left == 0;
+    }
+
     const HcFoEnv &e;
-    FoPlan plan;
-    bool move;
+    FoBatch b;
+    FoNames names;
+    FoPlan plan;                                 // the registering's
+    bool marked;
+    int kind_;
     int k;
-    char t[72], reg[FO_PATH_MAX], q[96];
+    uint32_t drawn = 0;
+    bool hit[BOOT_MAX];
+    char t[72], q[96], reg[FO_PATH_MAX], from[FO_PATH_MAX], to[FO_PATH_MAX], as[256];
     HcPage pg;
 };
 
@@ -331,80 +537,120 @@ bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char 
 
 // ---- the target pick ----------------------------------------------------------------------------------------------------------
 
-bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel)
+bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel, const FoNames *marks)
 {
-    if (at_media || !sel_path) {
+    const bool list = marks && marks->count();
+    if (at_media || (!sel_path && !list)) {
         note(e, move ? "Select a file to move" : "Select a file to copy", HCT_WARN);
         return false;
     }
-    if (const char *why = refuse_src(sel_path, move)) {
-        note(e, why, HCT_WARN);
-        return false;
+    if (!list) {
+        if (const char *why = fb_refuse(sel_path, move ? FB_MOVE : FB_COPY)) {
+            note(e, why, HCT_WARN);
+            return false;
+        }
     }
-    snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
+    if (list) {                                 // D3: the names and the source folder go with the pick: the browser may change folders
+        pk_names.set(*marks);
+        join_path(pk.src, sizeof(pk.src), bpath, pk_names.at(0));
+    } else {
+        pk_names.clear();
+        pk_names.add(base_of(sel_path));
+        snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
+    }
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
     pk.move = move;
+    pk.marked = list;
     pk.reg = false;
     pk.roms = pk.mc = false;
     return true;
 }
 
-// The board's copy and move: `src` into the folder `dir`; a file that is there already is the browser's question (RETURN replaces it).
-void hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir)
+// The board's copy and move into the folder `dir`: the pick's list (D4). False: refused, the note says why and the pick stays. True: the pick has ended and hc_fo_job does it
+// (it asks when a file is there).
+bool hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir)
 {
-    FoPlan plan;
-    char dst[260];
+    const int kind = move ? FB_MOVE : FB_COPY;
     pk.move = move;
-    join_path(dst, sizeof(dst), dir, base_of(src));
-    if (hostown(dst, false)) {                                  // nor does a copy or a move put another file in the place of one of the host's own
-        note(e, HOSTOWN_WHY, HCT_WARN);
-        return;
-    }
-    FoResult r = fo_plan(*hostfs_fo(), src, dir, move, &plan);
-    if (r == FO_EXISTS) {
-        pk.rp = plan;
-        pk.rp_pending = true;
-        char t[160];
-        snprintf(t, sizeof(t), "%s is already in %s. RETURN replaces it, any other key cancels.", base_of(plan.src), dir);
-        note(e, t, HCT_WARN);
-        if (e.ask) {
-            e.ask(e.ctx, t);
+    char from[FO_PATH_MAX], dst[260];
+    dir_of(from, sizeof(from), src);
+    FoStat st;
+    if (pk_names.count() <= 1 && !(hostfs_fo()->stat(src, &st) && st.dir)) {       // one file: what stands against it is said now, and the pick goes on
+        join_path(dst, sizeof(dst), dir, base_of(src));
+        if (hostown(dst, false)) {                              // nor does a copy or a move put another file in the place of one of the host's own
+            note(e, HOSTOWN_WHY, HCT_WARN);
+            return false;
         }
-        return;
+        FoPlan plan;
+        const FoResult r = fo_plan(*hostfs_fo(), src, dir, move, &plan);
+        if (r != FO_OK && r != FO_EXISTS) {
+            fo_say(e, r, &plan);
+            return false;
+        }
     }
-    if (r != FO_OK) {
-        fo_say(e, r, &plan);
-        return;
+    FoNames one;
+    one.add(base_of(src));
+    const FoNames &names = pk_names.count() ? pk_names : one;
+    static FoBatch check;
+    if (!load(check, kind, from, dir, "", names) || !check.doable()) {
+        char why[180];
+        check_why(check, why, sizeof(why));
+        note(e, why, HCT_WARN);
+        return false;
     }
-    fo_run(e, plan, move, false);
+    job_next(kind, from, dir, "", names, pk.marked);
+    e.pick_end(e.ctx);
+    return true;
 }
 
 const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, int n, bool *gone)
 {
     *gone = false;
-    const char *w = refuse_src(from, move);
+    const int kind = move ? FB_MOVE : FB_COPY;
+    const char *w = fb_refuse(from, kind);
     if (w || hostown(to, false)) {
         return w ? w : HOSTOWN_WHY;
     }
-    char dir[FO_PATH_MAX];
+    char dir[FO_PATH_MAX], src[FO_PATH_MAX];
     if (strlen(to) >= sizeof(dir)) {
         return "The target's path is too long.";
     }
-    snprintf(dir, sizeof(dir), "%s", to);
-    char *sl = strrchr(dir, '/');
-    *sl = 0;
-    next_job.move = move;
-    const FoResult r = fo_plan(*hostfs_fo(), from, dir, move, &next_job.plan, sl + 1);
-    if (r == FO_OK || r == FO_EXISTS) {
-        return 0;
+    dir_of(dir, sizeof(dir), to);
+    dir_of(src, sizeof(src), from);
+    FoNames one;
+    one.add(base_of(from));
+    FoStat st;
+    if (hostfs_fo()->stat(from, &st) && st.dir) {               // T393 D9: a folder with everything in it
+        FoStat ds;
+        static FoBatch check;
+        if (!hostfs_fo()->stat(dir, &ds) || !ds.dir) {
+            *gone = true;
+            snprintf(why, (size_t)n, "%s", fo_text(FO_ERR_NOTDIR));
+            return why;
+        }
+        if (!load(check, kind, src, dir, base_of(to), one) || !check.doable()) {
+            check_why(check, why, n);
+            return why;
+        }
+    } else {
+        FoPlan plan;
+        const FoResult r = fo_plan(*hostfs_fo(), from, dir, move, &plan, base_of(to));
+        if (r != FO_OK && r != FO_EXISTS) {
+            *gone = r == FO_ERR_NOSRC || r == FO_ERR_NOTDIR;
+            fo_text_of(r, &plan, why, n);
+            return why;
+        }
     }
-    *gone = r == FO_ERR_NOSRC || r == FO_ERR_NOTDIR;
-    fo_text_of(r, &next_job.plan, why, n);
-    return why;
+    job_next(kind, src, dir, base_of(to), one, false);
+    return 0;
 }
 
-void hc_fo_register_next(const char *path) { snprintf(next_job.reg, sizeof(next_job.reg), "%s", path); }
+void hc_fo_register_next(const char *path)
+{
+    snprintf(next_job.reg, sizeof(next_job.reg), "%s", path);
+    next_names.clear();
+}
 
 HcJob *hc_fo_job(const HcFoEnv &e) { return new FilesJob(e); }
 
@@ -413,7 +659,8 @@ void hc_fo_pick_roms_start(const char *bpath, int bsel)
     pk.src[0] = 0;
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
-    pk.move = pk.reg = false;
+    pk.move = pk.reg = pk.marked = false;
+    pk_names.clear();
     pk.roms = true;
     pk.mc = false;
 }
@@ -429,6 +676,7 @@ bool hc_fo_pick_roms(void) { return pk.roms; }
 bool hc_fo_pick_mc(void) { return pk.mc; }
 bool hc_fo_pick_move(void) { return pk.move; }
 const char *hc_fo_pick_src(void) { return pk.src; }
+const FoNames *hc_fo_pick_marks(void) { return pk.marked ? &pk_names : 0; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }
 bool hc_fo_replace_pending(void) { return pk.rp_pending; }
@@ -525,13 +773,13 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
         }
         return;
     }
-    fo_run(e, plan, false, false);
+    reg_copy(e, plan, false);
     pk.reg = false;
 }
 void hc_fo_replace_drop(void) { pk.rp_pending = false; }       // the screen drops the question, then runs the answer: pk.reg (a registering) stays until that run ends
 void hc_fo_replace_run(const HcFoEnv &e)
 {
-    fo_run(e, pk.rp, pk.move, true);
+    reg_copy(e, pk.rp, true);
     pk.reg = false;
 }
 
@@ -544,27 +792,48 @@ int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **war
         return 1;
     }
     join_path(path, cap, row.dir, row.name);
-    if (is_boot_cfg(path)) {
-        *warn = "Flash:/boot.cfg is the boot menu itself and is not deleted here";
+    if (const char *why = fb_refuse(path, FB_DELETE)) {
+        *warn = why;
         return 2;
     }
-    if (is_menu_cfg(path)) {
-        *warn = "menu.cfg is the boot menu's list and is not deleted here";
-        return 2;
-    }
-    if (hostown(path, true)) {
-        *warn = HOSTOWN_WHY;
-        return 2;
-    }
-    if (row.is_dir && hostfs_fo()->dir_entries(path) > 0) {
-        *warn = "The folder is not empty: only empty folders are deleted";
-        return 2;
+    if (hc_fo_delete_folder(row, path)) {                         // T393 D9: the whole folder is looked at first
+        FoNames one;
+        one.add(row.name);
+        char ask[160];
+        return hc_fo_delete_list(row.dir, one, true, ask, sizeof(ask), warn);
     }
     return 0;
 }
 
+bool hc_fo_delete_folder(const HcFoRow &row, const char *path) { return row.is_dir && hostfs_fo()->dir_entries(path) != 0; }
+
+int hc_fo_delete_list(const char *dir, const FoNames &names, bool again, char *ask, int cap, const char **warn)
+{
+    static FoBatch check;
+    static char why[180];
+    *warn = 0;
+    if (!load(check, FB_DELETE, dir, "", "", names) || !check.doable()) {
+        check_why(check, why, sizeof(why));
+        *warn = why;
+        return 2;
+    }
+    fb_delete_question(check, hc_cfg(), again, ask, cap);
+    return 0;
+}
+
+void hc_fo_delete_next(const char *dir, const FoNames &names, bool marked) { job_next(FB_DELETE, dir, "", "", names, marked); }
+
 void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int cap)
 {
+    if (hc_fo_delete_folder(row, path)) {
+        FoNames one;
+        one.add(row.name);
+        const char *warn;
+        if (hc_fo_delete_list(row.dir, one, true, t, cap, &warn)) {
+            snprintf(t, cap, "%s", warn);
+        }
+        return;
+    }
     int idx[BOOT_MAX];
     int nref = row.is_dir ? 0 : fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
     if (nref == 1) {
