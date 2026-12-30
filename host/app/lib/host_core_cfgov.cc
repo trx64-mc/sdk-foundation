@@ -332,6 +332,9 @@ bool hc_cfgov_recount_step(int *idx, bool *changed)
 
 bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool browse)
 {
+    if (hc_txp_changed()) {
+        hc_cfgov_forget();                                  // T392 D1: a patch file came or went unseen: the patches and the counts are read again
+    }
     HcCfgOv o;
     memset(&o, 0, sizeof(o));
     read_list(cor_path, o.dir, sizeof(o.dir), &o.l);         // T224 D1: a core with no config (or no folder) opens too, the last row is the rescue start
