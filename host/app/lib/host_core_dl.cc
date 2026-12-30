@@ -9,6 +9,7 @@
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
 #include "host_core_ui.h"
+#include "hostkeys.h"
 #include "keyboard.h"
 #include "regaccess.h"
 #include "regrow.h"
@@ -940,6 +941,16 @@ static bool removable(int row)                                      // T328 D16:
     return row < g_rc->count() && (g_rc->row(row).flags & RCF_INSTALLED) && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
 }
 
+// T389: a key of the list calls its operation with the row's id
+static bool web_rid_of(int i, char *rid, int n);
+static void row_op(const char *op, int row)
+{
+    char id[RC_ID_MAX + 8];
+    if (web_rid_of(row, id, sizeof(id))) {
+        hostops_board(op, 0, 0, id);
+    }
+}
+
 void hc_dl_key(int a)
 {
     const int ctx = hc_dl_ctx();
@@ -952,7 +963,7 @@ void hc_dl_key(int a)
     }
     if (ctx == HCX_DL_GATE) {
         if (a == HCA_DL_RETRY) {
-            load(true);
+            hostops_board("cores.read");
         }
         return;
     }
@@ -967,7 +978,7 @@ void hc_dl_key(int a)
             return;
         }
         g_rc->set_home(g_home[g_home_i]);                          // T239.4.2 S16: asked once; the answer holds for this session
-        act(g_ask_row, g_home_act == 2 || g_home_act == 4 ? 2 : 1);
+        row_op(g_home_act == 2 || g_home_act == 4 ? "cores.download" : "cores.install", g_ask_row);
         return;
     }
     if (ctx == HCX_DL_ASK) {
@@ -978,9 +989,9 @@ void hc_dl_key(int a)
             return;
         }
         if (q == HDQ_ALL) {
-            update_all();
+            hostops_board("cores.update_all");
         } else if (q == HDQ_REMOVE) {
-            remove_row(g_ask_row);
+            row_op("cores.remove", g_ask_row);
         }
         return;
     }
@@ -1005,11 +1016,11 @@ void hc_dl_key(int a)
     case HCA_DL_INSTALL:
     case HCA_DL_KEY_INSTALL:                                       // T328 D15: RETURN and I do the same
         g_note[0] = 0;
-        act(g_sel, 1);
+        row_op("cores.install", g_sel);
         break;
     case HCA_DL_DOWNLOAD:
         g_note[0] = 0;
-        act(g_sel, 2);
+        row_op("cores.download", g_sel);
         break;
     case HCA_DL_REMOVE:                                            // T328 D16: after a question
         if (removable(g_sel)) {
@@ -1024,7 +1035,7 @@ void hc_dl_key(int a)
         }
         break;
     case HCA_DL_READ:                                              // T239.4.2 D10: R reads the registries anew, behind the list
-        load(true);
+        hostops_board("cores.read");
         break;
     }
 }
@@ -1255,24 +1266,34 @@ void hc_dl_web_close(void)
 
 bool hc_dl_web_open_now(void) { return g_rc != 0 || g_rd; }
 
+static bool web_rid_of(int i, char *rid, int n);
 static int web_find_row(const char *rid)
 {
-    if (!g_rc) {
-        return -1;
-    }
     char want[RC_ID_MAX + 8];
-    for (int i = 0; i < g_rc->count(); i++) {
-        if (g_rc->has_entry(i)) {
-            snprintf(want, sizeof(want), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
-        } else {
-            snprintf(want, sizeof(want), "%s@-", g_rc->loose_of(i).id);
-        }
-        if (!strcmp(want, rid)) {
+    if (web_rid_of(g_sel, want, sizeof(want)) && !strcmp(want, rid)) {
+        return g_sel;                                              // a core that no registry lists may be on two media: the one under the cursor
+    }
+    for (int i = 0; g_rc && i < g_rc->count(); i++) {
+        if (web_rid_of(i, want, sizeof(want)) && !strcmp(want, rid)) {
             return i;
         }
     }
     return -1;
 }
+
+// The board's keys (F5's list is up, its box shows what runs): at once, on this task
+int hc_dl_act_now(const char *id, int what)
+{
+    const int row = web_find_row(id);
+    if (row < 0) {
+        return 1;
+    }
+    act(row, what);
+    return g_act_ok ? 0 : 2;
+}
+void hc_dl_update_all_now(void) { update_all(); }
+void hc_dl_read_now(void) { load(true); }
+
 
 class InstallJob : public HcJob {
 public:

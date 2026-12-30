@@ -132,7 +132,6 @@ void hc_ui_refuse(int cor_res, const CorInfo &ci);
 void hc_ui_refuse_full(int cfw_res);
 void hc_ui_pick_end(void);                        // the browser comes back from the target pick
 void hc_ui_pick_confirm(void);                    // RETURN in the target pick
-void hc_ui_browse_add(void);                      // A on the selected bundle
 void hc_ui_inspect_pick_start(void);
 void hc_ui_cores_reopen(void);
 void hc_ui_mc_pick_start(void);                    // T358 D9 (#423)                    // T373: F8, Cores and ROMs, read again (after an import, or when the folder pick was cancelled)

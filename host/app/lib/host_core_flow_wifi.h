@@ -83,6 +83,7 @@ HcJob *hc_wifi_join_job(const HcWifiEnv &env, const char *ssid, const char *key)
 bool hc_wifi_action(const HcWifiEnv &env, int act, char *why, int n);   // T389: HCA_WIFI_LAST, _DISCONNECT or _FORGET, from the page's key and from an operation; false: why not
 bool hc_wifi_forget_confirm(const HcWifiEnv &env, char *why, int n);
 // A static address typed through the API (field_set): 0 done, 1 refused with `why`.
+int hc_wifi_set_on(const HcWifiEnv &env, int row, bool on, char *why, int n);      // T389: the radio (NS_RADIO) or DHCP (NS_DHCP), of the WiFi or the Ethernet; note and `why` are the result, 0 done
 int hc_wifi_set_addr(const HcWifiEnv &env, int row, const char *value, char *why, int n);
 
 const char *hc_wifi_radio_text(const WifiNetStatus &w);            // "No module", "Off", "On"

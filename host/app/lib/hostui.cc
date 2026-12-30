@@ -4987,6 +4987,7 @@ static void sj_finish(void)
         hostapi_flow_end(ok, "");
         break;
     case SJ_CALL:
+        fm_close();
         fmt_active = false;
         hostapi_flow_end(ok, "");
         break;

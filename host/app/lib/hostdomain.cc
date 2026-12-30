@@ -1105,7 +1105,13 @@ public:
         run_action_named(pg.activate, idx, "", r);
     }
 
-    void do_set(const UicIntent &in, UicReply *r) { set_by_name(in.key[0] ? in.key : in.item, in.value, r); }
+    void do_set(const UicIntent &in, UicReply *r)
+    {
+        set_by_name(in.key[0] ? in.key : in.item, in.value, r);
+        if (r->r == UR_TAKEN) {
+            r->why[0] = 0;                                    // an intent's `why` is a reason; the sentence of a change is for the operation's caller
+        }
+    }
     static void set_by_name(const char *name, const char *value, UicReply *r)
     {
         const HItem *it = find_item_any(name);
@@ -1567,7 +1573,9 @@ public:
             snprintf(g_op.args, sizeof(g_op.args), "%s", args);
         }
         g_op_on = true;
+        const bool board = hostops_from_board(false);         // a key's long operation serves the service while it runs: this call is not the key's
         svc_call(hostops_ctx(), name, &a, &res);
+        hostops_from_board(board);
         g_op_on = false;
         r->r = hostops_ur(res.code);
         snprintf(r->why, sizeof(r->why), "%s", res.msg);
@@ -2335,6 +2343,10 @@ static void web_reg_run(const WebJob &j)
 
 static void web_call_idle()
 {
+    if (hc_dl_reading() && g_plat.now_ms) {
+        g_reg_last = g_plat.now_ms();                         // cores.read outside F5: the client stays while it reads, and its list for the time after
+        return;
+    }
     if (g_wm && g_wm->reg_is_open && g_wm->reg_is_open() && g_plat.now_ms && g_plat.now_ms() - g_reg_last > 180000 && !g_wjob.pending && !g_flow_on && g_m && g_m->view() != HVW_DOWNLOAD) {      // never the board's own F5: its list, its install and its read hold the client
         g_wm->reg_close();                                    // the page left F5 or F1 without a word: the client goes back to the heap
     }

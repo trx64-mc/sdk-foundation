@@ -4,6 +4,7 @@
 #include "host_core_flow_fileops.h"
 #include "mediaui.h"
 #include "keyboard.h"
+#include "hostkeys.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -339,7 +340,7 @@ bool hc_cm_clean_run(const HcCmEnv &e, char *msg, int n)
     return tone == HCT_OK;
 }
 
-static void key_inner(const HcCmEnv &e, int act)
+static void key_inner(int act)
 {
     HcNav &n = hc_nav_rw();
     int maxtop = g_nlines > hc_nav_cores_rows() ? g_nlines - hc_nav_cores_rows() : 0;
@@ -383,7 +384,7 @@ static void key_inner(const HcCmEnv &e, int act)
         return;
     }
     char dmsg[HC_CM_LINE];
-    const int dtone = hc_cm_clean_run(e, dmsg, sizeof(dmsg)) ? HCT_OK : HCT_WARN;
+    const int dtone = hostops_board("roms.clean", dmsg, sizeof(dmsg)) == OPE_OK ? HCT_OK : HCT_WARN;
     n.cm_mode = HCM_LIST;
     n.cm_top = 0;
     lines_build();
@@ -393,6 +394,6 @@ static void key_inner(const HcCmEnv &e, int act)
 
 void hc_cm_key(const HcCmEnv &e, int act)
 {
-    key_inner(e, act);
+    key_inner(act);
     hc_cm_ask_sync(e);
 }

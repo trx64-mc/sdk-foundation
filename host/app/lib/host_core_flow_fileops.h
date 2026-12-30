@@ -40,7 +40,9 @@ struct HcFoRow {
 
 // ---- the target pick (copy / move) ----
 bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel);   // false: refused, the note says why
-void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath);       // RETURN on the folder the browser shows
+void hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir);      // files.copy and files.move at the board: RETURN on the folder the browser shows
+const char *hc_fo_pick_src(void);                                                       // the file the pick is for
+void hc_fo_register_next(const char *path);                                             // the next hc_fo_job registers this .txp (menu.add from outside)
 void hc_fo_pick_roms_start(const char *bpath, int bsel);                             // T373: the browser picks the folder of the ROM import
 bool hc_fo_pick_roms(void);
 void hc_fo_pick_mc_start(const char *bpath, int bsel);                               // T358 D9 (#423): the browser picks the folder MultiCore moves to

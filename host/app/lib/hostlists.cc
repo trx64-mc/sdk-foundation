@@ -1,6 +1,7 @@
 #include "hostlists.h"
 #include "hostdomain.h"
 #include "webapi.h"
+#include "webfile.h"
 #include "webui.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
@@ -168,23 +169,44 @@ static int u_roms(const char *query, int from, char *out, int cap, int *status)
     return i < 0 ? len : hc_web_roms_list(hc_cfg().e[i].path, from, out, cap);
 }
 
+// configs and config also take entry=<path of a file>, as the operations config.* do. False: the answer is made
+static bool file_of(const char *query, char *path, int pcap, int *entry, char *out, int cap, int *status, int *len)
+{
+    char e[240];
+    const char *why = "";
+    if (!svc_qfield(query, "entry", e, sizeof(e)) || e[0] != '/') {
+        *entry = entry_of(query, out, cap, status, len);
+        if (*entry >= 0) {
+            snprintf(path, (size_t)pcap, "%s", hc_cfg().e[*entry].path);
+        }
+        return *entry >= 0;
+    }
+    if (webfile_check(e, path, pcap, &why)) {
+        *len = svc_list_fail(out, cap, status, 404, why[0] ? why : "That is not a file of a drive.");
+        return false;
+    }
+    *entry = hc_in_menu(path);
+    return true;
+}
+
 static int u_configs(const char *query, int from, char *out, int cap, int *status)
 {
-    int len;
-    const int i = entry_of(query, out, cap, status, &len);
-    if (i < 0) {
+    int len, i;
+    char path[240];
+    if (!file_of(query, path, sizeof(path), &i, out, cap, status, &len)) {
         return len;
     }
+    const char *def = i >= 0 ? hc_cfg().e[i].defcfg : "";
     if (hc_txp_changed()) {
         hc_cfgov_forget();                                 // T392: a patch file came or went unseen, as the overlay asks when it opens
     }
     static ConfigList l;
     char dir[200];
-    hc_cfgov_names(hc_cfg().e[i].path, &l, dir, sizeof(dir));
+    hc_cfgov_names(path, &l, dir, sizeof(dir));
     ListW w(out, cap, "configs");
     for (int k = from; k < l.n; k++) {
         if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, l.name[k]) ||
-            !json_put(w.out, w.cap, &w.p, ",\"auto\":%s}", strcmp(l.name[k], hc_cfg().e[i].defcfg) ? "false" : "true")) {
+            !json_put(w.out, w.cap, &w.p, ",\"auto\":%s}", strcmp(l.name[k], def) ? "false" : "true")) {
             w.full(k);
             return w.end();
         }
@@ -193,7 +215,6 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
     const int np = hc_entry_patches(i, pr, HC_TXP_ROWS);
     for (int k = from > l.n ? from - l.n : 0; k < np; k++) {
         const HcTxp &t = hc_txp(pr[k].reg);
-        const char *def = hc_cfg().e[i].defcfg;
         if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, t.file) || !json_put(w.out, w.cap, &w.p, ",\"patch\":true,\"title\":") ||
             !json_put_string(w.out, w.cap, &w.p, t.ti.name) || !json_put(w.out, w.cap, &w.p, ",\"auto\":%s,\"fits\":%s,\"why\":", hc_txp_defcfg(def) && !strcasecmp(hc_txp_defcfg_file(def), t.file) ? "true" : "false", pr[k].grey ? "false" : "true") ||
             !json_put_string(w.out, w.cap, &w.p, pr[k].why) || !json_put(w.out, w.cap, &w.p, "}")) {
@@ -207,16 +228,16 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
 // The settings of a core that is not running: entry=, config= (without one its saved settings)
 static int u_config(const char *query, int from, char *out, int cap, int *status)
 {
-    int len;
-    const int i = entry_of(query, out, cap, status, &len);
-    if (i < 0) {
+    int len, i;
+    char path[240];
+    if (!file_of(query, path, sizeof(path), &i, out, cap, status, &len)) {
         return len;
     }
     char c[CONFIG_NAME_MAX + 1] = "";
     svc_qfield(query, "config", c, sizeof(c));
     HcCfgRows r;
     const char *why;
-    if (const int st = hc_web_cfg_rows(hc_cfg().e[i].path, c, &r, &why)) {
+    if (const int st = hc_web_cfg_rows(path, c, &r, &why)) {
         return svc_list_fail(out, cap, status, st, why);
     }
     ListW w(out, cap, "config");

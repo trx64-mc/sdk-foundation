@@ -3,6 +3,7 @@
 #include "hostlists.h"
 #include "host_core.h"
 #include "host_core_ui.h"
+#include "host_core_model.h"
 #include "host_core_cfgov.h"
 #include "host_core_nav.h"
 #include "host_core_fh.h"
@@ -37,6 +38,13 @@ static bool g_board;                        // the call comes from a key of the 
 
 static bool confirmed(const char *title, const char *text) { return g_board || hostapi_op_confirmed(title, text); }
 
+bool hostops_from_board(bool on)
+{
+    const bool was = g_board;
+    g_board = on;
+    return was;
+}
+
 int hostops_board(const char *op, char *msg, int n, const char *a, const char *b, const char *c, const char *d)
 {
     static OpResult r;
@@ -47,10 +55,9 @@ int hostops_board(const char *op, char *msg, int n, const char *a, const char *b
     for (int i = 0; i < na; i++) {
         in[i] = in_str(def->args[i].name, v[i] ? v[i] : "");
     }
-    const bool was = g_board;
-    g_board = true;
+    const bool was = hostops_from_board(true);
     ops_call(hostops_ctx(), op, in, na, &r);
-    g_board = was;
+    hostops_from_board(was);
     if (msg) {
         snprintf(msg, (size_t)n, "%s", r.msg);
     }
@@ -93,6 +100,41 @@ static int started(OpOut &o, const char *what, const char *arg)
     return OPE_OK;
 }
 
+// A path of a drive: webfile_check's rules, and the file is there
+static int file_arg(const char *path, char *np, int cap, OpOut &o)
+{
+    if (g_board) {                          // the row under the cursor: the File Browser made the path
+        snprintf(np, (size_t)cap, "%s", path);
+        return OPE_OK;
+    }
+    const char *why = "";
+    FoStat st;
+    if (webfile_check(path, np, cap, &why)) {
+        SAY(o, "%s", why[0] ? why : "That is not a file of a drive.");
+        return OPE_ARG;
+    }
+    if (!hostfs_fo()->stat(np, &st) || st.dir) {
+        SAY(o, "That file is not there.");
+        return OPE_NOT_FOUND;
+    }
+    return OPE_OK;
+}
+
+// A flow of the screen, by a key or by a call
+static int flow(OpOut &o, int kind, const char *arg, const char *what, const char *name, int idx = 0)
+{
+    if (!hc_ui_env().flow) {
+        return asks(o);
+    }
+    if (g_board) {
+        hc_ui_env().flow(hc_ui_env().ctx, kind, arg, idx);
+        return OPE_OK;
+    }
+    hc_note_clear();
+    hc_ui_env().flow(hc_ui_env().ctx, kind, arg, idx);
+    return started(o, what, name);
+}
+
 static int op_default(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     const int i = webapi_find(&hc_cfg(), a.s(0));
@@ -127,8 +169,17 @@ static int op_move(CoreCtx *, const OpArgs &a, OpOut &o)
 
 static int op_add(CoreCtx *, const OpArgs &a, OpOut &o)
 {
-    if (g_board) {                          // A in the File Browser: at once, with its busy line
+    if (g_board) {                          // A and P in the File Browser: at once, with its busy line
         return hc_ui_web_add(a.s(0), o.msg, o.msglen) ? OPE_OK : OPE_FAILED;
+    }
+    if (hc_txp_name(a.s(0))) {              // a patch: into the folder of the patches
+        char np[240];
+        const int f = file_arg(a.s(0), np, sizeof(np), o);
+        if (f != OPE_OK) {
+            return f;
+        }
+        hc_fo_register_next(np);
+        return flow(o, HUF_FILES, np, "Registering", np);
     }
     const int r = hostapi_add(a.s(0), o.msg, o.msglen);
     return r == UR_TAKEN ? started(o, "Adding", a.s(0)) : hostops_ope(r);
@@ -172,6 +223,9 @@ static int op_update(CoreCtx *, const OpArgs &a, OpOut &o)
 
 static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
 {
+    if (g_board) {
+        return flow(o, HUF_ROMS, a.s(0), "", "");
+    }
     char probe[240], np[240];
     const char *why = "";
     snprintf(probe, sizeof(probe), "%s/x", a.s(0));              // webfile_check takes no drive: a name in it stands for the folder
@@ -186,19 +240,14 @@ static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
         SAY(o, "That folder is not there.");
         return OPE_NOT_FOUND;
     }
-    if (!hc_ui_env().flow) {
-        return asks(o);
-    }
-    hc_note_clear();
-    hc_ui_env().flow(hc_ui_env().ctx, HUF_ROMS, np, 0);
-    return started(o, "Looking for ROMs in", np);
+    return flow(o, HUF_ROMS, np, "Looking for ROMs in", np);
 }
 
 static int op_setting(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     o.msg[0] = 0;
-    const int r = hostapi_setting_set(a.s(0), a.s(1), o.msg, o.msglen);
-    if (r == UR_TAKEN) {
+    const int r = !g_board ? hostapi_setting_set(a.s(0), a.s(1), o.msg, o.msglen) : hc_model()->field_set(a.s(0), a.s(1), o.msg, o.msglen) ? UR_REFUSED : UR_TAKEN;
+    if (r == UR_TAKEN && !o.msg[0]) {
         SAY(o, "Set.");
     }
     return hostops_ope(r);
@@ -206,42 +255,12 @@ static int op_setting(CoreCtx *, const OpArgs &a, OpOut &o)
 
 static int op_report(CoreCtx *, const OpArgs &, OpOut &o) { return hc_ui_report_write(o.msg, o.msglen) ? OPE_OK : OPE_IO; }
 
-static int op_power_cycle(CoreCtx *, const OpArgs &, OpOut &o)
-{
-    if (!confirmed("Power cycle", "Switch the board off and on again?")) {
-        return asks(o);
-    }
-    const char *why = "not on this screen";
-    if (!hc_ui_env().power || !hc_ui_env().power(hc_ui_env().ctx, false, &why)) {
-        SAY(o, "Not switched off: %s", why);
-        return OPE_FAILED;
-    }
-    SAY(o, "The board is switched off and on now.");
-    return OPE_OK;
-}
-
-// A path of a drive: webfile_check's rules, and the file is there
-static int file_arg(const char *path, char *np, int cap, OpOut &o)
-{
-    if (g_board) {                          // the row under the cursor: the File Browser made the path
-        snprintf(np, (size_t)cap, "%s", path);
-        return OPE_OK;
-    }
-    const char *why = "";
-    FoStat st;
-    if (webfile_check(path, np, cap, &why)) {
-        SAY(o, "%s", why[0] ? why : "That is not a file of a drive.");
-        return OPE_ARG;
-    }
-    if (!hostfs_fo()->stat(np, &st) || st.dir) {
-        SAY(o, "That file is not there.");
-        return OPE_NOT_FOUND;
-    }
-    return OPE_OK;
-}
-
 static int copy_or_move(bool move, const OpArgs &a, OpOut &o)
 {
+    if (g_board) {
+        hc_fo_copy_to(*hc_ui_env().fo, move, a.s(0), a.s(1));
+        return OPE_OK;
+    }
     char from[240], to[240], t[300];
     int r = file_arg(a.s(0), from, sizeof(from), o);
     if (r != OPE_OK) {
@@ -331,8 +350,12 @@ static int op_wifi_join(CoreCtx *, const OpArgs &a, OpOut &o)
     return started(o, "Joining", a.s(0));
 }
 
+static int board_core(const char *id, int what);
 static int op_install(CoreCtx *, const OpArgs &a, OpOut &o)
 {
+    if (g_board) {
+        return board_core(a.s(0), 1);
+    }
     if (!hc_ui_env().flow) {
         return asks(o);
     }
@@ -365,6 +388,9 @@ static int op_restore(CoreCtx *, const OpArgs &a, OpOut &o)
 static int op_format(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     const char *m = a.s(0)[0] == '/' ? a.s(0) + 1 : a.s(0);
+    if (g_board) {
+        return flow(o, HUF_FORMAT, m, "", "");
+    }
     static MediaInfo mi;
     if (!media_info(m, &mi) || !mi.found || !mi.ready) {
         SAY(o, "No medium of that name is in. The list media has the names.");
@@ -392,7 +418,7 @@ static int board_run(int q, const char *title, const char *text, bool job, OpOut
     if (!confirmed(title, text)) {
         return asks(o);
     }
-    const bool own = job && hostapi_flow_begin("flash", title, false);
+    const bool own = job && !g_board && hostapi_flow_begin("flash", title, false);
     hc_note_clear();
     hc_ui_power_run(q);
     const bool ok = hc_nav().note_tone != HCT_BAD;
@@ -403,6 +429,7 @@ static int board_run(int q, const char *title, const char *text, bool job, OpOut
     return ok ? OPE_OK : OPE_FAILED;
 }
 
+static int op_power_cycle(CoreCtx *, const OpArgs &, OpOut &o) { return board_run(HCPW_CYCLE, "Power cycle", "Switch the board off and on again?", false, o); }
 static int op_power_off(CoreCtx *, const OpArgs &, OpOut &o) { return board_run(HCPW_OFF, "Power off", "Switch the board off?", false, o); }
 
 static bool drive_free(OpOut &o)
@@ -417,6 +444,9 @@ static bool drive_free(OpOut &o)
 // The drive as it is now, by the check of F8's rows (host_core_ui.cc): why there is nothing to do, or why it cannot run
 static int drive_wants(const char *(*check)(int *), OpOut &o)
 {
+    if (g_board) {                          // the row has read the drive before it asked
+        return OPE_OK;
+    }
     if (!drive_free(o)) {
         return OPE_BUSY;
     }
@@ -459,23 +489,9 @@ static int op_flash_free(CoreCtx *, const OpArgs &, OpOut &o)
     return hc_fh_free_lost(o.msg, o.msglen) ? OPE_OK : OPE_FAILED;
 }
 
-// A flow of the screen, by a key or by a call
-static int flow(OpOut &o, int kind, const char *arg, const char *what, const char *name, int idx = 0)
-{
-    if (!hc_ui_env().flow) {
-        return asks(o);
-    }
-    if (g_board) {
-        hc_ui_env().flow(hc_ui_env().ctx, kind, arg, idx);
-        return OPE_OK;
-    }
-    hc_note_clear();
-    hc_ui_env().flow(hc_ui_env().ctx, kind, arg, idx);
-    return started(o, what, name);
-}
-
 // A call that takes seconds: at the board now, with its own busy line; from outside as a job after the reply
-static int later(OpOut &o, const char *title, bool (*fn)(const char *arg, char *msg, int n), const char *arg)
+// `look` (over 0: its text is a question): what has to be read before the question, in the job too
+static int later(OpOut &o, const char *title, bool (*fn)(const char *arg, char *msg, int n), const char *arg, int (*look)(const char *arg, char *msg, int n) = 0)
 {
     const HcUiEnv &e = hc_ui_env();
     if (g_board) {
@@ -484,7 +500,7 @@ static int later(OpOut &o, const char *title, bool (*fn)(const char *arg, char *
     if (!e.job || !e.wifi || !e.wifi->base) {
         return asks(o);
     }
-    e.job(e.ctx, hc_call_job(*e.wifi->base, title, fn, arg));
+    e.job(e.ctx, hc_call_job(*e.wifi->base, title, fn, arg, look));
     if (!hostapi_flow_running()) {
         return started(o, "", "");
     }
@@ -650,33 +666,45 @@ static int op_check_all(CoreCtx *, const OpArgs &, OpOut &o)
 }
 
 // ---- configs ---------------------------------------------------------------------------------------------------------------------------------------------------
+// What an operation on configs is for: an entry of the boot menu by its id, or a file by its path (the File Browser has the overlay for a core that is no entry, too)
+struct Whose {
+    char path[240], name[96];
+    int entry;
+};
+static int whose(const char *arg, Whose *w, OpOut &o)
+{
+    if (arg[0] == '/') {
+        const int r = file_arg(arg, w->path, sizeof(w->path), o);
+        if (r != OPE_OK) {
+            return r;
+        }
+        w->entry = hc_in_menu(w->path);
+    } else {
+        w->entry = webapi_find(&hc_cfg(), arg);
+        if (w->entry < 0) {
+            return gone(o);
+        }
+        snprintf(w->path, sizeof(w->path), "%s", hc_cfg().e[w->entry].path);
+    }
+    snprintf(w->name, sizeof(w->name), "%s", w->entry >= 0 ? hc_cfg().e[w->entry].name : strrchr(w->path, '/') + 1);
+    return OPE_OK;
+}
+
 static int config_op(int op, const char *entry, const char *x, const char *y, const char *z, const char *done, OpOut &o)
 {
-    const int i = webapi_find(&hc_cfg(), entry);
-    if (i < 0) {
-        return gone(o);
+    Whose w;
+    if (const int r = whose(entry, &w, o)) {
+        return r;
     }
     const char *why = "";
-    const int st = hc_web_cfg_op(op, hc_cfg().e[i].path, i, x, y, z, &why);
+    const int st = hc_web_cfg_op(op, w.path, w.entry, x, y, z, &why);
     hc_ui_list_changed();
     hc_ui_changed();
     SAY(o, "%s", st ? why : done);
     return web_ope(st);
 }
-static int op_cfg_default(CoreCtx *, const OpArgs &a, OpOut &o)
+static int op_cfg_default(CoreCtx *, const OpArgs &a, OpOut &o)       // a patch of the list configs is named "@<file>"
 {
-    const int i = webapi_find(&hc_cfg(), a.s(0));
-    if (i >= 0 && a.s(1)[0] == '@') {                    // a patch of the list configs, as "@<file>"
-        if (!hc_cfgov_exists(hc_cfg().e[i].path, a.s(1))) {
-            SAY(o, "That patch does not fit this entry.");
-            return OPE_NOT_FOUND;
-        }
-        const int r = hc_entry_defcfg(i, a.s(1));
-        hc_ui_cfg_after(r);
-        hc_ui_list_changed();
-        SAY(o, r == HCR_OK ? "Auto config set. Auto, Last and RETURN on the row use it." : "Could not write the boot menu.");
-        return r == HCR_OK ? OPE_OK : OPE_IO;
-    }
     return config_op(HWC_AUTO, a.s(0), a.s(1), "", "", a.s(1)[0] ? "Auto config set. Auto, Last and RETURN on the row use it." : "No auto config: the core starts without one.", o);
 }
 static int op_cfg_rename(CoreCtx *, const OpArgs &a, OpOut &o) { return config_op(HWC_RENAME, a.s(0), a.s(1), a.s(2), "", "Config renamed.", o); }
@@ -684,27 +712,27 @@ static int op_cfg_create(CoreCtx *, const OpArgs &a, OpOut &o) { return config_o
 static int op_cfg_set(CoreCtx *, const OpArgs &a, OpOut &o) { return config_op(HWC_SET, a.s(0), a.s(1), a.s(2), a.s(3), "Set.", o); }
 static int op_cfg_delete(CoreCtx *, const OpArgs &a, OpOut &o)
 {
-    const int i = webapi_find(&hc_cfg(), a.s(0));
-    if (i < 0) {
-        return gone(o);
+    Whose w;
+    if (const int r = whose(a.s(0), &w, o)) {
+        return r;
     }
-    if (hc_txp_defcfg(a.s(1)) || !hc_cfgov_exists(hc_cfg().e[i].path, a.s(1))) {
+    if (hc_txp_defcfg(a.s(1)) || !hc_cfgov_exists(w.path, a.s(1))) {
         SAY(o, "That entry has no config of that name.");
         return OPE_NOT_FOUND;
     }
-    char q[180];
-    snprintf(q, sizeof(q), "Delete the config \"%s\" of %s?", a.s(1), hc_cfg().e[i].name);
+    char q[220];
+    snprintf(q, sizeof(q), "Delete the config \"%s\" of %s?", a.s(1), w.name);
     return confirmed("Delete a config", q) ? config_op(HWC_DELETE, a.s(0), a.s(1), "", "", "Config deleted.", o) : asks(o);
 }
 static int op_cfg_get(CoreCtx *, const OpArgs &a, OpOut &o)
 {
-    const int i = webapi_find(&hc_cfg(), a.s(0));
-    if (i < 0) {
-        return gone(o);
+    Whose w;
+    if (const int r = whose(a.s(0), &w, o)) {
+        return r;
     }
     HcCfgRows r;
     const char *why;
-    if (const int st = hc_web_cfg_rows(hc_cfg().e[i].path, a.s(2), &r, &why)) {
+    if (const int st = hc_web_cfg_rows(w.path, a.s(2), &r, &why)) {
         SAY(o, "%s", why);
         return web_ope(st);
     }
@@ -717,23 +745,26 @@ static int op_cfg_get(CoreCtx *, const OpArgs &a, OpOut &o)
 }
 static int op_cfg_take(CoreCtx *, const OpArgs &a, OpOut &o)
 {
-    const int i = webapi_find(&hc_cfg(), a.s(0)), k = webapi_find(&hc_cfg(), a.s(1));
-    if (i < 0 || k < 0) {
-        return gone(o);
+    Whose w, src;
+    if (const int r = whose(a.s(0), &w, o)) {
+        return r;
     }
-    const char *dst = hc_cfg().e[i].path, *src = hc_cfg().e[k].path, *why = "";
-    if (!strcasecmp(src, dst) || !hc_cfgov_stock(dst) || !hc_cfgov_take_has(src)) {
-        SAY(o, !hc_cfgov_stock(dst) ? "Only a stock firmware takes the settings of another one." : "There are no settings to take from that entry.");
+    if (const int r = whose(a.s(1), &src, o)) {
+        return r;
+    }
+    const char *why = "";
+    if (!strcasecmp(src.path, w.path) || !hc_cfgov_stock(w.path) || !hc_cfgov_take_has(src.path)) {
+        SAY(o, !hc_cfgov_stock(w.path) ? "Only a stock firmware takes the settings of another one." : "There are no settings to take from that entry.");
         return OPE_FAILED;
     }
-    char q[200];
-    snprintf(q, sizeof(q), "Take the settings of %s for %s? Its own settings are replaced.", hc_cfg().e[k].name, hc_cfg().e[i].name);
+    char q[300];
+    snprintf(q, sizeof(q), "Take the settings of %s for %s? Its own settings are replaced.", src.name, w.name);
     if (!confirmed("Take over settings", q)) {
         return asks(o);
     }
-    const bool ok = hc_cfgov_take_paths_run(src, dst, &why);
+    const bool ok = hc_cfgov_take_paths_run(src.path, w.path, &why);
     if (ok) {
-        SAY(o, "Settings of %s taken over. In use from the next start.", hc_cfg().e[k].name);
+        SAY(o, "Settings of %s taken over. In use from the next start.", src.name);
     } else {
         SAY(o, "%s", why);
     }
@@ -831,6 +862,10 @@ static int folder_flow(const char *pre, const char *path, OpOut &o)
         SAY(o, "%s", b);
         return OPE_BUSY;
     }
+    if (g_board) {
+        snprintf(t, sizeof(t), "%s%s", path[0] ? pre : "", path);
+        return flow(o, HUF_MCMOVE, t, "", "");
+    }
     p[0] = 0;
     if (path[0] && (webfile_check(path, p, sizeof(p), &why) || !hostfs_fo()->stat(p, &st) || !st.dir)) {
         SAY(o, "%s", why[0] ? why : "That folder is not there.");
@@ -850,8 +885,16 @@ static int op_folder_use(CoreCtx *, const OpArgs &a, OpOut &o)
 static int op_folder_move(CoreCtx *, const OpArgs &a, OpOut &o) { return folder_flow("to:", a.s(0), o); }
 
 // ---- cores and registries --------------------------------------------------------------------------------------------------------------------------------------
+static int board_core(const char *id, int what)      // F5: at once, with its own box
+{
+    const int r = hc_dl_act_now(id, what);
+    return !r ? OPE_OK : r == 1 ? OPE_NOT_FOUND : OPE_FAILED;
+}
 static int op_download(CoreCtx *, const OpArgs &a, OpOut &o)
 {
+    if (g_board) {
+        return board_core(a.s(0), 2);
+    }
     if (!hc_ui_env().flow) {
         return asks(o);
     }
@@ -874,6 +917,10 @@ static int op_core_remove(CoreCtx *, const OpArgs &a, OpOut &o)
 }
 static int op_update_all(CoreCtx *, const OpArgs &, OpOut &o)
 {
+    if (g_board) {
+        hc_dl_update_all_now();
+        return OPE_OK;
+    }
     const int n = hc_dl_updates(o.msg, o.msglen);
     if (n <= 0) {
         if (!n) {
@@ -891,6 +938,10 @@ static int op_update_all(CoreCtx *, const OpArgs &, OpOut &o)
 }
 static int op_read(CoreCtx *, const OpArgs &, OpOut &o)
 {
+    if (g_board) {
+        hc_dl_read_now();
+        return OPE_OK;
+    }
     if (!hc_dl_read_start(o.msg, o.msglen)) {
         return OPE_FAILED;
     }
@@ -1018,7 +1069,7 @@ static int drive_save(HcNdForm &f, int at, const char *fields, OpOut &o)
 static HcNdForm g_form;
 static int op_nd_add(CoreCtx *, const OpArgs &a, OpOut &o)
 {
-    if (drive_of(a.s(0)) >= 0 || hc_nd_count() >= HC_ND_MAX) {
+    if (!g_board && (drive_of(a.s(0)) >= 0 || hc_nd_count() >= HC_ND_MAX)) {      // the board's page says so before it asks, the store after
         SAY(o, hc_nd_count() >= HC_ND_MAX ? "8 drives: remove one first." : "A drive of that name is there already.");
         return OPE_FAILED;
     }
@@ -1058,21 +1109,19 @@ static int op_nd_test(CoreCtx *, const OpArgs &a, OpOut &o)       // the answer 
 
 // ---- the rest --------------------------------------------------------------------------------------------------------------------------------------------------
 static bool clean_run(const char *, char *msg, int n) { return hc_cm_clean_run(*hc_ui_env().cm, msg, n); }
-static int op_roms_clean(CoreCtx *, const OpArgs &, OpOut &o)
+static int clean_look(const char *, char *msg, int n)
 {
-    if (!hc_ui_env().cm) {
-        return asks(o);
+    const int k = hc_cm_clean_scan(*hc_ui_env().cm, msg, n);
+    if (k > 0) {
+        snprintf(msg, (size_t)n, "Delete %d entries that belong to no core? No undo.", k);
+    } else if (!k) {
+        snprintf(msg, (size_t)n, "Nothing belongs to no core: nothing to delete.");
     }
-    const int n = hc_cm_clean_scan(*hc_ui_env().cm, o.msg, o.msglen);
-    if (n <= 0) {
-        if (!n) {
-            SAY(o, "Nothing belongs to no core: nothing to delete.");
-        }
-        return n ? OPE_FAILED : OPE_OK;
-    }
-    char q[100];
-    snprintf(q, sizeof(q), "Delete %d entries that belong to no core? No undo.", n);
-    return confirmed("Delete what belongs to no core", q) ? later(o, "Deleting", clean_run, "") : asks(o);
+    return k;
+}
+static int op_roms_clean(CoreCtx *, const OpArgs &, OpOut &o)       // the page's second Y deletes what its scan found; from outside the scan is the job's first step
+{
+    return !hc_ui_env().cm ? asks(o) : later(o, "Delete what belongs to no core", clean_run, "", clean_look);
 }
 
 static int op_pin(CoreCtx *, const OpArgs &a, OpOut &o)
@@ -1144,12 +1193,12 @@ static const ArgSpec A_ENTRY[] = { ARG_STRING("entry", 15) };
 static const ArgSpec A_START[] = { ARG_STRING("entry", 15), ARG_STRING("config", 95), ARG_STRING("patch", 95), ARG_STRING("mode", 8) };
 static const ArgSpec A_FSTART[] = { ARG_PATH("path"), ARG_STRING("config", 95), ARG_STRING("patch", 95), ARG_STRING("mode", 8) };
 static const ArgSpec A_ENAME[] = { ARG_STRING("entry", 15), ARG_STRING("name", 95) };
-static const ArgSpec A_CFG[] = { ARG_STRING("entry", 15), ARG_STRING("config", 95) };
-static const ArgSpec A_CREN[] = { ARG_STRING("entry", 15), ARG_STRING("config", 95), ARG_STRING("name", 95) };
-static const ArgSpec A_CNEW[] = { ARG_STRING("entry", 15), ARG_STRING("name", 95), ARG_STRING("from", 95) };
-static const ArgSpec A_CGET[] = { ARG_STRING("entry", 15), ARG_STRING("key", 63), ARG_STRING("config", 95) };
-static const ArgSpec A_CSET[] = { ARG_STRING("entry", 15), ARG_STRING("key", 63), ARG_STRING("value", 200), ARG_STRING("config", 95) };
-static const ArgSpec A_TAKE[] = { ARG_STRING("entry", 15), ARG_STRING("from", 15) };
+static const ArgSpec A_CFG[] = { ARG_STRING("entry", 199), ARG_STRING("config", 95) };
+static const ArgSpec A_CREN[] = { ARG_STRING("entry", 199), ARG_STRING("config", 95), ARG_STRING("name", 95) };
+static const ArgSpec A_CNEW[] = { ARG_STRING("entry", 199), ARG_STRING("name", 95), ARG_STRING("from", 95) };
+static const ArgSpec A_CGET[] = { ARG_STRING("entry", 199), ARG_STRING("key", 63), ARG_STRING("config", 95) };
+static const ArgSpec A_CSET[] = { ARG_STRING("entry", 199), ARG_STRING("key", 63), ARG_STRING("value", 200), ARG_STRING("config", 95) };
+static const ArgSpec A_TAKE[] = { ARG_STRING("entry", 199), ARG_STRING("from", 199) };
 static const ArgSpec A_PICK[] = { ARG_INT("medium", 1, 2) };
 static const ArgSpec A_REN[] = { ARG_PATH("path"), ARG_STRING("name", 255) };
 static const ArgSpec A_NAME[] = { ARG_STRING("name", 255) };
@@ -1218,7 +1267,7 @@ static const OpDesc DESC[] = {
     { "menu.start", "Start", "Starts an entry with its auto config, or with a config, a patch or a mode: safe, defaults, plain.", "/start", 3, 0 },
     { "menu.default", "Make auto", "Makes an entry of the boot menu the core that starts at power-on.", "/auto", 0, 0 },
     { "menu.move", "Move", "Puts an entry of the boot menu at another place; the first place is 0.", "/order", 0, 0 },
-    { "menu.add", "Add to the boot menu", "Checks a core or firmware file and adds it to the boot menu.", "/add", 0, OD_JOB },
+    { "menu.add", "Add to the boot menu", "Checks a core or firmware file and adds it to the boot menu; a patch goes to the patches.", "/add", 0, OD_JOB },
     { "menu.remove", "Remove from the menu", "Takes an entry out of the boot menu; the file stays.", "/remove", 0, OD_ASKS },
     { "firmware.update", "Install an update", "Checks an update file (.txu), asks, and writes it to the flash.", "/update", 0, OD_JOB | OD_ASKS },
     { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder, shows what each core gets, asks, and copies them.", "/roms", 0, OD_JOB | OD_ASKS },
@@ -1240,7 +1289,7 @@ static const OpDesc DESC[] = {
     { "menu.rename", "Rename an entry", "Gives an entry of the boot menu another name; the file keeps its own.", "!rename", 0, 0 },
     { "menu.check", "Check an entry", "Reads the file of an entry in full and takes it as it is now.", "/check", 0, OD_JOB },
     { "menu.check_all", "Check all", "Checks every entry that is not ready.", "/checkall", 0, OD_JOB },
-    { "config.default", "Auto config", "Makes a config of an entry the one it starts with; without a name none.", "/autoconfig", 1, 0 },
+    { "config.default", "Auto config", "Makes a config of an entry the one it starts with; without a name none. entry: an id, or a file's path.", "/autoconfig", 1, 0 },
     { "config.rename", "Rename a config", "Gives a config of an entry another name.", "!renameconfig", 0, 0 },
     { "config.delete", "Delete a config", "Deletes a config of an entry.", "!deleteconfig", 0, OD_ASKS },
     { "config.create", "New config", "Makes a config from the saved settings of a core, or from another config of it.", "/newconfig", 1, 0 },

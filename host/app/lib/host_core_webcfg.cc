@@ -59,23 +59,6 @@ bool target_file(const char *cor_path, const char *config, const ConfigList &l, 
     return config_file_path(dir, config, *legacy, out, cap);
 }
 
-// Every boot menu entry of this core whose default is `from` takes `to` ("" clears it): the file of the config was renamed or deleted (the overlay's own follow_default, without its state).
-void follow(const char *dir, const char *from, const char *to)
-{
-    const BootCfg &c = hc_cfg();
-    for (int i = 0; i < c.n; i++) {
-        char d[200];
-        if (c.e[i].defcfg[0] && !strcmp(c.e[i].defcfg, from) && config_core_dir(c.e[i].path, d, sizeof(d)) && !strcmp(d, dir)) {
-            hc_entry_defcfg(i, to);
-        }
-    }
-    const int li = bootcfg_last_index(&c);
-    char d[200];
-    if (li >= 0 && config_core_dir(c.e[li].path, d, sizeof(d)) && !strcmp(d, dir)) {
-        hc_last_follow(from, to);
-    }
-}
-
 }
 
 static int so_write(const char *cor, int entry, const char *key, const char *value, const char *config, const char **why)
@@ -282,6 +265,9 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
     if (op == HWC_EDITTEXT) {
         return hc_setov_text_commit(a, why);
     }
+    if (op == HWC_AUTO || op == HWC_RENAME || op == HWC_DELETE) {
+        return hc_config_change(op, cor_path, entry, a, b, why);
+    }
     static ConfigList l;
     char dir[200];
     if (is_firmware(cor_path) || !hc_cfgov_names(cor_path, &l, dir, sizeof(dir))) {
@@ -341,26 +327,6 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
         free(rec);
         return st;
     }
-    if (op == HWC_AUTO) {
-        if (entry < 0) {
-            *why = "Add the core to the boot menu first; then it can have an auto config.";
-            return 409;
-        }
-        if (a[0] && configlist_find(&l, a) < 0) {
-            *why = "That config is not there.";
-            return 404;
-        }
-        const int r = hc_entry_defcfg(entry, a);
-        if (r == HCR_REFUSED) {
-            *why = "That name cannot be the auto config.";
-            return 403;
-        }
-        if (r == HCR_SAVE_FAILED) {
-            *why = "The boot menu could not be written.";
-            return 500;
-        }
-        return 0;
-    }
     if (op == HWC_CREATE) {
         const char *bad = config_name_patch(a) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(a);
         if (bad[0]) {
@@ -413,52 +379,5 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
         hc_cfgov_forget();
         return st;
     }
-    const int k = configlist_find(&l, a);
-    if (k < 0) {
-        *why = "That config is not there.";
-        return 404;
-    }
-    char from[300];
-    config_file_path(dir, l.name[k], l.legacy[k], from, sizeof(from));
-    FoFs *fo = hostfs_fo();
-    if (op == HWC_RENAME) {
-        const char *bad = config_name_patch(b) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(b);
-        if (bad[0]) {
-            *why = bad;
-            return 400;
-        }
-        if (!strcmp(a, b)) {
-            return 0;
-        }
-        const int clash = configlist_find(&l, b);
-        if (clash >= 0 && strcasecmp(a, b)) {
-            *why = "A config of that name exists.";
-            return 409;
-        }
-        char to[300];
-        config_file_path(dir, b, l.legacy[k], to, sizeof(to));
-        if (!fo->rename(from, to)) {
-            *why = "The file could not be renamed.";
-            return 500;
-        }
-        char old[CONFIG_NAME_MAX + 1], lf[300];
-        snprintf(old, sizeof(old), "%s", l.name[k]);
-        if (!l.legacy[k] && config_file_path(dir, old, true, lf, sizeof(lf))) {
-            fo->remove(lf);
-        }
-        follow(dir, old, b);
-    } else if (op == HWC_DELETE) {
-        char old[CONFIG_NAME_MAX + 1], lf[300];
-        snprintf(old, sizeof(old), "%s", l.name[k]);
-        if (!fo->remove(from)) {
-            *why = "The file could not be deleted.";
-            return 500;
-        }
-        if (!l.legacy[k] && config_file_path(dir, old, true, lf, sizeof(lf))) {
-            fo->remove(lf);
-        }
-        follow(dir, old, "");
-    }
-    hc_cfgov_forget();
-    return 0;
+    return 400;
 }

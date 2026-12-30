@@ -384,7 +384,7 @@ void hc_ui_pick_confirm(void)
         }
         char path[200];
         const bool mc = hc_fo_pick_mc();
-        snprintf(path, sizeof(path), "%s%s", mc ? "to:" : "", hc_nav().bpath);
+        snprintf(path, sizeof(path), "%s", hc_nav().bpath);
         hc_nav_set_br_mode(HCB_NORMAL);
         hc_note_clear();
         if (mc) {
@@ -392,10 +392,14 @@ void hc_ui_pick_confirm(void)
             hc_browse_load();
             hc_ui_go(HCV_SET);
         }
-        g_env.flow(g_env.ctx, mc ? HUF_MCMOVE : HUF_ROMS, path, 0);
+        hostops_board(mc ? "folder.move" : "roms.import", 0, 0, path);
         return;
     }
-    hc_fo_pick_confirm(*g_env.fo, hc_browse_at_media(), hc_nav().bpath);
+    if (hc_browse_at_media()) {
+        hc_ui_note("Open a medium with RIGHT first, then choose the folder", HCT_WARN);
+        return;
+    }
+    hostops_board(hc_fo_pick_move() ? "files.move" : "files.copy", 0, 0, hc_fo_pick_src(), hc_nav().bpath);
 }
 
 // DEL on a browser row, the checks the first and the second DEL share. 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
@@ -414,25 +418,19 @@ void hc_ui_delete_arm(const char *path)
 // The second DEL: the row is deleted.
 void hc_ui_delete_run(const char *path) { hostops_board("files.delete", 0, 0, path); }
 
-void hc_ui_browse_add(void)
-{
-    char path[200];
-    if (!hc_browse_sel_bundle(path, sizeof(path))) {
-        return;
-    }
-    HcBrowseProbe pr;
-    hc_browse_probe(&pr);                               // the manifest of the selection (the panel's probe, once per row)
-    hc_fo_browse_add(*g_env.fo, path, hc_is_full(path), (cfw_result_t)hc_browse_cw_res(), hc_browse_cw(), (cor_result_t)hc_browse_ci_res(), hc_browse_ci());
-}
-
-// T360: the page's "add to the boot menu" for a path of its own (not the browser's selection): the same probe, checks and entry as F3's A. The SHA-256 of a large .cor takes
-// seconds: the board's screen says so first (the env's busy line). Returns whether the menu has the entry now; msg is the sentence (the note the add left).
+// menu.add: a core or a firmware goes into the boot menu, a .txp to the patches. The SHA-256 of a large .cor takes seconds: the board's screen says so first (the env's busy line).
+// Returns whether the menu has the entry now; msg is the sentence (the note the add left).
 void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx) { hc_fo_set_verify_progress(cb, ctx); }
 
 bool hc_ui_web_add(const char *path, char *msg, int cap)
 {
     static CfwInfo cw;
     static CorInfo ci;
+    if (hc_txp_name(path)) {
+        hc_fo_register_txp(*g_env.fo, path);                 // T271 D12
+        snprintf(msg, (size_t)cap, "%s", hc_nav().note);
+        return hc_nav().note_tone == HCT_OK;
+    }
     const bool full = hc_is_full(path);
     cfw_result_t cr = CFW_ERR_IO;
     cor_result_t kr = COR_ERR_IO;
@@ -528,60 +526,50 @@ bool hc_ui_start_later(const HcUiStart &s)
 }
 
 // ---- the settings -------------------------------------------------------------------------------------------------------------------------------
+// A row with a value: the key says which one, the sentence of the setting is the note
+static void row_set(int kind, const char *value, int bad = HCT_BAD)
+{
+    char m[200];
+    const bool ok = hostops_board("settings.set", m, sizeof(m), hc_set_key_name(kind), value) == OPE_OK;
+    hc_ui_note(m, ok ? HCT_HOST : bad);
+}
+static const char *next_of(const char *const *names, int n, int now, int dir) { return names[(now + (dir < 0 ? n - 1 : 1)) % n]; }      // RIGHT / RETURN forward, LEFT back
+
+static void folder_op(const char *op, const char *path)
+{
+    char m[200];
+    if (hostops_board(op, m, sizeof(m), path) == OPE_BUSY) {
+        hc_ui_note(m, HCT_WARN);
+    }
+}
+
 // dir: -1 LEFT, +1 RIGHT / RETURN
 void hc_ui_settings_change(int kind, int dir)
 {
     switch (kind) {
-    case SK_BOOT:
-        hc_ui_cfg_after(hc_boot_cycle(dir));                                 // Auto, Last, Menu: RETURN / RIGHT forward, LEFT back
-        hc_ui_note(cfg().boot == BOOT_AUTO ? "Auto: the auto core starts at power-on"
-                 : cfg().boot == BOOT_LAST ? "Last: the core started last starts at power-on"
-                                           : "Menu: the boot menu comes up at power-on", HCT_HOST);
-        break;
-    case SK_COREAPP: {                                   // T297 D16: two values, every key flips
-        bool flash = !hs_app_flash();
-        if (!hs_app_flash_set(flash)) {
-            char b[96];
-            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Core program: host.cfg could not be written"), HCT_BAD);
-            break;
-        }
-        hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
+    case SK_BOOT: {
+        static const char *const v[BOOT_BEHAVIOURS] = { "auto", "last", "menu" };
+        row_set(kind, next_of(v, BOOT_BEHAVIOURS, cfg().boot, dir));
         break;
     }
-    case SK_CORECHECK: {                                 // T297 D17: two values, every key flips
-        bool on = !hs_core_check();
-        if (!hs_core_check_set(on)) {
-            char b[96];
-            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Check the core copy: host.cfg could not be written"), HCT_BAD);
-            break;
-        }
-        hc_ui_note(on ? "Check the core copy: On - every core start takes longer" : "Check the core copy: Off", HCT_HOST);
-        break;
-    }
-    case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
-        bool on = !hs_joystick_menu();
-        if (!hs_joystick_menu_set(on)) {
-            char b[96];
-            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Joystick in menus: host.cfg could not be written"), HCT_BAD);
-            break;
-        }
-        hc_ui_note(on ? "Joystick in menus: On - a core follows at its next start" : "Joystick in menus: Off - the menus answer the keyboard only", HCT_HOST);
-        break;
-    }
+    case SK_COREAPP: row_set(kind, hs_app_flash() ? "sd" : "flash"); break;          // T297 D16: two values, every key flips (and the next three)
+    case SK_CORECHECK: row_set(kind, hs_core_check() ? "off" : "on"); break;
+    case SK_JOYMENU: row_set(kind, hs_joystick_menu() ? "off" : "on"); break;
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
-    case SK_AV:
-        hc_av_set((hc_cfg().vid_av + (dir < 0 ? 2 : 1)) % 3);             // Off, RGB, S-Video: RIGHT / RETURN forward, LEFT back
-        hc_ui_note(hc_cfg().vid_av == 2 ? "Analogue out: S-Video" : hc_cfg().vid_av ? "Analogue out: RGB" : "Analogue out: off", HCT_HOST);
+    case SK_AV: {
+        static const char *const v[] = { "off", "rgb", "s-video" };
+        row_set(kind, next_of(v, 3, hc_cfg().vid_av, dir));
         break;
-    case SK_AVCOL:
-        hc_avcol_set((hc_cfg().vid_avcol + (dir < 0 ? 2 : 1)) % 3);        // Auto, NTSC, PAL: RIGHT / RETURN forward, LEFT back
-        hc_ui_note(hc_cfg().vid_avcol == 2 ? "A/V colour: PAL" : hc_cfg().vid_avcol ? "A/V colour: NTSC" : "A/V colour: Auto", HCT_HOST);
+    }
+    case SK_AVCOL: {
+        static const char *const v[] = { "auto", "ntsc", "pal" };
+        row_set(kind, next_of(v, 3, hc_cfg().vid_avcol, dir));
         break;
-    case SK_PROTECT:
-        hc_protect_set(!flashprot_enabled());
-        hc_ui_note(flashprot_enabled() ? "Flash protection on: a large core cannot write the host or its app" : "Flash protection off: a large core can write the whole flash", HCT_HOST);
-        break;
+    }
+    case SK_PROTECT: row_set(kind, flashprot_enabled() ? "off" : "on"); break;
+    case SK_FTP: row_set(kind, ftp_state_now().on ? "off" : "on"); break;
+    case SK_NTP: row_set(kind, ntp_state_now() ? "off" : "on"); break;
     case SK_WIFI:
         if (dir > 0) {
             hc_nav_wifi_open();
@@ -592,18 +580,6 @@ void hc_ui_settings_change(int kind, int dir)
             hc_nav_eth_open();
         }
         break;
-    case SK_FTP: {
-        bool on = !ftp_state_now().on;
-        hc_ftp_set(on);                                 // stored in host.cfg and effectuated (ftpd.cc follows its setting)
-        hc_ui_note(on ? "FTP service on" : "FTP service off", HCT_HOST);
-        break;
-    }
-    case SK_NTP: {                                      // T331 P5 (#436): stored in host.cfg and effectuated (the SNTP client follows its setting)
-        bool on = !ntp_state_now();
-        ntp_state_set(on);
-        hc_ui_note(on ? "NTP on" : "NTP off", HCT_HOST);
-        break;
-    }
     case SK_ESP:
         if (dir > 0) {
             hc_ui_inspect_pick_start();
@@ -616,16 +592,12 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_MCFOLDER:
         if (dir > 0) {
-            if (const char *b = hc_fh_blocked()) {
-                hc_ui_note(b, HCT_WARN);
-                break;
-            }
-            g_env.flow(g_env.ctx, HUF_MCMOVE, "", 0);           // T358 D9 (#423)
+            folder_op("folder.move", "");                        // T358 D9 (#423)
         }
         break;
     case SK_SETUP:
         if (dir > 0) {
-            hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
+            hostops_board("setup.start");                   // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
         }
         break;
     case SK_WEBPIN:
@@ -687,17 +659,12 @@ void hc_ui_settings_change(int kind, int dir)
         }
         break;
     case SK_APPSLOT: {                                   // T327 D6: 64 clusters a step, in its row
-        char m[120];
-        hc_fh_app_slot_step(dir, m, sizeof(m));
-        hc_ui_note(m, strstr(m, "could not") ? HCT_BAD : HCT_HOST);
+        char v[12];
+        snprintf(v, sizeof(v), "%u", (unsigned)hc_fh_app_slot_next(dir));
+        row_set(kind, v);
         break;
     }
-    case SK_FHBACKUP: {                                  // T327 D7: DDR2 or the medium MultiCore runs from
-        char m[120];
-        hc_fh_backup_step(m, sizeof(m));
-        hc_ui_note(m, HCT_HOST);
-        break;
-    }
+    case SK_FHBACKUP: row_set(kind, hc_fh_backup_medium() ? "ddr2" : "medium", HCT_HOST); break;      // T327 D7: DDR2 or the medium MultiCore runs from; without a medium its sentence says so
     case SK_FREELOST:
         if (dir > 0) {                                  // frees only what no file holds: no question
             char m[160];
@@ -711,7 +678,7 @@ void hc_ui_settings_change(int kind, int dir)
                 hc_ui_note(why, tone);
                 break;
             }
-            const bool ok = hc_fh_free_lost(m, sizeof(m));
+            const bool ok = hostops_board("flash.free", m, sizeof(m)) == OPE_OK;
             hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         }
         break;
@@ -744,12 +711,7 @@ void hc_ui_settings_change(int kind, int dir)
             }
         }
         break;
-    case SK_SHOWTEST: {                                  // T239.4.2 D6, S30: in its row (T328 D12)
-        char m[120];
-        const bool ok = hc_reg_show_test_toggle(m, sizeof(m));
-        hc_ui_note(m, ok ? HCT_HOST : HCT_BAD);
-        break;
-    }
+    case SK_SHOWTEST: row_set(kind, hc_reg_show_test() ? "off" : "on"); break;      // T239.4.2 D6, S30: in its row (T328 D12)
     case SK_REGADD:
         if (dir > 0) {
             hc_ui_reg_add_open(0);                       // the service's step (no key opened it); RETURN and RIGHT pass their key (settings_key)
@@ -758,7 +720,7 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_REPORT:
         if (dir > 0 && g_env.report) {
             char m[96];
-            const bool ok = hc_ui_report_write(m, sizeof(m));
+            const bool ok = hostops_board("diag.bug_report", m, sizeof(m)) == OPE_OK;
             hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         }
         break;
@@ -809,7 +771,19 @@ void power_answer(int act)
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
         return;
     }
-    hc_ui_power_run(q);
+    static const char *const OP[] = { "", "board.power_cycle", "board.power_off", "flash.format", "flash.compact", "flash.delete_copy", "registry.remove", "netdrive.remove", "access.key_new" };
+    char m[200];
+    if (q == 6 || q == 7) {                             // T328 D16: a registry; T352: a network drive
+        const HcNdRow *r = hc_nd_row(g_nd_ask);
+        const bool ok = hostops_board(OP[q], m, sizeof(m), q == 6 ? hc_reg_url(g_reg_ask) : r ? r->name : "") == OPE_OK;
+        hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+        return;
+    }
+    hc_note_clear();
+    hostops_board(OP[q], m, sizeof(m));                 // hc_ui_power_run: its note says how it went
+    if (!hc_nav().note[0]) {
+        hc_ui_note(m, HCT_BAD);
+    }
 }
 
 }  // namespace
@@ -822,26 +796,16 @@ void hc_ui_power_run(int q)
         hc_ui_note(ok ? "New access key made. Scripts need it now; browsers ask for the PIN again." : "Key not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
         return;
     }
-    if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive
+    if (q == 4 || q == 5) {                             // T327 D4: Compact, Delete the core copy
         char m[200];
-        bool ok;
-        if (q == 4) {
-            ok = hc_fh_compact(m, sizeof(m));
-        } else if (q == 5) {
-            ok = hc_fh_delete_copy(m, sizeof(m));
-        } else if (q == 7) {
-            const HcNdRow *r = hc_nd_row(g_nd_ask);
-            ok = hostops_board("netdrive.remove", m, sizeof(m), r ? r->name : "") == OPE_OK;
-        } else {
-            ok = hostops_board("registry.remove", m, sizeof(m), hc_reg_url(g_reg_ask)) == OPE_OK;
-        }
+        const bool ok = q == 4 ? hc_fh_compact(m, sizeof(m)) : hc_fh_delete_copy(m, sizeof(m));
         int kinds[HC_SET_KINDS_CAP];
         const int was = hc_nav().ssel;
         int cnt = hc_set_kinds(kinds);
         if (q == 5 && was > 0 && (was >= cnt || kinds[was] != SK_DELCOPY)) {
             hc_nav_set_ssel(was - 1);                   // Q10 review: the row is gone: the one before it (Compact), never the destructive Format that moved up under a held RETURN
         }
-        hc_nav_clamp_ssel(cnt);                         // a row may be gone (a removed registry; Q10: the core copy that was deleted): the selection stays on a row
+        hc_nav_clamp_ssel(cnt);                         // a row may be gone (Q10: the core copy that was deleted): the selection stays on a row
         hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         return;
     }
@@ -879,10 +843,16 @@ int g_nd_at;                                            // the drive the entry p
 
 void nd_saved(void *, const HcNdForm &f)
 {
-    char m[200];
-    const bool ok = hc_nd_save(f, g_nd_at, m, sizeof(m));
-    int kinds[HC_SET_KINDS_CAP];
-    hc_nav_clamp_ssel(hc_set_kinds(kinds));
+    char m[200], t[500];                                // the lines name=value of netdrive.add and netdrive.set; the form's fields are 24 + 64 + 128 + 48 + 48 bytes
+    const HcNdRow &r = f.row;
+    int l = snprintf(t, sizeof(t), "name=%s\ntype=%s\nserver=%s\npath=%s\nuser=%s\naccess=%s\nstart=%s", r.name, r.type == HCND_NFS ? "nfs" : "smb", r.server, r.path, r.user,
+                     r.read_only ? "read" : "write", r.connect_at_start ? "yes" : "no");
+    if (f.pw_mode != HCND_PW_KEEP) {
+        snprintf(t + l, sizeof(t) - (size_t)l, "\npassword=%s", f.pw_mode == HCND_PW_NEW ? f.password : "");
+    }
+    const HcNdRow *old = hc_nd_row(g_nd_at);
+    const bool ok = hostops_board(g_nd_at < 0 ? "netdrive.add" : "netdrive.set", m, sizeof(m), old ? old->name : r.name, t) == OPE_OK;
+    memset(t, 0, sizeof(t));
     hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
 }
 
@@ -1010,7 +980,7 @@ void settings_key(int act, int rawk)
     }
     if (act == HCA_NET_COLORS) {                                            // the colour test: tab 1's foot names it
         if (hc_nav().stab == 0) {
-            hc_nav_colors_open();
+            hostops_board("picture.test");
         }
         return;
     }
@@ -1163,8 +1133,7 @@ void hc_ui_pm_key(int act)
         break;
     case PMA_APPLY:
         if (g_env.picture_set) {
-            int hdmi = g_pp.sel == 0 ? -1 : g_pm_list[g_pp.sel - 1];
-            g_env.picture_set(g_env.ctx, hdmi, "saved");
+            hostops_board("settings.set", 0, 0, hc_set_key_name(SK_HDMI), g_pp.sel == 0 ? "auto" : video_hdmi_name(g_pm_list[g_pp.sel - 1]));
         }
         hc_ui_pm_refresh(true);
         break;
@@ -1513,6 +1482,13 @@ void hc_find_close(void)
 const FindState &hc_find_state(void) { return g_find; }
 uint32_t hc_find_rev(void) { return g_find_rev; }
 
+static void entry_move(int to)                    // SHIFT with UP / DOWN in the editor: the entry under the cursor
+{
+    char t[8];
+    snprintf(t, sizeof(t), "%d", to);
+    hostops_board_entry("menu.move", hc_nav().sel, 0, 0, t);
+}
+
 void hc_ui_input(int k, HcUiResult *res)
 {
     memset(res, 0, sizeof(*res));
@@ -1730,11 +1706,10 @@ void hc_ui_input(int k, HcUiResult *res)
                 hc_ui_note("this entry cannot be started (see its badge)", HCT_WARN);
             }
         } else if (act == HCA_SETLOC_PICK1 || act == HCA_SETLOC_PICK2) {
-            const int r = hc_pick_medium(act == HCA_SETLOC_PICK1 ? 0 : 1);     // T358 D13: nothing happens when no question is up
-            if (r > 0) {
-                hc_ui_note(setloc_menu_text(' '), HCT_OK);
-            } else if (r < 0) {
-                hc_ui_note("The answer could not be saved in the flash.", HCT_BAD);
+            char m[200];
+            const int r = hostops_board("settings.pick_medium", m, sizeof(m), act == HCA_SETLOC_PICK1 ? "1" : "2");
+            if (r != OPE_FAILED) {                              // T358 D13: nothing happens when no question is up
+                hc_ui_note(m, r == OPE_OK ? HCT_OK : HCT_BAD);
             }
             g_changed = true;
         } else if (act == HCA_ENTRY_RECHECK) {
@@ -1797,11 +1772,11 @@ void hc_ui_input(int k, HcUiResult *res)
             pick_start(true);
         } else if (act == HCA_BROWSE_ADD) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {       // offered for the types the boot menu takes, nowhere else (T111 Q1)
-                hc_ui_browse_add();
+                hostops_board("menu.add", 0, 0, path);
             }
         } else if (act == HCA_BROWSE_CONVERT) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_txp_name(v.bl[v.bsel].name)) {     // T271 D12: P registers a .txp
-                hc_fo_register_txp(*g_env.fo, path);
+                hostops_board("menu.add", 0, 0, path);
                 hc_ui_changed();
                 res->redraw = true;
                 g_changed = true;
@@ -1819,18 +1794,17 @@ void hc_ui_input(int k, HcUiResult *res)
         } else if (act == HCA_BROWSE_MCFOLDER) {                 // T358 D16: the folder in the cursor holds cores: MultiCore uses it from the next start on
             if (hc_browse_at_media() || env_busy() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].dir) {
                 hc_ui_note("H on a folder that holds the folder cores: MultiCore uses it", HCT_WARN);
-            } else if (const char *b = hc_fh_blocked()) {                // as the row in F8
-                hc_ui_note(b, HCT_WARN);
             } else {
-                snprintf(path, sizeof(path), !strcmp(v.bl[v.bsel].name, "..") ? "use:%s" : "use:%s/%s", v.bpath, v.bl[v.bsel].name);
-                g_env.flow(g_env.ctx, HUF_MCMOVE, path, 0);
+                const bool up = !strcmp(v.bl[v.bsel].name, "..");
+                snprintf(path, sizeof(path), "%s%s%s", v.bpath, up ? "" : "/", up ? "" : v.bl[v.bsel].name);
+                folder_op("folder.use", path);
             }
         } else if (act == HCA_BROWSE_UNZIP) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_is_zip_name(v.bl[v.bsel].name)) {     // T197: Z unpacks a .zip
                 hostops_board("files.unzip", 0, 0, path);
             }
         } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
-            g_env.flow(g_env.ctx, HUF_FORMAT, v.bl[v.bsel].name, 0);
+            hostops_board("files.format", 0, 0, v.bl[v.bsel].name);
         } else if (act == HCA_BROWSE_START) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {
                 HcBrowseProbe pr;
@@ -1851,11 +1825,11 @@ void hc_ui_input(int k, HcUiResult *res)
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_ENTRY_MOVE_UP) {
             if (v.sel > 0) {
-                move_step(v.sel, -1);
+                entry_move(v.sel - 1);
             }
         } else if (act == HCA_ENTRY_MOVE_DOWN) {
             if (v.sel + 1 < cfg().n) {
-                move_step(v.sel, +1);
+                entry_move(v.sel + 1);
             }
         } else if (act == HCA_ENTRY_DEFAULT && v.sel < cfg().n) {
             hostops_board_entry("menu.default", v.sel);
@@ -2061,8 +2035,7 @@ private:
     bool save, lead, wf;
     uint32_t t0;
     int k, rr;
-    bool ok_rb;
-    char m[120];
+    char m[160];
 
     void draw(const char *msg, bool first)
     {
@@ -2156,16 +2129,9 @@ bool RenameJob::run()
     if (re.history) {
         re.history(re.ctx, le.buf);
     }
-    rr = hc_entry_rename(idx, le.buf);
-    if (rr == HCR_REFUSED) {
-        hc_ui_note("That name cannot be used", HCT_WARN);
-        return finish(false);
-    }
-    hc_ui_cfg_after(rr);
-    ok_rb = hc_cfg_readback_ok(idx);
-    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (read back)" : "Renamed to %s, but the boot menu does not hold it", hc_cfg().e[idx].name);
-    hc_ui_note(m, ok_rb ? HCT_OK : HCT_BAD);
-    return finish(true);
+    rr = hostops_board_entry("menu.rename", idx, m, sizeof(m), le.buf);
+    hc_ui_note(m, rr == OPE_OK ? HCT_OK : rr == OPE_ARG ? HCT_WARN : HCT_BAD);
+    return finish(rr != OPE_ARG);
     HJ_END();
 }
 

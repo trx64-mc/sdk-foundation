@@ -1,6 +1,7 @@
 // The WiFi page's actions and modals as the core runs them (host_core_flow_wifi.h). The text of every note, title and key line is the old hostui.cc's, word for word.
 #include "host_core_flow_wifi.h"
-#include "hostops.h"
+#include "hostkeys.h"
+#include "host_core_rows.h"
 #include "host_core_nd.h"
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
@@ -484,6 +485,9 @@ private:
 };
 
 // The modal actions of the page as one job: "Select AP from list", "Enter AP manually" and the typed static address.
+// The setting of a row, by its name: the WiFi page's or the Ethernet page's
+const char *setting(const HcWifiEnv &e, int row) { return e.what ? hc_eth_field_name(row - NS_DHCP) : hc_wifi_field_name(row); }
+
 enum { WM_SCAN = 1, WM_MANUAL, WM_ADDR, WM_JOIN };
 
 class WifiJob : public HcJob {
@@ -533,15 +537,7 @@ protected:
             note(e, "Unchanged", HCT_MUTED);
             return finish(false);
         }
-        snprintf(f, 17, "%s", buf);
-        if (cfg_put(e, &c)) {
-            cfg_read(e);
-            snprintf(m, sizeof(m), "%s is %s (saved)", e.set_name(e.ctx, row), f);
-            note(e, m, HCT_OK);
-        } else {
-            snprintf(m, sizeof(m), "The %s settings could not be saved", cfg_what(e));
-            note(e, m, HCT_BAD);
-        }
+        hostops_board("settings.set", 0, 0, setting(e, row), buf);      // hc_wifi_set_addr: its note says how it went
         return finish(true);
         HJ_END();
     }
@@ -555,7 +551,7 @@ private:
     EntrySub esub;
     WifiNetCfg c;
     char *f;
-    char reject[96], buf[17], sub[64], m[96];
+    char reject[96], buf[17], sub[64];
 };
 
 }  // namespace
@@ -856,28 +852,14 @@ int hc_wifi_key(const HcWifiEnv &e, int act, int nsel, int rawk, bool armed, HcJ
     if (act == HCA_WIFI_DEC || act == HCA_WIFI_INC || act == HCA_WIFI_ACTIVATE) {
         if (nsel == NS_RADIO) {
             status_now(e);
-            bool on = e.st->state == WN_DISABLED || e.st->state == WN_OFF;      // it is off: switch it on
-            if (!wifi_net_radio(on)) {
-                note(e, "There is no WiFi module", HCT_WARN);
-            } else {
-                note(e, on ? "WiFi is on" : "WiFi is off", HCT_OK);
-                status_now(e);
-            }
+            const bool off = e.st->state == WN_DISABLED || e.st->state == WN_OFF;
+            hostops_board("settings.set", 0, 0, setting(e, nsel), off ? "on" : "off");
         } else if (!*e.cfg_ok) {
             char m[64];
             snprintf(m, sizeof(m), "The %s settings are not available", cfg_what(e));
             note(e, m, HCT_WARN);
         } else if (nsel == NS_DHCP) {
-            WifiNetCfg c = *e.cfg;
-            c.dhcp = !c.dhcp;
-            if (cfg_put(e, &c)) {
-                cfg_read(e);
-                note(e, e.cfg->dhcp ? "DHCP enabled (saved)" : "DHCP disabled, the static addresses are used (saved)", HCT_OK);
-            } else {
-                char m[64];
-                snprintf(m, sizeof(m), "The %s settings could not be saved", cfg_what(e));
-                note(e, m, HCT_BAD);
-            }
+            hostops_board("settings.set", 0, 0, setting(e, nsel), e.cfg->dhcp ? "off" : "on");
         } else if (act == HCA_WIFI_ACTIVATE) {
             if (e.cfg->dhcp) {
                 note(e, "The static addresses are used when DHCP is disabled (LEFT/RIGHT on Use DHCP)", HCT_WARN);
@@ -947,6 +929,34 @@ bool hc_wifi_forget_confirm(const HcWifiEnv &e, char *why, int n)
     return true;
 }
 
+int hc_wifi_set_on(const HcWifiEnv &e, int row, bool on, char *why, int n)
+{
+    int tone = HCT_OK;
+    if (row == NS_RADIO) {
+        const bool ok = wifi_net_radio(on);
+        snprintf(why, (size_t)n, "%s", !ok ? "There is no WiFi module" : on ? "WiFi is on" : "WiFi is off");
+        tone = ok ? HCT_OK : HCT_WARN;
+        if (ok) {
+            status_now(e);
+        }
+    } else if (!*e.cfg_ok) {
+        snprintf(why, (size_t)n, "The %s settings are not available", cfg_what(e));
+        tone = HCT_WARN;
+    } else {
+        WifiNetCfg c = *e.cfg;
+        c.dhcp = on;
+        if (cfg_put(e, &c)) {
+            cfg_read(e);
+            snprintf(why, (size_t)n, "%s", on ? "DHCP enabled (saved)" : "DHCP disabled, the static addresses are used (saved)");
+        } else {
+            snprintf(why, (size_t)n, "The %s settings could not be saved", cfg_what(e));
+            tone = HCT_BAD;
+        }
+    }
+    note(e, why, tone);
+    return tone == HCT_OK ? 0 : 1;
+}
+
 int hc_wifi_set_addr(const HcWifiEnv &e, int row, const char *value, char *why, int n)
 {
     if (!*e.cfg_ok) {
@@ -969,5 +979,6 @@ int hc_wifi_set_addr(const HcWifiEnv &e, int row, const char *value, char *why, 
     char m[96];
     snprintf(m, sizeof(m), "%s is %s (saved)", e.set_name(e.ctx, row), f);
     note(e, m, HCT_OK);
+    snprintf(why, (size_t)n, "%s", m);
     return 0;
 }
