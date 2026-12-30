@@ -9,7 +9,8 @@
 
 // Calls operation `name` with the members of `args` (null: none). The members are matched to the operation's registered arguments by name and
 // handed over as text or numbers for the registry to check against their types. A member the operation has no argument of, a blob argument, a text
-// where a number is wanted - each is OPE_ARG with the reason in r->msg, and nothing runs. An unknown operation is OPE_NOT_FOUND.
+// where a number is wanted - each is OPE_ARG with the reason in r->msg, and nothing runs. An unknown operation is OPE_NOT_FOUND, and so is an internal one
+// (OD_INTERNAL): the menu calls those through ops_call.
 int svc_call(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r);
 
 // The HTTP status a result code is carried as by REST (200 for OPE_OK).
@@ -29,7 +30,7 @@ bool svc_put_event(char *out, int cap, int *pos, const EventDef &d);
 enum OpDescFlag {
     OD_ASKS = 1,                          // a person is asked before it does anything, whoever calls it
     OD_JOB = 2,                           // it answers `job` at once and goes on; progress and cancel are the service's (/v1/ui/state)
-    OD_INTERNAL = 4                       // a helper of the menu: not listed
+    OD_INTERNAL = 4                       // a helper of the menu: not listed, and no transport calls it (svc_call)
 };
 struct OpDesc {
     const char *op, *title, *help;        // help: one line
@@ -39,9 +40,11 @@ struct OpDesc {
 };
 void svc_describe(const OpDesc *tab, int n);      // adds a table (the base's, the host's, the core's own); it stays where it is. The same table again: nothing
 const OpDesc *svc_desc(const char *op);           // null: it is shown by its name
+bool svc_internal(const char *op);                // OD_INTERNAL
 extern bool (*svc_asks)(const char *op);          // what the application knows beside OD_ASKS (a core: rest_ui_op_destructive's list); null: nothing
 
-// The pages of GET /v1/ops and GET /v1/state: from the `from`th on, as many as fit; the length of the body.
+// The pages of GET /v1/ops and GET /v1/state: from the `from`th on, as many as fit; the length of the body. One that is too
+// long for a whole page stands there by its name with "cut":true, and the list goes on.
 int svc_ops_page(CoreCtx *c, int from, char *body, int cap);
 int svc_states_page(CoreCtx *c, int from, char *body, int cap);
 

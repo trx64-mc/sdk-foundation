@@ -1116,7 +1116,7 @@ public:
                 tmp.used = true;
                 g_pend = tmp;
             } else {
-                if (!ops_of(g_ctx)->find_op(in.item)) {
+                if (svc_internal(in.item) || !ops_of(g_ctx)->find_op(in.item)) {
                     r->r = UR_GONE;
                     snprintf(r->why, sizeof(r->why), "no operation \"%s\" is registered", in.item);
                     return;
@@ -1605,6 +1605,9 @@ int uiapp_render(char *out, int cap)
 
 bool uiapp_op_destructive(const char *op)
 {
+    if (svc_internal(op)) {                                  // no transport calls it (svc_call): nothing to ask
+        return false;
+    }
     bool d = false;
     g_plat.lock();
     for (int i = 0; i < g_ndest; i++) {

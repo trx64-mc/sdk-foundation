@@ -60,9 +60,15 @@ static const OpDesc *word_owner(CoreCtx *c, const char *word)
     return 0;
 }
 
+bool svc_internal(const char *op)
+{
+    const OpDesc *od = svc_desc(op);
+    return od && (od->flags & OD_INTERNAL);
+}
+
 int svc_call(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 {
-    const OpDef *d = ops_of(c)->find_op(name);
+    const OpDef *d = svc_internal(name) ? 0 : ops_of(c)->find_op(name);
     if (!d) {
         svc_fail(r, OPE_NOT_FOUND, "No operation \"%s\" is registered", name);
         return r->code;
@@ -249,25 +255,30 @@ bool svc_put_event(char *out, int cap, int *pos, const EventDef &d)
 }
 
 // ---- the pages ----------------------------------------------------------------------------------------------------------------------------------
+static bool put_cut(char *out, int cap, int *p, const char *name)
+{
+    return json_put(out, cap, p, "{\"name\":") && json_put_string(out, cap, p, name) && json_put(out, cap, p, ",\"cut\":true}");
+}
+
 int svc_ops_page(CoreCtx *c, int from, char *body, int cap)
 {
     OpRegistry *reg = ops_of(c);
     int p = 0, i = from < 0 ? 0 : from, count = 0;
     bool first = true;
     for (int k = 0; k < reg->nops(); k++) {
-        const OpDesc *od = svc_desc(reg->op_at(k)->name);
-        count += !(od && (od->flags & OD_INTERNAL));
+        count += !svc_internal(reg->op_at(k)->name);
     }
     json_put(body, cap, &p, "{\"count\":%d,\"ops\":[", count);
     for (; i < reg->nops(); i++) {
-        const OpDesc *od = svc_desc(reg->op_at(i)->name);
-        if (od && (od->flags & OD_INTERNAL)) {
+        if (svc_internal(reg->op_at(i)->name)) {
             continue;
         }
         int mark = p;
         if ((!first && !json_put(body, cap - 40, &p, ",")) || !svc_put_op(c, body, cap - 40, &p, *reg->op_at(i))) {
             p = mark;
-            break;
+            if (!first || !put_cut(body, cap - 40, &p, reg->op_at(i)->name)) {
+                break;
+            }
         }
         first = false;
     }
@@ -286,7 +297,9 @@ int svc_states_page(CoreCtx *c, int from, char *body, int cap)
         int mark = p;
         if ((i > from && !json_put(body, cap - 40, &p, ",")) || !svc_put_state(c, body, cap - 40, &p, *reg->state_at(i))) {
             p = mark;
-            break;
+            if (i > from || !put_cut(body, cap - 40, &p, reg->state_at(i)->name)) {
+                break;
+            }
         }
     }
     json_put(body, cap, &p, "],\"next\":");

@@ -131,7 +131,7 @@ static int rpc_call_op(RpcSession *s, const JsonRpcReq &r, const char *name, cha
         s->c->fs->file_loading(true);
         svc_call_net(s->c, name, r.has_params ? &r.params : 0, &res);
     }
-    if (res.code == OPE_NOT_FOUND && !reg->find_op(name)) {
+    if (res.code == OPE_NOT_FOUND && (svc_internal(name) || !reg->find_op(name))) {
         return reply_error(r, -32601, res.msg, out, cap);       // no such method
     }
     if (res.code == OPE_OK) {

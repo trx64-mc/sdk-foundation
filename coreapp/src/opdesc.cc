@@ -29,7 +29,7 @@ static const OpDesc g_ops[] = {
     { "window.eject", "Eject a disk", "Takes the disk out of a floppy drive; without a number out of the first.", "/eject", 1, 0 },
     { "sectors.mount", "Mount a hard disk", "Connects a hard disk image; without a number as the first unit.", "/mounthd", 1, 0 },
     { "sectors.eject", "Eject a hard disk", "Disconnects a hard disk; without a number the first unit.", "/ejecthd", 1, 0 },
-    { "sectors.mount_folder", "Mount a folder as a hard disk", "Connects a folder as a hard disk; the path ends in the size in GB: /SD/amiga/1.", "/mountdir", 1, 0 },
+    { "sectors.mount_folder", "Mount a folder as a hard disk", "Connects a folder as a hard disk; the path ends in the size in GB: /SD/games/1.", "/mountdir", 1, 0 },
     { "disk.create", "New disk", "Makes a new, empty disk image; without a name it is named like its file.", "/newdisk", 1, 0 },
     { "writeback.flush", "Write back now", "Writes a changed cartridge back to its file now.", "/flush", 0, 0 },
     INTERNAL("writeback.mode"),

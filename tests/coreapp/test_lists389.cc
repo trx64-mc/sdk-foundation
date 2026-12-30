@@ -178,6 +178,21 @@ int main()
     }
     CHECK(has(ops, "\"name\":\"files.copy\"") && !has(ops, "\"name\":\"files.nop\"") && !has(ops, "\"name\":\"settings.noop\""));
 
+    // an operation too long for a whole page: by its name, and the list goes on behind it
+    ops.clear();
+    int pages = 0;
+    for (int at = 0; at >= 0 && pages < 500; pages++) {
+        char page[240];
+        CHECK(svc_ops_page(&c, at, page, sizeof(page)) > 0);
+        ops += page;
+        const char *nx = strstr(page, "\"next\":");
+        at = nx && strncmp(nx + 7, "null", 4) ? atoi(nx + 7) : -1;
+    }
+    CHECK(pages < 500 && has(ops, "\"cut\":true"));
+    for (int i = 0; i < r->nops(); i++) {
+        if (!svc_internal(r->op_at(i)->name)) CHECK(has(ops, (std::string("\"name\":\"") + r->op_at(i)->name + "\"").c_str()));
+    }
+
     // ---- every operation of the base has its line, and no word stands twice
     std::set<std::string> names = registered_in_source(), words;
     CHECK(names.size() > 60);
