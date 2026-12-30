@@ -133,6 +133,8 @@ jobs:
           set -eu
           rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/screen_vc20.feature features_cores/overlay_vc20.feature features_cores/romsums_vc20.feature --keep-going || rc=$?
           [ "$rc" -eq 0 ] || { echo "ovtest emu: tests/ui/run.sh exit $rc"; tail -40 tests/ui/work/emu.log 2>/dev/null || true; exit 1; }
+      - name: 12 The LEDs of the keyboard board (the application switches the chain on)
+        run: UE2EMU="$PWD/ci/ue2emu.sh" tests/ui/led_chain.sh "$RUNNER_TEMP/handoff/ovtest/example_ovtest.app"
       - name: Emulator output
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
