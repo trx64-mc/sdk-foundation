@@ -4,12 +4,14 @@
 #include "host_core_rows.h"
 #include "ops_glue.h"
 #include "keyboard.h"
-#include "ui.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
-// The drawing of an application's screens asks ui.cc of a core for these; the host does not link it and draws no application screens (T324 D7).
+// The drawing of an application's screens asks ui.cc of a core for these; the host does not link it and draws no application screens (T324 D7). Declared here:
+// an include of ui.h would pull the core loop's block into the build.
+bool ui_available(void);
+void ui_menu_forget_rows(void);
 bool ui_available(void) { return true; }
 void ui_menu_forget_rows(void) { }
 
