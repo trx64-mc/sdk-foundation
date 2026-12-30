@@ -160,6 +160,7 @@ bool hc_seg_text(int ctx, int act, char *out, int cap);
 const char *hc_foot_of_view(int view);
 // "F1" .. "F8": the navigation key of a view, from the key map.
 const char *hc_nav_key(int view);
+const char *hc_apps_key(void);                              // T324 D15: the key of the page Apps, which is no view
 
 
 // ---- the boot menu: boot.cfg and the settings it holds --------------------------------------------------------------------------------------------

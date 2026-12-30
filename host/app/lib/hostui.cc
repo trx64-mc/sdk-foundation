@@ -1293,11 +1293,9 @@ static const TrxRoute &host_route(void)
 {
     static TrxArea areas[NAV_N];
     static TrxRoute route = { areas, NAV_N, false };
-    static char apps_key[8];
-    hc_key_name(HCX_GLOBAL, HCA_NAV_APPS, apps_key, sizeof(apps_key));
     for (int i = 0; i < NAV_N; i++) {
         if (i == NAV_APPS_AT) {
-            areas[i] = { apps_key, "Apps", 0, 0 };
+            areas[i] = { hc_apps_key(), "Apps", 0, 0 };
         } else {
             const int v = i > NAV_APPS_AT ? i - 1 : i;
             areas[i] = { hc_nav_key(v), nav_title(v), 0, 0 };

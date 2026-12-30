@@ -567,6 +567,15 @@ const char *hc_nav_key(int view)
     return nm[view];
 }
 
+const char *hc_apps_key(void)
+{
+    static char nm[8];
+    if (!nm[0]) {
+        hc_key_name(HCX_GLOBAL, HCA_NAV_APPS, nm, sizeof(nm));
+    }
+    return nm;
+}
+
 // ---- the boot menu ---------------------------------------------------------------------------------------------------------------------------
 #include "flashlock.h"
 #include "ftpstate.h"
