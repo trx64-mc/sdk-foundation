@@ -23,6 +23,7 @@ It also names the SHA-256 of the public headers (`api_headers_sha256`, see "The 
 | `menusim/`, `bin/menusim` | The menu simulator and the tree it builds from. See "The menu simulator". |
 | `licenses/` | The licence texts of the third-party code the base links. `NOTICE` names it. |
 | `handover/uci/` | Gideon's UCI server core (`command_intf.cc`, `network_target.cc` and their headers), handed to TRX64-Ultimate once with its `PROVENANCE` and licence (SDK 0.4.6). Nothing in the SDK links it; the base has no UCI code. |
+| `example-app/` | One application (`.u2a`) with screens, a list, a text screen, a call through `api->svc` and an action on a file type. See "The sample application". |
 | `example/` | A library of two source files with a menu TOML and a host test, linked into the example core's app, and the example core's own TOML A (`example/gateware/`), TOML B and description (`example/app/`). |
 
 ## Requirements
@@ -242,6 +243,15 @@ make app
 
 The library (`example.cc`, `greet.cc`) is no file: the `[[library]]` block of `app/toml_b.toml` (`register = "example_register"`, `menu = "../menu.toml"`, export `corehooks`) links it into the app. `make menu` writes `example.menu.bin`. `make app` links the example core's app (see above).
 `make test` builds `example.cc` and `greet.cc` with the host compiler, registers the library against a fake `LibApi` and calls its operation.
+
+## The sample application
+
+```
+cd example-app
+make RV_PREFIX=riscv32-unknown-elf-
+```
+
+It writes `sample.u2a`. Copy it into the folder `cores/apps` of a medium: a core's menu opens it from the file browser, the host application from the file browser and from the page Apps (F6). api.md 2.5 says what it shows and which part of the source does it. It needs base 4.7.
 
 ## Not in this package yet
 

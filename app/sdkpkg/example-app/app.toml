@@ -1,0 +1,58 @@
+# The sample application (api.md 2.5): two tabs of screens, a list, a setting, a text screen, one action on .txt files. The operation and state names are the ones
+# sample.cc registers. `apps_page` asks for the application to be shown on the page Apps (2.2.12); it stands above the first table.
+apps_page = true
+
+[[area]]
+key = "APP"
+  [[area.tab]]
+  id = "list"
+  name = "List"
+  widget = "nodes"
+  [[area.tab]]
+  id = "text"
+  name = "Text"
+  widget = "nodes"
+  layout = "terminal"                       # an 80 column text screen; the grid and the key operation are the application's (9.6.5)
+  ui = { grid = "textgrid", keys = "sample.key" }
+
+[[node]]
+anchor = "APP/list"
+kind = "list"
+label = "Entries"
+state = "sample.entries"
+op = "sample.pick"
+order = 1
+
+[[node]]
+anchor = "APP/list"
+kind = "state"
+label = "Order"
+state = "sample.order"
+order = 2
+
+[[node]]
+anchor = "APP/list"
+kind = "op"
+label = "Change order"
+op = "sample.next_order"
+order = 3
+
+[[node]]
+anchor = "APP/list"
+kind = "state"
+label = "Board version"
+state = "sample.board"
+order = 4
+
+[[node]]
+anchor = "APP/list"
+kind = "op"
+label = "Ask the board"
+op = "sample.ask"
+order = 5
+
+[[file_action]]
+ext = [".txt"]
+label = "Show in Sample"
+app = "sample"
+action = "show"

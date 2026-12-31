@@ -132,6 +132,21 @@ Since base 4.0 (T239.3 D31, D58).
 2.4.10 A `.u2a` file of kind lib is refused by `LibLoader::load` with the code `LIB_BAD_FILE` and the sentence `"<name>" is a library file: base 4.0 loads no library file; a library is linked into the core's app through its TOML B.` The file index of the apps folders logs `[app] <path>: "<name>" is a library file; base 4.0 loads no library file` and does not list the file. The folder `<root>/trx/lib` is not read.
 2.4.11 Record 7 of a `.cor` file holds menu records, not files. Its version is 2: `"TRXL"`, a `u32` 2, a `u32` count, and for each entry `char name[16]` (NUL padded), a `u32` length and the menu record, padded with zeros to a multiple of 4. A record 7 of version 1 is refused with the sentence `base 4.0 loads no library file`. At start the base hands each library with `register` its record by name, logs `[lib] <name> (linked) : ok` or `[lib] <name> (linked) : refused: <why>`, and counts the libraries registered and refused.
 
+### 2.5 The sample application
+
+Since base 4.7. The package's folder `example-app/` is one application that has what an application with screens has. `make` in that folder builds `sample.u2a` with `mk/app.mk`; in the folder `cores/apps` of a medium it runs in a core's menu and in the host application, and the host shows it on the page `Apps` (2.2.12).
+
+| File | What it holds |
+|---|---|
+| `app.toml` | `apps_page = true`; the two tabs of its screens (the area `APP`); a list node (6.19), two state lines and two buttons; the text screen (`layout = "terminal"`, 9.6.5); the action on `.txt` files (`[[file_action]]` with `app` and `action`). |
+| `Makefile` | `APP_REG = 1` (the application has `lib_register`), `APP_NEEDS = base>=4.7` (it uses `api->svc`). |
+| `sample.cc` | `lib_register` with the operations, the states and the text grid; `app_main`, which shows a message about the file it was opened from and returns. |
+
+2.5.1 The list is the text of a state, one row a line (6.19.2). The button "Change order" turns the list around; the application keeps that only while it is open.
+2.5.2 "Ask the board" starts a job that asks `GET /v1/info` through `api->svc->request` (4.20) and shows the `version` of the answer. The call waits, so it is not made from the operation itself.
+2.5.3 The text screen keeps the lines typed with RETURN, moves its cursor with LEFT, RIGHT and CLR/HOME, and names the key it got last. F10 closes it; every other key, RUN/STOP included, is the application's (9.6.7).
+2.5.4 The settings of an application's record (`[[setting]]`) make no row on its own screens (6.9): a value the person changes there is a state line with a button, as "Order" is.
+
 ## 3. The root: `LibApi`
 
 ### 3.1 The members
@@ -2360,6 +2375,19 @@ Since base 3.3.
 9.6.5 An application has a text screen too: a tab of its own screens with the layout `terminal` and `grid = "<export name>"`. It hands the table over in `export_list` of the record its `lib_register` fills (name, major 1), not through `APP_EXPORTS`, which packer and loader take for libraries only. The base looks at the open application first, then at the linked libraries, and draws, enters and ticks the grid as above.
 9.6.6 A character cell is 12 pixels wide on a canvas of 960 pixels and more, 9 from 720 and 8 below; the grid is always 80 columns. Rows are drawn closer together when they do not fit the height.
 9.6.7 On such a screen every key goes to the operation the tab names in `keys` (the argument `key`), RUN/STOP, TAB and CTRL alone (`KEY_CTRL_TAP`) included; the base turns CTRL alone on while the screen is up and off when it closes. F10, Scroll Lock and the Menu button close the screen. On every other screen of an application RUN/STOP closes it.
+9.6.8 The argument `key` is the key's code. A printable key is its ASCII code (0x20 to 0x7E). The others that a text screen commonly reads are these.
+
+| Code | Key |
+|---|---|
+| 0x08 | DEL, Backspace |
+| 0x09 | TAB |
+| 0x0D | RETURN |
+| 0x11 | RUN/STOP |
+| 0x12, 0x91 | cursor down, up |
+| 0x13 | CLR/HOME |
+| 0x1B | ESC |
+| 0x1D, 0x9D | cursor right, left |
+| 0x1F8 | CTRL alone |
 
 ### 9.7 The core hooks
 

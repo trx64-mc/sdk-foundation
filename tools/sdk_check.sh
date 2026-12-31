@@ -24,7 +24,8 @@ P="$(echo "$W"/trx64-sdk-*)"
 ver="$(sed -n 's/^sdk //p' "$P/VERSION")"
 for f in VERSION README.md api.md LICENSE NOTICE include/libapi.h include/libfmt.h mk/lib.mk mk/app.mk mk/lib.ld mk/appflags.mk mk/appbuild.mk tools/u2a_pack.py tools/descrec.py tools/cor_pack.py \
          tools/app_build.py tools/libtab.py tools/rtl_check.py tools/toml_a_emit.py lib/libtrxbase.a lib/liblwip.a lib/liblvgl.a lib/crt0.o lib/port_asm.o base/SIZED.txt base/incdirs.txt base/linker.x base/version.toml \
-         libs/shared.toml gateware/shared.toml gateware/host.toml bin/menusim menusim/tools/menusim/run.sh menusim/tools/menusim/menusim.cc example/Makefile example/app/desc.toml example/app/toml_b.toml example/gateware/example.toml example/gateware/example_ctl.map.toml; do
+         libs/shared.toml gateware/shared.toml gateware/host.toml bin/menusim menusim/tools/menusim/run.sh menusim/tools/menusim/menusim.cc example/Makefile example/app/desc.toml example/app/toml_b.toml example/gateware/example.toml example/gateware/example_ctl.map.toml \
+         example-app/Makefile example-app/app.toml example-app/sample.cc; do
   [ -f "$P/$f" ] || fail "the package lacks $f"
 done
 # the inputs of the package's menu simulator that no source list names: run.sh reads core_toml.py (and its cores/ folder), the module maps and u64_str.h (SDK 0.6.0 lacked all three)
@@ -125,6 +126,14 @@ PY
   dep_hdrs="$(cat appout/obj/*.d | tr -d '\\' | tr ' ' '\n' | grep "/base/inc/" | sort -u | wc -l | tr -d ' ')"
   app_res="app.bin $(wc -c < appout/app.bin | tr -d " ") bytes, report buffer $rep_sz bytes, $nd dependency files with $dep_hdrs package headers, none names $ROOT, packed into a .cor"
 fi
+# T324 D12, S15: the sample application, built from the package alone; the .u2a is left beside the package for a run in the emulator
+smp="sample application not built (no compiler)"
+if command -v "${RV}gcc" >/dev/null 2>&1; then
+  ( cd "$P/example-app" && "${CLEAN[@]}" make RV_PREFIX="$RV" ) >"$W/sample.log" 2>&1 || { tail -30 "$W/sample.log" >&2; fail "make of the sample application"; }
+  [ -s "$P/example-app/sample.u2a" ] || fail "sample.u2a missing"
+  cp "$P/example-app/sample.u2a" "$(dirname "$tgz")/sample.u2a"
+  smp="sample.u2a $(wc -c < "$P/example-app/sample.u2a" | tr -d ' ') bytes"
+fi
 # the simulator starts from the package alone: the example's menu, headless, one key, one picture (needs SDL2 and a C++ compiler; without them only the files above are checked)
 sim="skipped (no SDL2 or no host C++ compiler)"
 if command -v "${CXX_HOST:-c++}" >/dev/null 2>&1 && { pkg-config --exists sdl2 2>/dev/null || command -v sdl2-config >/dev/null 2>&1; }; then
@@ -136,4 +145,4 @@ tst="skipped (no host C++ compiler)"
 if command -v "${CXX_HOST:-c++}" >/dev/null 2>&1; then
   "${CLEAN[@]}" make test CXX_HOST="${CXX_HOST:-c++}" >"$W/test.log" 2>&1 && tst="$(tail -1 "$W/test.log")" || { cat "$W/test.log" >&2; fail "the host test"; }
 fi
-echo "sdk_check: ok: trx64-sdk-$ver: base API $maj.$min (VERSION, README, image/version.toml, include/libfmt.h agree), headers ${hv:0:12}: menu record $(wc -c < example.menu.bin | tr -d " ") bytes; $app_res; $sim; $tst"
+echo "sdk_check: ok: trx64-sdk-$ver: base API $maj.$min (VERSION, README, image/version.toml, include/libfmt.h agree), headers ${hv:0:12}: menu record $(wc -c < example.menu.bin | tr -d " ") bytes; $app_res; $smp; $sim; $tst"

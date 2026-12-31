@@ -6,6 +6,8 @@ core and the ones that do not (from the compiler's own .d file, else from the te
   python3 tools/test_app_build.py        (also collected by python3 -m pytest tools/test_app_build.py)
 """
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -383,6 +385,28 @@ class Flags(unittest.TestCase):
     def test_the_sdk_flags_are_the_makefiles(self):
         A.cmd_flags(MAKEFILE, APPFLAGS)
 
+
+
+class SampleApp(unittest.TestCase):
+    """T324 D12: the SDK's sample application (app/sdkpkg/example-app): its menu record compiles as the packer makes it, the screens bind only what sample.cc registers,
+    and the source compiles (the build for the board and the .u2a are tools/sdk_check.sh's)."""
+    DIR = os.path.join(ROOT, "app", "sdkpkg", "example-app")
+
+    def test_the_menu_record_and_the_names(self):
+        doc = D.toml_loads(open(os.path.join(self.DIR, "app.toml")).read())
+        self.assertIs(doc.pop("apps_page"), True)                  # no part of the record: u2a_pack.py writes it into the manifest
+        D.compile_desc(doc)
+        src = open(os.path.join(self.DIR, "sample.cc")).read()
+        names = [n[k] for n in doc["node"] for k in ("op", "state") if k in n] + [t["ui"]["keys"] for a in doc["area"] for t in a["tab"] if "ui" in t]
+        for name in names:
+            self.assertIn('{ "%s", ' % name, src)
+        self.assertEqual([a["app"] for a in doc["file_action"]], ["sample"])
+
+    @unittest.skipUnless(shutil.which(os.environ.get("CXX_HOST", "c++")), "no host C++ compiler")
+    def test_the_source_compiles(self):
+        cmd = [os.environ.get("CXX_HOST", "c++"), "-std=gnu++11", "-fsyntax-only", "-Wall", "-Werror", "-I", INC[0], os.path.join(self.DIR, "sample.cc")]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
 
 if __name__ == "__main__":
