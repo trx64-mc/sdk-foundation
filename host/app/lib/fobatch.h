@@ -94,6 +94,8 @@ private:
 
 // `name` in at most `room` characters: its end behind "..." when it is longer (a file's end says more than its start). out holds n.
 void fb_tail(const char *name, int room, char *out, int n);
+// A menu entry's name in a question: its start, at most 27 characters (a title's start says which it is).
+void fb_entry_name(const char *name, char *out, int n);
 // The question before a delete (D5): `again` the board's ("DEL again deletes ..."), else the page's and the call's ("Delete ...?"). After scan().
 // The question fits `n` with its last words: the name gives way.
 void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *out, int n);

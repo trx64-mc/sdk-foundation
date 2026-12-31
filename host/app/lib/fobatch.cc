@@ -538,6 +538,15 @@ void fb_tail(const char *name, int room, char *out, int n)
     }
 }
 
+void fb_entry_name(const char *name, char *out, int n)
+{
+    const size_t l = strlen(name) > 27 ? 24 : strlen(name);             // cut by hand: the board's printf takes no precision for a string
+    snprintf(out, (size_t)n, "%s", name);
+    if (l < strlen(name) && (int)l + 4 <= n) {
+        strcpy(out + l, "...");
+    }
+}
+
 void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *out, int n)
 {
     bool hit[BOOT_MAX];
@@ -560,7 +569,7 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     char uses[96] = "";
     if (nref) {
         char en[32];
-        fb_tail(cfg.e[one].name, 27, en, sizeof(en));
+        fb_entry_name(cfg.e[one].name, en, sizeof(en));
         if (nref == 1) {
             snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", en, b.items() == 1 && !dirs ? "this file" : "one of them");
         } else {

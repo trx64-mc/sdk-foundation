@@ -858,7 +858,7 @@ void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int ca
     int nref = row.is_dir ? 0 : fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
     char uses[96] = "", en[32] = "", nm[64];
     if (nref) {
-        fb_tail(hc_cfg().e[idx[0]].name, 27, en, sizeof(en));
+        fb_entry_name(hc_cfg().e[idx[0]].name, en, sizeof(en));
     }
     if (nref == 1) {
         snprintf(uses, sizeof(uses), " Menu entry %s points at this file.", en);
