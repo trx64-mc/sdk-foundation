@@ -907,7 +907,22 @@ static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
         return OPE_IO;
     }
     if (p[0]) {
-        SAY(o, "Home folder: %s", p);
+        const int n = (int)strlen(p);
+        if (n <= 76) {
+            SAY(o, "Home folder: %s", p);
+        } else {                                // two lines at 480p: the start and the end of the path (UX review)
+            char head[24];
+            int h = 20, t = n - 50;
+            while (h > 0 && (p[h] & 0xC0) == 0x80) {
+                h--;
+            }
+            while (t < n && (p[t] & 0xC0) == 0x80) {
+                t++;
+            }
+            memcpy(head, p, h);
+            head[h] = 0;
+            SAY(o, "Home folder: %s...%s", head, p + t);
+        }
     } else {
         SAY(o, "No home folder now.");
     }
