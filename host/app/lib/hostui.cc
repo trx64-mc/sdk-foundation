@@ -2168,6 +2168,7 @@ static lv_obj_t *s_div;                                     // T328 D11: the div
 static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
 static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
 static int s_pitch3, s_sh3;                                 // T327 S7: tab 3's pitch and row box height (its data box is taller than tab 2's)
+static bool s_board_off;                                    // T395: tab 1's rows leave no room for the Board box (480p): the tab comes without it
 static int s_pitch1, s_sh1;                                 // T53 D4: tab 1's pitch and row box height (the Board box above its rows)
 static int s_pitch2, s_sh2;                                 // T360: tab 2's (its data boxes above six rows)
 static int s_rows_sh;                                       // the height the row boxes have now (they are resized when tab 1 comes or goes)
@@ -2556,7 +2557,7 @@ static void build_settings(void)
             s_pitch2 = f2 < lh + 1 ? lh + 1 : f2;
             s_sh2 = s_pitch2 - 3 < lh ? s_pitch2 - 1 : s_pitch2 - 3;
         }
-        // T53 D4: tab 1 has the Board box above its rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits its rows (T385: fourteen)
+        // T53 D4: tab 1 has the Board box above its rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits its rows (T395: sixteen)
         int k1[HC_SET_KINDS_CAP];
         const int n1 = hc_set_kinds_of_tab(0, k1);
         s_pitch1 = pitch;
@@ -2565,6 +2566,17 @@ static void build_settings(void)
             const int f1 = (avail - board_data_h() - gap) / n1;
             s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
             s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
+        }
+        // T395: where the box and the rows at their smallest leave the help less than two lines, tab 1 comes without the box: the help says what a row does, the box is information
+        s_board_off = n1 && y0 + board_data_h() + n1 * s_pitch1 + gap + 2 * lv_font_get_line_height(F_SMALL) > CH - 4;
+        if (s_board_off) {
+            s_pitch1 = pitch;
+            s_sh1 = sh;
+            if (n1 * pitch + gap > avail) {
+                const int f1 = (avail - gap) / n1;
+                s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
+                s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
+            }
         }
         // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height while a gap of 2 is left)
         int k3[HC_SET_KINDS_CAP], n3 = hc_set_kinds_of_tab(2, k3), p3 = pitch;
@@ -2700,7 +2712,7 @@ static void update_settings(void)
     }
     trx_tabstrip_set(&s_tabs, nv.stab);
     strip_hide(false);
-    const bool data = hc_set_tab_has_data(nv.stab), board = data && nv.stab == 0, net = data && nv.stab == 1, fh = data && nv.stab == 2;
+    const bool data = hc_set_tab_has_data(nv.stab), tab1 = data && nv.stab == 0, board = tab1 && !s_board_off, net = data && nv.stab == 1, fh = data && nv.stab == 2;
     trx_lbl_hide(b_box, !board);
     trx_lbl_hide(n_box1, !net);
     trx_lbl_hide(n_box2, !net);
@@ -2716,8 +2728,8 @@ static void update_settings(void)
     }
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
-    const int pitch = fh ? s_pitch3 : board ? s_pitch1 : net ? s_pitch2 : s_pitch;
-    rows_resize(fh ? s_sh3 : board ? s_sh1 : net ? s_sh2 : s_sh);
+    const int pitch = fh ? s_pitch3 : tab1 ? s_pitch1 : net ? s_pitch2 : s_pitch;
+    rows_resize(fh ? s_sh3 : tab1 ? s_sh1 : net ? s_sh2 : s_sh);
     const int div = hc_set_divider(nv.stab), ybase = set_y0() + (board ? board_data_h() : net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
