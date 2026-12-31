@@ -44,4 +44,4 @@ Also: update_trx.cc, the new software/application/update_u2p/trx_medium_serial.c
 coreapp/src/fm_setio.cc and mediasniff.cc from the repository, COREAPP_SRC).
 Also: software/network/{ftpd.cc,ftpd.h,vfs.cc,vfs.h} and software/filesystem/{file.h,filesystem_fat.cc,filesystem_fat.h} (T367, the FTP server resumes an interrupted transfer: REST, APPE; File::truncate).
 Also: software/io/usb/usb_scsi.{cc,h} and the new software/io/usb/usb_bot.h (T376, a short or shifted answer of a USB stick is not taken for data).
-Also: software/io/usb/{usb_scsi,usb_base,usb_ms_cbi,usb_hub}.{cc,h}, software/io/usb/usb_device.h and software/filesystem/filesystem_fat.cc (T404, a USB stick comes back after a failed transfer).
+Also: software/io/usb/{usb_scsi,usb_base,usb_ms_cbi,usb_hub,usb_device}.{cc,h}, software/filesystem/{file_system.h,filesystem_fat.cc,filesystem_fat.h} and software/filemanager/{file_device.cc,file_device.h,filemanager.h} (T404, a USB stick comes back after a failed transfer).

@@ -51,6 +51,11 @@ class UsbScsiDriver : public UsbDriver
     uint8_t       sense_asc;        // the additional sense code of the last REQUEST SENSE, 0 = none came
     TickType_t    failed_at[16];    // T404 D4: when a failed LUN failed or was last tried, and how long until the next try
     TickType_t    retry_wait[16];
+    volatile int  users[16];        // T404: file tasks inside read(), write(), ioctl()
+    bool          down_pending[16]; // a disk that could not be taken away yet
+    volatile bool dead;             // deinstall() has begun
+    bool          hurried;          // enumerated anew by the hub and no answer yet: short tries
+    bool take_down(int lun);
 
     uint32_t      id;
     BotStick      stick;            // #540: what this stick's answers are worth (usb_bot.h)
@@ -83,8 +88,12 @@ public:
     virtual int  exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int resplen, uint8_t *response, bool debug = false, bool quick = false);
     virtual bool recover(void);     // T404 D1: false = nothing was done (the device is gone, or the bus is busy)
     bool take_attention(int lun);
-    bool gone(void) { return device->disabled; }
-    void answered(int lun) { reset_pending &= ~(1 << lun); }
+    bool gone(void) { return dead || device->disabled; }
+    void answered(int lun) { reset_pending &= ~(1 << lun); hurried = false; }
+    void enter(int lun);
+    void leave(int lun);
+    bool busy(int lun) { return users[lun] > 0; }
+    bool is_leaked(void) { return device->leaked; }
 	void print_sense_error(uint8_t *);
 };
 

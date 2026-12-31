@@ -295,6 +295,26 @@ class FileManager
         ~FsHold() { if (fs) { fs->release(); } }
     };
 public:
+    // T404: the lock for a caller that must not wait without an end (the USB task); false = not granted
+    bool try_lock(int ticks) {
+#ifdef OS
+        if (!xSemaphoreTakeRecursive(serializer, ticks)) {
+            return false;
+        }
+        owner = xTaskGetCurrentTaskHandle();
+        depth++;
+#elif defined(FM_HOSTED_LOCK)
+        if (pthread_mutex_trylock(&serializer)) {
+            return false;
+        }
+        owner = pthread_self();
+        has_owner = true;
+        depth++;
+#endif
+        return true;
+    }
+    void end_try_lock(void) { unlock(); }
+
 
     static FileManager* getFileManager() {
 #ifndef _NO_FILE_ACCESS

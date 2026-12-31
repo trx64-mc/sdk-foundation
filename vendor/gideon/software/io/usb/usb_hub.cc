@@ -228,6 +228,10 @@ void UsbHubDriver :: disable(void)
 // called from cleanup task
 void UsbHubDriver :: deinstall(UsbInterface *intf)
 {
+	if (port_in_reset) {    // T404: the flag is shared by all hubs
+		port_in_reset = 0;
+		reset_busy = false;
+	}
     for(int i=0;i<num_ports;i++) {
     	if (children[i]) {
     		host->deinstall_device(children[i]);
@@ -281,7 +285,9 @@ void UsbHubDriver :: handle_again(void)
 		}
 		if (again[j] == PORT_AGAIN_RESET) {
 			if (children[j]) {
-				again[j] = PORT_AGAIN_NO;
+				// without an interface it came up half: tried again like one that did not come
+				again[j] = children[j]->num_interfaces ? PORT_AGAIN_NO : PORT_AGAIN_FAILED;
+				again_at[j] = now;
 			} else if (port_in_reset != j + 1) {            // timed out, or the enumeration failed
 				again[j] = PORT_AGAIN_FAILED;
 				again_at[j] = now;
@@ -296,7 +302,12 @@ void UsbHubDriver :: handle_again(void)
 			continue;
 		}
 		c_get_port_status[4] = uint8_t(j+1);
-		if (host->control_exchange(&device->control_pipe, c_get_port_status, 8, buf, 8) != 4 || !(buf[0] & BIT_PORT_CONNECTION)) {
+		if (host->control_exchange(&device->control_pipe, c_get_port_status, 8, buf, 8) != 4) {
+			again[j] = PORT_AGAIN_FAILED;   // the hub did not say: later again
+			again_at[j] = now;
+			continue;
+		}
+		if (!(buf[0] & BIT_PORT_CONNECTION)) {
 			again[j] = PORT_AGAIN_NO;       // pulled: the disconnect is on its way
 			continue;
 		}
@@ -355,7 +366,11 @@ void UsbHubDriver :: handle_irqdata(void)
 
                 c_clear_port_feature[4] = uint8_t(j+1);
 
-                if(buf[2] & BIT_PORT_CONNECTION) {
+                // T404: a connection change that comes during our own reset of this port is cleared and nothing else: kept, it would reset the healthy stick away later
+                if((buf[2] & BIT_PORT_CONNECTION) && (buf[0] & BIT_PORT_CONNECTION) && port_in_reset == j+1) {
+                    c_clear_port_feature[2] = C_PORT_CONNECTION;
+                    i = host->control_exchange(&device->control_pipe, c_clear_port_feature, 8, dummy, 8);
+                } else if(buf[2] & BIT_PORT_CONNECTION) {
                     //printf("* CONNECTION CHANGE *\n");
                     again[j] = PORT_AGAIN_NO;       // T404 D9: pulled or put in: a new stick as far as the waits go
                     again_wait[j] = 0;
@@ -448,6 +463,7 @@ void UsbHubDriver :: handle_irqdata(void)
 			                	i = host->control_exchange(&device->control_pipe,
 			                							   c_clear_port_feature, 8,
 			                							   dummy, 8);
+			                	delete d;
 								continue;
 							} else {
 			                    c_clear_port_feature[2] = C_PORT_RESET;

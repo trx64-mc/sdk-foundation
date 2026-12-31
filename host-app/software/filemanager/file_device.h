@@ -28,6 +28,7 @@ public:
     // FileSystemFAT, standing: probe() later overwrites the pointer), and to find a device by name. detach_disk itself is not changed.
     BlockDevice *get_block_device(void) { return blk; }
     void release_volume(void);
+    bool wait_idle(int ticks);      // T404: no task is inside a file call of this disk's volumes
     static FileDevice *find(const char *name);
     // T358 review F3: what the volume list keeps its answer by (coreapp/src/volist.h). The number changes whenever the disk is attached or detached (insertion, removal, a format's detach/attach).
     // volume_mounted: the file manager has mounted this drive's root itself as one volume (a medium with no partition table or one partition), whatever the boot sector looks like to a sniffer.

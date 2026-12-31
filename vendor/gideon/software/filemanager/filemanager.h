@@ -164,6 +164,16 @@ class FileManager
     }
 public:
 
+    // T404: the lock for a caller that must not wait without an end (the USB task); false = not granted
+    bool try_lock(int ticks) {
+#ifdef OS
+        return xSemaphoreTakeRecursive(serializer, ticks);
+#else
+        return true;
+#endif
+    }
+    void end_try_lock(void) { unlock(); }
+
     static FileManager* getFileManager() {
 #ifndef _NO_FILE_ACCESS
 		static FileManager file_manager;

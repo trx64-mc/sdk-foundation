@@ -104,6 +104,7 @@ void UsbBase :: attach_root(void)
     	rootDevice = dev;
     } else {
         printf("Attach root failed. Exit.\n");
+        delete dev;
         return;
     }
     if (!rootDevice->init2()) {
@@ -117,6 +118,9 @@ void UsbBase :: attach_root(void)
 bool UsbBase :: init_device(UsbDevice *dev) // This function only gives the device an address on the USB
 {
 	int idx = get_device_slot();
+	if (idx < 0) {
+		return false;
+	}
     char buf[16];
     dev->get_pathname(buf, 16);
     printf("Installing %s Parent = %p, ParentPort = %d\n", buf, dev->parent, dev->parent_port);
@@ -129,6 +133,9 @@ bool UsbBase :: init_device(UsbDevice *dev) // This function only gives the devi
         } else {
         	vTaskDelay(35*i);
         }
+    }
+    if (!ok) {
+    	deviceUsed[idx] = 0;    // T404 D9: a stick that is tried every 30 s would use up the addresses
     }
     return ok;
 }
@@ -156,6 +163,9 @@ void UsbBase :: deinstall_device(UsbDevice *dev)
 {
     int addr = dev->current_address;
 	dev->deinstall();
+	if (dev->leaked) {
+		return;     // T404: tasks are still inside its driver: it and its address stay taken
+	}
 	delete dev;
 	deviceUsed[addr] = 0;
 }

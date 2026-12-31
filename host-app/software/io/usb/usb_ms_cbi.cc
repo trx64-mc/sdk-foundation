@@ -140,12 +140,7 @@ void UsbCbiDriver :: interrupt_handler()
 
 void UsbCbiDriver :: deinstall(UsbInterface *intf)
 {
-	for(int i=0;i<=max_lun;i++) {
-        printf("DeInstalling CBI LUN %d\n", i);
-        file_manager->remove_root_entry(path_dev[i]);
-		delete path_dev[i];
-		delete scsi_blk_dev[i];
-	}
+	UsbScsiDriver :: deinstall(intf);      // T404: the same order and the same care
 }
 
 void UsbCbiDriver :: poll(void)

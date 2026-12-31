@@ -8,6 +8,9 @@
 #include "filesystem_fat.h"
 #include "filemanager.h"
 #include "chanfat_manager.h"
+#if FF_FS_REENTRANT
+#include "task.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -26,6 +29,21 @@ FileSystemFAT :: ~FileSystemFAT()
 {
     f_unmount(prefix);
     ChanFATManager :: getManager() -> removeDrive(driveIndex);
+}
+
+// T404: take the volume's lock once, and again after a tick for those that waited behind it (their device has failed: they return at once)
+bool    FileSystemFAT :: wait_idle(int ticks)
+{
+#if FF_FS_REENTRANT
+    for (int i = 0; fatfs.sobj && i < 2; i++) {
+        if (!xSemaphoreTake(fatfs.sobj, ticks)) {
+            return false;
+        }
+        xSemaphoreGive(fatfs.sobj);
+        vTaskDelay(1);
+    }
+#endif
+    return true;
 }
 
 bool    FileSystemFAT :: init(void)

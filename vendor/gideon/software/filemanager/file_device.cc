@@ -25,6 +25,32 @@ FileDevice :: ~FileDevice()
     }
 }
 
+// T404: unmount the volume probe() mounted (the FileSystemFAT's destructor does f_unmount) and forget it
+void FileDevice :: release_volume(void)
+{
+    if(info.fs) {
+        delete info.fs;
+        info.fs = NULL;
+    }
+    info.cluster = 0;
+    initialized = false;
+}
+
+// T404: before an unmount: the volume of the disk, and those of its partitions
+bool FileDevice :: wait_idle(int ticks)
+{
+    if(info.fs && !info.fs->wait_idle(ticks)) {
+        return false;
+    }
+    for(int i=0;i<children.get_elements();i++) {
+        FileSystem *fs = children[i] ? children[i]->get_file_info()->fs : NULL;
+        if(fs && !fs->wait_idle(ticks)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void FileDevice :: attach_disk(int block_size)
 {
     //printf("&&& ATTACH %p &&&\n", disk);

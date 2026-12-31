@@ -51,6 +51,10 @@ UsbScsiDriver :: UsbScsiDriver(UsbInterface *intf) : UsbDriver(intf)
 	sense_asc = 0;
 	memset(failed_at, 0, sizeof(failed_at));
 	memset(retry_wait, 0, sizeof(retry_wait));
+	memset((void *)users, 0, sizeof(users));
+	memset(down_pending, 0, sizeof(down_pending));
+	dead = false;
+	hurried = false;
 }
 
 UsbScsiDriver :: ~UsbScsiDriver()
@@ -97,7 +101,7 @@ int UsbScsiDriver :: get_max_lun(UsbDevice *dev)
                                    c_scsi_getmaxlun, 8,
                                    dummy_buffer, 8);
 
-    if(!i)
+    if (i != 1 || dummy_buffer[0] > 15)    // no answer leaves the byte as it was; there are 16 LUNs at most
         return 0;
 
     //printf("Got %d bytes. Max lun: %b\n", i, dummy_buffer[0]);
@@ -134,6 +138,11 @@ void UsbScsiDriver :: install(UsbInterface *intf)
     	host->initialize_pipe(&bulk_out, dev, bout);
     }
 
+	// T404 D9: enumerated anew by the hub: the wait goes on where the last driver of this port left it, and until the stick answers every try is short
+	uint32_t since = 0;
+	const uint32_t wait = hub() ? hub()->port_retry_wait(device->parent_port, &since) : 0;
+	hurried = (wait != 0);
+
 	// create a block device for each LUN
 	for(int i=0;i<=max_lun;i++) {
 		scsi_blk_dev[i] = new UsbScsi(this, i, max_lun);
@@ -149,14 +158,9 @@ void UsbScsiDriver :: install(UsbInterface *intf)
 		media_seen[i] = false;
 		file_manager->add_root_entry(path_dev[i]);
 	}
-	// T404 D9: enumerated anew: the wait goes on where the last driver of this port left it
-	if (hub()) {
-		uint32_t since = 0;
-		uint32_t wait = hub()->port_retry_wait(device->parent_port, &since);
-		for (int i = 0; wait && i <= max_lun; i++) {
-			retry_wait[i] = wait;
-			failed_at[i] = since;
-		}
+	for (int i = 0; wait && i <= max_lun; i++) {
+		retry_wait[i] = wait;
+		failed_at[i] = xTaskGetTickCount();      // from here: an install that took over a minute does not count as a quiet minute
 	}
 	current_lun = 0;
 	// printf("Now enabling poll.\n");
@@ -165,15 +169,85 @@ void UsbScsiDriver :: install(UsbInterface *intf)
 
 void UsbScsiDriver :: deinstall(UsbInterface *intf)
 {
-	for(int i=0;i<=max_lun;i++) {
-        printf("DeInstalling SCSI Lun %d\n", i);
-        file_manager->invalidate(path_dev[i]);      // T404: the order of a removal in poll(): no open file, no volume, no drive slot left behind
-        path_dev[i]->release_volume();
-        path_dev[i]->detach_disk();
-        file_manager->remove_root_entry(path_dev[i]);
+	// T404: file tasks may be inside this driver. Nothing they use is freed unless they are all out; else it all stays (a leak, not a crash).
+	dead = true;
+	for (int i = 0; i <= max_lun; i++) {
+		scsi_blk_dev[i]->set_state(e_device_failed);
+	}
+	const bool locked = file_manager->try_lock(pdMS_TO_TICKS(5000));
+	bool free_all = locked;
+	for (int i = 0; locked && i <= max_lun; i++) {
+		printf("DeInstalling SCSI Lun %d\n", i);
+		const bool idle = path_dev[i]->wait_idle(pdMS_TO_TICKS(5000));
+		file_manager->invalidate(path_dev[i]);      // the order of a removal in poll(): no open file, no volume, no drive slot left behind
+		if (idle && path_dev[i]->wait_idle(pdMS_TO_TICKS(5000))) {
+			path_dev[i]->release_volume();
+			path_dev[i]->detach_disk();
+		} else {
+			free_all = false;
+		}
+		file_manager->remove_root_entry(path_dev[i]);
+	}
+	if (locked) {
+		file_manager->end_try_lock();
+	}
+	for (int t = 0; t < 1000; t++) {                // 10 s
+		bool in = false;
+		for (int i = 0; i <= max_lun; i++) {
+			in = in || busy(i);
+		}
+		if (!in) {
+			break;
+		}
+		vTaskDelay(pdMS_TO_TICKS(10));
+	}
+	for (int i = 0; i <= max_lun; i++) {
+		free_all = free_all && !busy(i);
+	}
+	if (!free_all) {
+		printf("USB SCSI: still in use, the device is not freed\n");
+		device->leaked = true;      // the driver, its block devices and the device itself stay
+		return;
+	}
+	for (int i = 0; i <= max_lun; i++) {
 		delete path_dev[i];
 		delete scsi_blk_dev[i];
 	}
+}
+
+void UsbScsiDriver :: enter(int lun)
+{
+	taskENTER_CRITICAL();
+	users[lun]++;
+	taskEXIT_CRITICAL();
+}
+
+void UsbScsiDriver :: leave(int lun)
+{
+	taskENTER_CRITICAL();
+	users[lun]--;
+	taskEXIT_CRITICAL();
+}
+
+// T404: the disk of a LUN goes. false = a file task is in the way, nothing was freed: poll() tries again
+bool UsbScsiDriver :: take_down(int lun)
+{
+	if (!file_manager->try_lock(pdMS_TO_TICKS(50))) {
+		return false;
+	}
+	// first: invalidate() already frees the volumes of a partitioned disk
+	bool done = !busy(lun) && path_dev[lun]->wait_idle(pdMS_TO_TICKS(50));
+	if (done) {
+		file_manager->invalidate(path_dev[lun]);
+		done = path_dev[lun]->wait_idle(pdMS_TO_TICKS(50));
+	}
+	if (done) {
+		file_manager->sendEventToObservers(eNodeMediaRemoved, "/", path_dev[lun]->get_name());
+		path_dev[lun]->release_volume();    // unmounted: a disk that returns would otherwise take one more of the ten drive slots
+		path_dev[lun]->detach_disk();
+	}
+	file_manager->end_try_lock();
+	return done;
 }
 
 void UsbScsiDriver :: poll(void)
@@ -196,13 +270,23 @@ void UsbScsiDriver :: poll(void)
 	// traffic on the USB bus.
     uint16_t now = getMsTimer();
     uint16_t passed_time = now - poll_interval[current_lun];
-    if(passed_time >= c_intervals[int(state_copy[current_lun])]) {
+    // T404: not while a file task is in a transfer of this LUN
+    const bool due = !busy(current_lun) && passed_time >= c_intervals[int(state_copy[current_lun])];
+    if(due) {
 
     	poll_interval[current_lun] = now;
+		if (down_pending[current_lun]) {
+			down_pending[current_lun] = !take_down(current_lun);
+		}
+	}
+    if(due && !down_pending[current_lun]) {
 		blk = scsi_blk_dev[current_lun];
 		old_state = state_copy[current_lun];
 		if (blk->get_state() != e_device_failed) {
 			blk->test_unit_ready();
+			if (blk->get_state() == e_device_failed) {
+				blk->retry_failed();    // one reset and one more try before the disk is given up
+			}
 		} else if (old_state == e_device_failed && xTaskGetTickCount() - failed_at[current_lun] >= retry_wait[current_lun]) {
 			// T404 D4: a failed device is tried again, after 2, 4, 8, 16 and then every 30 s
 			const TickType_t waited = retry_wait[current_lun];
@@ -216,6 +300,9 @@ void UsbScsiDriver :: poll(void)
 			if (blk->get_state() == e_device_failed && waited >= pdMS_TO_TICKS(8000)) {
 				ask_port_reset(retry_wait[current_lun]);
 			}
+		}
+		if (busy(current_lun)) {
+			return;                     // a transfer began meanwhile: looked at again when it is over
 		}
 		new_state = blk->get_state();
 		state_copy[current_lun] = new_state;
@@ -235,22 +322,19 @@ void UsbScsiDriver :: poll(void)
 				) { // removal!
 			//printf("Media seen[%d]=%d and new_state=%d. old_state=%d.\n", current_lun, media_seen[current_lun], new_state, old_state);
 			media_seen[current_lun] = false;
-			file_manager->invalidate(path_dev[current_lun]);
-			file_manager->sendEventToObservers(eNodeMediaRemoved, "/", path_dev[current_lun]->get_name());
-			path_dev[current_lun]->release_volume();    // unmounted: a disk that returns would otherwise take one more of the ten drive slots
-			path_dev[current_lun]->detach_disk();
+			down_pending[current_lun] = !take_down(current_lun);
 		}
 
-		if(new_state == e_device_ready) {
+		if(new_state == e_device_ready && !down_pending[current_lun]) {
 			if(!media_seen[current_lun]) {
 				if(blk->read_capacity(&capacity, &block_size) == RES_OK) {
 					printf("Path Dev %p %p. Current lun %d. BS = %d. CAP = %d\n", path_dev, path_dev[current_lun], current_lun, block_size, capacity);
 					path_dev[current_lun]->attach_disk(int(block_size));
+					media_seen[current_lun] = true;
 				} else {
 					blk->set_state(e_device_error);
 				}
 			}
-			media_seen[current_lun] = true;
 		}
 
 		if(old_state != new_state) {
@@ -322,8 +406,8 @@ int UsbScsiDriver :: status_transport(int timeout, int retries)
 // T404 D1: the reset recovery of the Bulk-Only standard. control_exchange also returns 0 when the status stage got no answer, so the next command is the judge.
 bool UsbScsiDriver :: recover(void)
 {
-	if (device->disabled) {
-		return false;       // pulled out
+	if (gone()) {
+		return false;       // pulled out, or being taken away
 	}
 	if (!xSemaphoreTake(mutex, 5000)) {
 		return false;
@@ -413,7 +497,7 @@ int UsbScsiDriver :: request_sense(int lun, bool debug, bool handle)
     	cbw.cmd[i] = 0;
     
     sense_asc = 0;
-    int outResult = host->bulk_out(&bulk_out, &cbw, 31);
+    int outResult = host->bulk_out(&bulk_out, &cbw, 31, hurried ? 8000 : 20000, hurried ? 1 : 5);
     if (outResult == -9) {
     	xSemaphoreGive(mutex);
         return -9;
@@ -423,7 +507,7 @@ int UsbScsiDriver :: request_sense(int lun, bool debug, bool handle)
     	xSemaphoreGive(mutex);
         return -11;
     }
-    int len = host->bulk_in(&bulk_in, sense_data, 18);
+    int len = hurried ? host->bulk_in(&bulk_in, sense_data, 18, 8000, 1) : host->bulk_in(&bulk_in, sense_data, 18);
 
     if(debug && sense_data[2] != 0x06 && sense_data[2] != 0x02) {
         print_sense_error(sense_data);
@@ -477,6 +561,7 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
     	return -9;
     }
 
+    quick = quick || hurried;
     cbw.tag = ++id;
     cbw.data_length = cpu_to_32le(datalen);
     cbw.flags = (out)?CBW_OUT:CBW_IN;
@@ -668,6 +753,9 @@ bool UsbScsi :: test_unit_ready(void)
 		driver->answered(lun);
 		set_state(e_device_ready);
 		return true;
+	}
+	if (driver->busy(lun)) {
+		return get_state() == e_device_ready;   // a transfer is under way: its own result decides
 	}
 	printf("ERROR Testing Unit.. %d\n", res);
 	usb_note_error(0, 0, res);
@@ -1025,11 +1113,21 @@ DSTATUS UsbScsi :: status(void)
     return RES_OK;
 }
 
+// T404: a file task inside the driver: poll() leaves the LUN alone, deinstall() frees nothing
+struct UsbUse
+{
+    UsbScsiDriver *d;
+    int lun;
+    UsbUse(UsbScsiDriver *drv, int l) : d(drv), lun(l) { d->enter(lun); }
+    ~UsbUse() { d->leave(lun); }
+};
+
 DRESULT UsbScsi :: read(uint8_t *buf, uint32_t sector, int num_sectors)
 {
     if(!initialized)
         return RES_NOTRDY;
 
+    UsbUse use(driver, lun);
 	if(get_state() != e_device_ready)
         return RES_NOTRDY;
 
@@ -1064,6 +1162,7 @@ DRESULT UsbScsi :: write(const uint8_t *buf, uint32_t sector, int num_sectors)
     if(!initialized)
         return RES_NOTRDY;
 
+    UsbUse use(driver, lun);
 	if(get_state() != e_device_ready)
         return RES_NOTRDY;
 
@@ -1096,6 +1195,7 @@ DRESULT UsbScsi :: ioctl(uint8_t command, void *pdata)
     uint32_t *data = (uint32_t *)pdata;
     uint32_t dummy;
     DRESULT res;
+    UsbUse use(driver, lun);
 
     switch(command) {
         case GET_SECTOR_COUNT:

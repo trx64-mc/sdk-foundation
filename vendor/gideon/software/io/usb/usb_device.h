@@ -116,6 +116,7 @@ public:
 	virtual UsbDevice  *getDevice(void) 		 { return NULL; }
 	virtual void install(UsbInterface *intf)     { }
 	virtual void deinstall(UsbInterface *intf)   { }
+	virtual bool is_leaked(void)             { return false; }   // T404: deinstall() left it for tasks still inside: not deleted
 	virtual void poll(void)                  { }
 	virtual void pipe_error(int pipe)		 { }
 	virtual void reset_port(int port)		 { }
@@ -230,7 +231,9 @@ public:
     	enabled = false;
     	if(driver) {
     		driver->deinstall(this);
-			delete driver;
+    		if (!driver->is_leaked()) {
+    			delete driver;
+    		}
             driver = NULL;
     	}
     }
@@ -284,6 +287,7 @@ public:
     UsbDevice *parent;  // in case of being connected to a hub
     int        parent_port;
     bool	   disabled;
+    bool	   leaked;       // T404: the driver could not let go: the device is never freed
     struct t_pipe control_pipe;
 
     UsbDevice(UsbBase *u, int speed);

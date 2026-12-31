@@ -57,6 +57,8 @@ public:
 
     virtual FRESULT get_free (uint32_t *e, uint32_t *cs) { *e = 0; *cs = 0; return FR_OK; } // Get number of free sectors on the file system
     virtual FRESULT sync(void) { return FR_OK; } // by default we can't write, and syncing is thus always successful
+    // T404: false = a task is still inside a file call of this file system after `ticks`: it must not be unmounted
+    virtual bool    wait_idle(int ticks) { return true; }
     
     // functions for reading directories
     // In the following functions 'dirCluster' is a suggestive start cluster.

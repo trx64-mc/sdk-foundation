@@ -33,12 +33,12 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/components/stack.h` | `software/components/stack.h` | f70a8fbf7a30 |
 | `software/components/u64_str.h` | `software/components/u64_str.h` | db8ef528343c |
 | `software/filemanager/cached_tree_node.h` | `software/filemanager/cached_tree_node.h` | be127a832180 |
-| `software/filemanager/file_device.cc` | `software/filemanager/file_device.cc` | b13ebc1de9fe (MODIFIED: T111: a list of all FileDevices and find(name); release_volume(), the unmount the format needs (detach_disk is not changed)) |
-| `software/filemanager/file_device.h` | `software/filemanager/file_device.h` | d245637349f7 (MODIFIED: T111: declares them and get_block_device()) |
+| `software/filemanager/file_device.cc` | `software/filemanager/file_device.cc` | 48c97c1cd9e3 (MODIFIED: T111: a list of all FileDevices and find(name); release_volume(), the unmount the format needs (detach_disk is not changed); T404: nothing is unmounted or freed while a task uses it) |
+| `software/filemanager/file_device.h` | `software/filemanager/file_device.h` | 6acbf8c5e992 (MODIFIED: T111: declares them and get_block_device(); T404: nothing is unmounted or freed while a task uses it) |
 | `software/filemanager/file_partition.cc` | `software/filemanager/file_partition.cc` | bb164bae3270 |
 | `software/filemanager/file_partition.h` | `software/filemanager/file_partition.h` | d094c88267e3 |
 | `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd (MODIFIED: T327: count_open_writes(), the files under a path that are open for writing (the flash drive's repairs refuse while an FTP upload is open); T352 D2: RemoteWindow, the global lock is off while a remote drive's call is under way (a mount is made once, fclose_impl); T352 D3: set_private_file, fopen_private; T352 F4: fclose returns the result of the close (save_file passes it on), F9: FsHold keeps a remote drive for the whole listing; T367: is_open_for_writing(), fopen_sole(), one writer per file; T360: both by a whole path, and a file that is open for writing is neither renamed nor deleted (FR_LOCKED); T358 review: get_directory and walk_directory return the error of a folder that could not be read to its end, on every drive; hold_paths(), the folders only one task may change (a move of the MultiCore folder); T360 D17: set_guard_rule, is_own_path, a file everybody reads and only the host's own code changes (the access key), rename_private, the names looked at again after the walk; T393: walk_directory's `all` (hidden and private entries too, for a folder's copy, move and delete)) |
-| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 (MODIFIED: T358 review: declares hold_paths(); T327: declares count_open_writes(); T352: the lock's owner and depth, release_all, RemoteWindow, fclose_impl, set_private_file, fopen_private (FM_HOSTED_LOCK: the tests' pthread lock); T367: declares is_open_for_writing(), fopen_sole(); T360: both by a whole path; T360 D17: declares set_guard_rule, is_own_path, rename_private) |
+| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | c8ae17adb458 (MODIFIED: T358 review: declares hold_paths(); T327: declares count_open_writes(); T352: the lock's owner and depth, release_all, RemoteWindow, fclose_impl, set_private_file, fopen_private (FM_HOSTED_LOCK: the tests' pthread lock); T367: declares is_open_for_writing(), fopen_sole(); T360: both by a whole path; T360 D17: declares set_guard_rule, is_own_path, rename_private; T404: nothing is unmounted or freed while a task uses it) |
 | `software/filemanager/path.cc` | `software/filemanager/path.cc` | a411ec1b48f6 |
 | `software/filemanager/path.h` | `software/filemanager/path.h` | 2bd6de48dbf9 |
 | `software/filemanager/ult_syscalls.cc` | `software/filemanager/ult_syscalls.cc` | 0f72df7a77f8 |
@@ -60,9 +60,9 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filesystem/file.h` | `software/filesystem/file.h` | 074ece1809ae |
 | `software/filesystem/file_info.h` | `software/filesystem/file_info.h` | 1f6b839a7c26 |
 | `software/filesystem/file_system.cc` | `software/filesystem/file_system.cc` | c5bfb552ce1e |
-| `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 80d59a78b88d (MODIFIED: T352 D2: is_remote(), acquire(), release(): a file system whose calls wait for a server (a network drive)) |
-| `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | 1e47ed637b49 (MODIFIED: T404 D4: close() of an invalidated file does not reach FatFs) |
-| `software/filesystem/filesystem_fat.h` | `software/filesystem/filesystem_fat.h` | 37a470500220 |
+| `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 6443f13654c5 (MODIFIED: T352 D2: is_remote(), acquire(), release(): a file system whose calls wait for a server (a network drive); T404: nothing is unmounted or freed while a task uses it) |
+| `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | 394f25ae8590 (MODIFIED: T404 D4: close() of an invalidated file does not reach FatFs) |
+| `software/filesystem/filesystem_fat.h` | `software/filesystem/filesystem_fat.h` | c81247f19f4c (MODIFIED: T404 review: nothing is unmounted or freed while a task uses it) |
 | `software/filesystem/filesystem_root.cc` | `software/filesystem/filesystem_root.cc` | 498f2fd1efa2 |
 | `software/filesystem/filesystem_root.h` | `software/filesystem/filesystem_root.h` | 1f230d76fe8b |
 | `software/filesystem/fs_errors_flags.h` | `software/filesystem/fs_errors_flags.h` | 9a6fc114b166 |
@@ -139,23 +139,23 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/usb/nano_minimal.nan` | `software/io/usb/nano_minimal.nan` | 9f65c1377422 |
 | `software/io/usb/usb_ax88772.cc` | `software/io/usb/usb_ax88772.cc` | e3de7fc166a5 |
 | `software/io/usb/usb_ax88772.h` | `software/io/usb/usb_ax88772.h` | 7030abdd262a |
-| `software/io/usb/usb_base.cc` | `software/io/usb/usb_base.cc` | a39d8a05e9c3 (MODIFIED: T404 D2: bulk_out() takes retries) |
+| `software/io/usb/usb_base.cc` | `software/io/usb/usb_base.cc` | 06aaeb86649b (MODIFIED: T404 D2: bulk_out() takes retries) |
 | `software/io/usb/usb_base.h` | `software/io/usb/usb_base.h` | 4321083dafa8 (MODIFIED: T404 D2: bulk_out() takes retries) |
 | `software/io/usb/usb_bot.h` | `software/io/usb/usb_bot.h` | 5d83b4a9a8c5 |
-| `software/io/usb/usb_device.cc` | `software/io/usb/usb_device.cc` | bc08b0423aaf |
-| `software/io/usb/usb_device.h` | `software/io/usb/usb_device.h` | 28bf527491fc (MODIFIED: T404 D9: reenumerate_port(), port_retry_wait()) |
+| `software/io/usb/usb_device.cc` | `software/io/usb/usb_device.cc` | f4a8db52143a (MODIFIED: T404 review: nothing is unmounted or freed while a task uses it) |
+| `software/io/usb/usb_device.h` | `software/io/usb/usb_device.h` | fddf9aeb741d (MODIFIED: T404 D9: reenumerate_port(), port_retry_wait()) |
 | `software/io/usb/usb_hid.cc` | `software/io/usb/usb_hid.cc` | 09a187ae8f62 (MODIFIED: T104.1 5.6: usb_hid_set_mouse_sink(), one hook per mouse report for the mouse library; T141: usb_hid_set_keyboard_sink(), the combined boot report per keyboard report; T156: usb_hid_set_pad_sink(), an interface that is neither keyboard nor mouse is offered to the gamepad library; no sink (host app): unchanged) |
 | `software/io/usb/usb_hid.h` | `software/io/usb/usb_hid.h` | 31e350cf617b (MODIFIED: T104.1 5.6: declares the hook, usb_hid_set_mouse1_position(), usb_hid_set_joy1_output(); T141: the keyboard hook; T156: UsbPadSink, usb_hid_set_pad_sink()) |
 | `software/io/usb/usb_hid_config.h` | `software/io/usb/usb_hid_config.h` | 44264e9edfc9 |
 | `software/io/usb/usb_hid_selection.h` | `software/io/usb/usb_hid_selection.h` | 105bcbc9f5fc |
-| `software/io/usb/usb_hub.cc` | `software/io/usb/usb_hub.cc` | cc5fca63ccc6 (MODIFIED: T404 D9: a port whose stick did not come back is reset and enumerated anew) |
+| `software/io/usb/usb_hub.cc` | `software/io/usb/usb_hub.cc` | 54ee0aafe0d6 (MODIFIED: T404 D9: a port whose stick did not come back is reset and enumerated anew) |
 | `software/io/usb/usb_hub.h` | `software/io/usb/usb_hub.h` | 4049cc25ac13 (MODIFIED: T404 D9: a port whose stick did not come back is reset) |
 | `software/io/usb/usb_hwinit.cc` | `software/io/usb/usb_hwinit.cc` | 04d17be6e902 |
-| `software/io/usb/usb_ms_cbi.cc` | `software/io/usb/usb_ms_cbi.cc` | 2fbd6d8f9a16 (MODIFIED: T404: the signature of exec_command()) |
+| `software/io/usb/usb_ms_cbi.cc` | `software/io/usb/usb_ms_cbi.cc` | 6bd7594c2a73 (MODIFIED: T404: the signature of exec_command()) |
 | `software/io/usb/usb_ms_cbi.h` | `software/io/usb/usb_ms_cbi.h` | d9e2ff4e3fa5 (MODIFIED: T404: exec_command() signature, recover() does nothing for CBI) |
 | `software/io/usb/usb_nano.h` | `software/io/usb/usb_nano.h` | f50c8af693aa |
-| `software/io/usb/usb_scsi.cc` | `software/io/usb/usb_scsi.cc` | a5bad61e5671 (MODIFIED: T404 D1, D2, D4, D7, D9: a failed transfer resets the connection and is repeated, a failed device is tried again and then enumerated anew, error counters) |
-| `software/io/usb/usb_scsi.h` | `software/io/usb/usb_scsi.h` | 02549071d35e (MODIFIED: T404 D1, D2, D4, D7, D9) |
+| `software/io/usb/usb_scsi.cc` | `software/io/usb/usb_scsi.cc` | 4b5bd2c9e7ce (MODIFIED: T404 D1, D2, D4, D7, D9: a failed transfer resets the connection and is repeated, a failed device is tried again and then enumerated anew, error counters) |
+| `software/io/usb/usb_scsi.h` | `software/io/usb/usb_scsi.h` | bf4e524a3673 (MODIFIED: T404 D1, D2, D4, D7, D9) |
 | `software/io/wifi/esp32.cc` | `software/io/wifi/esp32.cc` | c0e33bcc7ca9 |
 | `software/io/wifi/esp32.h` | `software/io/wifi/esp32.h` | de7e22bff53f (MODIFIED: T184: no menu.h (the Ultimate menu classes are not in the host or core app; nothing in esp32.h or esp32.cc uses them)) |
 | `software/io/wifi/wifi.cc` | `software/io/wifi/wifi.cc` | 54a3c111d71a (MODIFIED: T184: -DTRX_HOSTAPP leaves out the U64Config power-mode store and low-voltage message and the Browsable access-point list, connectWithFeedback (the host page reads wifi_aps and getConnectionFeedback() itself)) |

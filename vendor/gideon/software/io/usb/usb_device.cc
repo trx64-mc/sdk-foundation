@@ -59,6 +59,7 @@ uint8_t c_unstall_pipe[]			   = { 0x02, 0x01, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00
 UsbDevice :: UsbDevice(UsbBase *u, int speed)
 {
 	disabled = false;
+	leaked = false;
 	parent = NULL;
     parent_port = 0;
     host = u;
