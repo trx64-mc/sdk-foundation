@@ -358,7 +358,11 @@ bool hostapps_service(bool may_open)
     if (g->app->pending() || g->app->dialog_open()) {            // D15: what was picked on the page Apps is opening: the page steps aside
         apps_page_close();
     }
-    const bool changed = g->app->service(may_open);
+    bool changed = g->app->service(may_open);
+    if (g->env.menu_button && g->env.menu_button() && g->app->session()) {     // read at every pass: a press from before the application was open does not count
+        hostapps_key(KEY_MENU);
+        changed = true;
+    }
     if (g->app->open_name()[0]) {
         g->was_busy = true;
     } else if (!g->app->busy() && (g->was_busy || (was_pending && may_open))) {
