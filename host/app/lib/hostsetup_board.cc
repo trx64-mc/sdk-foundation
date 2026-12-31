@@ -5,6 +5,8 @@
 #include "hostcfg.h"
 #include "init_function.h"
 #include "gitinfo.h"
+#include "ledshare.h"
+#include "u64.h"
 #include "setloc.h"
 #include <stdio.h>
 #include <string.h>
@@ -211,6 +213,59 @@ InitFunction init_hostinputcfg("Host input setting", [](void *, void *) { hostIn
 
 bool hs_joystick_menu(void) { return joy_mirror; }
 bool hs_joystick_menu_set(bool on) { return hostInputConfig.set(on); }
+
+// T385 D1, D6: [LED] LED 1 .. LED 3 (hostsetup.h hs_led): the seven values of ledshare.h, "Auto" by default. The store writes each LED's register byte when it registers
+// (the host's start) and when a change has been saved.
+static struct t_cfg_definition led_config[] = {
+    { 0x01, CFG_TYPE_ENUM, "LED 1", "%s", NULL, 0, LEDSHARE_VALUES - 1, 0 },
+    { 0x02, CFG_TYPE_ENUM, "LED 2", "%s", NULL, 0, LEDSHARE_VALUES - 1, 0 },
+    { 0x03, CFG_TYPE_ENUM, "LED 3", "%s", NULL, 0, LEDSHARE_VALUES - 1, 0 },
+    { CFG_TYPE_END, CFG_TYPE_END, "", "", NULL, 0, 0, 0 }
+};
+
+class HostLedConfig : ConfigurableObject {
+public:
+    void init()
+    {
+        for (int n = 0; n < LED_HOST_COUNT; n++) {
+            led_config[n].items = ledshare_labels();
+        }
+        cfg = ConfigManager :: getConfigManager()->register_store(0x48535406, LEDSHARE_SECTION, led_config, this);
+        cfg->set_effectuated();
+        for (int n = 0; n < LED_HOST_COUNT; n++) {
+            apply(n);
+        }
+    }
+    int get(int n)
+    {
+        const int v = cfg && n >= 0 && n < LED_HOST_COUNT ? cfg->get_value(led_config[n].id) : 0;
+        return v >= 0 && v < LEDSHARE_VALUES ? v : 0;
+    }
+    bool set(int n, int value)
+    {
+        if (!cfg || n < 0 || n >= LED_HOST_COUNT || value < 0 || value >= LEDSHARE_VALUES) {
+            return false;
+        }
+        const int old = get(n);
+        cfg->set_value(led_config[n].id, value);
+        const bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+            apply(n);
+        } else {
+            cfg->set_value(led_config[n].id, old);             // not saved: the row and the LED stay
+        }
+        return ok;
+    }
+private:
+    void apply(int n) { ((volatile uint8_t *)U64_IO_BASE)[LED_HOST_REG + n] = ledshare_byte(get(n)); }
+};
+
+static HostLedConfig hostLedConfig;
+InitFunction init_hostledcfg("Host LED setting", [](void *, void *) { hostLedConfig.init(); }, NULL, NULL, 21);
+
+int hs_led(int n) { return hostLedConfig.get(n); }
+bool hs_led_set(int n, int value) { return hostLedConfig.set(n, value); }
 
 // T327 D6, S7: [Flash] Application slot (hostsetup.h hs_app_slot): clusters, 256 .. 1024 in steps of 64, 512 by default.
 #define CFG_FLASH_APPSLOT 0x01

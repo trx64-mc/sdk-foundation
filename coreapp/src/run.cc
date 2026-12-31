@@ -744,6 +744,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     } else {
         settings_start(ctx.settings, fallback ? SS_FALLBACK : SS_NORMAL);
     }
+    for (int n = 0; n < LED_HOST_COUNT; n++) {          // T385 D6: the host's choice for each case LED, once at every start (a safe start too); Auto is 0x00
+        ctx.io->case_led_host(n, host_layer.led(n));
+    }
     {                                                   // the "Splash" setting (T153, Alex 2026-10-29): Off takes the start screen away as soon as the settings are known
         int ix = ctx.settings->find("Splash");
         if (ix >= 0 && ctx.settings->value(ix) == 0) {

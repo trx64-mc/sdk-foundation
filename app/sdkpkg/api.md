@@ -1216,6 +1216,8 @@ Since base 3.3.
 
 4.16.8.1 `void case_led_select(uint8_t v)` writes the source select of the two case LEDs: the high nibble for LED 1, the low nibble for LED 0, each a source code of the board. The task holds the core lock.
 
+4.16.8.2 The host's rows `LED 1` to `LED 3` win over this selection, LED by LED (T385): while a row is not `Auto`, that LED shows what the row says and the call has no effect on it. The application writes the rows' bytes itself at every start; a library has no call for them.
+
 ### 4.17 `api->overlay` (`SvcOverlay`)
 
 Since base 3.3.

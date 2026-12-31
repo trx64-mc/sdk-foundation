@@ -86,6 +86,8 @@ public:
     virtual void eeprom_write(uint32_t off, const void *p, uint32_t n) { (void)off; (void)p; (void)n; }
     // T159: U64_CASELED_SELECT, the sources of the two case LEDs (low nibble LED 1, high nibble LED 2; host/case_leds.v). A host without it ignores the write.
     virtual void case_led_select(uint8_t) { }
+    // T385 D3, D6: the host's choice for case LED n (0..2): the byte of block case_led_host (ledshare.h). A host without the block ignores the write.
+    virtual void case_led_host(int n, uint8_t v) { (void)n; (void)v; }
     // T160 D1 / T164 WP11: the host's master volume, property `volume` of the base block audio_master (U64_AUDIO_MIXER + 0x50; ultimate_sys.vhd, trx_gain.v
     // in host/top.v: gain v / 128, so 128 unity, 0 silent, 255 about +6 dB, saturated). The board writes it only when the linked TOML A has the block
     // (T239.3 D36); without the block the write does nothing.

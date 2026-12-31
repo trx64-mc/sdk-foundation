@@ -11,6 +11,7 @@
 
 #include <stdint.h>
 #include "desc.h"
+#include "ledshare.h"
 
 // The host's settings, as the flash holds them. Read only on purpose. get() fills val with the item's label and returns
 // true when the flash has a value for [store] key.
@@ -182,10 +183,12 @@ private:
 // T294 D7: the host layer of the core application: host.cfg (setloc.h SETF_HOST_CFG), read only (hostshare.h). get(store, key): the item `key` of the section [store]
 // when host.cfg has it; else, for a setting the host shares with the cores (hostshare.h), the host's item with its label mapped to the core's. The file is
 // read once, at the first get (and again for another store); a missing or unreadable host.cfg gives nothing.
+// led(n): the register byte of the host's LED row n (T385 D6, ledshare.h [LED]); LED_HOST_AUTO without the file, the section or a known value.
 class HostCfgLayer : public FlashLayer {
 public:
     explicit HostCfgLayer(CoreFs *fs) : fs_(fs) { }
     bool get(const char *store, const char *key, char *val, int n);
+    uint8_t led(int n);
     enum { ITEMS = 16, KEY = 40, VAL = 40, SHARED = 4 };
 private:
     struct Item { char key[KEY], val[VAL]; };
@@ -197,6 +200,7 @@ private:
     Item item_[ITEMS];
     int nitem_ = 0;
     char shared_[SHARED][VAL];                         // the host's label of each row of hostshare_table, "" when host.cfg has none
+    int8_t led_[LED_HOST_COUNT] = { };                 // the value of each [LED] item (ledshare.h), 0 = Auto
 };
 
 // T294 D8, T228 R21: how a start reads the settings. SS_NORMAL both layers; SS_RESTORE (RESTORE held) the defaults, nothing read and nothing written but a save on

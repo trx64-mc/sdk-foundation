@@ -1656,7 +1656,7 @@ static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y 
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
 // T53 8.1 D4: tab 1's information box "Board" above the rows: two columns of two lines (left FPGA and FPGA ID, right Flash and Flash ID), little padding, because the
-// twelve rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
+// rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
 #define BD_KV 4
 static lv_obj_t *b_box, *b_val[BD_KV];
 static int board_box_h(void) { return 2 * (COMPACT ? 19 : 22) + (COMPACT ? 8 : 10); }
@@ -2470,13 +2470,13 @@ static void build_settings(void)
     int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30;
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
-    {                                               // S9 (R1, R2): the longest tab (twelve rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
+    {                                               // S9 (R1, R2): twelve rows and the divider's gap (T328 D4; tab 1 has more, its own pitch below) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
                                                     // tab 2 has a pitch of its own below; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
-        if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
-            fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
+        if (HC_SET_OTHER_ROWS * pitch + gap > avail) {
+            fit = (avail - gap) / HC_SET_OTHER_ROWS;
         }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
@@ -2492,11 +2492,13 @@ static void build_settings(void)
             s_pitch2 = f2 < lh + 1 ? lh + 1 : f2;
             s_sh2 = s_pitch2 - 3 < lh ? s_pitch2 - 1 : s_pitch2 - 3;
         }
-        // T53 D4: tab 1 has the Board box above its twelve rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits
+        // T53 D4: tab 1 has the Board box above its rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits its rows (T385: fourteen)
+        int k1[HC_SET_KINDS_CAP];
+        const int n1 = hc_set_kinds_of_tab(0, k1);
         s_pitch1 = pitch;
         s_sh1 = sh;
-        if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
-            const int f1 = (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX;
+        if (n1 && board_data_h() + n1 * pitch + gap > avail) {
+            const int f1 = (avail - board_data_h() - gap) / n1;
             s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
             s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
         }
@@ -2724,7 +2726,7 @@ static void update_settings(void)
     if (div >= 0 && lv_obj_get_y(s_div) != ydiv) {
         lv_obj_set_y(s_div, ydiv);
     }
-    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + 4;                 // the info line stays under the list (D6)
+    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + (COMPACT && board ? 0 : 4);   // the info line stays under the list (D6); T385: tab 1 compact keeps three help lines on the page
     if (s_help.y != yh) {
         s_help.y = yh;
         lv_obj_set_y(s_help.help, yh);

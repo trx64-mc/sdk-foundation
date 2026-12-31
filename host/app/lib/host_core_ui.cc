@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "host_core_dl.h"
 #include "fmtconfirm.h"
 #include "host_core_fh.h"
@@ -576,6 +577,11 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COREAPP: row_set(kind, hs_app_flash() ? "sd" : "flash"); break;          // T297 D16: two values, every key flips (and the next three)
     case SK_CORECHECK: row_set(kind, hs_core_check() ? "off" : "on"); break;
     case SK_JOYMENU: row_set(kind, hs_joystick_menu() ? "off" : "on"); break;
+    case SK_LED1:                                        // T385 D2: LEFT and RIGHT / RETURN step through the seven values
+    case SK_LED2:
+    case SK_LED3:
+        row_set(kind, next_of(ledshare_labels(), LEDSHARE_VALUES, hs_led(kind - SK_LED1), dir));
+        break;
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV: {
