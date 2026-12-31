@@ -28,11 +28,10 @@
 #define DDR_WINDOW     0x01000000u
 
 extern "C" uint32_t get_fattime(void) __attribute__((weak));
+int getch_nowait(void) __attribute__((weak));           // run.cc: the keyboards (weak: an image that links this file without the core's loop has none)
 
 
 namespace {
-
-int getch_nowait(void) __attribute__((weak));           // run.cc: the keyboards (weak: an image that links this file without the core's loop has none)
 
 class HwIo : public CoreIo {
 public:
