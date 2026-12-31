@@ -605,7 +605,7 @@ int hc_nav_act(int ctx, int act)
         }
         if (ctx == HCX_BROWSE && act == HCA_BROWSE_MARK) {       // T393 D1
             hc_mark_toggle();
-            return HCN_DONE | HCN_SELMOVE;
+            return HCN_DONE;                                     // not HCN_SELMOVE: the row's text and the position line change, the whole view is drawn
         }
         if (ctx == HCX_BROWSE && (act == HCA_BROWSE_MARK_ALL || act == HCA_BROWSE_MARK_NONE)) {
             act == HCA_BROWSE_MARK_ALL ? hc_mark_all() : hc_mark_none();
