@@ -152,6 +152,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			opdesc.cc \
 			svclists.cc \
 			httpreq.cc \
+			svclocal.cc \
 			rest.cc \
 			rpc.cc \
 			rpccontract.cc \

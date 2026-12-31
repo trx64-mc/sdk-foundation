@@ -5565,7 +5565,7 @@ static void on_key(int k)
     if (web_hold_key(k)) {
         return;
     }
-    if (hostapps_key(k)) {                                  // T324 D5: an application's screens, its question, bar or choice of an action, or the page Apps have the keys
+    if (!hostapi_asking() && hostapps_key(k)) {             // T324 D5: an application's screens, its question, bar or choice of an action, or the page Apps have the keys
         apps_dirty = true;
         g_key_usb = false;
         return;
@@ -6446,7 +6446,7 @@ static void apps_text_screen(bool on)                  // T324 D8: CTRL alone is
 // built again when that goes, because the shell and the overlay container are one for both.
 static void apps_screen_sync(void)
 {
-    MenuCtl *m = have_ui && ui_built ? hostapps_screen() : 0;
+    MenuCtl *m = have_ui && ui_built && !hostapi_asking() ? hostapps_screen() : 0;   // T324 D10: a question of the host's is asked at the board
     if (m) {
         if (!apps_scr) {
             apps_scr = lv_obj_create(NULL);
@@ -6685,6 +6685,7 @@ void hostui_run(void)
     hostapps_board_init(apps_note, apps_ended, apps_host_action, apps_text_screen);      // T324
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
+    web_env_init();                                          // T324 D10: an application's requests need no network
 #endif
     uint32_t last = 0, last_key_ms = 0;
     bool redraw_pending = false;

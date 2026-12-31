@@ -8,6 +8,7 @@
 #include "descrec.h"
 #include "overlay.h"
 #include "screensvc.h"
+#include "svclocal.h"
 #include "wbsvc.h"
 #include "ops_glue.h"
 #include <stddef.h>
@@ -522,6 +523,18 @@ struct LibSvc {
         return l->overlay_svc_ && w && h ? l->overlay_svc_->canvas(w, h) : OVL_E_NOSERVICE;
     }
 
+    // ---- svc (svc_local.h, T324 D10): the client is the base's (svclocal.h); the events are the calling image's and end with it
+    static int svc_request(const char *method, const char *address, const char *body, char *out, int cap, int *status)
+    {
+        LibLoader *l = L();
+        return l->local_svc_ ? l->local_svc_->request(method, address, body, out, cap, status) : SVCL_E_NOSERVICE;
+    }
+    static int svc_event(char *out, int cap)
+    {
+        LibLoader *l = L();
+        return l->local_svc_ ? l->local_svc_->event(l->owner_at(__builtin_return_address(0)), out, cap) : SVCL_E_NOSERVICE;
+    }
+
     // ---- screen (svc_screen.h): the service is the base's (screensvc.h); the caller is the slot owner_at names, as for the overlay group, so what a library took goes with it
     static int scr_take(void (*lost)(void *), void *user)
     {
@@ -855,6 +868,11 @@ void LibLoader::add_services()
     api_.overlay = &overlay_;
     api_.wb = &wb_;
     api_.screen = &screen_;
+    api_.svc = &svc_;
+    memset(&svc_, 0, sizeof(svc_));
+    svc_.size = sizeof(svc_);
+    svc_.request = LibSvc::svc_request;
+    svc_.event = LibSvc::svc_event;
     api_.io = LibSvc::has_window(ctx_) ? &io_ : 0;
     memset(&sync_, 0, sizeof(sync_));
     sync_.size = sizeof(sync_);

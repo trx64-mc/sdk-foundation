@@ -1,4 +1,6 @@
 #include "rest.h"
+#include "svclocal.h"
+#include "corereport.h"
 #include "webapi.h"
 #include "svc.h"
 #include "ops_glue.h"
@@ -400,6 +402,9 @@ static int gate_of(const HttpReq &q)
     if (s_start_gate) {
         return GATE_START;
     }
+    if (q.local) {                                          // T324 D10: an application on the board: no network, no key
+        return GATE_OK;
+    }
     if (s_hooks.enabled && !s_hooks.enabled()) {
         return GATE_OFF;
     }
@@ -677,4 +682,20 @@ int rest_body_plan(CoreCtx *c, HttpReq *q)
     }
     const RestxApi *x = restx_api();
     return x && x->body_plan ? x->body_plan(c, q) : 0;                    // the Ultimate's routes plan their bodies; every other route takes the inline body
+}
+
+// ---- the group `svc` (T324 D10) ------------------------------------------------------------------------------------------------------
+static int local_serve(void *user, const HttpReq &q, char *out, int cap)
+{
+    bool ws = false;
+    return rest_serve((CoreCtx *)user, q, out, cap, &ws);
+}
+static UicService *local_service(void) { return rest_uic; }
+
+LocalSvc *rest_local_svc(CoreCtx *c)
+{
+    static const LocalPort port = { 0, local_serve, rest_serve_bad, local_service, CORE_REPORT_MAX + 4096 };      // out_max as restsrv.cc's
+    static LocalSvc svc(port);
+    svc.set_user(c);
+    return &svc;
 }

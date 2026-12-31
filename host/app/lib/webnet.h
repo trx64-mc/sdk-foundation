@@ -10,6 +10,10 @@
 // The whole response (status line, headers, body) for a ready request into out[0..cap); -1 when it does not fit. *ws is set when the 101 of an
 // accepted WebSocket upgrade is in it.
 int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws);
+// Its one lock: calls of different tasks wait for each other (web_env_init).
+void webnet_set_lock(void (*take)(), void (*give)());
+// T324 D10: webnet_serve for the host's applications (the group api->svc, svclocal.h). One per image.
+class LocalSvc *webnet_local_svc();
 // The answer for a request that never became ready.
 int webnet_serve_bad(const HttpReq &q, char *out, int cap);
 

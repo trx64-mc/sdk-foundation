@@ -101,3 +101,9 @@ headers = "b06c3e04388750757aded47aac3501f5d76aee67d854bd65317487944b888e7b"
 version = "4.6"
 released = true
 headers = "5e3f7d6ecf7d5f1c1648e0f2e6058e463d63bfd91afbd6b35562a2353edd5c33"
+#
+# 4.7 (T324 D10, T386 D16): api->svc (svc_local.h, LibApi after screen): request() and event(), the operations and lists of the board for an application, without network and key. Not released yet.
+[[lock]]
+version = "4.7"
+released = false
+headers = "ddb29b0466ec0c38b21f4d56cca5ecf3420ea5f75ac01ea9b331d05e300537e5"

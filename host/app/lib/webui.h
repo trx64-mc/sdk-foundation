@@ -66,6 +66,7 @@ unsigned web_menu_rev(void);                // the revision of the last publishe
 void web_publish(const WebSnapshot *s);     // the snapshot the page is rendered from
 bool web_take(WebCmd *out);                 // true when a command was waiting; it is cleared
 void web_result(const char *text);          // what the page shows about the last command
+void web_env_init(void);                    // the files and the lock of a request: once, before the first one, network or not
 void web_start(void);                       // brings the task up (does nothing twice)
 const char *web_parse_why(void);            // the reason of the last 400 web_parse answered ("" = none); the error body carries it
 bool web_post(const WebCmd *c);             // what a request does: the command goes in the mailbox; false when one is still waiting (the request answers 409)

@@ -23,6 +23,7 @@ struct HostAppsEnv {
     void (*host_action)(const char *path, int what);             // HAPP_*: the person chose the host's own action
     void (*log)(const char *line);
     void (*text_screen)(bool on);                                // T324 D8: an application's text screen came or went (the keyboard's CTRL alone)
+    class LocalSvc *local;                                       // T324 D10: what api->svc calls; null: it answers "not there"
 };
 
 void hostapps_init(const HostAppsEnv &env);

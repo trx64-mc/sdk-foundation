@@ -1158,6 +1158,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         uiapp_init(&ctx, &env, uiapp_board_platform());
     }
     rest_started();                               // the token gate (rest_uic) and the executor are there: the start gate opens (rest.h)
+    if (lib_board_loader()) {
+        lib_board_loader()->set_local(rest_local_svc(&ctx));      // T324 D10: api->svc is rest_serve
+    }
 
     // T256: the overlay service is up from here (the splash is closed, the merged table of the core's elements is known); a library that shows an element before this gets OVL_E_NOSERVICE.
     auto start_overlay = [&]() {

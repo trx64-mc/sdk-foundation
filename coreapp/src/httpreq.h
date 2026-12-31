@@ -74,6 +74,7 @@ struct HttpReq {
     char password[40];                    // X-Password (T228 R21 row 58)
     char body[HTTP_BODY_MAX + 1];
     int body_len;
+    bool local;                           // T324 D10: an application on the board (svclocal.cc), never set from the network: no key, no password, no names or sites to check
     // T268 B1: the application's plan for the body, asked once when the head announces one. -1: no plan - the body goes into `body` as before (above HTTP_BODY_MAX 413,
     // chunked 501: the host application); 0: read it (into `sink` when the plan set one, else into `body`, chunked allowed, above HTTP_BODY_MAX 413); a status: refused
     // with it. A plan that sets skip_body answers without the body (a refusal that does not need it): the request is ready after the head, the body is not read.

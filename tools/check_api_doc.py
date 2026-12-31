@@ -37,7 +37,7 @@ FMT_NAMES = ["U2A_ABI_MAJOR", "U2A_BASE_MINOR", "U2A3_VERSION", "U2A3_NAME_MAX",
              "PRG_APP_NEED", "CART_APP_NEED", "U2A3_FLAG_BUDGET", "U2A3_BUDGET_NONE", "U2A3_FLAG_EXPORTS", "U2A3_EXPORTS_MAX"]
 SVC_MACRO_PREFIXES = ("SVC_BUTTON_", "U2P_TRACE_HIT_", "CTX_", "SYNC_")
 # base 3.3: one header for each group that follows `lib` in LibApi (their structs, enums, macros and opaque handles are read like those of svctab.h)
-GROUP_HEADERS = ["svc_sync.h", "svc_settings.h", "svc_ctx.h", "svc_io.h", "svc_board.h", "svc_overlay.h", "svc_fs.h", "svc_wb.h", "svc_screen.h"]
+GROUP_HEADERS = ["svc_sync.h", "svc_settings.h", "svc_ctx.h", "svc_io.h", "svc_board.h", "svc_overlay.h", "svc_fs.h", "svc_wb.h", "svc_screen.h", "svc_local.h"]
 NOT_SYMBOLS = {"SvcFsAdd", "SvcSysAdd"}
 SINCE_TYPES = ("AppCtx", "LibRecord")        # and every Lib*Decl
 

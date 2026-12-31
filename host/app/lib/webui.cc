@@ -456,6 +456,9 @@ bool web_fm_busy(const char *path) { return FileManager::getFileManager()->is_op
 uint32_t web_conn_id() { return (uint32_t)(uintptr_t)xTaskGetCurrentTaskHandle(); }
 void web_crit_enter() { portENTER_CRITICAL(); }
 void web_crit_exit() { portEXIT_CRITICAL(); }
+SemaphoreHandle_t g_serve_lock;
+void web_serve_take() { xSemaphoreTake(g_serve_lock, portMAX_DELAY); }
+void web_serve_give() { xSemaphoreGive(g_serve_lock); }
 
 // D6: no address, nothing to serve
 bool net_up(char *ip, int len)
@@ -464,6 +467,22 @@ bool net_up(char *ip, int len)
 }
 
 }  // namespace
+
+// What a request needs besides a network: the host's applications ask without one (T324 D10).
+void web_env_init(void)
+{
+    if (g_serve_lock) {
+        return;
+    }
+    g_serve_lock = xSemaphoreCreateMutex();
+    webnet_set_lock(web_serve_take, web_serve_give);
+    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, web_icon, webfile_settle };      // the page reads the media with the network task's own calls (as FTP does)
+    webapi_set_fs(&fs);
+    webnet_set_crit(web_crit_enter, web_crit_exit);
+    webnet_set_conn_id(web_conn_id);
+    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, web_fm_busy, hostapi_fs_touched };
+    webfile_set_env(&fenv);
+}
 
 void web_start(void)
 {
@@ -480,12 +499,7 @@ void web_start(void)
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
     cfg.name = "web";
-    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, web_icon, webfile_settle };      // the page reads the media with the network task's own calls (as FTP does)
-    webapi_set_fs(&fs);
-    webnet_set_crit(web_crit_enter, web_crit_exit);
-    webnet_set_conn_id(web_conn_id);
-    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, web_fm_busy, hostapi_fs_touched };
-    webfile_set_env(&fenv);
+    web_env_init();
     nettransport_start(&g_net, cfg, net_up);
 }
 #endif
