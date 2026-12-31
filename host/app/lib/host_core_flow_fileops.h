@@ -6,6 +6,7 @@
 #define HOST_HOSTCORE_FLOW_FILEOPS_H
 
 #include <stdint.h>
+#include "fonames.h"
 #include "host_core_flow.h"
 #include "fileops.h"
 #include "cor.h"
@@ -28,6 +29,7 @@ struct HcFoEnv {
     void (*reload)(void *ctx);                                           // the browser reads its folder again
     void (*ask)(void *ctx, const char *text);                            // the question for the service (RETURN yes, ESC no); null text: gone
     void *ctx;
+    void (*batch_end)(void *ctx, const char *from, const FoNames *left);  // T393 D2: a list of marks is done: what was left out of the folder `from` stays marked (null: nobody marks)
 };
 
 // One row of the browser as the checks need it: valid is false at the media level or outside the list.
@@ -39,9 +41,10 @@ struct HcFoRow {
 };
 
 // ---- the target pick (copy / move) ----
-bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel);   // false: refused, the note says why
-void hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir);      // files.copy and files.move at the board: RETURN on the folder the browser shows
-const char *hc_fo_pick_src(void);                                                       // the file the pick is for
+bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel, const FoNames *marks = 0);   // false: refused, the note says why
+bool hc_fo_copy_to(const HcFoEnv &e, bool move, const char *src, const char *dir);      // files.copy and files.move at the board: RETURN on the folder the browser shows; true: run hc_fo_job
+const char *hc_fo_pick_src(void);                                                       // the file the pick is for (of a list: the first)
+const FoNames *hc_fo_pick_marks(void);                                                  // T393 D3: the marks the pick took along; 0: it is for the row under the cursor
 void hc_fo_register_next(const char *path);                                             // the next hc_fo_job registers this .txp (menu.add from outside)
 void hc_fo_pick_roms_start(const char *bpath, int bsel);                             // T373: the browser picks the folder of the ROM import
 bool hc_fo_pick_roms(void);
@@ -64,7 +67,11 @@ HcJob *hc_fo_job(const HcFoEnv &e);
 // ---- register a .txp (T271) ----
 void hc_fo_register_txp(const HcFoEnv &e, const char *path);                        // P on a .txp: checks it, copies it to /SD/patches, says which cores offer it
 
-// ---- delete ----
+// ---- delete (T393: a folder with everything in it, and a list of marks) ----
+bool hc_fo_delete_folder(const HcFoRow &row, const char *path);                            // a folder that holds something: it is deleted by the job
+// The list looked at: 0 and the question (`again`: the board's "DEL again ..."), or 2 and `*warn`.
+int hc_fo_delete_list(const char *dir, const FoNames &names, bool again, char *ask, int cap, const char **warn);
+void hc_fo_delete_next(const char *dir, const FoNames &names, bool marked);                // the next hc_fo_job deletes them
 // 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
 int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **warn);
 void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *out, int cap);     // what the first DEL says

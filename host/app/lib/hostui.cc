@@ -1384,7 +1384,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_APP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_PICK_ROMS, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_PICK_ROMS, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE, HCF_BR_MARKS };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -4850,8 +4850,9 @@ static void fo_after_add(void *, int added, const char *path)
     }
 }
 static void fo_reload(void *) { browse_load(); }
+static void fo_batch_end(void *, const char *from, const FoNames *left) { hc_mark_set(from, left); hc_ui_changed(); }      // T393 D2: what was left out stays marked
 static void fo_ask(void *, const char *text) { hostapi_ask(text, KEY_RETURN, KEY_ESCAPE); }
-static const HcFoEnv fo_env = { &flow_env, fo_buf, sizeof(fo_buf), fo_scope_begin, fo_scope_end, fo_progress_ui, fo_busy, fo_pick_end, fo_mark, fo_after_add, fo_reload, fo_ask, 0 };
+static const HcFoEnv fo_env = { &flow_env, fo_buf, sizeof(fo_buf), fo_scope_begin, fo_scope_end, fo_progress_ui, fo_busy, fo_pick_end, fo_mark, fo_after_add, fo_reload, fo_ask, 0, fo_batch_end };
 
 static bool re_file_stat(void *, const char *path, uint32_t *size, uint32_t *mtime) { return hostfs_stat(path, size, mtime); }
 static void re_write_failed(void *, const char *why) { snprintf(last_fw_why, sizeof(last_fw_why), "%s", why); }

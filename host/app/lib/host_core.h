@@ -58,7 +58,7 @@ enum HcCtx {
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_CHECK_ALL, "entry.check_all") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
-    X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
+    X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") X(BROWSE_MARK, "browse.mark") X(BROWSE_MARK_ALL, "browse.mark_all") X(BROWSE_MARK_NONE, "browse.mark_none") \
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_MCFOLDER, "browse.mcfolder") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
     X(SET_DEC, "set.dec") X(SET_INC, "set.inc") X(SET_ACTIVATE, "set.activate") \
@@ -148,6 +148,7 @@ enum HcFoot {
     HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE, HCF_SET_ND, HCF_BR_NOMED,   // HCF_BR_NOMED: a root entry that is no medium to format (a network drive): the media foot without F; HCF_SET_ND: T352, F8 tab 5 (network drives); UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
     HCF_BR_PICK_ROMS,          // T373: the folder pick of the ROM import
     HCF_CFG_TAKE,              // T382: the config overlay on "Take over settings from ..."
+    HCF_BR_MARKS,              // T393: the browser with marked rows
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept

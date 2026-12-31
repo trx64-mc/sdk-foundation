@@ -5,6 +5,7 @@
 #define HOST_HOSTCORE_NAV_H
 
 #include <stdint.h>
+#include "fonames.h"
 #include "host_core.h"
 #include "hostfs.h"
 #include "hostmodel.h"
@@ -167,6 +168,14 @@ void hc_nav_set_bsel(int i);
 void hc_nav_bsel_clamp(void);                                    // inside the list
 bool hc_browse_at_media(void);                                   // the folder is "/" (the media level)
 void hc_nav_set_br_mode(int mode);
+// ---- T393 D1, D2: the marks, by name, of the folder they were set in ---------------------------------------------------------------------------------
+const FoNames &hc_marks(void);
+bool hc_marked(const char *name);                                // a row of the folder shown
+unsigned hc_marks_rev(void);                                     // rises with every change
+void hc_mark_toggle(void);                                       // the row under the cursor (not "..", not a medium); the cursor goes one row on
+void hc_mark_all(void);
+void hc_mark_none(void);
+void hc_mark_set(const char *folder, const FoNames *names);      // after a cancelled pick, or what a job left out: only when `folder` is the folder shown
 
 // The Cores and ROMs page's state is the core's (host_core_cm.cc); these two are the page's cursor and mode for it.
 void hc_nav_set_cm(int mode, int top);

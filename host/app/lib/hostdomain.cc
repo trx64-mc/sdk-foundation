@@ -800,6 +800,9 @@ public:
             w.ks("path", tmp);
         }
         if (pg.view == HVW_BROWSE) {
+            if (g_m->text("marks", tmp, sizeof(tmp))) {
+                w.ks("marks", tmp);                                        // T393 D8: "<number>/<revision>": the page reads the list `marks` when it changes
+            }
             w.ks("mode", g_m->mode() == HMODE_PICK ? "pick" : g_m->mode() == HMODE_INSPECT ? "inspect" : "normal");
             if (g_m->text("detail", tmp, sizeof(tmp))) {
                 w.ks("detail", tmp);
@@ -1234,7 +1237,9 @@ public:
             return;
         }
         g_pend.token = tok;
-        snprintf(g_pend.ask, sizeof(g_pend.ask), "%s%s%s", a.ask ? a.ask : "Run it?", rr.title[0] ? " " : "", rr.title);
+        if (!g_m->arm_question(act, row, g_pend.ask, sizeof(g_pend.ask))) {          // T393: a list of marks or a folder has its own words
+            snprintf(g_pend.ask, sizeof(g_pend.ask), "%s%s%s", a.ask ? a.ask : "Run it?", rr.title[0] ? " " : "", rr.title);
+        }
         UicQuestion q;
         memset(&q, 0, sizeof(q));
         snprintf(q.text, sizeof(q.text), "%s", g_pend.ask);

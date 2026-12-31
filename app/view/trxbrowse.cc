@@ -113,7 +113,12 @@ void trx_browse_build_msgs(TrxBrowse &b)
 // ---- update ----------------------------------------------------------------------------------------------------------------------------------
 void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const char *empty)
 {
-    int pw = b.lw - 20 - (pos[0] ? 140 : 0);                  // the path gives way to the position
+    int pw = b.lw - 20 - (!pos[0] ? 0 : strlen(pos) > 16 ? 210 : 140);      // the path gives way to the position; T393: "1-13 of 784, 3 marked" is longer
+    const int posw = strlen(pos) > 16 ? 200 : 130;                          // only the long form moves the label: a short one is drawn where it always was
+    if (lv_obj_get_style_width(b.pos, LV_PART_MAIN) != posw) {
+        lv_obj_set_width(b.pos, posw);
+        lv_obj_set_x(b.pos, b.lw - 10 - posw);
+    }
     lv_obj_set_width(b.path, pw);
     lv_obj_set_user_data(b.path, (void *)(intptr_t)pw);
     trx_lbl_set(b.pos, pos);

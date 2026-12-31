@@ -66,6 +66,9 @@ KEYS("nav.edit", "Edit menu", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F7)"),
     KEYS("browse.rename", "Rename", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a file or folder: opens the name field"),
     KEYS("browse.mkdir", "New folder", HVW_BROWSE, 0, HAF_FLOW, 0, HMODE_NORMAL, "in the folder that is open: opens the name field"),
     KEYS("browse.delete", "Delete", HVW_BROWSE, "file", HAF_ROW | HAF_DESTRUCTIVE, "Delete this file?", HMODE_NORMAL, "the screen arms with DEL and deletes with the second DEL"),
+    KEYS("browse.mark", "Mark", HVW_BROWSE, "file", HAF_ROW, 0, HMODE_NORMAL, "marks the file or folder, or unmarks it; Copy, Move and Delete then act on the marked ones"),
+    KEYS("browse.mark_all", "Mark all", HVW_BROWSE, 0, 0, 0, HMODE_NORMAL, "marks every row of the folder"),
+    KEYS("browse.mark_none", "Mark none", HVW_BROWSE, 0, 0, 0, HMODE_NORMAL, "unmarks every row"),
     KEYS("browse.convert", "Convert a firmware", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cfw / .ue2 file"),
     KEYS("browse.restore", "Restore a firmware", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cfw file or a backup .cor; asks before any write"),
     KEYS("browse.update", "Install an update", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .txu file; asks before any write"),
@@ -211,7 +214,7 @@ const HPage PAGES[] = {
 
 const char *const ROW_ENTRY[] = { "entry.start", "config.list", "entry.recheck", 0 };
 const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.rename", "entry.remove", 0 };
-const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.rename", "browse.delete", "browse.convert", "browse.restore",
+const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.rename", "browse.delete", "browse.mark", "browse.convert", "browse.restore",
                                  "browse.update", "browse.mcfolder", "browse.format", 0 };
 
 const HostDecl DECL = {
