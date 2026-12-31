@@ -35,6 +35,10 @@ MenuCtl::~MenuCtl() { }                                                         
 void MenuCtl::set_status(const char *, bool) { }
 bool MenuCtl::follow_tick() { return false; }
 void MenuCtl::app_start() { }
+bool MenuCtl::text_screen() const { return false; }
+bool MenuCtl::grid_tick() { return false; }
+#include "menuflows.h"
+void menu_set_app_export_finder(const void *(*)(const char *, uint32_t, uint32_t *)) { }
 
 int AppIndex::folders(const CoreCtx *, char[][APP_PATH_MAX], int) { return 0; }
 uint32_t AppIndex::signature(CoreFs *, char[][APP_PATH_MAX], int) { return 0; }

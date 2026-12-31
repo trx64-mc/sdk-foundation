@@ -5634,6 +5634,9 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
             return R_NONE;
         }
         MenuIntent next;
+        if (cur.id == MI_DECLINE && cur.stage == KS_APP_TERM && cur.key == KEY_BREAK && text_screen()) {
+            cur.id = MI_APP_TERMKEY;                                 // T324 D8: RUN/STOP is the application's on its text screen
+        }
         if (cur.id == MI_DECLINE) {                                  // the stage does not hold this key (the monitor's closing keys, the sheet's tab digits): the next stage has it
             if (!resolve_from(cur.key, cur.stage + 1, 0, &next, cur.shift)) {
                 return R_NONE;
