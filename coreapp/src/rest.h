@@ -26,6 +26,9 @@
 // when the request was a WebSocket handshake that was accepted: out then holds the 101 and the caller speaks frames from here.
 int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws);
 
+// T324 D10: rest_serve for the applications of this core (the group api->svc, svclocal.h). One per image.
+class LocalSvc *rest_local_svc(CoreCtx *c);
+
 // T228 R21, the network settings as TRX64-Ultimate's REST reads them. password (api/routes.h:325-335): when it returns a non-empty string, a request without the
 // header `X-Password: <it>` is answered 403 {"errors":["Forbidden."]} before any route (the token gate included; T268 B2: the status and body of trx64g's); /v1/ui/ws
 // is checked by its token alone, a browser cannot set the header on a socket. enabled (httpd.cc:24, 32): false = every request is refused 503 (FW closes the port;

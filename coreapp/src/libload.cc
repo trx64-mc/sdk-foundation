@@ -5,6 +5,7 @@
 #include "contrib.h"
 #include "overlay.h"
 #include "screensvc.h"
+#include "svclocal.h"
 #include "wbsvc.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -112,6 +113,7 @@ LibLoader::LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor)
     wb_svc_ = 0;
     memset(&screen_, 0, sizeof(screen_));
     screen_svc_ = 0;
+    local_svc_ = 0;
     api_.struct_size = sizeof(api_);
     api_.abi_major = U2A_ABI_MAJOR;
     api_.abi_minor = base_minor;
@@ -904,6 +906,9 @@ void LibLoader::discard(int si)
     }
     if (overlay_svc_) {
         overlay_svc_->drop_owner(si);                   // T256: the image's elements go at once, before its memory does
+    }
+    if (local_svc_) {
+        local_svc_->drop(si);                           // T324 D10: its events end
     }
     if (screen_svc_) {
         screen_svc_->drop_owner(si);                    // T335 D1: the picture a library took goes back to the base when the library ends, before its memory does

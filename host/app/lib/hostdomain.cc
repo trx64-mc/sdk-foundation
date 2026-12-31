@@ -2607,6 +2607,12 @@ void hostapi_op_answered(bool yes)
     }
 }
 
+// T324 D10: the host's screen holds something a person has to answer: an application's screens step aside for it (hostui.cc)
+bool hostapi_asking(void)
+{
+    return g_pend.used || g_ask_text[0] || g_dlg.kind == DK_ENTRY || g_dlg.kind == DK_PICK || (g_dlg.kind == DK_PAGE && g_dlg.page.bar < 0);
+}
+
 void hostapi_running(char *job, int n, char *question, int qn)
 {
     job[0] = question[0] = 0;

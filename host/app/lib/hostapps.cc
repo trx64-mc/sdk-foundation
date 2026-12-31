@@ -314,6 +314,7 @@ void hostapps_init(const HostAppsEnv &env)
     g->ld = new LibLoader(env.lh, ops_of(c), U2A_BASE_MINOR);
     g->ld->add_services();
     g->ld->set_board_io(env.io);
+    g->ld->set_local(env.local);
     g->app = new AppHost(c, g->ld, &g->idx, env.os, &g->lock, 0, &g_mh);
     g->app->set_note_sink(env.note);
     g->app->set_text_hook(env.text_screen);
