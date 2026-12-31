@@ -129,14 +129,20 @@ void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const 
     lv_obj_set_width(b.path, pw);
     lv_obj_set_user_data(b.path, (void *)(intptr_t)pw);
     trx_lbl_set(b.pos, pos);
-    // a path that does not fit keeps what stands before it ("Copy to: ") and its last folder
-    const char *first = strchr(path, '/'), *last = strrchr(path, '/');
+    // a path that does not fit keeps what stands before it ("Copy to: ") and its last folder; if that is too wide as well, the folder alone
+    const char *first = strchr(path, '/');
     char cut[256];
-    if (first && last != first && text_w(path, F_TEXT) > pw - 4 && (size_t)(first - path) + strlen(last) + 4 < sizeof(cut)) {
-        memcpy(cut, path, (size_t)(first - path));
-        strcpy(cut + (first - path), "...");
-        strcat(cut, last);
-        path = cut;
+    if (first && text_w(path, F_TEXT) > pw - 4) {
+        const char *last = strrchr(path, '/');
+        if (last != first && (size_t)(first - path) + strlen(last) + 4 < sizeof(cut)) {
+            const size_t lead = (size_t)(first - path);
+            memcpy(cut, path, lead);
+            strcpy(cut + lead, "...");
+            strcat(cut, last);
+            path = text_w(cut, F_TEXT) > pw - 4 ? cut + lead : cut;
+        } else {
+            path = first;                                  // "/SD": the words before it give way, the line under the title says them
+        }
     }
     trx_lbl_set_mid(b.path, path);
     trx_lbl_set(b.empty, empty);
