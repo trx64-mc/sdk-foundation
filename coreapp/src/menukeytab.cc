@@ -120,6 +120,7 @@ static const KeyRow g_rows[] = {
     ROW(KS_MAIN, K(KEY_CTRL_K), MI_CTRL, 'K', 0, 0, 0),
     ROW(KS_MAIN, K(KEY_CBM_SPACE), MI_FIND_OPEN, 0, 0, 0, 0),         // T192.4: C= SPACE
     ROW(KS_MAIN, K(KEY_ESCAPE), MI_BACK, 0, 0, 0, 0),
+    ROW(KS_MAIN, K(KEY_MENU), MI_CLOSE, 1, 0, 0, 0),                    // arg 1: the menu button, which closes no application (T324)
     CLOSEKEYS(KS_MAIN, MI_CLOSE),
     ROW(KS_MAIN, K('/'), MI_SLASH, 0, 0, 0, 0),
     ROW(KS_MAIN, PRINT, MI_CHAR, 0, 0, 0, 0),

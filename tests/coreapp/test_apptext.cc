@@ -48,14 +48,15 @@ struct Screens {
     Skeleton skel;
     Host host;
     MenuCtl *m;
-    Screens(OpRegistry &ops, FakeIo &io, FakeFs &fs, const char *layout)
+    Screens(OpRegistry &ops, FakeIo &io, FakeFs &fs, const char *layout, const LibRecord *rec = 0)
     {
         memset(&base, 0, sizeof(base));
         base.cor_name = base.title = base.short_title = "app";
         tab = { "t", "Text", 1, TW_NODES, 0, layout };
         area = { "APP", "App", false, &tab, 1 };
         skel = { &area, 1 };
-        contrib_merge(&base, &skel, 0, 0, 0, &ops, &merged, &mm);
+        const Contributor app = { "app", 0, rec };
+        contrib_merge(&base, &skel, 0, &app, rec ? 1 : 0, &ops, &merged, &mm);
         memset(&c, 0, sizeof(c));
         c.io = &io;
         c.fs = &fs;
@@ -99,6 +100,27 @@ int main()
         CHECK_EQ((int)s.m->key(KEY_BREAK), (int)MenuCtl::R_CLOSE);
         CHECK_EQ((int)s.m->key(KEY_CBM_LARROW), (int)MenuCtl::R_CLOSE);
         CHECK(s.m->key(KEY_MENU) != MenuCtl::R_CLOSE);
+    }
+    {
+        // a question of the application's screen is open: the menu button puts it away, the application stays
+        LibNodeDecl nodes[1];
+        memset(nodes, 0, sizeof(nodes));
+        nodes[0].anchor = "APP/t";
+        nodes[0].kind = LN_OP;
+        nodes[0].label = "Wipe";
+        nodes[0].op = "note.wipe";
+        nodes[0].attr = "confirm=Wipe it?";
+        LibRecord rec;
+        memset(&rec, 0, sizeof(rec));
+        rec.nodes = nodes;
+        rec.nnodes = 1;
+        ops.add_op("note.wipe", 0, 0, key_op);
+        Screens s(ops, io, fs, "app;title=Apps", &rec);
+        s.m->key(KEY_RETURN);
+        CHECK(s.m->entering());
+        CHECK(s.m->key(KEY_MENU) != MenuCtl::R_CLOSE);
+        CHECK(!s.m->entering());
+        CHECK_EQ((int)s.m->key(KEY_F10), (int)MenuCtl::R_CLOSE);
     }
     DONE("test_apptext");
 }

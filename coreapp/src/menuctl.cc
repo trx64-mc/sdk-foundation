@@ -5937,6 +5937,9 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         }
         return R_CLOSE;
     case MI_CLOSE:
+        if (in.arg == 1 && app_mode_) {                              // the menu button has put the question away; the application stays (T324)
+            return R_REDRAW;
+        }
         if (!closable()) {
             set_status(c_->desc->needs_program, false);
             return R_REDRAW;
