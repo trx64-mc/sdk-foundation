@@ -260,6 +260,7 @@ void hc_browse_load(void)
         if (n.bup) {
             strcpy(n.bl[0].name, "..");
             n.bl[0].dir = true;
+            n.bl[0].cut = false;
             n.bl[0].size = 0;
             n.bl[0].size64 = 0;
             n.bn = 1;
@@ -316,7 +317,7 @@ void hc_browse_load(void)
     } else if (g_marks.count() && c >= 0 && !part && !n.bmore) {          // a marked name that is gone goes with it
         FoNames keep;
         for (int i = 0; i < n.bn; i++) {
-            if (g_marks.has(n.bl[i].name)) {
+            if (!n.bl[i].cut && g_marks.has(n.bl[i].name)) {
                 keep.add(n.bl[i].name);
             }
         }
@@ -352,6 +353,10 @@ void hc_mark_toggle(void)
     if (n.bsel < 0 || n.bsel >= n.bn || !strcmp(n.bl[n.bsel].name, "..") || !mark_folder()) {
         return;
     }
+    if (n.bl[n.bsel].cut) {                // T393: a mark is a name; a cut one may be another file's
+        hc_note_set(HOSTFS_NAME_CUT, HCT_WARN);
+        return;
+    }
     plat_arm_drop();                       // an armed delete named other rows
     if (g_marks.has(n.bl[n.bsel].name)) {
         g_marks.remove(n.bl[n.bsel].name);
@@ -372,7 +377,9 @@ void hc_mark_all(void)
     }
     plat_arm_drop();
     for (int i = 0; i < n.bn; i++) {
-        if (strcmp(n.bl[i].name, "..")) {
+        if (n.bl[i].cut) {
+            hc_note_set(HOSTFS_NAME_CUT, HCT_WARN);      // the other rows are marked
+        } else if (strcmp(n.bl[i].name, "..")) {
             g_marks.add(n.bl[i].name);
         }
     }

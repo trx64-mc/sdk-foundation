@@ -25,6 +25,7 @@ void hc_move_env(McEnv *e)
     memset(e, 0, sizeof(*e));
     e->fs = hostfs_fo();
     e->page = hostfs_page;
+    e->all = hostfs_page_all;
     e->io = &hostfs_setio();
     e->volumes = setloc_volumes_fn() ? setloc_volumes_fn() : no_volumes;
 }

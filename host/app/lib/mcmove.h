@@ -20,6 +20,7 @@ typedef int (*McPageFn)(const char *path, const char *after, bool after_dir, Hos
 struct McEnv {
     FoFs *fs;
     McPageFn page;
+    McPageFn all;                              // hostfs_page_all (T393): the cores folder's walks take the hidden files along; null: `page`
     SetIo *io;                                 // the pointer and the journal in the flash (read, write, remove, rename)
     int (*volumes)(SetVolume *v, int max);
     void (*wait_ms)(uint32_t ms);              // null: mc_resume looks for its media once

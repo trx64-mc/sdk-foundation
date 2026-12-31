@@ -336,20 +336,25 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     char *name = strrchr(dir, '/');
     *name++ = 0;
     const HcFoRow row = { true, dir, name, st.dir };
-    if (hc_fo_delete_check(row, path, sizeof(path), &why)) {
+    if (hc_fo_delete_check(row, path, sizeof(path), &why, false)) {
         SAY(o, "%s", why);
         return OPE_FAILED;
     }
     if (hc_fo_delete_folder(row, path)) {                        // T393 D9: with everything in it, as one job; the question names the folder, its files and the menu entries below
         FoNames one;
         one.add(name);
-        char ask[220];
-        const char *warn = 0;
-        if (hc_fo_delete_list(dir, one, false, ask, sizeof(ask), &warn)) {
-            SAY(o, "%s", warn);
-            return OPE_FAILED;
+        if (!g_board) {                                          // the board's DEL has looked already, and the job looks again before it deletes
+            char ask[160];
+            const char *warn = 0;
+            if (hc_fo_delete_list(dir, one, false, ask, sizeof(ask), &warn)) {     // one look at the tree: the refusal, and the question of what it found
+                SAY(o, "%s", warn);
+                return OPE_FAILED;
+            }
+            if (!confirmed("Delete", ask)) {
+                return asks(o);
+            }
         }
-        if (!hc_ui_env().fo || !confirmed("Delete", ask)) {
+        if (!hc_ui_env().fo) {
             return asks(o);
         }
         hc_fo_delete_next(dir, one, false);
@@ -358,7 +363,7 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     int idx[1];
     char q[200];
     const int l = (int)strlen(name);
-    snprintf(q, sizeof(q), "%sDelete %s%s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", l > 130 ? "..." : "", l > 130 ? name + l - 130 : name);
+    snprintf(q, sizeof(q), "%sDelete %s%s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", l > 100 ? "..." : "", l > 100 ? name + l - 100 : name);
     if (!hc_ui_env().fo || !confirmed("Delete", q)) {
         return asks(o);
     }

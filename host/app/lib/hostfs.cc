@@ -74,17 +74,19 @@ namespace {
 void page_visit(void *c, FileInfo &f) { hostpage_add((HostPage *)c, f.lfname, (f.attrib & AM_DIR) != 0, f.size); }
 }
 
-int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+static int page_of(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total, bool all)
 {
     Path p;
     p.cd(path);
     HostPage x = { after ? after : "", after_dir, out, n, 0, 0 };
-    const bool part = FileManager::getFileManager()->walk_directory(&p, page_visit, &x) != FR_OK;
+    const bool part = FileManager::getFileManager()->walk_directory(&p, page_visit, &x, all) != FR_OK;
     if (total) {
         *total = x.total;
     }
     return part ? -1 - x.got : x.got;
 }
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total) { return page_of(path, after, after_dir, out, n, total, false); }
+int hostfs_page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total) { return page_of(path, after, after_dir, out, n, total, true); }
 
 bool hostfs_hold(const char *const *paths, int n)
 {
@@ -120,6 +122,7 @@ static void put_host(void *ctx, int i, FileInfo *f, bool dir)
     HostDirEntry &e = ((HostDirEntry *)ctx)[i];
     strncpy(e.name, f->lfname, sizeof(e.name) - 1);
     e.name[sizeof(e.name) - 1] = 0;
+    e.cut = strlen(f->lfname) >= sizeof(e.name);
     e.dir = dir;
     e.size = f->size32();   // saturated: a file of 4 GiB or more reads as 0xFFFFFFFF, never as a small wrapped size
     e.size64 = f->size;     // the real size, for the File Browser's size column
@@ -431,10 +434,10 @@ public:
     }
     int dir_entries(const char *path)
     {
-        HostDirEntry e[2];
-        bool cut = false;
-        const int n = hostfs_list_n(path, e, 2, false, NULL, &cut);
-        return cut ? -1 : n;                                    // a folder read in part says nothing about what is not in it (cfgswap_absent, a delete, a move)
+        HostPageEntry e;
+        int total = 0;
+        // T393: the hidden and the private files count: a folder that holds only those is not empty. A folder read in part says nothing about what is not in it (cfgswap_absent, a delete, a move)
+        return hostfs_page_all(path, "", true, &e, 1, &total) < 0 ? -1 : total;
     }
     bool free_bytes(const char *path, uint64_t *bytes)
     {

@@ -804,7 +804,10 @@ public:
                 hc_ui_go(HCV_BROWSE);
             }
             int at = -1;
-            for (int i = 0; i < nv.bn; i++) {
+            if (row >= 0 && row < nv.bn && !strcmp(nv.bl[row].name, ident)) {
+                at = row;                                          // the row itself: a cut name (T393) reads like the whole name of another file
+            }
+            for (int i = 0; at < 0 && i < nv.bn; i++) {
                 if (!strcmp(nv.bl[i].name, ident)) {
                     at = i;
                 }

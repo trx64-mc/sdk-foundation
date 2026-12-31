@@ -8,8 +8,10 @@
 #include "fileops.h"
 #include "coremaint.h"
 
+#define HOSTFS_NAME_CUT "The name is longer than 55 characters."
 struct HostDirEntry {
     char name[56];
+    bool cut;                // T393: the name is longer than name[] holds: `name` is not the file's name, no path is made of it
     bool dir;
     uint32_t size;           // saturated: a file of 4 GiB or more reads as 0xFFFFFFFF
     uint64_t size64;         // the real size (an exFAT file of 9 GB is 9 GB); only the File Browser's size column reads it
@@ -66,6 +68,9 @@ struct HostPageEntry {
 // The folders only the calling task may change from now on (FileManager::hold_paths: FTP, REST and the page are refused); n 0: none. False: a file in one of them is being written, or no room; then none is held.
 bool hostfs_hold(const char *const *paths, int n);
 int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);
+// T393: the same with everything the folder holds: hidden files (a name starting with '.', the hidden attribute) and the host's private files too. For a walk that copies, moves or
+// deletes a folder and for "is it empty"; never for a list somebody reads.
+int hostfs_page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);
 // A folder that cannot be read to its end answers below 0, also here: -1 nothing was read, -1 - k: k entries were read and are in `out`. So a caller that must know everything
 // (a move, a delete) sees an error, and one that shows a list takes it through this: the entries, and *cut.
 static inline int hostpage_part(int r, bool *cut)

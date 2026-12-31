@@ -2,6 +2,7 @@
 #include "mcmove.h"
 #include "fowalk.h"
 #include "cfgswap.h"
+#include "setloc_secrets.h"
 #include <ctype.h>
 #include <new>
 #include <stdio.h>
@@ -153,6 +154,16 @@ bool replace_text(FoFs &fs, const char *path, const char *t, int n)
     return put(fs, tmp, t, (uint32_t)n) && fs.remove(path) && fs.rename(tmp, path);
 }
 
+// T393: the walks of the cores folder take its hidden files along (._x, .DS_Store, the hidden attribute): copied, read back and deleted like any file, so that nothing is lost and the
+// old place can be cleared. The host's private files are neither read nor deleted here, as before. A "._" file is a Mac's metadata: copied, never read as a settings text.
+McPageFn walk_page(const McEnv &e) { return e.all ? e.all : e.page; }
+bool is_private(const char *path) { return setloc_secret_name(path, strlen(path)); }
+bool mac_meta(const char *path)
+{
+    const char *b = strrchr(path, '/');
+    return !strncmp(b ? b + 1 : path, "._", 2);
+}
+
 bool fix_file(FoFs &fs, const char *path, const char *from, const char *to, uint32_t max)
 {
     char tmp[FO_PATH_MAX + 4];
@@ -193,7 +204,7 @@ int count_dirs(const McEnv &e, const char *path)                        // direc
     memset((void *)&en[N], 0, sizeof(en[N]));
     en[N].dir = true;
     while (n == N) {
-        n = e.page(path, en[N].name, en[N].dir, en, N, 0);
+        n = walk_page(e)(path, en[N].name, en[N].dir, en, N, 0);
         for (int i = 0; i < n; i++) {
             if (!en[i].dir) {
                 n = 0;
@@ -220,6 +231,9 @@ bool fix_visit(void *ctx, const char *path, bool dir, uint64_t)
         if (f.e->step && strlen(path) > f.root && !strchr(path + f.root + 1, '/')) {
             f.e->step(f.e->ctx, MCP_PATHS, path + f.root + 1, f.done++, f.total);
         }
+        return true;
+    }
+    if (mac_meta(path) || is_private(path)) {
         return true;
     }
     char p[FO_PATH_MAX];
@@ -566,7 +580,7 @@ bool finish(const McEnv &e, const Journal &j, McPlan *pl, char *err, int n)
     bool ok = true;
     if (j.rename) {
         FixCtx f = { &e, a, b, true, strlen(b), 0, e.step ? count_dirs(e, b) : 0 };
-        FoWalk w(e.page, false, fix_visit, &f);
+        FoWalk w(walk_page(e), false, fix_visit, &f);
         ok = w.run(b) && f.ok;
     }
     ok = fix_settings(e, j.settings ? &j.to : 0, a, b) && ok;
@@ -607,7 +621,7 @@ void copying_gone(const McEnv &e, const McPlace &to)
     char t[SETLOC_PATH_MAX];
     mc_path(to, MC_COPYING, t, sizeof(t));
     if (is_there(*e.fs, t)) {
-        FoWalk w(e.page, true, wipe_visit, (void *)&e);
+        FoWalk w(walk_page(e), true, wipe_visit, (void *)&e);
         w.run(t);
         fo_delete(*e.fs, t);
     }
@@ -634,6 +648,9 @@ int copy_cb(void *ctx, int phase, uint64_t done, uint64_t total)
 bool scan_visit(void *ctx, const char *path, bool dir, uint64_t size)
 {
     TreeCopy &c = *(TreeCopy *)ctx;
+    if (!dir && is_private(path)) {
+        return true;
+    }
     if (strlen(c.names) + strlen(path) - c.fl + 8 >= FO_PATH_MAX) {
         char nm[61];
         name_of(path, nm, sizeof(nm));
@@ -659,6 +676,9 @@ bool scan_visit(void *ctx, const char *path, bool dir, uint64_t size)
 bool copy_visit(void *ctx, const char *path, bool dir, uint64_t)
 {
     TreeCopy &c = *(TreeCopy *)ctx;
+    if (!dir && is_private(path)) {
+        return true;
+    }
     char d[FO_PATH_MAX];
     snprintf(d, sizeof(d), "%s%s", c.to, path + c.fl);
     if (dir) {
@@ -688,7 +708,7 @@ bool copy_visit(void *ctx, const char *path, bool dir, uint64_t)
         snprintf(c.pl->err, sizeof(c.pl->err), "%s: %s", nm, r == FO_CANCELLED ? "stopped" : w ? w : fo_text(r));
         return false;
     }
-    if (ends(p.dst, ".cfg") && !fix_file(*c.e->fs, p.dst, c.from, c.names, MC_CFG_MAX)) {
+    if (ends(p.dst, ".cfg") && !mac_meta(p.dst) && !fix_file(*c.e->fs, p.dst, c.from, c.names, MC_CFG_MAX)) {
         return fail(c.pl, "The settings of a core could not be written.");
     }
     return true;
@@ -707,6 +727,9 @@ bool del_visit(void *ctx, const char *path, bool dir, uint64_t)
     char n[FO_PATH_MAX];
     if (dir) {
         fo_delete(*d.e->fs, path);
+        return true;
+    }
+    if (is_private(path)) {
         return true;
     }
     if (d.e->tick) {
@@ -1073,7 +1096,7 @@ bool mc_plan(const McEnv &e, int what, const McPlace &from, const McPlace &to, M
             }
         }
         const uint64_t set_room = pl->room_need;
-        FoWalk w(e.page, false, scan_visit, &c);                                // a rename, too: a path that is too long afterwards would leave the move unfinished for ever
+        FoWalk w(walk_page(e), false, scan_visit, &c);                                // a rename, too: a path that is too long afterwards would leave the move unfinished for ever
         if (!w.run(a)) {
             if (w.toolong) {
                 snprintf(pl->err, sizeof(pl->err), "Too many folders inside each other, or too long: %s", w.bad);
@@ -1156,7 +1179,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
         if (!is_there(*e.fs, c.to) && !e.fs->make_dir(c.to)) {
             return fail(pl, "The folder could not be made. Is the medium write protected?");
         }
-        FoWalk w(e.page, false, copy_visit, &c);
+        FoWalk w(walk_page(e), false, copy_visit, &c);
         if (!w.run(a)) {
             if (!pl->again) {
                 copying_gone(e, pl->to);
@@ -1216,7 +1239,7 @@ void mc_delete_old(const McEnv &e, McPlan *pl)
         mc_path(pl->from, "cores", a, sizeof(a));
         mc_path(pl->to, "cores", b, sizeof(b));
         DelCtx d = { &e, pl, b, strlen(a), 0 };
-        FoWalk w(e.page, true, del_visit, &d);
+        FoWalk w(walk_page(e), true, del_visit, &d);
         w.run(a);
         fo_delete(*e.fs, a);
         pl->kept += d.kept;

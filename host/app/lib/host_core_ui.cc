@@ -318,7 +318,26 @@ HcFoRow fo_row(void)
     r.dir = v.bpath;
     r.name = r.valid ? v.bl[v.bsel].name : "";
     r.is_dir = r.valid && v.bl[v.bsel].dir;
+    r.cut = r.valid && v.bl[v.bsel].cut;
     return r;
+}
+
+// T393: the keys that make a path of the row under the cursor, on a row whose name is cut: the cut name may be another file's whole name.
+bool cut_row_refused(int ctx, int act)
+{
+    const HcNav &v = hc_nav();
+    if ((ctx != HCX_BROWSE && ctx != HCX_BROWSE_PICK && ctx != HCX_BROWSE_INSPECT) || hc_browse_at_media() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].cut) {
+        return false;
+    }
+    const bool enter = act == HCA_BROWSE_OPEN || act == HCA_BROWSE_ENTER || act == HCA_CONFIG_LIST;
+    if (ctx == HCX_BROWSE_PICK) {
+        return enter && v.bl[v.bsel].dir;            // RETURN on a file picks the folder that is shown: the row's name is not used
+    }
+    if (act == HCA_BROWSE_DELETE || act == HCA_BROWSE_COPY || act == HCA_BROWSE_MOVE) {
+        return !hc_marks().count();                  // with marks they act on the marked rows, never on a cut one
+    }
+    return enter || act == HCA_BROWSE_RENAME || act == HCA_BROWSE_ADD || act == HCA_BROWSE_CONVERT || act == HCA_BROWSE_RESTORE || act == HCA_BROWSE_UPDATE || act == HCA_BROWSE_START ||
+           act == HCA_BROWSE_MCFOLDER;
 }
 
 void pick_start(bool move)
@@ -1661,6 +1680,13 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     }
     if (ctx == HCX_CFG && cfgov_input(act, res)) {
+        return;
+    }
+    if (cut_row_refused(ctx, act)) {
+        hc_arm_take_row();                  // an armed DEL ends with this key
+        hc_ui_note(HOSTFS_NAME_CUT, HCT_WARN);
+        res->redraw = true;
+        g_changed = true;
         return;
     }
     if (act == HCA_CONFIG_LIST && ctx == HCX_BROWSE && hc_nav().bsel < hc_nav().bn && hc_nav().bl[hc_nav().bsel].dir) {

@@ -393,7 +393,7 @@ bool hc_browse_row(int k, HcBrowseRow *r)
     }
     r->mark[0] = v.bl[k].dir ? '>' : '*';
     r->mark[1] = 0;
-    snprintf(r->name, sizeof(r->name), "%s%s", hc_marked(v.bl[k].name) ? "* " : "", v.bl[k].name);      // T393 D1: as in the core's Library
+    snprintf(r->name, sizeof(r->name), "%s%s", !v.bl[k].cut && hc_marked(v.bl[k].name) ? "* " : "", v.bl[k].name);      // T393 D1: as in the core's Library
     r->size[0] = 0;
     if (!v.bl[k].dir) {
         ui_size_text(r->size, sizeof(r->size), v.bl[k].size64);

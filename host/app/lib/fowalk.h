@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef int (*FoPageFn)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page
+typedef int (*FoPageFn)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page, hostfs_page_all
 
 #define FO_DEPTH 16
 
@@ -31,7 +31,7 @@ struct FoWalk {
         return !stopped && !unread && !toolong;
     }
 private:
-    enum { N = 16 };
+    enum { N = 128 };                                                   // hostfs_page reads the folder anew for every page
     void level(int depth)
     {
         if (depth >= FO_DEPTH) {
