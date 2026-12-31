@@ -2413,29 +2413,11 @@ void hostapi_hold(const char *kind)
     }
 }
 
-// The name the person typed in the board's text entry for a rename or a new folder of the page (hostui.cc): done here, with the page's rules. 0, or the status with a sentence.
+// files.rename (kind 0) and files.mkdir (kind 1) end here, with the rules of the page's file route. 0, or the status with a sentence.
 int hostapi_name_commit(int kind, const char *path, const char *name, const char **why)
 {
     FoFs &fs = *hostfs_fo();
     int st;
-    if (kind == 2) {                                           // a config of the open overlay, made from the core's saved settings (hc_web_cfg_op); the overlay shows it
-        *why = "";
-        st = !g_wm || !g_wm->cfg_op || !hc_cfgov_is_open() ? 404 : g_wm->cfg_op(HWC_CREATE, hc_cfgov().path, hc_cfgov().entry, name, "", "", why);
-        if (!st) {
-            hc_cfgov_created(name);
-        } else if (!(*why)[0]) {
-            *why = "That config could not be made.";
-        }
-        return st;
-    }
-    if (kind == 3) {                                           // the text of the row the settings overlay is on (hc_setov_text_commit); a refusal stays in the entry
-        *why = "";
-        st = !g_wm || !g_wm->cfg_op ? 404 : g_wm->cfg_op(HWC_EDITTEXT, "", 0, name, "", "", why);
-        if (st && !(*why)[0]) {
-            *why = "That value was not saved.";
-        }
-        return st;
-    }
     if (kind == 0) {
         char np[260];
         int idx[BOOT_MAX];

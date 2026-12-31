@@ -2,6 +2,7 @@
 // unchanged. The screen's own work (drawing, the flows' pages, the picture mode, the start page) comes through HcUiEnv.
 #include "host_core_ui.h"
 #include "host_core_setov.h"
+#include "host_core_webcfg.h"
 #include "host_core_wiz.h"
 #include "setloc.h"
 #include "uic.h"
@@ -86,17 +87,47 @@ static void pin_typed(void *, const char *text)          // the notes name no PI
     const int r = hostops_board("access.pin", m, sizeof(m), text);
     hc_ui_note(m, r == OPE_OK ? HCT_OK : r == OPE_ARG ? HCT_WARN : HCT_BAD);
 }
-static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
-static int g_web_name_kind;
 static char g_web_name_path[220];
-void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why)) { g_web_name = commit; }
 void hc_ui_web_name(int kind, const char *path)
 {
-    g_web_name_kind = kind;
     snprintf(g_web_name_path, sizeof(g_web_name_path), "%s", path);
-    if (g_web_name && g_env.flow) {
+    if (g_env.flow) {
         g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : kind == 1 ? -4 : kind == 2 ? -5 : -6);   // the rename job's four more cases: a file (-3), a folder to make (-4), a config to make under the open overlay (-5), the text of a setting in the settings overlay (-6; `path` is its present text)
     }
+}
+
+// The name typed for the cases -3 to -6: the operation every client calls (T389 D9). False: refused, `why` says it and the entry stays.
+static bool name_commit(int idx, const char *name, char *why, int n)
+{
+    why[0] = 0;
+    if (idx == -6) {
+        const char *w = "";
+        const int st = hc_setov_text_commit(name, &w);       // config.set, as the overlay's other rows
+        snprintf(why, (size_t)n, "%s", w);
+        return st == 0;
+    }
+    if (idx == -5) {
+        const HcCfgOv &o = hc_cfgov();
+        const int r = o.entry >= 0 ? hostops_board_entry("config.create", o.entry, why, n, name, "") : hostops_board("config.create", why, n, o.path, name, "");
+        if (r == OPE_OK) {
+            hc_cfgov_created(name);
+        }
+        return r == OPE_OK;
+    }
+    char full[520];
+    snprintf(full, sizeof(full), "%s/%s", g_web_name_path, name);
+    const int r = idx == -3 ? hostops_board("files.rename", why, n, g_web_name_path, name) : hostops_board("files.mkdir", why, n, full);
+    if (r != OPE_OK) {
+        return false;
+    }
+    hc_browse_load();                                        // the folder as it is now, the cursor on the new name
+    for (int i = 0; i < hc_nav().bn; i++) {
+        if (!strcmp(hc_nav().bl[i].name, name)) {
+            hc_nav_set_bsel(i);
+            break;
+        }
+    }
+    return true;
 }
 bool hc_ui_remote_ask(void) { return g_remote_ask; }
 const HcUiEnv &hc_ui_env(void) { return g_env; }
@@ -1153,6 +1184,18 @@ void hc_ui_cfgov_draw(bool fresh)
         static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
         const char *cbase = hc_foot(hc_cfgov_on_take() ? HCF_CFG_TAKE : hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
                                                                                                                   : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
+        static char cnew[320], cset[320];
+        static bool settings;                              // T389 D9: the core describes settings: read when the list opens
+        const HcCfgOv &o = hc_cfgov();
+        if (fresh) {
+            settings = hc_web_cfg_has_settings(o.path);
+        }
+        if (o.can_new) {                                                                     // T389 D9: N new config on every row, S settings where a row has settings of its own
+            cbase = hc_foot_add(cnew, sizeof(cnew), cbase, HCX_CFG, HCA_CONFIG_CREATE, "new config");
+        }
+        if (settings && o.cur <= o.l.n) {
+            cbase = hc_foot_add(cset, sizeof(cset), cbase, HCX_CFG, HCA_CONFIG_SETTINGS, "settings");
+        }
         p.keys = hc_cfgov_paged() ? hc_foot_page(cfoot, sizeof(cfoot), cbase, HCX_CFG) : cbase;       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
     }
@@ -1233,6 +1276,30 @@ bool cfgov_input(int act, HcUiResult *res)
             g_env.flow(g_env.ctx, HUF_CFGRENAME, "", -2);
         }
         return true;
+    case HCA_CONFIG_CREATE:
+        if (hc_cfgov().can_new) {
+            hc_ui_web_name(2, "");
+        }
+        return true;
+    case HCA_CONFIG_SETTINGS: {
+        const HcCfgOv &o = hc_cfgov();
+        if (o.cur > o.l.n) {                              // a patch, the safe row, the take-over row, the defaults row
+            hc_cfgov_say("Settings belong to the first row (the saved ones) and to a config.", HCT_MUTED);
+            break;
+        }
+        char path[200], title[96], name[CONFIG_NAME_MAX + 1];
+        snprintf(path, sizeof(path), "%s", o.path);
+        snprintf(title, sizeof(title), "%s", o.title);
+        snprintf(name, sizeof(name), "%s", hc_cfgov_cur_name());
+        const char *why = "";
+        if (hc_web_cfg_op(HWC_EDIT, path, o.entry, title, "", name, &why)) {      // the settings overlay takes the list's place and gives it back when it closes
+            hc_cfgov_say(why, HCT_WARN);
+            break;
+        }
+        res->redraw = true;
+        g_changed = true;
+        return true;
+    }
     case HCA_CONFIG_START: {
         if (hc_cfgov_on_take()) {                     // T382: no start: the list of the other firmwares, over the overlay
             if (hc_cfgov_take_ready()) {
@@ -1703,6 +1770,18 @@ void hc_ui_input(int k, HcUiResult *res)
             pick_start(false);
         } else if (act == HCA_BROWSE_MOVE) {
             pick_start(true);
+        } else if (act == HCA_BROWSE_RENAME) {                   // T389 D9: the name is typed on the board, files.rename does it
+            if (!hc_browse_at_media() && !env_busy() && v.bsel >= 0 && v.bsel < v.bn && strcmp(v.bl[v.bsel].name, "..")) {
+                if ((size_t)snprintf(path, sizeof(path), "%s/%s", v.bpath, v.bl[v.bsel].name) < sizeof(path)) {
+                    hc_ui_web_name(0, path);
+                } else {
+                    hc_ui_note("That path is too long", HCT_WARN);
+                }
+            }
+        } else if (act == HCA_BROWSE_MKDIR) {                    // ... and files.mkdir
+            if (!hc_browse_at_media() && !env_busy()) {
+                hc_ui_web_name(1, v.bpath);
+            }
         } else if (act == HCA_BROWSE_ADD) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {       // offered for the types the boot menu takes, nowhere else (T111 Q1)
                 key_op("menu.add", path);
@@ -1968,7 +2047,7 @@ private:
     HcRenamePage pg;
     bool save, lead, wf;
     uint32_t t0;
-    int k, rr;
+    int k, rr, opener;
     char m[160];
 
     void draw(const char *msg, bool first)
@@ -1990,7 +2069,7 @@ bool RenameJob::run()
     if (idx != -2 && !wf && (idx < 0 || idx >= hc_cfg().n)) {
         return finish(false);
     }
-    if (wf && (!g_web_name || (idx == -5 && !hc_cfgov_is_open()))) {
+    if (idx == -5 && !hc_cfgov_is_open()) {
         return finish(false);
     }
     // T198: idx -2 renames the config under the overlay's cursor (the name rules of configlist.h, the file renamed on its folder)
@@ -1998,12 +2077,13 @@ bool RenameJob::run()
         const char *bn = strrchr(g_web_name_path, '/');
         le_init(&le, idx == -3 ? (bn ? bn + 1 : g_web_name_path) : idx == -6 ? g_web_name_path : "", idx == -5 ? CONFIG_NAME_MAX : LE_MAX, idx == -6 ? "" : "\\/:*?\"<>|");
         snprintf(pg.head, sizeof(pg.head), "%s", idx == -3 ? "Rename file" : idx == -4 ? "New folder" : idx == -6 ? "Setting" : "New config");
-        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : idx == -6 ? "Type the text. RETURN keeps it, ESC leaves it." : g_web_name_path);
+        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : idx == -6 ? "Type the text. RETURN keeps it, <- leaves it." : g_web_name_path);
     } else {
         le_init(&le, idx == -2 ? hc_cfgov_cur_name() : hc_cfg().e[idx].name, idx == -2 ? CONFIG_NAME_MAX : BOOT_NAME_MAX, "|");
         snprintf(pg.head, sizeof(pg.head), "%s", idx == -2 ? "Rename config" : "Rename menu entry");
         snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -2 ? hc_cfgov().title : hc_cfg().e[idx].path);
     }
+    opener = idx == -3 ? 'e' : idx == -4 || idx == -5 ? 'n' : idx == -6 ? 0 : 'c';
     draw("", true);
     save = false;
     lead = true;
@@ -2015,8 +2095,8 @@ bool RenameJob::run()
             HJ_YIELD();
             continue;
         }
-        if (lead && (k == 'c' || k == 'C') && env.now(env.ctx) - t0 < 300) {
-            continue;                                // the auto-repeat of the C that opened this is not typed into the field
+        if (lead && opener && (k == opener || k == opener - 'a' + 'A') && env.now(env.ctx) - t0 < 300) {
+            continue;                                // the auto-repeat of the key that opened this is not typed into the field
         }
         lead = false;
         rr = le_key(&le, k);
@@ -2028,10 +2108,13 @@ bool RenameJob::run()
                 draw("A name cannot be empty.", false);
                 continue;
             }
-            if (wf) {                                    // the file rename or the folder: the page's rules answer; a refusal stays in the entry
-                const char *why = "";
-                if (g_web_name(g_web_name_kind, g_web_name_path, le.buf, &why) != 0) {
-                    draw(why && why[0] ? why : "That name cannot be used.", false);
+            if (wf) {                                    // a file, a folder, a config, a text: the operation answers; a refusal stays in the entry
+                const char *bn = strrchr(g_web_name_path, '/');
+                if (idx == -3 && bn && !strcmp(bn + 1, le.buf)) {
+                    break;                               // the same name: nothing to do
+                }
+                if (!name_commit(idx, le.buf, m, sizeof(m))) {
+                    draw(m[0] ? m : "That name cannot be used.", false);
                     continue;
                 }
             }

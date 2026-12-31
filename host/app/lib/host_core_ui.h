@@ -73,7 +73,6 @@ HcJob *hc_rename_job(const HcFlowEnv &flow, const HcRenameEnv &re, int entry);
 
 // T360 D13: the page's rename of a file (kind 0, path = the file) and new folder (kind 1, path = the folder it goes into) open the board's own text entry, the one F7's rename uses. `commit`
 // takes what was typed (0 done, else a status and a sentence for the entry's message line); the entry stays open on a refusal.
-void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why));
 void hc_ui_web_name(int kind, const char *path);
 void hc_ui_set_pin(bool (*store)(const char *pin));      // T360 D21: what F8 > Web PIN calls with four digits; false: not stored, the old PIN stays
 void hc_ui_set_key(bool (*make)(void));                  // T360 D17: what F8 > Access key calls after its question: makes and stores a new key; false: not stored, the old one stays
