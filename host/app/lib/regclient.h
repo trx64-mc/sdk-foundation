@@ -199,6 +199,7 @@ enum RcResult {
     RCR_FIXED,                     // the official source is not removed
     RCR_FULL,                      // RC_SOURCES sources
     RCR_SAVE,                      // the source list or the setting could not be stored
+    RCR_HOME_GONE,                 // T404 D5: the medium the boot menu names does not answer: nothing is done, no question for another one
     RCR_NO_FIT                     // T379: the entry's patch needs another firmware than the installed one, which fits and stays
 };
 const char *rc_result_str(int r);
@@ -302,7 +303,7 @@ public:
     int entry_total() const { return nent_; }                               // every entry read, before the filter
 
     // ---- the actions (S11-S13, S15-S17, S19, S22-S24, S31) -----------------------------------------------------------------------------------------
-    RcResult home(char *medium, int cap);                                   // the medium an install goes to now; RCR_HOME_ASK when it is not known
+    RcResult home(char *medium, int cap);                                   // the medium an install goes to now; RCR_HOME_ASK when it is not known, RCR_HOME_GONE with its name when it does not answer
     void set_home(const char *medium);                                      // the user's answer for this session (used only while the rule gives none)
     RcResult install(int row, RcOutcome *o);                                // RETURN, I: download, check, name, source record, boot menu line; an installed core is updated or bound (D4) in place
     RcResult download(int row, RcOutcome *o);                               // D: as I, without a boot menu line; a patch (T379) has none: both put <id>.txp into the patches folder
