@@ -245,6 +245,8 @@ control fallback_pic_override picture.cc 's/        if (pidx >= 0 \&\& c->settin
 control fallback_pic_label settings.cc 's/        keep = s->core_\[i\] < 0;/        keep = s->core_[i] < 0 \&\& s->label_index(i, value) >= 0;/' test_hostlayer.cc $BASEL   # review SF2: a saved Picture row this screen does not offer is dropped by a write
 # T239.3 D32, P2-4 QC: the rows of the seven extend functions are rows of the base UI TOML (coreapp/base_ui.toml): whole, placed, and the code's own tables agree with them
 run baserows test_baserows.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
+# T324 D8, S10: an application's text screen takes every key, RUN/STOP included; F10, Scroll Lock and Menu close it
+run apptext test_apptext.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T239.3 base 3.3, a core whose code is a library (core_hooks.h): the record names it (hooks), the base takes its table of that library through the slot table (a native register function linked by LibLoader::link), calls the descriptor's hooks
 # (init, release, warm_reset, cold_start, media_flush, media_pending) and serves the [mount] slots through it; the records are made by the real tool
 CL="$T/corelib_fx"

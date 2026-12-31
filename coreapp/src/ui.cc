@@ -17,7 +17,6 @@
 #include "wifinet.h"
 #include "tour.h"                              // T299: the coach of a core's tour (tour_place, the anchor grammar)
 #include "coach.h"                             // T239.6 D19: the coach's drawing, one for both applications
-#include "uiapp.h"                             // T299: a tour's item anchor is the UI service's row id
 #include "src/display/lv_display_private.h"    // the display's buffers (the same include path hostui.cc builds with)
 #include <stdio.h>
 #include <string.h>
@@ -48,6 +47,7 @@ static TrxArea areas[TRX_AREAS_MAX];
 static TrxRoute route;
 
 bool ui_available(void) { return have_ui; }
+int (*ui_row_of_id)(MenuCtl *, const char *) = 0;
 
 // One frame buffer, rendered into directly (the host application does the same, hostui.cc buffers_mode): with two buffers in LVGL's
 // DIRECT mode every frame first copies the areas of the previous frame from the other buffer, and that copy reads DDR2 through a CPU
@@ -131,6 +131,17 @@ void ui_set_desc(const CoreDesc *desc)
     g_desc = desc;
 }
 
+// T324 D7: the host application has a display, a port and a screen of its own and draws an application's screens with this file: no ui_open(), it hands over an LVGL screen
+// that this file draws into (its own objects stay on the host's screen). Null: nothing is drawn.
+void ui_attach(lv_obj_t *screen, const CoreDesc *desc)
+{
+    scr = screen;
+    g_desc = desc;
+    have_ui = screen != 0;
+    msg_up = false;
+    g_msg_label = g_msg_panel = 0;
+}
+
 // The information lines menu_info_labels[] names, in its order; the two the top bar shows as chips.
 enum { INFO_CORE = 0, INFO_APP, INFO_NET, INFO_MEDIA, INFO_ROMS, INFO_LIBS };
 static char chip_media[40], chip_net[40], chip_say[96];
@@ -141,7 +152,7 @@ static void shell_info(TrxShellInfo *i, const char *section, const char *activit
     memset(i, 0, sizeof(*i));
     i->product = "TRX64";
     i->section = section;
-    i->activity = activity;
+    i->activity = g_desc ? activity : 0;                       // T324 D7: the host has no core, so no machine whose state it could say
     if (g_desc) {
         i->chips[i->nchips].label = g_desc->short_title ? g_desc->short_title : g_desc->cor_name;
         i->chips[i->nchips].tone = t.ok;
@@ -1361,7 +1372,7 @@ static bool co_resolve(MenuCtl &m, const char *anchor, TRect *out)
     if (!strcmp(kind, "row")) {
         idx = !strcmp(name, "sel") ? m.selected() : name[0] == '#' ? co_first(m) + atoi(name + 1) - 1 : -1;
     } else if (!strcmp(kind, "item")) {
-        idx = uiapp_row_of_id(&m, name);
+        idx = ui_row_of_id ? ui_row_of_id(&m, name) : -1;
     }
     return co_rect(co_row(m, idx), out);
 }

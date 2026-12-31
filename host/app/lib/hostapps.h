@@ -1,5 +1,6 @@
 // T324: the host runs `.u2a` applications with the base's own loader, index and application host (coreapp/src/libload, appindex, apphost), on the host's context hostops_ctx().
-// Here is what the host adds: its empty descriptor, what the File Browser offers on a file, and the pages of an application's questions. Portable (no LVGL, no FreeRTOS):
+// Here is what the host adds: its empty descriptor, what the File Browser offers on a file, the pages of an application's questions, the keys of an application's
+// screens and of the page Apps (appspage.h; the base's ui.cc draws both, hostui.cc). Portable (no LVGL, no FreeRTOS):
 // the machine is the environment's (hostapps_board.cc, or a test's). Every call on the UI task.
 #ifndef HOST_HOSTAPPS_H
 #define HOST_HOSTAPPS_H
@@ -21,6 +22,7 @@ struct HostAppsEnv {
     void (*ended)(const char *file);                             // an application ended or did not open; file: what it was opened with, "" none
     void (*host_action)(const char *path, int what);             // HAPP_*: the person chose the host's own action
     void (*log)(const char *line);
+    void (*text_screen)(bool on);                                // T324 D8: an application's text screen came or went (the keyboard's CTRL alone)
 };
 
 void hostapps_init(const HostAppsEnv &env);
@@ -36,7 +38,13 @@ bool hostapps_service(bool may_open);
 bool hostapps_browse(const char *path);
 void hostapps_rescan(void);                                      // the apps folders are looked at again (the loop's status pass)
 
-// The page that is up (a question of the application, its progress bar or the question which action): false when there is none. The page is zeroed first, so two
+// T324 D7, D15: the menu that has the picture and the keys, else null: the open application's screens, or the page Apps. The caller draws it with ui_menu_render.
+MenuCtl *hostapps_screen(void);
+void hostapps_open_page(void);                                   // F6: the page Apps
+void hostapps_close_page(void);
+
+// The page that is up (a question of the application, its progress bar or the question which action): false when there is none (also while the application has screens:
+// its dialogs are drawn on them, ui_dialog_render). The page is zeroed first, so two
 // calls that draw the same give the same bytes. A text question and the pickers are answered with a text by a client (hostapps_answer).
 bool hostapps_page(HcPage *pg);
 bool hostapps_key(int k);                                        // true: the key was the page's

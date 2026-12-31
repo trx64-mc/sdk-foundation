@@ -117,7 +117,7 @@ refuses an application that loads after the core has started. A library register
 The menu of a library is a TOML file. `descrec.py` lists every key.
 
 - `menu = "menu.toml"` in the `[[library]]` of the TOML B names the record of a linked library (`APP_MENU = menu.toml` puts the record of an application into its `.u2a`).
-- `apps_page = true`, above the first table of an application's `app.toml`, asks for it to be shown on the page `Apps`; without it the application is not shown there (`api.md` 2.2.11). `u2a_pack.py` takes the key; `descrec.py compile` alone does not know it.
+- `apps_page = true`, above the first table of an application's `app.toml`, asks for it to be shown on the page `Apps`; without it the application is not shown there (`api.md` 2.2.12). `u2a_pack.py` takes the key; `descrec.py compile` alone does not know it.
 - `python3 tools/descrec.py compile menu.toml menu.bin` makes the record alone. `python3 tools/descrec.py dump menu.bin` reads it back.
 
 ## Build a `.cor`
