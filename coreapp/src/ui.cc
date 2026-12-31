@@ -145,6 +145,12 @@ void ui_attach(lv_obj_t *screen, const CoreDesc *desc)
 enum { INFO_CORE = 0, INFO_APP, INFO_NET, INFO_MEDIA, INFO_ROMS, INFO_LIBS };
 static char chip_media[40], chip_net[40], chip_say[96];
 
+static bool layout_has(const char *layout, const char *key, char *out = 0, int n = 0)
+{
+    const char *w = layout ? strchr(layout, ';') : 0;
+    return w && ui_attr(w + 1, key, out, n);
+}
+
 static void shell_info(TrxShellInfo *i, const char *section, const char *activity, MenuCtl *m)
 {
     const TrxTheme &t = trx_theme();
@@ -206,6 +212,12 @@ static void shell_info(TrxShellInfo *i, const char *section, const char *activit
             i->nchips++;
         }
         static char legend_app[200];
+        char plain[4];
+        if (layout_has(m->tree().a[m->area()].tabs[m->tab()].layout, "plain", plain, sizeof(plain))) {      // the page Apps: the host's kind of foot
+            i->footer_start = true;
+            i->footer_right = plain[0] == '0' ? "<- back" : "UP/DOWN select    RETURN open    <- back";
+            return;
+        }
         m->footer_legend(legend_app, sizeof(legend_app));
         i->footer_right = legend_app;
         return;
@@ -226,12 +238,6 @@ void ui_shell_info_now(TrxShellInfo *i, MenuCtl *m)
 }
 
 static int vis_map[TRX_AREAS_MAX][MENU_TABS_MAX];             // the strip's place of each tab of the tree, -1: the tab is hidden (an application's screen that is no tab)
-
-static bool layout_has(const char *layout, const char *key, char *out = 0, int n = 0)
-{
-    const char *w = layout ? strchr(layout, ';') : 0;
-    return w && ui_attr(w + 1, key, out, n);
-}
 
 static void build_route(MenuCtl &m)
 {
@@ -254,7 +260,7 @@ static void build_route(MenuCtl &m)
             tabs[a][nv].arg = 0;
             nv++;
         }
-        if (nv == 1 && !strcmp(tr.a[a].key, "F7")) {             // T212 D12: the APP area with one tab shows its sections directly; a strip of one tab carries no information
+        if (nv == 1 && (!strcmp(tr.a[a].key, "F7") || layout_has(tr.a[a].tabs[0].layout, "plain"))) {             // T212 D12: the APP area with one tab shows its sections directly; a strip of one tab carries no information
             nv = 0;
         }
         areas[a].key = tr.a[a].key;

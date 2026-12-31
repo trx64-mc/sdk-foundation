@@ -866,8 +866,8 @@ void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int ca
         snprintf(uses, sizeof(uses), " %d menu entries point at this file (%s, ...).", nref, en);
     }
     // the last words must be there: the name gives way
-    fb_tail(row.name, cap - 1 - (int)strlen("DEL again deletes . Any other key cancels.") - (int)strlen(uses), nm, sizeof(nm));
-    snprintf(t, cap, "DEL again deletes %s.%s Any other key cancels.", nm, uses);
+    fb_tail(row.name, cap - 1 - (int)strlen("DEL again deletes . Other keys cancel.") - (int)strlen(uses), nm, sizeof(nm));
+    snprintf(t, cap, "DEL again deletes %s.%s Other keys cancel.", nm, uses);
 }
 
 bool hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)

@@ -266,21 +266,41 @@ void trx_entry_input(TrxEntry *e, const char *text, int cur)
     if (!text) {
         text = "";
     }
-    trx_lbl_set(e->in, text);
-    if (e->cur && cur >= 0) {
-        char left[256];
-        const int len = (int)strlen(text);
-        int n = cur < len ? cur : len;                                   // the cursor never past the text's end
-        n = n < (int)sizeof(left) - 1 ? n : (int)sizeof(left) - 1;
-        memcpy(left, text, (size_t)n);
-        left[n] = 0;
+    if (!e->cur || cur < 0) {
+        trx_lbl_set(e->in, text);
+        return;
+    }
+    // the field scrolls so that the cursor stays in it: what stands before the shown part is "...", the label's own dots cut what stands behind
+    char shown[260];
+    const int len = (int)strlen(text);
+    int n = cur < len ? cur : len;                                       // the cursor never past the text's end
+    const int room = (int)(intptr_t)lv_obj_get_user_data(e->in) - 24;    // less the dots at the end
+    int from = 0, x;
+    for (;;) {
+        const int lead = from ? 3 : 0;
+        int k = n - from;
+        k = k < (int)sizeof(shown) - 4 ? k : (int)sizeof(shown) - 4;
+        memcpy(shown, "...", (size_t)lead);
+        memcpy(shown + lead, text + from, (size_t)k);
+        shown[lead + k] = 0;
         lv_point_t sz;
         sz.x = 0;
-        if (n) {
-            lv_text_get_size(&sz, left, F_TEXT, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (lead + k) {
+            lv_text_get_size(&sz, shown, F_TEXT, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         }
-        lv_obj_set_x(e->cur, 10 + sz.x);
+        x = sz.x;
+        if (x <= room || from >= n) {
+            break;
+        }
+        from++;
+        while (from < n && (text[from] & 0xC0) == 0x80) {
+            from++;                                                      // never cut inside a UTF-8 sequence
+        }
     }
+    const int k = (int)strlen(shown);
+    snprintf(shown + k, sizeof(shown) - (size_t)k, "%s", text + n);
+    trx_lbl_set(e->in, shown);
+    lv_obj_set_x(e->cur, 10 + x);
 }
 
 void trx_entry_msg(TrxEntry *e, const char *text) { trx_lbl_set(e->msg, text); }

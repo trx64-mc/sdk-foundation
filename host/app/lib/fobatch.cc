@@ -25,6 +25,27 @@ const char *last_of(const char *p)
     return s ? s + 1 : p;
 }
 
+
+// A name in a question: at most 24 bytes, cut in the middle, so that what stands behind it (the count) is never lost. No UTF-8 sequence is split.
+void cut_mid(char *out, const char *s)
+{
+    const size_t l = strlen(s);
+    if (l <= 24) {
+        strcpy(out, s);
+        return;
+    }
+    size_t h = 11, t = l - 10;
+    while (h && (s[h] & 0xC0) == 0x80) {
+        h--;
+    }
+    while (t < l && (s[t] & 0xC0) == 0x80) {
+        t++;
+    }
+    memcpy(out, s, h);
+    memcpy(out + h, "...", 3);
+    strcpy(out + h + 3, s + t);
+}
+
 }  // namespace
 
 const char *fb_refuse(const char *path, int kind)
@@ -566,23 +587,28 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     for (int i = 0; i < b.items(); i++) {
         dirs = dirs || b.item_dir(i);
     }
-    char uses[96] = "";
+    char uses[96] = "", nm[32];
     if (nref) {
-        char en[32];
-        fb_entry_name(cfg.e[one].name, en, sizeof(en));
+        cut_mid(nm, cfg.e[one].name);
         if (nref == 1) {
-            snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", en, b.items() == 1 && !dirs ? "this file" : "one of them");
+            snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", nm, b.items() == 1 && !dirs ? "this file" : "one of them");
         } else {
-            snprintf(uses, sizeof(uses), " %d menu entries point at them (%s, ...).", nref, en);
+            snprintf(uses, sizeof(uses), " %d menu entries point at them (%s, ...).", nref, nm);
         }
     }
     char what[96], rest[48] = "";
-    if (b.items() == 1 && b.item_dir(0)) {
-        snprintf(rest, sizeof(rest), " and the %d file%s in it", b.files(), b.files() == 1 ? "" : "s");
-    }
-    if (b.items() == 1) {
+    if (b.items() == 1 && again) {                                   // the board's question is one line: its names are cut in the middle
+        cut_mid(what, b.name_of_item(0));
+        if (b.item_dir(0)) {
+            snprintf(rest, sizeof(rest), " (%d file%s)", b.files(), b.files() == 1 ? "" : "s");
+        }
+        strcat(what, rest);                                          // cut_mid: at most 24 bytes
+    } else if (b.items() == 1) {
+        if (b.item_dir(0)) {
+            snprintf(rest, sizeof(rest), " and the %d file%s in it", b.files(), b.files() == 1 ? "" : "s");
+        }
         // what is left for the name beside the rest of the sentence
-        int room = n - 1 - (int)(again ? strlen("DEL again deletes . Any other key cancels.") : strlen("Delete ?")) - (int)strlen(rest) - (int)strlen(uses);
+        int room = n - 1 - (int)strlen("Delete ?") - (int)strlen(rest) - (int)strlen(uses);
         const int most = b.item_dir(0) ? 43 : 63;
         room = room > most ? most : room < 8 ? 8 : room;
         fb_tail(b.name_of_item(0), room, what, sizeof(what));
@@ -593,5 +619,5 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     } else {
         snprintf(what, sizeof(what), "the %d marked files", b.items());
     }
-    snprintf(out, (size_t)n, again ? "DEL again deletes %s.%s Any other key cancels." : "Delete %s?%s", what, uses);
+    snprintf(out, (size_t)n, again ? "DEL again deletes %s.%s Other keys cancel." : "Delete %s?%s", what, uses);
 }

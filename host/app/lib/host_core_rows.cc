@@ -386,14 +386,16 @@ bool hc_browse_row(int k, HcBrowseRow *r)
         r->mark[1] = 0;
         hc_browse_more_text(r->name, sizeof(r->name));
         r->size[0] = 0;
+        r->marked = false;
         return true;
     }
     if (k < 0 || k >= v.bn) {
         return false;
     }
-    r->mark[0] = v.bl[k].dir ? '>' : '*';
+    r->marked = !v.bl[k].cut && hc_marked(v.bl[k].name);
+    r->mark[0] = r->marked ? '*' : v.bl[k].dir ? '>' : ' ';             // the icon column: a mark stands there alone
     r->mark[1] = 0;
-    snprintf(r->name, sizeof(r->name), "%s%s", !v.bl[k].cut && hc_marked(v.bl[k].name) ? "* " : "", v.bl[k].name);      // T393 D1: as in the core's Library
+    snprintf(r->name, sizeof(r->name), "%s", v.bl[k].name);
     r->size[0] = 0;
     if (!v.bl[k].dir) {
         ui_size_text(r->size, sizeof(r->size), v.bl[k].size64);
@@ -472,6 +474,9 @@ const char *hc_browse_foot(void)
     static char buf[320];
     const char *base = browse_foot_base();
     const HcNav &v = hc_nav();
+    if (g_compact && !strncmp(base, "UP/DOWN select    ", 18)) {          // 480p: the cursor keys are not named, two lines hold the rest
+        base += 18;
+    }
     if (hc_browse_nrows() <= hc_nav_browse_rows() || hc_fo_replace_pending()) {
         return base;
     }
@@ -866,7 +871,7 @@ void hc_browse_panel(HcPanel *p)
             } else if (app_labels(labels, sizeof(labels))) {                // T324 D11
                 snprintf(t, sizeof(t), "%s\nRETURN: %s", sz, labels);
             } else if (hc_is_zip_name(v.bl[v.bsel].name)) {
-                snprintf(t, sizeof(t), "%s\nZip archive. No application in the folder cores/apps opens it.", sz);
+                snprintf(t, sizeof(t), "%s\nZip archive.", sz);
             } else {
                 snprintf(t, sizeof(t), "%s\nNot a boot menu file: the boot menu takes .cor bundles and .cfw firmware.", sz);
             }

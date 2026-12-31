@@ -6,9 +6,13 @@
 
 namespace {
 
-const SkelTab g_tab = { "apps", "Apps", 1, TW_NODES, 0, "app;title=Apps" };
+// "plain": no tab strip and the host's kind of foot (ui.cc); plain=0: nothing to select
+const SkelTab g_tab = { "apps", "Apps", 1, TW_NODES, 0, "app;title=Apps;plain" };
+const SkelTab g_tab_empty = { "apps", "Apps", 1, TW_NODES, 0, "app;title=Apps;plain=0" };
 const SkelArea g_area = { "APP", "Apps", false, &g_tab, 1 };
+const SkelArea g_area_empty = { "APP", "Apps", false, &g_tab_empty, 1 };
 const Skeleton g_skel = { &g_area, 1 };
+const Skeleton g_skel_empty = { &g_area_empty, 1 };
 
 struct Page {
     CoreCtx vctx;
@@ -65,12 +69,15 @@ MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh)
         n++;
     }
     int nn = n;
-    if (!n) {
-        LibNodeDecl &d = p->node[0];
-        d.anchor = "APP/apps";
-        d.kind = LN_GROUP;
-        d.label = "No application asks to be shown here.";
-        nn = 1;
+    if (!n) {                                                   // three rows: a row is one line of half the width at 480p
+        static const char *const none[3] = { "No application here yet.", "Start one from the File Browser:", "RETURN on its file." };
+        for (nn = 0; nn < 3; nn++) {
+            LibNodeDecl &d = p->node[nn];
+            d.anchor = "APP/apps";
+            d.kind = LN_GROUP;
+            d.label = none[nn];
+            d.order = (int16_t)nn;
+        }
     }
     p->vdesc = *c->desc;
     p->vdesc.title = p->vdesc.short_title = p->vdesc.cor_name = "Apps";
@@ -91,7 +98,7 @@ MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh)
     rec.nodes = p->node;
     rec.nnodes = nn;
     Contributor ct = { "apps", CR_DESC, &rec };
-    contrib_merge(&p->vdesc, &g_skel, 0, &ct, 1, ops_of(c), &p->merged, &p->mm);
+    contrib_merge(&p->vdesc, n ? &g_skel : &g_skel_empty, 0, &ct, 1, ops_of(c), &p->merged, &p->mm);
     for (int i = 0; i < p->mm.nerr; i++) {
         printf("[apps] refused: %s\n", p->mm.err[i]);
     }

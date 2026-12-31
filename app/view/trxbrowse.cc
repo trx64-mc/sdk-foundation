@@ -46,9 +46,9 @@ void trx_browse_forget(TrxBrowse &b)
 // ---- build -----------------------------------------------------------------------------------------------------------------------------------
 void trx_browse_build_list(TrxBrowse &b, lv_obj_t *p, const TrxBrowseGeo &g)
 {
-    // the list on the left, the file's panel on the right; the compact layout gives the panel less (a third) and the list the rest
+    // the list on the left, the file's panel on the right; the compact layout gives the panel 40 % and the list the rest
     b.compact = g.compact;
-    b.rw = g.compact ? (g.w - 16) / 2 : g.w / 2 - 8;
+    b.rw = g.compact ? (g.w - 16) * 2 / 5 : g.w / 2 - 8;
     b.lw = g.compact ? g.w - 16 - b.rw : g.w / 2 - 8;
     b.top = trx_browse_top(g.compact);
     b.ph = g.h - b.top - 30;                                  // the panels end 4 px above the note line, not under it
@@ -111,22 +111,44 @@ void trx_browse_build_msgs(TrxBrowse &b)
 }
 
 // ---- update ----------------------------------------------------------------------------------------------------------------------------------
+static int text_w(const char *s, const lv_font_t *f)
+{
+    lv_point_t sz;
+    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return sz.x;
+}
+
 void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const char *empty)
 {
-    int pw = b.lw - 20 - (!pos[0] ? 0 : strlen(pos) > 16 ? 210 : 140);      // the path gives way to the position; T393: "1-13 of 784, 3 marked" is longer
-    const int posw = strlen(pos) > 16 ? 200 : 130;                          // only the long form moves the label: a short one is drawn where it always was
-    if (lv_obj_get_style_width(b.pos, LV_PART_MAIN) != posw) {
+    const int posw = pos[0] ? text_w(pos, F_SMALL) + 4 : 0;       // the position takes what its text needs, the path the rest
+    if (posw && lv_obj_get_style_width(b.pos, LV_PART_MAIN) != posw) {
         lv_obj_set_width(b.pos, posw);
         lv_obj_set_x(b.pos, b.lw - 10 - posw);
     }
+    const int pw = b.lw - 20 - (posw ? posw + 10 : 0);
     lv_obj_set_width(b.path, pw);
     lv_obj_set_user_data(b.path, (void *)(intptr_t)pw);
     trx_lbl_set(b.pos, pos);
-    trx_lbl_set(b.path, path);
+    // a path that does not fit keeps what stands before it ("Copy to: ") and its last folder; if that is too wide as well, the folder alone
+    const char *first = strchr(path, '/');
+    char cut[256];
+    if (first && text_w(path, F_TEXT) > pw - 4) {
+        const char *last = strrchr(path, '/');
+        if (last != first && (size_t)(first - path) + strlen(last) + 4 < sizeof(cut)) {
+            const size_t lead = (size_t)(first - path);
+            memcpy(cut, path, lead);
+            strcpy(cut + lead, "...");
+            strcat(cut, last);
+            path = text_w(cut, F_TEXT) > pw - 4 ? cut + lead : cut;
+        } else {
+            path = first;                                  // "/SD": the words before it give way, the line under the title says them
+        }
+    }
+    trx_lbl_set_mid(b.path, path);
     trx_lbl_set(b.empty, empty);
 }
 
-void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const char *name, const char *size)
+void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const char *name, const char *size, bool marked)
 {
     trx_lbl_hide(b.mark[i], !on);
     trx_lbl_hide(b.name[i], !on);
@@ -136,6 +158,7 @@ void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const ch
     }
     trx_lbl_set(b.mark[i], mark);
     trx_lbl_set_mid(b.name[i], name);                             // a long name is cut in the middle
+    trx_lbl_col(b.name[i], marked ? C_HOST : C_INK);
     trx_lbl_set(b.size[i], size);
 }
 
@@ -169,7 +192,12 @@ void trx_browse_set_panel(TrxBrowse &b, const TrxBrowsePanel &p)
     }
     trx_lbl_hide(b.msg, !p.msg_vis);
     trx_lbl_hide(b.err, !p.err_vis);
-    put_cell(b.title, p.title);
+    if (p.title.text) {
+        trx_lbl_set_mid(b.title, p.title.text);                   // a file's name: two long ones differ at the end too
+    }
+    if (p.title.has_col) {
+        trx_lbl_col(b.title, p.title.col);
+    }
     for (int i = 0; i < TRX_BROWSE_KV; i++) {
         put_cell(b.val[i], p.val[i]);
     }
