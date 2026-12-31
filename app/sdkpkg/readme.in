@@ -376,6 +376,12 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.11.1 (base API 4.7)
+
+- **A USB stick comes back after a failed transfer (Jondalar/TRX64U-MultiCore#575, T404).** Before, one failed read or write gave the stick up until a restart. Now the connection is reset and the same read or write
+  repeated, three tries in all. A stick that still fails is given up and tried again after 2, 4, 8, 16 and then every 30 s; from the fourth try on its port is reset and it is enumerated anew. The bug report shows the
+  count of USB errors and resets. Tested with a stick made of code, not yet with a real one that fails. Every core application gets it with a new build, without a change of its own; no new bitstream is needed.
+
 ## What is new in 0.11.0 (base API 4.7)
 
 - **Every core application gets these with a new build, without a change of its own:** the bug report from the core's page and menu (`diag.bug_report`, T389), files up and down while the core runs, several
