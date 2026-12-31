@@ -206,7 +206,7 @@ void Settings::load(bool core_layer)
                     hv = label_index(i, "Yes");
                 }
                 host_[i] = (int16_t)hv;
-            } else if (val[0] && nh < HTEXT_N) {                           // T212 S9: a text the host has (Home Directory) is this core's default
+            } else if (val[0] && nh < HTEXT_N) {                           // T212 S9: a text host.cfg has in this store's own section (Home Directory) is this core's default; no other section's (T403: [File Browser] is the host's alone)
                 snprintf(hpool_[nh], TEXT_LEN, "%s", val);
                 hix_[i] = (int8_t)nh++;
                 host_[i] = 0;

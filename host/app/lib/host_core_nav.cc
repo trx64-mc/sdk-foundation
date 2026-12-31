@@ -4,6 +4,7 @@
 #include "host_core_nav_rw.h"
 #include "host_core_flow.h"
 #include "hostfs.h"
+#include "hostsetup.h"
 #include "listwin.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,15 @@ void path_up(char *p)
     } else {
         *s = 0;
     }
+}
+
+#define HOME_ROW "[Home]"                 // T403 D4: the row behind the media
+#define HOME_ROW_PATH "/" HOME_ROW
+
+// "/[Home]" is the home folder; every other path is itself
+const char *home_resolve(const char *path)
+{
+    return !strcmp(path, HOME_ROW_PATH) && hs_home()[0] ? hs_home() : path;
 }
 
 }  // namespace
@@ -306,6 +316,12 @@ void hc_browse_load(void)
             n.bmore = total - c;                   // the user sees what did not fit: one last row
         }
     }
+    if (!n.bup && n.bl && n.bn < n.bcap && hs_home()[0]) {      // T403 D4: the list of media ends with the home folder
+        memset(&n.bl[n.bn], 0, sizeof(n.bl[0]));
+        strcpy(n.bl[n.bn].name, HOME_ROW);
+        n.bl[n.bn].dir = true;
+        n.bn++;
+    }
     if (n.bl) {
         memset(&n.bl[n.bn], 0, sizeof(n.bl[0]));    // the row behind the last one (the "more" row) reads as empty
     }
@@ -409,11 +425,37 @@ void hc_mark_set(const char *folder, const FoNames *names)
     g_mrev++;
 }
 
+// T403 D5: the parent folder, the cursor on the folder that was left; row 0 when it is not in the list (gone, behind the end of a cut list, or its name is cut)
 void hc_browse_up(void)
 {
+    char left[sizeof(g_nav.bpath)];
+    const char *s = strrchr(g_nav.bpath, '/');
+    snprintf(left, sizeof(left), "%s", s ? s + 1 : "");
     path_up(g_nav.bpath);
     g_nav.bsel = 0;
     hc_browse_load();
+    for (int i = 0; i < g_nav.bn; i++) {
+        if (!g_nav.bl[i].cut && !strcmp(g_nav.bl[i].name, left)) {
+            g_nav.bsel = i;
+            break;
+        }
+    }
+}
+
+// T403 D2, D6: coming from another view, no folder open yet, the home folder there to be read: F3 opens in it. The path is set before the view changes, so it is
+// read once. A chooser never comes here (it calls hc_ui_go itself).
+void hc_browse_home_enter(void)
+{
+    if (g_nav.view == HCV_BROWSE || !hc_browse_at_media() || !hs_home()[0] || !g_plat.home_ok || !g_plat.home_ok(hs_home())) {
+        return;
+    }
+    hc_browse_set_path(hs_home());
+    g_nav.bsel = 0;
+}
+
+bool hc_browse_is_home_row(int i)
+{
+    return hc_browse_at_media() && hs_home()[0] && i >= 0 && i == g_nav.bn - 1 && !strcmp(g_nav.bl[i].name, HOME_ROW);
 }
 
 void hc_browse_enter(void)
@@ -423,7 +465,11 @@ void hc_browse_enter(void)
         return;
     }
     if (!strcmp(n.bl[n.bsel].name, "..")) {
-        path_up(n.bpath);
+        hc_browse_up();
+        return;
+    }
+    if (hc_browse_is_home_row(n.bsel)) {
+        snprintf(n.bpath, sizeof(n.bpath), "%s", hs_home());
     } else {
         char np[160];
         int len = snprintf(np, sizeof(np), "%s%s%s", n.bpath, strcmp(n.bpath, "/") ? "/" : "", n.bl[n.bsel].name);
@@ -438,6 +484,7 @@ void hc_browse_enter(void)
 
 bool hc_browse_goto(const char *path, char *why, int cap)
 {
+    path = home_resolve(path);
     if (path[0] != '/') {
         snprintf(why, cap, "an absolute path, like /SD/games");
         return false;

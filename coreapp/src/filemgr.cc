@@ -260,6 +260,20 @@ void FileMgr::load_dir()
     if (sel >= nlist) {
         sel = nlist ? nlist - 1 : 0;
     }
+    // T403 D5: one level up: the cursor goes to what was left. A folder that is still loading keeps the name until its list is complete; another folder drops it.
+    if (back_[0] && strcmp(path, back_dir_)) {
+        back_[0] = 0;
+    } else if (back_[0]) {
+        for (int i = 0; i < nlist; i++) {
+            if (!strcmp(list[i].name, back_)) {
+                sel = i;
+                break;
+            }
+        }
+        if (!loading) {
+            back_[0] = 0;
+        }
+    }
     lib_sync();
 }
 
@@ -272,7 +286,9 @@ bool FileMgr::relist()
 {
     char was[sizeof(list[0].name)];
     was[0] = 0;
-    if (sel < nlist) {
+    if (back_[0]) {                                                // T403 D5: the list was not complete when the person came up: the folder that was left, not the row under the cursor
+        snprintf(was, sizeof(was), "%s", back_);
+    } else if (sel < nlist) {
         strncpy(was, list[sel].name, sizeof(was) - 1);
         was[sizeof(was) - 1] = 0;
     }
@@ -330,10 +346,12 @@ void FileMgr::parent_dir()
         vmode = 0;
         strcpy(path, "/");
         sel = 0;
+        back_[0] = 0;
         load_dir();
         return;
     }
     char *slash = strrchr(path, '/');
+    snprintf(back_, sizeof(back_), "%s", slash ? slash + 1 : "");
     if (!slash || slash == path) {                                // the top of a medium: ../ and LEFT go up to the media level, as in the host's File Browser
         strcpy(path, "/");
     } else {
@@ -341,6 +359,7 @@ void FileMgr::parent_dir()
     }
     sel = 0;
     image_ft = -1;                                                // leaving a disk image (it has no folders below it)
+    snprintf(back_dir_, sizeof(back_dir_), "%s", path);
     load_dir();
 }
 
@@ -1048,8 +1067,15 @@ void FileMgr::do_rename(const char *from, const char *name)
 // the folder the browser is in was renamed or deleted from inside (the sheet of "..", T219): the nearest one above that lists
 void FileMgr::up_while_gone()
 {
+    bool went = false;
     while (!vmode && image_ft < 0 && !dir_ok && strcmp(path, "/")) {
         parent_dir();
+        went = true;
+    }
+    if (went) {                                                   // T403 S10: the folder is gone: the first row
+        back_[0] = 0;
+        sel = 0;
+        lib_sync();
     }
 }
 

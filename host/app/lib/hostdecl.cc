@@ -65,6 +65,7 @@ const HAction ACTIONS[] = {
     KEYS("browse.move", "Move to ...", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "then pick the folder with the browser itself"),
     KEYS("browse.rename", "Rename", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a file or folder: opens the name field"),
     KEYS("browse.mkdir", "New folder", HVW_BROWSE, 0, HAF_FLOW, 0, HMODE_NORMAL, "in the folder that is open: opens the name field"),
+    KEYS("browse.home", "Home folder", HVW_BROWSE, 0, 0, 0, HMODE_NORMAL, "the folder that is open becomes the home folder, which F3 opens in; at the media level: no home folder"),
     KEYS("browse.delete", "Delete", HVW_BROWSE, "file", HAF_ROW | HAF_DESTRUCTIVE, "Delete this file?", HMODE_NORMAL, "the screen arms with DEL and deletes with the second DEL"),
     KEYS("browse.mark", "Mark", HVW_BROWSE, "file", HAF_ROW, 0, HMODE_NORMAL, "marks the file or folder, or unmarks it; Copy, Move and Delete then act on the marked ones"),
     KEYS("browse.mark_all", "Mark all", HVW_BROWSE, 0, 0, 0, HMODE_NORMAL, "marks every row of the folder"),

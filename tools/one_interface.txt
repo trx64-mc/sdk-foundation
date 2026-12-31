@@ -89,6 +89,7 @@ config.create config.create
 config.settings nav
 browse.rename files.rename
 browse.mkdir files.mkdir
+browse.home files.set_home
 browse.add menu.add
 browse.start files.start
 browse.copy files.copy

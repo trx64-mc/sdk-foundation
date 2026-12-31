@@ -214,6 +214,46 @@ InitFunction init_hostinputcfg("Host input setting", [](void *, void *) { hostIn
 bool hs_joystick_menu(void) { return joy_mirror; }
 bool hs_joystick_menu_set(bool on) { return hostInputConfig.set(on); }
 
+// T403 D4: [File Browser] Home directory (hostsetup.h hs_home). "" = none.
+#define CFG_BROWSER_HOME 0x01
+
+static struct t_cfg_definition browser_config[] = {
+    { CFG_BROWSER_HOME, CFG_TYPE_STRING, "Home directory", "%s", NULL, 0, HS_HOME_MAX, (long)"" },
+    { CFG_TYPE_END,     CFG_TYPE_END,    "",               "",   NULL, 0, 0,           0 }
+};
+
+class HostBrowserConfig : ConfigurableObject {
+public:
+    void init()
+    {
+        cfg = ConfigManager :: getConfigManager()->register_store(0x48535407, "File Browser", browser_config, this);
+        cfg->set_effectuated();
+    }
+    const char *home() { return cfg ? cfg->get_string(CFG_BROWSER_HOME) : ""; }
+    bool set(const char *path)
+    {
+        if (!cfg || strlen(path) > HS_HOME_MAX) {             // ConfigItem::setString would cut a longer one silently
+            return false;
+        }
+        char old[HS_HOME_MAX + 1];
+        snprintf(old, sizeof(old), "%s", cfg->get_string(CFG_BROWSER_HOME));
+        cfg->set_string(CFG_BROWSER_HOME, path);
+        bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+        } else {
+            cfg->set_string(CFG_BROWSER_HOME, old);           // not saved: the browser keeps what host.cfg says
+        }
+        return ok;
+    }
+};
+
+static HostBrowserConfig hostBrowserConfig;
+InitFunction init_hostbrowsercfg("Host browser setting", [](void *, void *) { hostBrowserConfig.init(); }, NULL, NULL, 21);
+
+const char *hs_home(void) { return hostBrowserConfig.home(); }
+bool hs_home_set(const char *path) { return hostBrowserConfig.set(path); }
+
 // T385 D1, D6: [LED] LED 1 .. LED 3 (hostsetup.h hs_led): the seven values of ledshare.h, "Auto" by default. The store writes each LED's register byte when it registers
 // (the host's start) and when a change has been saved.
 static struct t_cfg_definition led_config[] = {

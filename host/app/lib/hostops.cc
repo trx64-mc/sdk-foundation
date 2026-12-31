@@ -15,6 +15,7 @@
 #include "mediaglue.h"
 #include "webapi.h"
 #include "webfile.h"
+#include "hostsetup.h"
 #include "svc.h"
 #include "ops_glue.h"
 #include "host_core_webcfg.h"
@@ -880,6 +881,44 @@ static int op_mkdir(CoreCtx *, const OpArgs &a, OpOut &o)
     SAY(o, "%s", !st ? "Folder made" : why && why[0] ? why : "name is the full path of the new folder.");
     return web_ope(st);
 }
+// T403 D3: the home folder of the File Browser. No path (or an empty one): the folder that is shown; "/" (the list of media): none.
+static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const char *path = a.s(0)[0] ? a.s(0) : hc_nav().bpath;
+    char p[220] = "";
+    if (strcmp(path, "/")) {
+        FoStat st;
+        if (!webapi_path_ok(path, p, sizeof(p))) {
+            SAY(o, "That is not a folder of a drive.");
+            return OPE_ARG;
+        }
+        if (strlen(p) > HS_HOME_MAX) {
+            SAY(o, "That path is too long for a home folder.");
+            return OPE_ARG;
+        }
+        if (!hostfs_fo()->stat(p, &st) || !st.dir) {
+            SAY(o, "That folder is not there.");
+            return OPE_NOT_FOUND;
+        }
+    }
+    if (!hs_home_set(p)) {
+        SAY(o, "The home folder could not be saved.");
+        hc_ui_note(o.msg, HCT_BAD);
+        return OPE_IO;
+    }
+    if (p[0]) {
+        SAY(o, "Home folder: %s", p);
+    } else {
+        SAY(o, "No home folder now.");
+    }
+    if (hc_nav().view == HCV_BROWSE && hc_browse_at_media()) {
+        hc_browse_load();                       // the "[Home]" row comes or goes
+    }
+    hc_ui_note(o.msg, HCT_OK);
+    hc_ui_changed();
+    return OPE_OK;
+}
+
 // A flow of the screen for one file
 static int file_flow(const char *path, int kind, const char *what, bool ok, const char *no, OpOut &o)
 {
@@ -1264,6 +1303,7 @@ static const ArgSpec A_PIN[] = { ARG_STRING("pin", UIC_PIN_LEN) };
 static const ArgSpec A_MOVE[] = { ARG_STRING("entry", 15), ARG_INT("to", 0, BOOT_MAX - 1) };
 static const ArgSpec A_PATH[] = { ARG_PATH("path") };
 static const ArgSpec A_WHERE[] = { ARG_STRING("path", 239) };      // may be empty: the operation asks
+static const ArgSpec A_HOME[] = { { "path", AT_STRING, 1, 0, 0, 200 } };     // lo 1: may be left out (ops.cc)
 static const ArgSpec A_FROM_TO[] = { ARG_PATH("from"), ARG_PATH("to") };
 static const ArgSpec A_WIFI[] = { ARG_STRING("ssid", 32), ARG_STRING("key", 64) };
 static const ArgSpec A_ID[] = { ARG_STRING("id", 63) };
@@ -1293,6 +1333,7 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "files.info", A_PATH, 1, op_info },
     { "files.rename", A_REN, 2, op_file_rename },
     { "files.mkdir", A_NAME, 1, op_mkdir },
+    { "files.set_home", A_HOME, 1, op_set_home },
     { "files.start", A_FSTART, 4, op_file_start },
     { "firmware.convert", A_PATH, 1, op_convert },
     { "folder.use", A_PATH, 1, op_folder_use },
@@ -1357,6 +1398,7 @@ static const OpDesc DESC[] = {
     { "files.info", "What a file is", "Says what a file is: the name, version and size of a core or firmware.", "!info", 0, 0 },
     { "files.rename", "Rename a file", "Gives a file or folder another name in its folder.", "!ren", 0, 0 },
     { "files.mkdir", "New folder", "Makes a folder; name is its full path.", "!mkdir", 0, 0 },
+    { "files.set_home", "Set as home folder", "Makes a folder the home folder, which the File Browser opens in; without a path the folder that is shown, / for none.", "!home", 1, 0 },
     { "files.start", "Start a file", "Starts a core or firmware file once, without an entry in the boot menu.", "/run", 3, 0 },
     { "firmware.convert", "Convert a firmware", "Makes a .cor of a firmware file, or a patch of a file with only an application.", "/convert", 0, OD_JOB },
     { "folder.use", "Use a MultiCore folder", "Uses a folder that holds the folder cores as the MultiCore folder from the next start on.", "/usefolder", 0, OD_JOB | OD_ASKS },

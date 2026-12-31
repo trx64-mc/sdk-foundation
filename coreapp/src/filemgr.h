@@ -56,6 +56,8 @@ struct FileMgr {
     int nlist;
     bool dir_ok;
     int sel;                             // the cursor
+    char back_[sizeof(FsEntry::name)] = "";   // T403 D5: the folder or image that was left upwards: its row gets the cursor once the list of back_dir_ is read
+    char back_dir_[200] = "";
     bool *marked;                        // `cap` flags
     int image_ft;                        // inside a disk image: the index of its file type, else -1
     char last_dir[200];                  // the folder of the last file mounted or run
