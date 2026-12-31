@@ -47,7 +47,6 @@ static TrxArea areas[TRX_AREAS_MAX];
 static TrxRoute route;
 
 bool ui_available(void) { return have_ui; }
-int (*ui_row_of_id)(MenuCtl *, const char *) = 0;
 
 // One frame buffer, rendered into directly (the host application does the same, hostui.cc buffers_mode): with two buffers in LVGL's
 // DIRECT mode every frame first copies the areas of the previous frame from the other buffer, and that copy reads DDR2 through a CPU

@@ -25,6 +25,8 @@
 #include <ctype.h>
 #include "../../host-app/software/components/u64_str.h"   // u64_dec: the board's printf has no 64 bit conversion (T251 D1)
 
+int (*ui_row_of_id)(MenuCtl *, const char *) = 0;       // ui.h: here, because every build with a menu links this file (ui.cc is not in all of them)
+
 #define FOLDER_SHOW 60   // T266 D4: the longest path a folder row shows whole (the row's own limit); a longer one (F3 "Set as home folder" keeps 63) is cut in the middle
 
 
