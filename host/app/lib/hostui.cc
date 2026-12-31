@@ -1561,7 +1561,7 @@ static void update_edit(void)
     vcol_w = ver_col_w();
     hc_edit_texts(nv.efirst, &t);
     trx_lbl_set_mid(e_def, t.autol);
-    trx_lbl_set(e_menu, t.menu);
+    trx_lbl_set_mid(e_menu, t.menu);
     trx_lbl_set(e_pos, t.pos);
     for (int i = 0; i < EROWS; i++) {
         fill_logo_row(erow[i], nv.efirst + i, false);
