@@ -4983,6 +4983,9 @@ static void dl_job_page(void)
     static HcDlView v;
     hc_dl_view(&v);
     const int pct = v.pbar && v.prange > 0 ? (int)((int64_t)v.pval * 100 / v.prange) : -1;
+    if (v.busy && nv.view == V_DOWNLOAD && fm.up) {
+        fm_close();                                                 // the question "Where do the cores go?" is answered: F5 and its bar are the screen
+    }
     if (v.busy && nv.view != V_DOWNLOAD) {
         HcPage pg;
         hp_page(&pg, HCT_HOST, v.ptitle);

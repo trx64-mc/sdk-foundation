@@ -2178,6 +2178,7 @@ void hostapi_pump()
 
 void hostapi_progress()
 {
+    g_waiting = g_app_up;                                     // the work runs: the page that asked before it waits for no key any more
     if (g_up && !g_in_pump) {
         uic_note(&g_svc);                                     // a step of a long job changed what the board shows: the snapshot is built again
     }

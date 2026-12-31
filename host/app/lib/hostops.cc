@@ -911,7 +911,9 @@ static int folder_flow(const char *pre, const char *path, OpOut &o)
         return flow(o, HUF_MCMOVE, t, "", "");
     }
     p[0] = 0;
-    if (path[0] && (webfile_check(path, p, sizeof(p), &why) || !hostfs_fo()->stat(p, &st) || !st.dir)) {
+    if (path[0] == '/' && path[1] && path[1] != '.' && !strchr(path + 1, '/') && strcasecmp(path + 1, "Flash") && strlen(path) < sizeof(p) && hostfs_fo()->stat(path, &st) && st.dir) {
+        snprintf(p, sizeof(p), "%s", path);                      // the drive itself: webfile_check takes only what lies inside one
+    } else if (path[0] && (webfile_check(path, p, sizeof(p), &why) || !hostfs_fo()->stat(p, &st) || !st.dir)) {
         SAY(o, "%s", why[0] ? why : "That folder is not there.");
         return why[0] ? OPE_ARG : OPE_NOT_FOUND;
     }
