@@ -69,9 +69,9 @@ MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh)
         n++;
     }
     int nn = n;
-    if (!n) {                                                   // two rows: a row is one line, and 480p does not hold the sentence in one
-        static const char *const none[2] = { "No application here yet.", "Start one from the File Browser: RETURN on its file." };
-        for (nn = 0; nn < 2; nn++) {
+    if (!n) {                                                   // three rows: a row is one line of half the width at 480p
+        static const char *const none[3] = { "No application here yet.", "Start one from the File Browser:", "RETURN on its file." };
+        for (nn = 0; nn < 3; nn++) {
             LibNodeDecl &d = p->node[nn];
             d.anchor = "APP/apps";
             d.kind = LN_GROUP;
