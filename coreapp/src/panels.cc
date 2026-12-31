@@ -13,7 +13,16 @@ static const char *shown(const PanelRow &r, const char *v, char *buf, int n)
         char *end = 0;
         const unsigned long x = strtoul(v, &end, 0);
         if (end != v && !*end) {
-            snprintf(buf, n, "%0*lX", r.hex, x);
+            char d[17];                                                   // by hand: the board's printf takes no width from an argument
+            int k = 0;
+            for (unsigned long y = x; k < 16 && (y || k < r.hex || !k); y >>= 4) {
+                d[k++] = "0123456789ABCDEF"[y & 15];
+            }
+            int o = 0;
+            while (k && o < n - 1) {
+                buf[o++] = d[--k];
+            }
+            buf[o] = 0;
             return buf;
         }
     }

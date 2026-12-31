@@ -136,6 +136,7 @@ export function probeSoon(ms = 1500) {
   clearTimeout(probeTimer)
   probeTimer = setTimeout(probe, ms)
 }
+let built = ''                                                             // the version that answered first: the page was loaded from it
 export async function probe() {
   if (net.taken) return net.conn
   let h = null
@@ -148,7 +149,9 @@ export async function probe() {
   } else {
     misses = 0
     net.hello = h
+    built = built || h.version || ''
     if (h.app && h.app !== APP) { otherPage(h); setConn('away') }
+    else if (h.version && h.version !== built) { otherPage(h); setConn('away') }      // the same program in another version: its page is another one
     else if (net.conn === 'away' && net.starting === 'sent') { net.starting = 'left' ; setConn('away') }
     else { net.starting = ''; setConn('online'); if (was === 'away' || was === 'offline') reopen() }
     if (was !== net.conn || !net.token) emit('hello', h)

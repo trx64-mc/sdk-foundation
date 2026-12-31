@@ -5,7 +5,7 @@ the tree as it is (to write them into the list after a decided change)."""
 import os, re, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-NET = ["host/app/lib/webnet.cc", "host/app/lib/webui.cc", "coreapp/src/rest.cc", "coreapp/src/restx.cc", "coreapp/src/rpc.cc", "coreapp/src/dmasvc.cc"]
+NET = ["host/app/lib/webnet.cc", "host/app/lib/webui.cc", "coreapp/src/rest.cc", "coreapp/src/webcore.cc", "coreapp/src/webfile.cc", "coreapp/src/restx.cc", "coreapp/src/rpc.cc", "coreapp/src/dmasvc.cc"]
 CODE = ["host/app/lib", "coreapp/src", "uicore", "host/web"]
 WEB = re.compile(r"""["'`]web\.(?:menu|fs|sys|cfg|start|default|video|move)\b|["'`]web\.["'`]""")
 ADDR = re.compile(r'"(/(?:v1[^"\\ ]*)?)"')

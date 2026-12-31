@@ -7,6 +7,7 @@
 nav.menu nav
 nav.browse nav
 nav.download nav
+nav.apps nav
 nav.edit nav
 nav.net nav
 nav.settings nav
@@ -84,11 +85,18 @@ entry.rename menu.rename
 config.rename config.rename
 config.delete config.delete
 config.default config.default
+config.create config.create
+config.settings nav
+browse.rename files.rename
+browse.mkdir files.mkdir
 browse.add menu.add
 browse.start files.start
 browse.copy files.copy
 browse.move files.move
 browse.delete files.delete
+browse.mark nav
+browse.mark_all nav
+browse.mark_none nav
 browse.convert firmware.convert
 browse.restore firmware.restore
 browse.update firmware.update
@@ -98,6 +106,12 @@ set.boot settings.set
 set.boot_prev settings.set
 set.coreapp settings.set
 set.joymenu settings.set
+set.led1 settings.set
+set.led1_prev settings.set
+set.led2 settings.set
+set.led2_prev settings.set
+set.led3 settings.set
+set.led3_prev settings.set
 set.hdmi_next settings.set
 set.hdmi_prev settings.set
 set.av settings.set
@@ -227,3 +241,6 @@ route host/app/lib/webui.cc /v1/report
 route host/app/lib/webui.cc /v1/status
 route host/app/lib/webui.cc /v1/ui/ws
 route host/app/lib/webui.cc /v1/video
+route coreapp/src/webcore.cc /v1/web/fs/check
+route coreapp/src/webcore.cc /v1/web/fs/file
+route coreapp/src/webfile.cc /v1/web/fs/file

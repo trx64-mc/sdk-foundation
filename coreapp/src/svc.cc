@@ -452,8 +452,17 @@ bool svc_yes_counts(const char *op, const JsonObj &a)
     }
     for (int i = 0; i < a.n; i++) {
         const char *s = a.v[i].t == J_STR ? a.v[i].s : "";
-        if (!strncasecmp(s, "/flash", 6) && (!s[6] || s[6] == '/')) {
-            return false;
+        while (s[0] == '/' && s[1] == '/') {                              // "//Flash" and "/Flash." are the same folder to the file system
+            s++;
+        }
+        if (!strncasecmp(s, "/flash", 6)) {
+            const char *e = s + 6;
+            while (*e == '.' || *e == ' ') {
+                e++;
+            }
+            if (!*e || *e == '/') {
+                return false;
+            }
         }
     }
     return true;

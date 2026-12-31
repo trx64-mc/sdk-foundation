@@ -5626,6 +5626,12 @@ MenuCtl::Result MenuCtl::apply(const MenuIntent &in)
     return r;
 }
 
+// T324 D8: RUN/STOP belongs to an application's text screen while one is up.
+bool MenuCtl::text_screen_key(int k) const
+{
+    return k == KEY_BREAK && text_screen();
+}
+
 MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
 {
     MenuIntent cur = in;
@@ -5636,7 +5642,7 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
             return R_NONE;
         }
         MenuIntent next;
-        if (cur.id == MI_DECLINE && cur.stage == KS_APP_TERM && cur.key == KEY_BREAK && text_screen()) {
+        if (cur.id == MI_DECLINE && cur.stage == KS_APP_TERM && text_screen_key(cur.key)) {
             cur.id = MI_APP_TERMKEY;                                 // T324 D8: RUN/STOP is the application's on its text screen
         }
         if (cur.id == MI_DECLINE) {                                  // the stage does not hold this key (the monitor's closing keys, the sheet's tab digits): the next stage has it
@@ -6015,7 +6021,7 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_REDRAW;
     case MI_APP_CLOSE: {
         char why[100];
-        if (k == KEY_BREAK && text_screen()) {                       // T324 D8: RUN/STOP is the application's there; F10, Scroll Lock and Menu close
+        if (text_screen_key(k)) {                       // T324 D8: RUN/STOP is the application's there; F10, Scroll Lock and Menu close
             *took = false;
             return R_NONE;
         }

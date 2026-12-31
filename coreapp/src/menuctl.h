@@ -132,6 +132,7 @@ public:
     // T324 D8: the screen up now is an application's text screen with a grid of its own (layout `terminal`, parameter `grid`): every key but the closing ones is the
     // application's, RUN/STOP too.
     bool text_screen() const;
+    bool text_screen_key(int k) const;                          // the key is the text screen's own (RUN/STOP), not the menu's
     bool grid_tick();                                              // its grid's tick (textgrid.h); true: the grid changed
     bool goto_spec(const char *spec);                              // "F3", "F5/drives", "APP/flash": an area, an area and a tab
     bool action_pending() const { return pend_on_; }                // an action waits for its file to be fetched (run_action)

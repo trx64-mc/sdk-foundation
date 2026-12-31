@@ -478,7 +478,7 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = snprintf(b, c, "{\"ok\":true}");
         st = 200;
     } else {
-        return respond_error(out, cap, 404);
+        return respond_error(out, cap, 404, "This page is from another version of the host. Load it again.");
     }
     if (n < 0) {
         return -1;
