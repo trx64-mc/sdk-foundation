@@ -2818,6 +2818,7 @@ static void layout_counts(void)
 // `show` false (T391 D1): only the shell; the caller calls show_view() itself.
 static void show_view(View v);
 static void host_rebuild(bool show);
+static void pq_update(void);
 static bool apps_dirty;                                // T324: the application's screen is to be drawn again
 static void canvas_apply(const TrxCanvas &c, bool show)
 {
@@ -2859,6 +2860,12 @@ static void host_rebuild(bool show)
     }
     if (show) {
         show_view(cur_view());                             // build_ui() makes every view's container hidden: without this the page in view (and its message line) stays blank
+        if (hv_state()->pending) {                         // T324 D10: the question about the picture and the config list lay over the view: drawn again
+            pq_update();
+        }
+        if (hc_cfgov_is_open()) {
+            hc_ui_cfgov_draw(true);
+        }
     }
     need_full = true;
 }
@@ -5609,7 +5616,8 @@ static void on_key(int k)
     if (web_hold_key(k)) {
         return;
     }
-    if (!hostapi_asking() && hostapps_key(k)) {             // T324 D5: an application's screens, its question, bar or choice of an action, or the page Apps have the keys
+    // apps_up: the question on the screen is the application's own page (hostapi_asking sees it too); the question about the picture lies over everything
+    if (!hv_state()->pending && (apps_up || !hostapi_asking()) && hostapps_key(k)) {   // T324 D5: an application's screens, its question, bar or choice of an action, or the page Apps have the keys
         apps_dirty = true;
         g_key_usb = false;
         return;
@@ -6490,7 +6498,8 @@ static void apps_text_screen(bool on)                  // T324 D8: CTRL alone is
 // built again when that goes, because the shell and the overlay container are one for both.
 static void apps_screen_sync(void)
 {
-    MenuCtl *m = have_ui && ui_built && !hostapi_asking() ? hostapps_screen() : 0;   // T324 D10: a question of the host's is asked at the board
+    // T324 D10: a question of the host's is asked at the board, and a job of the host's draws there: both on the host's own screen
+    MenuCtl *m = have_ui && ui_built && !sj_active() && !hostapi_asking() ? hostapps_screen() : 0;
     if (m) {
         if (!apps_scr) {
             apps_scr = lv_obj_create(NULL);
@@ -6551,6 +6560,16 @@ static void ue_open_file(void *, const char *path)
 {
     hostapps_browse(path);
 }
+// The application's page and its question leave the host's screen and the service; apps_pass puts both up again.
+static void apps_page_drop(void)
+{
+    hostapi_app_question(false, 0, "", 0);
+    if (apps_up) {
+        apps_up = false;
+        fm_close();
+        need_full = true;
+    }
+}
 // One pass: the application host, its progress as the service's job, its question and its page.
 static void apps_pass(void)
 {
@@ -6559,6 +6578,10 @@ static void apps_pass(void)
     }
     apps_dirty |= hostapps_service(!sj_active() && !fmt_active);
     apps_screen_sync();
+    if (sj_active()) {                                  // a job of the host's was started in this pass: the screen is the job's
+        apps_page_drop();
+        return;
+    }
     static HcPage pg, shown;
     static bool flow;
     const DlgView &v = hostapps_apphost()->dialog_view();
@@ -6701,6 +6724,8 @@ static bool job_pass(void)
         return false;
     }
     hostapi_pump();
+    apps_page_drop();                                       // T324: before the job draws; after it apps_pass brings the application back
+    apps_screen_sync();
     if (sj_pump()) {                                        // the flow ended: its aftermath is drawn here, as the key that ran the old call did (no pass between sees need_full)
         apply_updates();
         if (have_ui) {
@@ -7306,6 +7331,35 @@ int hostui_test_api_pass(void)
     tp_on = false;
     return n;
 }
+// T324: one pass of hostui_run as far as the keys, the jobs and the applications go, in its order. The board's keys come through menu_getch (kb), the clients' through the service.
+void hostui_test_loop_pass(void)
+{
+    tp_on = true;
+    if (!job_pass()) {
+        hostapi_pass(false);
+        if (!apps_scr) {
+            tp_redraw();
+        }
+        int k;
+        for (int n = 0; n < 24 && !sj_active() && (k = menu_getch()) > 0; n++) {
+            on_key(k);
+        }
+        apps_screen_sync();
+        if (!apps_scr) {
+            tp_redraw();
+        }
+        apps_pass();
+        web_pump();
+        picture_tick();
+        if (!apps_scr) {
+            tp_redraw();
+        }
+    }
+    lv_refr_now(NULL);
+    tp_on = false;
+}
+bool hostui_test_apps_screen(void) { return apps_scr != 0; }     // an application's screens (or the page Apps) have the picture
+bool hostui_test_apps_page(void) { return apps_up; }             // an application's question, bar or choice is drawn on the host's screen
 void hostui_test_board_key(int k)
 {
     tp_on = true;

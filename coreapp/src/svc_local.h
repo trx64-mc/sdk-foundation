@@ -4,7 +4,7 @@
 // request(): method is "GET" or "POST", address the path with its query as a client sends it (percent-encoded: "/v1/list/files?path=%2FSD"), body a JSON object or a form, null
 // or "" for none (1024 bytes at most). It runs the function that answers the network's request: out holds the body of that answer, with a 0 behind it, *status (may be null) its
 // HTTP status; the result is the body's length, or SVCL_E_*. Two rules beyond the network's: a `yes` sent along does not count (an operation that asks, asks the person at the
-// board), and while a question is open nothing is sent that would answer it (/v1/ui/intent, /v1/answer, /v1/machine:input: status 409). Files up and down and the WebSockets
+// board), and nothing presses a key or answers a question: /v1/answer, /v1/machine:input and every /v1/ui/intent but "op" (and "cancel" while no question is open) get status 403. Files up and down and the WebSockets
 // are not part of it. It waits for the operation: not for the menu's task (lib_register, an operation's or a screen's callback), which gets SVCL_E_TASK.
 //
 // event(): the next message the UI socket would send this client with push "note" ({"t":"hello"}, events, {"t":"note","rev":N} when something changed, {"t":"resync"}), 0 when

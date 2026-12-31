@@ -376,13 +376,24 @@ void AppHost::drop_session()
 
 bool AppHost::service(bool menu_open)
 {
-    menu_task_ = os_->self();
     bool changed = dlg_.service();
     if (close_req_) {
         close_req_ = false;
-        close_rc_ = close_now(close_msg_, sizeof(close_msg_));
-        close_done_ = true;
-        changed = true;
+        if (handle_ >= 0 || req_pending_) {                  // else it ended by itself meanwhile
+            if (!task_done_) {
+                reply_[0] = 0;                               // what the application says from here on is posted when it ends
+            }
+            char msg[160];
+            if (close_now(msg, sizeof(msg)) != OPE_OK) {
+                post_status(msg, true);
+                if (sess_) {
+                    sess_->say(msg, true);                   // its screens stay: the host's note line is behind them
+                }
+            } else if (!reply_[0]) {
+                post_status(msg, false);
+            }
+            changed = true;
+        }
     }
     if (req_pending_ && menu_open) {
         open_now();
@@ -434,6 +445,7 @@ void AppHost::end_application()
     stop_jobs();
     if (handle_ >= 0) {
         ld_->close_sockets(handle_);                     // its own: the listener of a resident library stays (S14)
+        ld_->drop_events(handle_);                       // T324 D10: its api->svc events end, also when the image stays loaded
     }
     if (end_hook_) {
         end_hook_();
@@ -533,6 +545,7 @@ int AppHost::close_now(char *msg, int msglen)
 {
     if (req_pending_ && handle_ < 0) {                   // asked for, not loaded yet
         req_pending_ = false;
+        reply_[0] = 0;
         snprintf(msg, msglen, "%s is not opened.", req_app_);
         return OPE_OK;
     }
@@ -550,32 +563,17 @@ int AppHost::close_now(char *msg, int msglen)
     return OPE_OK;
 }
 
+// Any task: only asked for, as app.open is. The caller may be the menu or the executor the menu waits for, or the application itself (a row of its screens, api->svc): none of them
+// can wait for the end, and in a row of the application's screens the menu that runs it would be deleted under it. service() closes and says how it went.
 int AppHost::request_close(char *msg, int msglen)
 {
-    if (!menu_task_ || menu_task_ == os_->self()) {
-        return close_now(msg, msglen);
+    if (handle_ < 0 && !req_pending_) {
+        snprintf(msg, msglen, "No application is open.");
+        return OPE_FAILED;
     }
-    // An operation of a core runs on the executor under the core lock: the close needs the menu task and that lock (D4).
-    close_done_ = false;
+    snprintf(msg, msglen, "Closing %s ...", handle_ >= 0 ? name_ : req_app_);
     close_req_ = true;
-    const bool held = lock_->mine();
-    if (held) {
-        lock_->unlock();
-    }
-    const uint32_t t0 = os_->now_ms();
-    while (!close_done_ && os_->now_ms() - t0 < 10000) {
-        os_->sleep_ms(10);
-    }
-    if (held) {
-        lock_->lock();
-    }
-    if (!close_done_) {
-        close_req_ = false;
-        snprintf(msg, msglen, "The application is still working.");
-        return OPE_BUSY;
-    }
-    snprintf(msg, msglen, "%s", close_msg_);
-    return close_rc_;
+    return OPE_OK;
 }
 
 int AppHost::close_op(CoreCtx *, char *msg, int msglen)
