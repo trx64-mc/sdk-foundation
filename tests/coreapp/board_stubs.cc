@@ -35,8 +35,3 @@ const char *diag_text(int, int *n)
     return "";
 }
 void diag_help_areas(const char *, const char *) { }
-
-
-// ui.h: the hook uiapp.cc sets for the tour's item anchor; ui.cc defines it, the units that link uiapp.cc without the renderer get it here
-class MenuCtl;
-__attribute__((weak)) int (*ui_row_of_id)(MenuCtl *, const char *) = 0;
