@@ -598,6 +598,30 @@ int main()
         CHECK(!strcmp(setloc_global().pick, "USB1") && setloc_global().pick_mib == 200 && setloc_global().picked);
         setloc_set_pointer(SETM_FLASH, false, 0);
     }
+    // ---- T404 D6, S8: the editor's line says where menu.cfg is; was_there tells a stick that was missing at the start from one that dropped out and came back ----
+    {
+        char t[160];
+        setloc_set_pointer(SETM_FLASH, false, 0);
+        setloc_menu_where(t, sizeof(t));
+        CHECK_STR(t, "Menu: on the flash disk");
+        setloc_set_pointer(SETM_USB, false, 0x99);                                  // only the MultiCore folder on the stick: menu.cfg stays in the flash
+        setloc_menu_where(t, sizeof(t));
+        CHECK_STR(t, "Menu: on the flash disk");
+        setloc_set_pointer(SETM_USB, true, 0x99, "/MultiCore");
+        MemIo u;
+        u.have = { "/Flash" };
+        CHECK(setloc_find_medium(u, true) == SETS_MISSING && !setloc_global().was_there);
+        setloc_menu_where(t, sizeof(t));
+        CHECK_STR(t, "Menu: in the MultiCore folder, USB stick missing");
+        u.drives["USB1"] = 0x99; u.have.insert("/USB1");
+        CHECK(!setloc_global().was_there && setloc_poll(u) && setloc_global().was_there);
+        setloc_menu_where(t, sizeof(t));
+        CHECK_STR(t, "Menu: in the MultiCore folder /USB1/MultiCore");
+        setloc_set_state(SETS_MISSING);                                             // dropped out ...
+        CHECK(setloc_global().was_there && setloc_poll(u) && setloc_global().was_there);      // ... and back: not one that was missing at the start
+        setloc_set_pointer(SETM_SD, true, 5, "/MultiCore");
+        CHECK(!setloc_global().was_there);
+    }
     setloc_set_pointer(SETM_FLASH, false, 0);
     DONE("setloc");
 }

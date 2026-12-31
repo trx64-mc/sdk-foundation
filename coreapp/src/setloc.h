@@ -88,11 +88,11 @@ static inline const SetFileRow *setloc_row(SetFile f)
 // `root` is the drive the serial was found on ("/SD", "/USB1"), empty while it is not found; `folder` the layout of the medium ("" root layout, "/MultiCore"); `folder_set`: the pointer named it (else it may have been read from the medium, setloc_resolve_layout).
 // `pick`/`pick_mib`: which of two media with the same serial the person chose (D13): the drive's name and its size in MiB, both must match ("" = none chosen). `namb` media answered to the serial at the last
 // look (up to two are kept for the question): their drive names and sizes.
-struct SetLocState { SetMedium mc; bool settings_in_mc; uint32_t serial; SetState state; char root[SETLOC_VOL_MAX + 1]; char folder[SETLOC_FOLDER_MAX]; bool folder_set; char pick[SETLOC_VOL_MAX]; uint32_t pick_mib; int namb; char amb_name[2][SETLOC_VOL_MAX]; uint32_t amb_mib[2]; bool picked; bool ptr_bad; };
+struct SetLocState { SetMedium mc; bool settings_in_mc; uint32_t serial; SetState state; char root[SETLOC_VOL_MAX + 1]; char folder[SETLOC_FOLDER_MAX]; bool folder_set; char pick[SETLOC_VOL_MAX]; uint32_t pick_mib; int namb; char amb_name[2][SETLOC_VOL_MAX]; uint32_t amb_mib[2]; bool picked; bool ptr_bad; bool was_there; };   // was_there: found at least once since the start
 // NOT `static inline`: a static function has a copy of its local in every translation unit, and the host.cfg reader, the start and the notice would each see a pointer of their own (found in ue2emu, T358 B step 2).
 inline SetLocState &setloc_global()
 {
-    static SetLocState s = { SETM_FLASH, false, 0, SETS_UNKNOWN, "", "", false, "", 0, 0, { "", "" }, { 0, 0 }, false, false };
+    static SetLocState s = { SETM_FLASH, false, 0, SETS_UNKNOWN, "", "", false, "", 0, 0, { "", "" }, { 0, 0 }, false, false, false };
     return s;
 }
 // The medium the settings files lie on now: the MultiCore folder's when the choice says so and a medium is named, else the flash.
@@ -109,6 +109,7 @@ static inline void setloc_set_pointer(SetMedium mc, bool settings_in_mc, uint32_
         s.pick_mib = pick_mib;
         s.namb = 0;
         s.picked = false;
+        s.was_there = false;
         s.mc = mc;
         s.settings_in_mc = settings_in_mc;
         s.serial = serial;
@@ -575,6 +576,7 @@ static inline SetState setloc_find_medium(SetIo &io, bool settled)
         if (io.exists(s.root)) {                         // the drive answers: its volume is mounted (a medium in the drive is not yet a volume)
             setloc_resolve_layout(io);
             s.state = SETS_THERE;
+            s.was_there = true;
         } else {
             s.root[0] = 0;
             s.state = settled ? SETS_MISSING : SETS_UNKNOWN;
@@ -997,6 +999,19 @@ static inline bool setloc_home(char *out, int n)
         return false;
     }
     return snprintf(out, (size_t)n, "%s%s", s.root, s.folder) < n;
+}
+
+// T404 D6: where menu.cfg is, as the boot menu's editor says it.
+static inline void setloc_menu_where(char *out, int n)
+{
+    char home[SETLOC_PATH_MAX];
+    if (setloc_medium() == SETM_FLASH) {
+        snprintf(out, (size_t)n, "Menu: on the flash disk");
+    } else if (setloc_medium_ok() && setloc_home(home, (int)sizeof(home))) {
+        snprintf(out, (size_t)n, "Menu: in the MultiCore folder %s", home);
+    } else {
+        snprintf(out, (size_t)n, "Menu: in the MultiCore folder, %s missing", setloc_medium() == SETM_SD ? "SD card" : "USB stick");
+    }
 }
 // "<MultiCore folder>/<sub>" (patches, report, txu, cores/apps/...) in one of four buffers that live until the fifth call; without a known folder the SD card's root, as before T383.
 static inline const char *setloc_own_sub(const char *sub)

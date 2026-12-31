@@ -87,7 +87,7 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t);
 // The editor page's info box (T209 D19: two lines) and the position. The boot behaviour is an F8 setting, not here.
 struct HcEditTexts {
     char autol[200];                              // "Auto: <auto core> (<its auto config>)"; "Auto: (none)" with no auto core; no parenthesis without a config
-    char menu[40];                                // "Menu: on the flash disk"
+    char menu[160];                               // setloc_menu_where(): "Menu: on the flash disk", or the MultiCore folder's path
     char pos[24];
 };
 void hc_edit_texts(int first, HcEditTexts *t);

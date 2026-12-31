@@ -996,9 +996,12 @@ static void setloc_ui_poll(void)
         return;
     }
     last = now_ms();
+    const bool was_there = setloc_global().was_there;        // T404 D6: a medium that was read at the start and dropped out asks for no restart
     if (fm_setloc_poll()) {
         if (setloc_global().settings_in_mc) {
-            set_note(setloc_late_notice(), HCT_WARN);
+            if (!was_there) {
+                set_note(setloc_late_notice(), HCT_WARN);
+            }
         } else if (setloc_said) {                                // only the MultiCore folder is on it: nothing to restart for, and nothing to say when nobody was told that it is missing
             set_note(setloc_late_notice(), HCT_OK);
         }
@@ -1532,7 +1535,7 @@ static void build_edit(void)
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
         trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("edit"));
-        sub1(p, "Order, auto entry and names (on the flash disk). Boot behaviour: F8.", "Order, auto entry and names. Boot behaviour: F8.");
+        sub1(p, "Order, auto entry and names. Boot behaviour: F8.", "Order, auto entry and names. Boot behaviour: F8.");
         e_pos = trx_page_pos(p, CX0 + CW - 200, COMPACT ? 14 : 22, 200);
         // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
         lv_obj_t *ed_lines[2];
