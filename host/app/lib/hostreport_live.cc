@@ -17,6 +17,12 @@ static char g_tail[BR_LOG_BYTES];
 static char g_slog[HOST_STARTLOG_MAX + 1];
 static volatile bool g_busy;
 static int (*g_sdstat)(char *, int);
+static int (*g_usbstat)(char *, int);
+
+void hostreport_set_usb_stats(int (*fn)(char *, int))
+{
+    g_usbstat = fn;
+}
 
 void hostreport_set_sd_stats(int (*fn)(char *, int))
 {
@@ -76,7 +82,12 @@ const char *hostreport_make(const WebSnapshot *s, int *len)
     if (g_sdstat) {
         g_sdstat(sdl, sizeof(sdl));
     }
-    *len = host_report_build(s, ft, valid, g_tail, tn, g_text, HOST_REPORT_MAX, g_slog, sdl);
+    char usb[160];
+    usb[0] = 0;
+    if (g_usbstat) {
+        g_usbstat(usb, sizeof(usb));
+    }
+    *len = host_report_build(s, ft, valid, g_tail, tn, g_text, HOST_REPORT_MAX, g_slog, sdl, usb);
     return g_text;
 }
 

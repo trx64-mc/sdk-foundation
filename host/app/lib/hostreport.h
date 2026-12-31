@@ -14,6 +14,7 @@
 // Returns the length of the text in out (always terminated, never more than cap - 1).
 int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, const char *log, int log_len, char *out, int cap,
                       const char *startlog = 0,    // T203: startlog.txt as read from the SD card (null/empty: the section says so)
-                      const char *sdstat = 0);     // T322: the SD driver's counters, one line (sd_stats_text); null/empty: no line
+                      const char *sdstat = 0,      // T322: the SD driver's counters, one line (sd_stats_text); null/empty: no line
+                      const char *usbstat = 0);    // T404 D7: the USB errors since the start (usb_stats_text); null/empty: no line
 
 #endif

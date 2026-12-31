@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, const char *log, int log_len, char *out, int cap, const char *startlog, const char *sdstat)
+int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, const char *log, int log_len, char *out, int cap, const char *startlog, const char *sdstat, const char *usbstat)
 {
     BrOut o;
     br_init(&o, out, cap);
@@ -39,6 +39,9 @@ int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, c
         } else {
             br_kv(&o, "SD counters", "%s", sdstat);
         }
+    }
+    if (usbstat && *usbstat) {
+        br_kv(&o, "USB counters", "%s", usbstat);
     }
     br_kv(&o, "Media", "%s", s->media);
 

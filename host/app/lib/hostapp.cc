@@ -18,6 +18,7 @@
 #include "u64.h"
 #include "product.h"
 #include "usb_base.h"
+#include "usb_scsi.h"
 #include "hdmi_scan.h"
 #include "trx_io.h"
 #include "hostui.h"
@@ -178,6 +179,7 @@ extern "C" void ultimate_main(void *a)
     menukeys_sample();                  // T135 D2: C= / port-1 fire are latched from the first moment; hostui.cc decides later
 
     hostreport_set_sd_stats(sd_stats_text);   // T322: the bug report shows the SD counters
+    hostreport_set_usb_stats(usb_stats_text); // T404 D7: and the USB errors
     fm_setloc_set_wait_ui(&g_stick_wait);   // T358 D13: the wait for a settings stick shows a picture and a countdown
     fm_setloc_set_usb_up(usb_up_once);   // T358 D8: a pointer that names a stick brings the USB hardware up before the wait for it (the first settings file is read in the init functions)
     hostcfg_install_board();            // T163: our own settings file, before any store registers
