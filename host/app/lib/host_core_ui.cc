@@ -1707,7 +1707,13 @@ void hc_ui_input(int k, HcUiResult *res)
     HcKeyArm key_arm;                       // T192 D21: the arm ends with this key (yes when it is the confirming one)
     switch (act) {
     case HCA_NAV_MENU: hc_ui_go(HCV_MENU); res->redraw = true; return;
-    case HCA_NAV_BROWSE: hc_ui_go(HCV_BROWSE); res->redraw = true; return;
+    case HCA_NAV_BROWSE:
+        if (!(v.view == HCV_DOWNLOAD && hc_dl_reading())) {      // T403 D2: hc_ui_go stays on F5 then
+            hc_browse_home_enter();
+        }
+        hc_ui_go(HCV_BROWSE);
+        res->redraw = true;
+        return;
     case HCA_NAV_DOWNLOAD: hc_ui_go(HCV_DOWNLOAD); res->redraw = true; return;
     case HCA_NAV_EDIT:
         if (setloc_menu_text(' ')[0] && setloc_state() != SETS_THERE && setloc_medium() != SETM_FLASH) {     // T358 S8: the boot menu is on a medium that is not there: nothing to edit and nothing that could be saved
@@ -1877,7 +1883,11 @@ void hc_ui_input(int k, HcUiResult *res)
                 g_env.open_file(g_env.ctx, path);
                 res->redraw = true;
             }
-        } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
+        } else if (act == HCA_BROWSE_HOME) {                     // T403 D1: the folder that is shown; on the list of media the key clears
+            if (!env_busy()) {
+                key_op("files.set_home", v.bpath);
+            }
+        } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn && !hc_browse_is_home_row(v.bsel)) {
             key_op("files.format", v.bl[v.bsel].name);
         } else if (act == HCA_BROWSE_START) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {

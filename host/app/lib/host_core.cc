@@ -186,6 +186,7 @@ static const HcKey KEYMAP[] = {
     LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'h', BROWSE_MCFOLDER), LET(HCX_BROWSE, 's', BROWSE_START),
     K(HCX_BROWSE, KEY_SPACE, BROWSE_MARK), K(HCX_BROWSE, KEY_CTRL_A, BROWSE_MARK_ALL), K(HCX_BROWSE, KEY_CTRL_N, BROWSE_MARK_NONE),
     LET(HCX_BROWSE, 'e', BROWSE_RENAME), LET(HCX_BROWSE, 'n', BROWSE_MKDIR),
+    LET(HCX_BROWSE, 'o', BROWSE_HOME),                         // T403 D1: this row alone names the key
     // F3, the target pick of a copy or move
     K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
@@ -379,9 +380,9 @@ static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open
                                       S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BROWSE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
                                 S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
-static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), PIC };
-static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
-static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% new folder", BROWSE_MKDIR), S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), S1("% clear home folder", BROWSE_HOME), PIC };
+static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), S1("% clear home folder", BROWSE_HOME), PIC };
+static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% new folder", BROWSE_MKDIR), S1("% set home folder", BROWSE_HOME), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_FILE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                  S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_DIR[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% delete", BROWSE_DELETE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };

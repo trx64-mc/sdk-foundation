@@ -51,6 +51,13 @@ int hs_led(int n);
 // Sets it, writes host.cfg and then the register; false when the write did not land (value and register stay as they were).
 bool hs_led_set(int n, int value);
 
+// T403 D4: host.cfg [File Browser] Home directory - the folder the host's File Browser opens in; "" (the default, also a host.cfg without the section) = the list of media.
+// No core reads this section.
+#define HS_HOME_MAX 159                       // the longest path that is stored; a longer one is refused, never cut
+const char *hs_home(void);
+// Sets it ("" clears) and writes host.cfg; false when the path is longer than HS_HOME_MAX or the write did not land (the value stays as it was).
+bool hs_home_set(const char *path);
+
 // T327 D6, S7: host.cfg [Flash] Application slot - the clusters of the application slot /Flash/legacy/fullcore.app, 256 .. 1024 in steps of 64 (default 512, also a
 // host.cfg without [Flash]). hostui.cc hands it to fh_board_set_app_clusters before the direct start (which writes the slot) and before the guard's boot check.
 uint32_t hs_app_slot(void);

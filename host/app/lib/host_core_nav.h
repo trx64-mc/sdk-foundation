@@ -75,6 +75,7 @@ struct HcNavPlatform {
     void (*ask_gone)(void);                                      // the page's question for the service is gone
     uint32_t (*free_heap)(void);                                 // the heap that is free now (the browser grows its list by a quarter of it); 0 = unknown
     void (*why)(const char *path, char *out, int n);             // T352: a sentence for a folder that could not be read (what is wrong, what to do); 0 = none
+    bool (*home_ok)(const char *path);                           // T403 D2, D6: the home folder is there to be opened (a folder, its drive answers); 0 = F3 never goes there
 };
 void hc_nav_init(const HcNavPlatform *p);
 void hc_nav_reset(void);                                         // the start state
@@ -160,12 +161,14 @@ bool hc_nav_window_follow(void);                                 // after a key:
 
 // ---- the browser -----------------------------------------------------------------------------------------------------------------------------
 void hc_browse_load(void);                                       // reads the folder anew; the cursor stays inside the list
-void hc_browse_up(void);                                         // the parent folder, cursor on row 0
-void hc_browse_enter(void);                                      // the folder under the cursor (".." goes up), cursor on row 0
+void hc_browse_up(void);                                         // the parent folder, cursor on the folder that was left (T403 D5; row 0 when it is not in the list)
+void hc_browse_enter(void);                                      // the folder under the cursor, cursor on row 0 (".." goes up as hc_browse_up does; "[Home]" opens the home folder)
 bool hc_browse_goto(const char *path, char *why, int cap);       // an absolute path (the API's); false and the reason when it is not there
 void hc_browse_set_path(const char *path);                       // the folder, read at the next load
 void hc_nav_set_bsel(int i);
 void hc_nav_bsel_clamp(void);                                    // inside the list
+void hc_browse_home_enter(void);                                  // T403 D2: the F3 intent alone, before the view changes: the home folder, when F3 would open on the media
+bool hc_browse_is_home_row(int i);                               // T403 D4: row i is the "[Home]" row behind the media
 bool hc_browse_at_media(void);                                   // the folder is "/" (the media level)
 void hc_nav_set_br_mode(int mode);
 // ---- T393 D1, D2: the marks, by name, of the folder they were set in ---------------------------------------------------------------------------------

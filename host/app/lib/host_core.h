@@ -69,7 +69,7 @@ enum HcCtx {
     X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") X(CONFIG_CREATE, "config.create") X(CONFIG_SETTINGS, "config.settings") \
-    X(BROWSE_RENAME, "browse.rename") X(BROWSE_MKDIR, "browse.mkdir") \
+    X(BROWSE_RENAME, "browse.rename") X(BROWSE_MKDIR, "browse.mkdir") X(BROWSE_HOME, "browse.home") \
     X(START_LATER, "start.later") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \

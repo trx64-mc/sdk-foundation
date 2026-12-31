@@ -92,6 +92,9 @@
 #include "lvgl.h"
 #include "trxview.h"
 #include "trxbrowse.h"
+#ifndef HOSTUI_RENDER_TEST
+#include "netdrive.h"
+#endif
 #include "trxlogorow.h"
 #include "trxpick.h"
 #include "trxcanvas.h"
@@ -1112,7 +1115,26 @@ static void nav_arm_end(uint32_t token, int how) { hostapi_arm_end(token, how); 
 static bool nav_key_local(void) { return hostapi_key_local(); }
 static void nav_ask_gone(void) { hostapi_ask("", 0, 0); }
 static void nav_why(const char *path, char *out, int n) { hostfs_why(path, out, n); }
-static const HcNavPlatform nav_plat = { nav_list, nav_exists, nav_arm_end, nav_key_local, 0, nav_ask_gone, nav_free_heap, nav_why };
+// T403 D2, D6: the home folder can be opened now. A network drive that was tried and does not answer is not asked again: F3 shows the media at once.
+static bool nav_home_ok(const char *path)
+{
+#ifndef HOSTUI_RENDER_TEST
+    char drive[24];
+    const char *p = path + (path[0] == '/');
+    const int len = (int)strcspn(p, "/");
+    if (len < (int)sizeof(drive)) {
+        memcpy(drive, p, (size_t)len);
+        drive[len] = 0;
+        NetDriveInfo ni;
+        if (netdrive_find(drive, &ni) && ni.tried && ni.status != netshare::ST_OK) {
+            return false;
+        }
+    }
+#endif
+    FoStat st;
+    return hostfs_fo()->stat(path, &st) && st.dir;
+}
+static const HcNavPlatform nav_plat = { nav_list, nav_exists, nav_arm_end, nav_key_local, 0, nav_ask_gone, nav_free_heap, nav_why, nav_home_ok };
 
 static void browse_load(void) { hc_browse_load(); }
 

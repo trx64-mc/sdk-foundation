@@ -687,6 +687,16 @@ static void panel_media(HcPanel *p)
         cell(&p->err, "No media found.", HCT_MUTED);
         return;
     }
+    if (hc_browse_is_home_row(v.bsel)) {                            // T403 D4: the home folder, not a medium
+        for (int i = 0; i < 7; i++) {
+            p->kv_vis[i] = false;
+        }
+        p->msg_vis = false;
+        p->err_vis = true;
+        cell(&p->title, "Home folder", HCT_INK);
+        cell(&p->err, hs_home(), HCT_MUTED);
+        return;
+    }
     if (!mi_valid()) {
         media_info(v.bl[v.bsel].name, &g_mi);
         g_mi_for = v.bsel;

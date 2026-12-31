@@ -5,6 +5,7 @@
 #include "webui.h"
 #include "host_core_fh.h"
 #include "bootcfg.h"
+#include "hostsetup.h"
 #include "videomode.h"
 #include <stdio.h>
 
@@ -26,6 +27,8 @@ SNAP(st_picture, TEXT("%s, %s", video_sys_name(s->vid_sys), s->vid_hdmi < 0 ? "f
 SNAP(st_entries, TEXT("%d", s->n))
 SNAP(st_auto, s->def >= 0 && s->def < s->n ? s->name[s->def] : "")
 SNAP(st_boot, s->boot == BOOT_LAST ? "last" : s->boot == BOOT_MENU ? "menu" : "auto")
+
+static const char *st_home(CoreCtx *) { return hs_home(); }                 // T403 D3: from memory
 
 static const char *st_flash(CoreCtx *)
 {
@@ -55,7 +58,7 @@ void hoststates_add(OpRegistry &r)
     static const struct { const char *name; state_fn get; } ST[] = {
         { "host.app", st_app }, { "host.version", st_host }, { "host.app_date", st_date }, { "board.name", st_board }, { "board.chips", st_chips },
         { "board.picture", st_picture }, { "net.ip", st_ip }, { "media.drives", st_media }, { "media.sd", st_sd }, { "media.usb", st_usb }, { "flash.free_run", st_flash },
-        { "menu.entries", st_entries }, { "menu.auto", st_auto }, { "menu.boot", st_boot }, { "job.running", st_job }, { "question.open", st_question },
+        { "files.home", st_home }, { "menu.entries", st_entries }, { "menu.auto", st_auto }, { "menu.boot", st_boot }, { "job.running", st_job }, { "question.open", st_question },
     };
     for (const auto &s : ST) {
         r.add_state(s.name, s.get);
