@@ -95,7 +95,9 @@ MatrixHost matrix_host;
 Keyboard_C64 *matrix_kb;
 bool g_joymenu;                // T287: the host's F8 "Joystick in menus" (page or start file); Off by default, also without a host
 
-int getch_nowait(void)
+}   // namespace
+
+int getch_nowait(void)                          // hw.cc calls it too (keys_drop, T395 D2): not in the unnamed namespace
 {
     int k = system_usb_keyboard.getch();
     if (k < 0 && matrix_kb) {
@@ -103,6 +105,8 @@ int getch_nowait(void)
     }
     return k;
 }
+
+namespace {
 
 // ---- the screen -------------------------------------------------------------------------------------------------------------
 class BoardUi : public BootUi {

@@ -28,7 +28,7 @@ inline int video_time_find(const VidTime *list, int n, const char *name)
 {
     for (int i = 0; i < n; i++) {
         const char *a = list[i].name, *b = name;
-        while (*a && (*a | 0x20) == (*b | 0x20)) {
+        while (*a && *b && (*a | 0x20) == (*b | 0x20)) {
             a++;
             b++;
         }

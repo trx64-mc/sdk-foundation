@@ -155,7 +155,7 @@ static bool apply(int sys, int hdmi)
         return false;
     }
     int gap = io->gap_ms ? io->gap_ms() : 0;               // T395 D1: every request starts the change again, so the output stays off until the last one
-    if (gap > 0) {
+    if (gap > 0 && a.mode != row) {                         // the same picture again (every start at 1080p50) needs no pause
         video_sync_hold(row, gap, io->pause_ms, hold_again, (void *)io);
         io->gw_status(&b);
     }
