@@ -581,7 +581,7 @@ static void foot_patch(const TrxShellInfo &info)
         fw = SW - 2 * t.space_md;                   // a legend wider than the canvas ends in dots
     }
     lv_obj_set_width(g_foot_lbl, fw > 0 ? fw : 1);
-    lv_obj_set_pos(g_foot_lbl, SW - fw - t.space_md, 8);
+    lv_obj_set_pos(g_foot_lbl, info.footer_start ? t.space_md : SW - fw - t.space_md, 8);
     g_k_foot = kf;
 }
 
@@ -718,7 +718,7 @@ lv_obj_t *trx_shell(lv_obj_t *scr, const TrxShellInfo &info, const TrxRoute &rou
         if (fw > SW - 2 * t.space_md) {
             fw = SW - 2 * t.space_md;
         }
-        g_foot_lbl = trx_txt(foot, SW - fw - t.space_md, 8, info.footer_right, t.caption, t.muted, fw);
+        g_foot_lbl = trx_txt(foot, info.footer_start ? t.space_md : SW - fw - t.space_md, 8, info.footer_right, t.caption, t.muted, fw);
         g_k_foot = fnv(2166136261u, info.footer_right);
     }
 

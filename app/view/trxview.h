@@ -95,6 +95,7 @@ struct TrxShellInfo {
     const char *footer_left;         // "R/S  CLOSE"
     const char *footer_right;        // "F1-F8 AREA  1-5 TAB  R/S CLOSE"
     const TrxHostLook *host;         // null: the core application's frame; set: the host's variant (above)
+    bool footer_start;               // the legend stands at the left of the foot, as in the host's frame (the page Apps)
 };
 
 // Draws the frame on `scr` and returns the content pane, whose origin is its own (0,0). The caller fills

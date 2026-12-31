@@ -98,6 +98,7 @@ struct HcBrowseRow {
     char mark[2];
     char name[56];
     char size[24];
+    bool marked;                  // drawn in the accent colour, "*" in the icon column
 };
 void hc_browse_title(char *out, int n);           // the folder, or "Copy to: <folder>" while a target is picked
 void hc_browse_empty_text(char *out, int n);      // "", "(empty)" or "No media found"

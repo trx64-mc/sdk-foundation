@@ -376,37 +376,37 @@ static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", C
 static const Seg F_MENU_EMPTY[] = { S1("% download", NAV_DOWNLOAD), S1("% add", NAV_BROWSE) };   // UX review 0.3.5: no entry, so no row to select, start or check
 static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
-                                      S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+                                      S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BROWSE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
-                                S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+                                S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), PIC };
 static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
 static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% new folder", BROWSE_MKDIR), S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_FILE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open folder", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_FILE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                  S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_DIR[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_DIR[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% delete", BROWSE_DELETE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_MARKS[] = { SEL, S1("% mark", BROWSE_MARK), S1("% all", BROWSE_MARK_ALL), S1("% none", BROWSE_MARK_NONE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE),
-                                  S1("% twice deletes", BROWSE_DELETE), S1("% up a folder", BROWSE_UP), PIC };
+                                  S1("% delete", BROWSE_DELETE), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_PICK_COPY[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file copies here", BROWSE_OPEN),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_PICK_MOVE[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file moves here", BROWSE_OPEN),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_ASK[] = { S1("% replaces the file", BROWSE_REPLACE), SX("any other key cancels") };
 static const Seg F_BR_ASK_REG[] = { S1("% or Y replaces the file", BROWSE_REPLACE), SX("any other key cancels") };
-static const Seg F_BR_TXP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% register patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_TXP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% register patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };      // T271 D12: a .txp registers, it does not start
-static const Seg F_BR_PATCH[] = { SEL, S1("% mark", BROWSE_MARK), S1("% make patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_PATCH[] = { SEL, S1("% mark", BROWSE_MARK), S1("% make patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                   S1("% up a folder", BROWSE_UP), PIC };      // T292 P2: an application only: P makes a .txp; it is not a firmware to add, start, package or restore
 static const Seg F_BR_BACKUP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% restore", BROWSE_RESTORE), S1("% copy", BROWSE_COPY),
-                                   S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
-static const Seg F_BR_TXU[] = { SEL, S1("% mark", BROWSE_MARK), S1("% update", BROWSE_UPDATE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE),
+                                   S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+static const Seg F_BR_TXU[] = { SEL, S1("% mark", BROWSE_MARK), S1("% update", BROWSE_UPDATE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_APP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% actions", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_APP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% actions", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_INSPECT[] = { SEL, S1("% open folder", BROWSE_ENTER), S1("% up a folder", BROWSE_UP), S1("% inspects a .cfw/.ue2", BROWSE_OPEN),
                                     S1("% back", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_CFW[] = { SEL, S1("% mark", BROWSE_MARK), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
-                                S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+                                S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                               S1("% configs", CONFIG_LIST), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),

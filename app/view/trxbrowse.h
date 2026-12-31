@@ -55,7 +55,7 @@ void trx_browse_build_msgs(TrxBrowse &b);
 
 // The path line gives way to the position text; the empty-list text.
 void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const char *empty);
-void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const char *name, const char *size);
+void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const char *name, const char *size, bool marked = false);
 // The selection mark: shown when the list has rows, at row `sel` (0-based inside the window).
 void trx_browse_set_mark(TrxBrowse &b, bool on, int sel);
 void trx_browse_set_panel(TrxBrowse &b, const TrxBrowsePanel &p);

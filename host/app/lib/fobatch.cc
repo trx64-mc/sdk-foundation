@@ -24,6 +24,27 @@ const char *last_of(const char *p)
     return s ? s + 1 : p;
 }
 
+
+// A name in a question: at most 24 bytes, cut in the middle, so that what stands behind it (the count) is never lost. No UTF-8 sequence is split.
+void cut_mid(char *out, const char *s)
+{
+    const size_t l = strlen(s);
+    if (l <= 24) {
+        strcpy(out, s);
+        return;
+    }
+    size_t h = 11, t = l - 10;
+    while (h && (s[h] & 0xC0) == 0x80) {
+        h--;
+    }
+    while (t < l && (s[t] & 0xC0) == 0x80) {
+        t++;
+    }
+    memcpy(out, s, h);
+    memcpy(out + h, "...", 3);
+    strcpy(out + h + 3, s + t);
+}
+
 }  // namespace
 
 const char *fb_refuse(const char *path, int kind)
@@ -530,15 +551,12 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     for (int i = 0; i < b.items(); i++) {
         dirs = dirs || b.item_dir(i);
     }
-    char what[96];
+    char what[96], nm[32];
     if (b.items() == 1 && b.item_dir(0)) {
-        const char *nm = b.name_of_item(0);
-        const int l = (int)strlen(nm);
-        snprintf(what, sizeof(what), "%s%s and the %d file%s in it", l > 40 ? "..." : "", l > 40 ? nm + l - 40 : nm, b.files(), b.files() == 1 ? "" : "s");
+        cut_mid(nm, b.name_of_item(0));
+        snprintf(what, sizeof(what), "%s (%d file%s)", nm, b.files(), b.files() == 1 ? "" : "s");
     } else if (b.items() == 1) {
-        const char *nm = b.name_of_item(0);
-        const int l = (int)strlen(nm);
-        snprintf(what, sizeof(what), "%s%s", l > 60 ? "..." : "", l > 60 ? nm + l - 60 : nm);
+        cut_mid(what, b.name_of_item(0));
     } else if (dirs) {
         snprintf(what, sizeof(what), "the %d marked (%d file%s)", b.items(), b.files(), b.files() == 1 ? "" : "s");
     } else {
@@ -546,9 +564,11 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     }
     char uses[96] = "";
     if (nref == 1) {
-        snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", cfg.e[one].name, b.items() == 1 && !dirs ? "this file" : "one of them");
+        cut_mid(nm, cfg.e[one].name);
+        snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", nm, b.items() == 1 && !dirs ? "this file" : "one of them");
     } else if (nref > 1) {
-        snprintf(uses, sizeof(uses), " %d menu entries point at them (%s, ...).", nref, cfg.e[one].name);
+        cut_mid(nm, cfg.e[one].name);
+        snprintf(uses, sizeof(uses), " %d menu entries point at them (%s, ...).", nref, nm);
     }
-    snprintf(out, (size_t)n, again ? "DEL again deletes %s.%s Any other key cancels." : "Delete %s?%s", what, uses);
+    snprintf(out, (size_t)n, again ? "DEL again deletes %s.%s Other keys cancel." : "Delete %s?%s", what, uses);
 }

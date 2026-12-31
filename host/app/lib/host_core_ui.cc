@@ -2161,7 +2161,9 @@ bool RenameJob::run()
     re.end(re.ctx);
     hc_ui_changed();
     if (wf) {
-        hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : idx == -6 ? "Setting saved" : "Config made", save ? HCT_OK : HCT_MUTED);
+        if (save || idx == -3) {                     // a cancel says something for a rename only
+            hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : idx == -6 ? "Setting saved" : "Config made", save ? HCT_OK : HCT_MUTED);
+        }
         if (idx == -5) {
             hc_ui_cfgov_draw(true);                  // back to the overlay, which shows the new config
         }

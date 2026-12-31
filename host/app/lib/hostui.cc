@@ -1164,19 +1164,27 @@ static lv_obj_t *n_eth, *n_ftp, *n_rest;
 
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
-// T389 D9: at 960 a legend wider than the line takes two too, inside the same 30 px bar (the page above covers whatever would stand out of it): the lines move closer
+// At 960 a legend wider than the line takes two as well: under the boot menu, the editor and the File Browser the bar grows from 30 to 40 px (their pages
+// end 10 px above the 30 px bar, view_box); under the other pages it stays 30 px and the lines move closer (T389 D9).
 static void set_foot(lv_obj_t *l, const char *s)
 {
     bool two = COMPACT;
     if (!COMPACT && l) {
         lv_point_t sz;
         lv_text_get_size(&sz, s, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        two = sz.x > SW - 28;
-        const int y = two ? 0 : 6;
-        if (lv_obj_get_style_y(l, LV_PART_MAIN) != y) {
+        two = sz.x > SW - 28 || strchr(s, '\n');
+        const bool tall = two && (nv.view == V_MENU || nv.view == V_EDIT || nv.view == V_BROWSE);
+        const int bh = tall ? FOOT_H + 10 : FOOT_H, y = tall ? 4 : two ? 0 : 6;
+        const int lh = two ? bh - y : lv_font_get_line_height(F_SMALL);
+        lv_obj_t *bar = lv_obj_get_parent(l);
+        if (lv_obj_get_style_height(bar, LV_PART_MAIN) != bh) {
+            lv_obj_set_y(bar, SH - bh);
+            lv_obj_set_height(bar, bh);
+        }
+        if (lv_obj_get_style_y(l, LV_PART_MAIN) != y || lv_obj_get_style_height(l, LV_PART_MAIN) != lh) {
             lv_obj_set_y(l, y);
-            lv_obj_set_style_text_line_space(l, two ? -2 : 0, 0);
-            lv_obj_set_height(l, two ? FOOT_H : lv_font_get_line_height(F_SMALL));
+            lv_obj_set_style_text_line_space(l, two && !tall ? -2 : 0, 0);
+            lv_obj_set_height(l, lh);
         }
     }
     trx_lbl_keys(l, s, two, COMPACT ? SW - 24 : SW - 28);
@@ -1390,7 +1398,8 @@ static lv_obj_t *vhold;                         // T229: the views built after t
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
 static lv_obj_t *view_box(int v)
 {
-    lv_obj_t *o = trx_page_box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH);
+    const bool under_tall_foot = !COMPACT && (v == V_MENU || v == V_EDIT || v == V_BROWSE);      // set_foot: their status line ends at CH - 10
+    lv_obj_t *o = trx_page_box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH - (under_tall_foot ? 10 : 0));
     vwin[v] = o;
     trx_lbl_hide(o, true);
     return o;
@@ -1608,9 +1617,10 @@ static void browse_mark(void)
 }
 
 // The footer of the File Browser for what is selected (T111).
+static bool page_over_keys(void);                     // the settings overlay, or a page over the screen (a flow, an application's dialog): its keys are the foot's
 static void browse_foot(void)
 {
-    if (!hc_cfgov_is_open()) {                            // T198: the overlay's keys are the footer while it is open
+    if (!hc_cfgov_is_open() && !page_over_keys()) {       // T198: the overlay's keys are the footer while it is open
         set_foot(foot_label, hc_browse_foot());
     }
 }
@@ -1619,15 +1629,36 @@ static void browse_foot(void)
 static void browse_sub_update(void)
 {
     EN(A_BROWSE);
-    static const char *const base_full = "Media and files. A adds to the menu, C copy, M move, DEL delete, F format a medium.";
-    static const char *const base_compact = "A adds to the menu, C copy, M move, DEL delete, F format.";
-    if (nv.br_mode != HCB_NORMAL) {                          // a pick: none of those keys acts, the line says what is chosen
-        trx_lbl_set(b_sub, nv.br_mode == HCB_INSPECT ? "Choose a .cfw or .ue2 file." : hc_fo_pick_roms() ? "Choose the folder that is searched for ROM files."
-                           : hc_fo_pick_mc() ? "Choose the folder that MultiCore moves to." : hc_fo_pick_move() ? "Choose the folder to move to." : "Choose the folder to copy to.");
+    if (nv.br_mode != HCB_NORMAL) {                          // a pick: the line says what is chosen, and for how many marked
+        const char *t = nv.br_mode == HCB_INSPECT ? "Choose a .cfw or .ue2 file." : hc_fo_pick_roms() ? "Choose the folder that is searched for ROM files."
+                        : hc_fo_pick_mc() ? "Choose the folder that MultiCore moves to." : hc_fo_pick_move() ? "Choose the folder to move to." : "Choose the folder to copy to.";
+        char m[64];
+        const int marked = hc_marks().count();
+        if (marked && nv.br_mode == HCB_PICK && !hc_fo_pick_roms() && !hc_fo_pick_mc()) {
+            snprintf(m, sizeof(m), "Choose the folder to %s %d marked to.", hc_fo_pick_move() ? "move" : "copy", marked);
+            t = m;
+        }
+        trx_lbl_set(b_sub, t);
         return;
     }
-    const char *t = COMPACT ? base_compact : base_full;
-    trx_lbl_set(b_sub, t);
+    trx_lbl_set(b_sub, "Media and files.");                  // the keys stand in the foot
+}
+
+// The status line of the browser: a text wider than the line takes two, and the two panels end higher by their spare space below the last row.
+static void browse_note(const char *text, uint32_t col)
+{
+    lv_point_t sz;
+    lv_text_get_size(&sz, text, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const bool two = sz.x > CW;
+    const int lh = lv_font_get_line_height(F_SMALL), bottom = COMPACT ? CH : CH - 10, y = two ? bottom - 2 * lh : CH - 26;
+    if (lv_obj_get_style_y(b_note, LV_PART_MAIN) != y) {
+        lv_obj_set_y(b_note, y);
+        lv_obj_set_height(b_note, two ? 2 * lh : lh);
+        lv_label_set_long_mode(b_note, two ? LV_LABEL_LONG_MODE_WRAP : LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(bw.left, two ? bw.ph - (COMPACT ? 14 : 16) : bw.ph);
+        lv_obj_set_height(bw.right, two ? bw.ph - (COMPACT ? 14 : 16) : bw.ph);
+    }
+    trx_question_line(b_note, text, col);
 }
 
 static void update_browse(void)
@@ -1644,12 +1675,12 @@ static void update_browse(void)
     for (int i = 0; i < BROWS; i++) {
         HcBrowseRow r;
         bool on = hc_browse_row(nv.bfirst + i, &r);
-        trx_browse_set_row(bw, i, on, on ? r.mark : "", on ? r.name : "", on ? r.size : "");
+        trx_browse_set_row(bw, i, on, on ? r.mark : "", on ? r.name : "", on ? r.size : "", on && r.marked);
     }
     browse_mark();
     browse_right_update();
     browse_foot();
-    trx_question_line(b_note, nv.note, note_color());     // F3 replace question, DEL DEL arm note, or a message
+    browse_note(nv.note, note_color());                  // F3 replace question, DEL DEL arm note, or a message
 }
 
 // ---- T184: the network data of F8 tab 2 (T328 D10): the host app's Ethernet and FTP, and the board's WiFi state; the WiFi is set on its page (D3) ---------
@@ -3001,7 +3032,7 @@ static char rn_for_path[sizeof(((BootEntry *)0)->path)];      // the entry being
 static void build_rename(void)
 {
     BSTEP {
-        trx_entry_build(&rn, true, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank", NAV_W, SW - NAV_W);   // the content column: the rail and the info box stay visible
+        trx_entry_build(&rn, true, "RETURN saves  <- cancels  LEFT/RIGHT move  INS blank", NAV_W, SW - NAV_W);   // the content column: the rail and the info box stay visible
     }
 }
 
@@ -3010,7 +3041,7 @@ static void rename_set(const HcRenamePage &p)
 {
     EN(A_RENAME);
     trx_entry_head(&rn, p.head, 0, 0);
-    hostapi_entry(p.head, rn_for_path, p.typed, p.msg[0] ? p.msg : "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");   // a refusal ("A config of that name exists.") shows on the page too
+    hostapi_entry(p.head, rn_for_path, p.typed, p.msg[0] ? p.msg : "RETURN saves  <- cancels  LEFT/RIGHT move  INS blank");   // a refusal ("A config of that name exists.") shows on the page too
     trx_entry_input(&rn, p.typed, p.cur);
     trx_entry_msg(&rn, p.msg);
 }
@@ -4293,6 +4324,7 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
 // There is no route for it in webui.cc and no state of it in the snapshot (D9, S3).
 typedef TrxFlowData FmPage;
 
+static bool page_over_keys(void) { return hc_setov_is_open() || (fm.root && fm.up); }
 static FmPage fm_last;               // what the panel shows now (the bench reads it)
 static int fm_pages;                 // pages drawn, for the bench
 static uint32_t fm_last_draw;
@@ -4402,6 +4434,9 @@ static void fm_close(void)
         trx_flow_hide(&fm);
         if (was_up) {
             set_foot(foot_label, fm_foot_saved);
+            if (nv.view == V_BROWSE) {
+                browse_foot();                          // the row under the cursor may be another one by now
+            }
         }
         trx_lv_handler();
     }
@@ -4810,8 +4845,7 @@ static void fo_progress_ui(void *, int pct, const char *label, const char *text)
     hostapi_flow_progress(pct, 100, label);
     if (text) {
         hc_note_set(text, HCT_MUTED);
-        trx_lbl_set(b_note, nv.note);
-        trx_lbl_col(b_note, note_color());
+        browse_note(nv.note, note_color());
         trx_lv_handler();
     }
 }
@@ -7916,6 +7950,15 @@ void hostui_test_pump(void)
         apply_updates();
     }
     lv_refr_now(NULL);
+}
+// The path line of the browser as it stands, and whether every key of the foot is in the picture (the whole text fits the label).
+const char *hostui_test_browse_path(void) { return lv_label_get_text(bw.path); }
+int hostui_test_foot_complete(void)
+{
+    lv_point_t sz;
+    lv_text_get_size(&sz, lv_label_get_text(foot_label), F_SMALL, 0, lv_obj_get_style_text_line_space(foot_label, LV_PART_MAIN), lv_obj_get_style_width(foot_label, LV_PART_MAIN),
+                     LV_TEXT_FLAG_NONE);
+    return sz.y <= lv_obj_get_style_height(foot_label, LV_PART_MAIN);
 }
 // The browser's rows as the person reads them: "name|size" per visible row.
 int hostui_test_browse_rows(char *out, int max)
