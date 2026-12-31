@@ -432,7 +432,8 @@ public:
     FRESULT get_directory(Path *p, IndexedList<FileInfo *> &target, const char *matchPattern);
     // T360: every visible entry of a folder once, with the filters of get_directory (hidden, private) and nothing kept: a folder of any size in constant memory. The visitor runs under the folder's hold.
     // FR_OK only when the folder was read to its end.
-    FRESULT walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx);
+    // T393: `all` = the hidden and the private ones too ("." and ".." never): for a walk that copies, moves, deletes or counts a folder's content; never for a list somebody reads.
+    FRESULT walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx, bool all = false);
     FRESULT print_directory(const char *path);
     FRESULT load_file(const char *path, const char *filename, uint8_t *mem, uint32_t maxlen, uint32_t *transferred);
     FRESULT save_file(bool overwrite, const char *path, const char *filename, const uint8_t *mem, uint32_t len, uint32_t *transferred);

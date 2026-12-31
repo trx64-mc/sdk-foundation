@@ -266,10 +266,10 @@ static int op_load_staged(CoreCtx *c, const OpArgs &, OpOut &o)
     int nset = c->desc->nsettings < SETTINGS_MAX ? c->desc->nsettings : SETTINGS_MAX;
     int linenr = 0;
     for (int pos = 0; pos < g_stage_len;) {
-        char line[128];
+        char line[256];                                     // as cfgfile_parse: a ROM's file name in a .cfg is long
         int n = 0;
         while (pos < g_stage_len && g_stage[pos] != 0x0A) {
-            if (g_stage[pos] != 0x0D && n < 127) {
+            if (g_stage[pos] != 0x0D && n < 255) {
                 line[n++] = g_stage[pos];
             }
             pos++;

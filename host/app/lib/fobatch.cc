@@ -2,6 +2,7 @@
 #include "fobatch.h"
 #include "bootcfg.h"
 #include "hostown.h"
+#include "setloc_secrets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,8 +136,12 @@ bool FoBatch::walked(void *c, const char *path, bool dir, uint64_t size)
 {
     FoBatch &b = *(FoBatch *)c;
     const char *rel = path + strlen(b.from) + (strcmp(b.from, "/") ? 1 : 0);
-    if (b.op != FB_COPY && (hostown(path, false) || is_boot_cfg(path) || is_menu_cfg(path))) {
+    const bool secret = !dir && setloc_secret_name(path, strlen(path));      // the host's private files: the walk sees them, no list does
+    if (b.op != FB_COPY && (secret || hostown(path, false) || is_boot_cfg(path) || is_menu_cfg(path))) {
         b.host_inside = true;
+    }
+    if (secret) {
+        return true;                                                         // never copied
     }
     char dst[FO_PATH_MAX];
     if (b.op != FB_DELETE && !b.join_dst(rel, dst, sizeof(dst))) {
@@ -218,6 +223,18 @@ bool FoBatch::scan(FoFs &fs, FoPageFn page)
         nfiles += I.nfiles;
     }
     return true;
+}
+
+void FoBatch::refuse(int i, const char *why)
+{
+    Item &I = item[i];
+    if (I.why || I.r != FO_OK) {
+        return;
+    }
+    I.why = why;
+    nfiles -= I.nfiles;
+    I.nfiles = 0;
+    I.bytes = 0;
 }
 
 int FoBatch::doable(void) const
@@ -511,6 +528,16 @@ FbStep FoBatch::step(FoFs &fs, uint8_t *buf, uint32_t buflen, const FbHooks &h)
     return FB_MORE;
 }
 
+void fb_tail(const char *name, int room, char *out, int n)
+{
+    const int l = (int)strlen(name);
+    if (l <= room) {
+        snprintf(out, (size_t)n, "%s", name);
+    } else {
+        snprintf(out, (size_t)n, "...%s", name + l - (room > 3 ? room - 3 : 0));
+    }
+}
+
 void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *out, int n)
 {
     bool hit[BOOT_MAX];
@@ -530,25 +557,32 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     for (int i = 0; i < b.items(); i++) {
         dirs = dirs || b.item_dir(i);
     }
-    char what[96];
+    char uses[96] = "";
+    if (nref) {
+        char en[32];
+        fb_tail(cfg.e[one].name, 27, en, sizeof(en));
+        if (nref == 1) {
+            snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", en, b.items() == 1 && !dirs ? "this file" : "one of them");
+        } else {
+            snprintf(uses, sizeof(uses), " %d menu entries point at them (%s, ...).", nref, en);
+        }
+    }
+    char what[96], rest[48] = "";
     if (b.items() == 1 && b.item_dir(0)) {
-        const char *nm = b.name_of_item(0);
-        const int l = (int)strlen(nm);
-        snprintf(what, sizeof(what), "%s%s and the %d file%s in it", l > 40 ? "..." : "", l > 40 ? nm + l - 40 : nm, b.files(), b.files() == 1 ? "" : "s");
-    } else if (b.items() == 1) {
-        const char *nm = b.name_of_item(0);
-        const int l = (int)strlen(nm);
-        snprintf(what, sizeof(what), "%s%s", l > 60 ? "..." : "", l > 60 ? nm + l - 60 : nm);
+        snprintf(rest, sizeof(rest), " and the %d file%s in it", b.files(), b.files() == 1 ? "" : "s");
+    }
+    if (b.items() == 1) {
+        // what is left for the name beside the rest of the sentence
+        int room = n - 1 - (int)(again ? strlen("DEL again deletes . Any other key cancels.") : strlen("Delete ?")) - (int)strlen(rest) - (int)strlen(uses);
+        const int most = b.item_dir(0) ? 43 : 63;
+        room = room > most ? most : room < 8 ? 8 : room;
+        fb_tail(b.name_of_item(0), room, what, sizeof(what));
+        const size_t l = strlen(what);
+        snprintf(what + l, sizeof(what) - l, "%s", rest);
     } else if (dirs) {
         snprintf(what, sizeof(what), "the %d marked (%d file%s)", b.items(), b.files(), b.files() == 1 ? "" : "s");
     } else {
         snprintf(what, sizeof(what), "the %d marked files", b.items());
-    }
-    char uses[96] = "";
-    if (nref == 1) {
-        snprintf(uses, sizeof(uses), " Menu entry %s points at %s.", cfg.e[one].name, b.items() == 1 && !dirs ? "this file" : "one of them");
-    } else if (nref > 1) {
-        snprintf(uses, sizeof(uses), " %d menu entries point at them (%s, ...).", nref, cfg.e[one].name);
     }
     snprintf(out, (size_t)n, again ? "DEL again deletes %s.%s Any other key cancels." : "Delete %s?%s", what, uses);
 }

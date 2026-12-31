@@ -1,7 +1,8 @@
 // Copy, move and delete of a list of files and folders of one folder (T393): the one engine of the File Browser's keys, the page and files.copy / .move / .delete; a single path is
 // a list of one. Pure code over FoFs and hostfs_page's shape, so tests/hostapp/test_fileops.cc runs it on a RAM disk. The rules per file are fileops.cc's.
 //
-// scan() looks at everything before anything is changed: each name of the list, and for a folder its whole tree (the shared walk, fowalk.h). A folder that holds a file of the
+// scan() looks at everything before anything is changed: each name of the list, and for a folder its whole tree (the shared walk, fowalk.h; the board gives it hostfs_page_all, so
+// the hidden files are copied, moved and deleted with the rest). A folder that holds a file of the
 // host, that cannot be read to its end, that is too deep, or that would go into itself is refused as a whole. step() then does at most one file (or one folder) per call.
 #ifndef HOST_FOBATCH_H
 #define HOST_FOBATCH_H
@@ -33,6 +34,7 @@ public:
     void begin(int kind, const char *from, const char *to, const char *as = 0);   // the folder the names are in, the target folder (copy, move), the name there for a list of one
     bool add(const char *name);
     bool scan(FoFs &fs, FoPageFn page);                                  // false: no memory
+    void refuse(int i, const char *why);                                 // after scan(): item i is left out, `why` a static sentence
 
     FbStep step(FoFs &fs, uint8_t *buf, uint32_t buflen, const FbHooks &h);
     void answer(int a);                                                  // FbAnswer, after FB_ASK
@@ -90,7 +92,10 @@ private:
     char ask_dst[FO_PATH_MAX];
 };
 
+// `name` in at most `room` characters: its end behind "..." when it is longer (a file's end says more than its start). out holds n.
+void fb_tail(const char *name, int room, char *out, int n);
 // The question before a delete (D5): `again` the board's ("DEL again deletes ..."), else the page's and the call's ("Delete ...?"). After scan().
+// The question fits `n` with its last words: the name gives way.
 void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *out, int n);
 
 #endif

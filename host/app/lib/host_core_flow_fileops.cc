@@ -14,6 +14,7 @@
 #include "configlist.h"
 #include "coretouch.h"
 #include "fobatch.h"
+#include "webfile.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -213,6 +214,8 @@ void job_next(int kind, const char *from, const char *to, const char *as, const 
     next_names.set(names);
 }
 
+#define UP_BELOW_WHY "An upload goes into that folder now; wait for it."      // webfs_rename's sentence
+
 // A list of one, or of many, looked at before anything is changed.
 bool load(FoBatch &b, int kind, const char *from, const char *to, const char *as, const FoNames &names)
 {
@@ -222,7 +225,17 @@ bool load(FoBatch &b, int kind, const char *from, const char *to, const char *as
             return false;
         }
     }
-    return b.scan(*hostfs_fo(), hostfs_page);
+    if (!b.scan(*hostfs_fo(), hostfs_page_all)) {       // T393: with the hidden files
+        return false;
+    }
+    for (int i = 0; kind != FB_COPY && i < b.items(); i++) {
+        char p[FO_PATH_MAX];
+        b.item_path(i, p, sizeof(p));
+        if (webfile_up_below(p)) {                      // T393: what the web page writes into is neither moved nor deleted
+            b.refuse(i, UP_BELOW_WHY);
+        }
+    }
+    return true;
 }
 
 // Why a list cannot be done at all: the refusal of its first name.
@@ -612,6 +625,9 @@ const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, 
     if (w || hostown(to, false)) {
         return w ? w : HOSTOWN_WHY;
     }
+    if (move && webfile_up_below(from)) {
+        return UP_BELOW_WHY;
+    }
     char dir[FO_PATH_MAX], src[FO_PATH_MAX];
     if (strlen(to) >= sizeof(dir)) {
         return "The target's path is too long.";
@@ -785,18 +801,22 @@ void hc_fo_replace_run(const HcFoEnv &e)
 
 // ---- delete -------------------------------------------------------------------------------------------------------------------
 
-int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **warn)
+int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **warn, bool look)
 {
     *warn = 0;
     if (!row.valid || !strcmp(row.name, "..")) {
         return 1;
+    }
+    if (row.cut) {
+        *warn = HOSTFS_NAME_CUT;
+        return 2;
     }
     join_path(path, cap, row.dir, row.name);
     if (const char *why = fb_refuse(path, FB_DELETE)) {
         *warn = why;
         return 2;
     }
-    if (hc_fo_delete_folder(row, path)) {                         // T393 D9: the whole folder is looked at first
+    if (look && hc_fo_delete_folder(row, path)) {                 // T393 D9: the whole folder is looked at first
         FoNames one;
         one.add(row.name);
         char ask[160];
@@ -836,14 +856,18 @@ void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int ca
     }
     int idx[BOOT_MAX];
     int nref = row.is_dir ? 0 : fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
-    if (nref == 1) {
-        snprintf(t, cap, "DEL again deletes %s. Menu entry %s points at this file. Any other key cancels.", row.name, hc_cfg().e[idx[0]].name);
-    } else if (nref > 1) {
-        snprintf(t, cap, "DEL again deletes %s. %d menu entries point at this file (%s, ...). Any other key cancels.", row.name, nref,
-                 hc_cfg().e[idx[0]].name);
-    } else {
-        snprintf(t, cap, "DEL again deletes %s. Any other key cancels.", row.name);
+    char uses[96] = "", en[32] = "", nm[64];
+    if (nref) {
+        fb_tail(hc_cfg().e[idx[0]].name, 27, en, sizeof(en));
     }
+    if (nref == 1) {
+        snprintf(uses, sizeof(uses), " Menu entry %s points at this file.", en);
+    } else if (nref > 1) {
+        snprintf(uses, sizeof(uses), " %d menu entries point at this file (%s, ...).", nref, en);
+    }
+    // the last words must be there: the name gives way
+    fb_tail(row.name, cap - 1 - (int)strlen("DEL again deletes . Any other key cancels.") - (int)strlen(uses), nm, sizeof(nm));
+    snprintf(t, cap, "DEL again deletes %s.%s Any other key cancels.", nm, uses);
 }
 
 bool hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)

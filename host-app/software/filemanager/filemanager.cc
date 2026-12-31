@@ -589,7 +589,7 @@ FRESULT FileManager::get_directory(Path *p, IndexedList<FileInfo *> &target, con
     return res == FR_NO_FILE ? FR_OK : res;     // FR_NO_FILE is the end of a folder; every other answer: it could not be opened, or not read to its end
 }
 
-FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx)
+FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx, bool all)
 {
     lock();
     PathInfo pathInfo(rootfs);
@@ -614,9 +614,9 @@ FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &
             res = dir->get_entry(info);
             if (res != FR_OK)
                 break;
-            if ((info.lfname[0] == '.') || (info.attrib & AM_HID))
+            if (all ? !strcmp(info.lfname, ".") || !strcmp(info.lfname, "..") : (info.lfname[0] == '.') || (info.attrib & AM_HID))
                 continue;
-            if (private_files[0][0] || private_rule) {
+            if (!all && (private_files[0][0] || private_rule)) {
                 mstring one(p->get_path());
                 if (one.length() == 0 || one.c_str()[one.length() - 1] != '/') {
                     one += "/";

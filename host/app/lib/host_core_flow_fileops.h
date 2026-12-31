@@ -38,6 +38,7 @@ struct HcFoRow {
     const char *dir;                 // the folder the browser shows
     const char *name;
     bool is_dir;
+    bool cut;                        // T393: `name` is cut (HostDirEntry::cut): nothing is done with it
 };
 
 // ---- the target pick (copy / move) ----
@@ -72,8 +73,8 @@ bool hc_fo_delete_folder(const HcFoRow &row, const char *path);                 
 // The list looked at: 0 and the question (`again`: the board's "DEL again ..."), or 2 and `*warn`.
 int hc_fo_delete_list(const char *dir, const FoNames &names, bool again, char *ask, int cap, const char **warn);
 void hc_fo_delete_next(const char *dir, const FoNames &names, bool marked);                // the next hc_fo_job deletes them
-// 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
-int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **warn);
+// 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note. look false: the folder's tree is not looked at (the caller does it itself).
+int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **warn, bool look = true);
 void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *out, int cap);     // what the first DEL says
 bool hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path);            // the second DEL
 
