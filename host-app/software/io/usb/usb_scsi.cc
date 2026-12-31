@@ -15,6 +15,17 @@ extern "C" {
 uint8_t c_scsi_getmaxlun[] = { 0xA1, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00 };
 uint8_t c_scsi_reset[]     = { 0x21, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
+// T404 D7: the log line of an error rolls out, this stays until the next restart
+static struct { int resets; int errors; int cmd; uint32_t sector; int code; } usb_stats;
+
+static void usb_note_error(int cmd, uint32_t sector, int code)
+{
+	usb_stats.errors++;
+	usb_stats.cmd = cmd;
+	usb_stats.sector = sector;
+	usb_stats.code = code;
+}
+
 /*********************************************************************
 / The driver is the "bridge" between the system and the device
 / and necessary device objects
@@ -36,10 +47,15 @@ UsbScsiDriver :: UsbScsiDriver(UsbInterface *intf) : UsbDriver(intf)
 	host = device->host;
 	id = 0x0D08F00F;
 	memset(&stick, 0, sizeof(stick));
+	reset_pending = 0;
+	sense_asc = 0;
+	memset(failed_at, 0, sizeof(failed_at));
+	memset(retry_wait, 0, sizeof(retry_wait));
 }
 
 UsbScsiDriver :: ~UsbScsiDriver()
 {
+	vSemaphoreDelete(mutex);    // T404 D9: a stick that is enumerated anew must not cost a semaphore each time
 
 }
 
@@ -133,6 +149,15 @@ void UsbScsiDriver :: install(UsbInterface *intf)
 		media_seen[i] = false;
 		file_manager->add_root_entry(path_dev[i]);
 	}
+	// T404 D9: enumerated anew: the wait goes on where the last driver of this port left it
+	if (hub()) {
+		uint32_t since = 0;
+		uint32_t wait = hub()->port_retry_wait(device->parent_port, &since);
+		for (int i = 0; wait && i <= max_lun; i++) {
+			retry_wait[i] = wait;
+			failed_at[i] = since;
+		}
+	}
 	current_lun = 0;
 	// printf("Now enabling poll.\n");
 	poll_enable = true;
@@ -142,6 +167,9 @@ void UsbScsiDriver :: deinstall(UsbInterface *intf)
 {
 	for(int i=0;i<=max_lun;i++) {
         printf("DeInstalling SCSI Lun %d\n", i);
+        file_manager->invalidate(path_dev[i]);      // T404: the order of a removal in poll(): no open file, no volume, no drive slot left behind
+        path_dev[i]->release_volume();
+        path_dev[i]->detach_disk();
         file_manager->remove_root_entry(path_dev[i]);
 		delete path_dev[i];
 		delete scsi_blk_dev[i];
@@ -154,7 +182,8 @@ void UsbScsiDriver :: poll(void)
 								250,   // no media
 								20,    // not ready
 								500,   // ready
-								500 }; // error
+								500, // error
+								500 }; // failed
 	UsbScsi *blk;
 	t_device_state old_state, new_state;
 
@@ -171,12 +200,34 @@ void UsbScsiDriver :: poll(void)
 
     	poll_interval[current_lun] = now;
 		blk = scsi_blk_dev[current_lun];
+		old_state = state_copy[current_lun];
 		if (blk->get_state() != e_device_failed) {
 			blk->test_unit_ready();
+		} else if (old_state == e_device_failed && xTaskGetTickCount() - failed_at[current_lun] >= retry_wait[current_lun]) {
+			// T404 D4: a failed device is tried again, after 2, 4, 8, 16 and then every 30 s
+			const TickType_t waited = retry_wait[current_lun];
+			blk->retry_failed();
+			failed_at[current_lun] = xTaskGetTickCount();
+			retry_wait[current_lun] *= 2;
+			if (retry_wait[current_lun] > pdMS_TO_TICKS(30000)) {
+				retry_wait[current_lun] = pdMS_TO_TICKS(30000);
+			}
+			// D9: the tries after 2, 4 and 8 s were in vain: from now on the port is reset after each try
+			if (blk->get_state() == e_device_failed && waited >= pdMS_TO_TICKS(8000)) {
+				ask_port_reset(retry_wait[current_lun]);
+			}
 		}
 		new_state = blk->get_state();
-		old_state = state_copy[current_lun];
 		state_copy[current_lun] = new_state;
+
+		if (new_state == e_device_failed && old_state != e_device_failed) {
+			TickType_t t = xTaskGetTickCount();
+			// the wait is short again only after a minute without a failure: one bad sector does not make an endless change of gone and back
+			if (!retry_wait[current_lun] || t - failed_at[current_lun] >= pdMS_TO_TICKS(60000)) {
+				retry_wait[current_lun] = pdMS_TO_TICKS(2000);
+			}
+			failed_at[current_lun] = t;
+		}
 
 		if (
 				((new_state == e_device_failed) && (old_state != e_device_failed)) ||
@@ -186,6 +237,7 @@ void UsbScsiDriver :: poll(void)
 			media_seen[current_lun] = false;
 			file_manager->invalidate(path_dev[current_lun]);
 			file_manager->sendEventToObservers(eNodeMediaRemoved, "/", path_dev[current_lun]->get_name());
+			path_dev[current_lun]->release_volume();    // unmounted: a disk that returns would otherwise take one more of the ten drive slots
 			path_dev[current_lun]->detach_disk();
 		}
 
@@ -237,18 +289,6 @@ UsbScsi :: ~UsbScsi()
 void UsbScsi :: reset(void)
 {
     
-/*
-    if(lun == 0) {
-    	uint8_t buf[8];
-		printf("Executing reset...\n");
-		int i = driver->device->host->control_exchange(&(driver->device->control_pipe),
-									   c_scsi_reset, 8,
-									   buf, 8);
-
-		printf("Device reset. (returned %d bytes)\n", i);
-    }
-*/
-
 	set_state(e_device_unknown);
 
     vTaskDelay(100); // wait 0.5 seconds? Why?
@@ -264,6 +304,9 @@ int UsbScsiDriver :: status_transport(int timeout, int retries)
 
 	len = host->bulk_in(&bulk_in, stat_resp, 13, timeout, retries);
 
+	if (len == -9) {
+		return -9;          // the bus was busy, not an answer of the device
+	}
 	if((len != 13)||(stat_resp[0] != 0x55)||(stat_resp[1] != 0x53)||(stat_resp[2] != 0x42)||(stat_resp[3] != 0x53)) {
 		printf("Invalid status (len = %d, signature = %8x)..\n", len, *signature);
 		return -1;
@@ -276,22 +319,76 @@ int UsbScsiDriver :: status_transport(int timeout, int retries)
 	return (int)stat_resp[12]; // OK, or other error
 }
 
-/*
-int UsbScsiDriver :: mass_storage_reset()
+// T404 D1: the reset recovery of the Bulk-Only standard. control_exchange also returns 0 when the status stage got no answer, so the next command is the judge.
+bool UsbScsiDriver :: recover(void)
 {
-	uint8_t buf[8];
-
-	printf("Executing reset...\n");
+	if (device->disabled) {
+		return false;       // pulled out
+	}
+	if (!xSemaphoreTake(mutex, 5000)) {
+		return false;
+	}
 	c_scsi_reset[4] = interface->getInterfaceDescriptor()->interface_number;
-	int i =  host->control_exchange(&(device->control_pipe),
-								    c_scsi_reset, 8,
-								    buf, 8);
-
-	printf("Device reset. (returned %d bytes)\n", i);
-
-	return i;
+	int rst = host->control_exchange(&device->control_pipe, c_scsi_reset, 8, NULL, 0);
+	int in = -9, out = -9;
+	if (rst != -9) {
+		// DevEP has lost the direction bit of the endpoint address
+		in = device->unstall_pipe((uint8_t)((bulk_in.DevEP & 0x0F) | 0x80));
+	}
+	if (in != -9) {
+		out = device->unstall_pipe((uint8_t)(bulk_out.DevEP & 0x0F));
+	}
+	bool done = (out != -9);
+	if (done) {
+		bulk_in.Command = 0;    // both toggles
+		bulk_out.Command = 0;
+		reset_pending = 0xFFFF; // the reset is the whole device's: every LUN
+		usb_stats.resets++;
+	}
+	xSemaphoreGive(mutex);
+	printf("USB SCSI: reset of the connection %s (%d %d %d)\n", done ? "done" : "not done, the bus is busy", rst, in, out);
+	return done;
 }
-*/
+
+UsbDriver *UsbScsiDriver :: hub(void)
+{
+	return device->parent ? device->parent->interfaces[0]->getDriver() : 0;
+}
+
+// T404 D9: the reset is the whole device's: not while another LUN of it (a card reader) has a medium that works
+void UsbScsiDriver :: ask_port_reset(uint32_t wait)
+{
+	for (int i = 0; i <= max_lun; i++) {
+		if (scsi_blk_dev[i]->get_state() == e_device_ready) {
+			return;
+		}
+	}
+	if (hub()) {
+		hub()->reenumerate_port(device->parent_port, wait);
+	}
+}
+
+bool UsbScsiDriver :: take_attention(int lun)
+{
+	if (sense_asc != 0x29 || !(reset_pending & (1 << lun))) {
+		return false;
+	}
+	answered(lun);
+	return true;
+}
+
+int usb_stats_text(char *out, int cap)
+{
+	if (cap > 0) {
+		out[0] = 0;
+	}
+	if (!usb_stats.errors && !usb_stats.resets) {
+		return 0;
+	}
+	snprintf(out, cap, "%d errors, %d resets of the connection; last: command %x, sector %u, code %d", usb_stats.errors, usb_stats.resets, usb_stats.cmd,
+	         (unsigned)usb_stats.sector, usb_stats.code);
+	return strlen(out);
+}
 
 int UsbScsiDriver :: request_sense(int lun, bool debug, bool handle)
 {
@@ -315,7 +412,12 @@ int UsbScsiDriver :: request_sense(int lun, bool debug, bool handle)
     for(int i=6;i<16;i++)
     	cbw.cmd[i] = 0;
     
+    sense_asc = 0;
     int outResult = host->bulk_out(&bulk_out, &cbw, 31);
+    if (outResult == -9) {
+    	xSemaphoreGive(mutex);
+        return -9;
+    }
     if (outResult != 31) {
         printf("Request sense command could not be sent.\n");
     	xSemaphoreGive(mutex);
@@ -335,6 +437,7 @@ int UsbScsiDriver :: request_sense(int lun, bool debug, bool handle)
 	int retval = status_transport(160, 1); // 20 ms, 1 retry
 
 	if (len == 18) {
+        sense_asc = sense_data[12];
         scsi_blk_dev[lun]->handle_sense_error(sense_data);
 	}
 	xSemaphoreGive(mutex);
@@ -366,7 +469,8 @@ void UsbScsi :: handle_sense_error(uint8_t *sense_data)
 	}
 }
 
-int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int datalen, uint8_t *data, bool debug)
+// >= 0 the bytes of the data phase; -7 the command failed (sense fetched), -9 the bus was busy, SCSI_UNUSABLE (T376); everything else is a transport error
+int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int datalen, uint8_t *data, bool debug, bool quick)
 {
     if (!xSemaphoreTake(mutex, 5000)) {
     	printf("UsbScsiDriver unavailable (EX).\n");
@@ -390,7 +494,11 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
     }
     int len = 0;
     int retval = 0;
-    int st = host->bulk_out(&bulk_out, &cbw, 31);
+    int st = host->bulk_out(&bulk_out, &cbw, 31, quick ? 8000 : 20000, quick ? 1 : 5);
+    if (st == -9) {
+    	xSemaphoreGive(mutex);
+    	return -9;
+    }
     if(st != 31) { // out failed.. terminate.
     	printf("USB SCSI: Out failed... Terminate.\n");
     	if (st == -4) {
@@ -407,8 +515,8 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
     }
 
     // Check if the command is INQUIRY
-    int timeout = 24000; // 3 seconds
-    int retries = 5;
+    int timeout = quick ? 8000 : 24000; // 1 or 3 seconds
+    int retries = quick ? 1 : 5;
     if(cmd[0] == 0x12) {
         timeout = 8000; // 1000 ms
         retries = 3;
@@ -417,7 +525,7 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
     /* DATA PHASE */
     if((data)&&(datalen)) {
     	if(out) {
-			len = host->bulk_out(&bulk_out, data, datalen, timeout);
+			len = host->bulk_out(&bulk_out, data, datalen, timeout, retries);
             if (len == -4) { // Stall
                 printf("Stalled Data Phase. Unstalling Endpoint\n");
                 device->unstall_pipe((uint8_t)(bulk_out.DevEP & 0xFF));
@@ -425,14 +533,23 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
                 xSemaphoreGive(mutex);
                 return -4;
             }
+            if (len != datalen) {   // the device still waits for data: no status to fetch
+                printf("USB SCSI: %d of %d bytes sent\n", len, datalen);
+                xSemaphoreGive(mutex);
+                return (len == -9) ? -9 : -5;
+            }
     	} else { // in
 			len = host->bulk_in(&bulk_in, data, datalen, timeout, retries);
 		    if (len == -4) { // Stall
                 printf("Stalled Data Phase. Unstalling Endpoint\n");
-                device->unstall_pipe((uint8_t)(bulk_in.DevEP & 0xFF));
+                device->unstall_pipe((uint8_t)((bulk_in.DevEP & 0x0F) | 0x80));
                 bulk_in.Command = 0; // reset toggle
                 xSemaphoreGive(mutex);
                 return -4;
+		    }
+		    if (len == -9) {
+                xSemaphoreGive(mutex);
+                return -9;
 		    }
 		}
 	}
@@ -458,12 +575,6 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
         bot_learn_capacity(stat_resp, len, &stick);
     }
 
-    if (st == -4) {
-    	printf("Stalled Status Phase. Unstalling Endpoint\n");
-    	device->unstall_pipe((uint8_t)(bulk_in.DevEP & 0xFF));
-	    bulk_in.Command = 0; // reset toggle
-    }
-
 	xSemaphoreGive(mutex);
 	if(st == 1) {
         printf("Command issued:\n");
@@ -474,6 +585,9 @@ int UsbScsiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, i
 	}
 	if(unusable && st != 1) {
 		retval = SCSI_UNUSABLE;
+	}
+	if(st == 2) {
+		retval = -1;    // phase error: the standard asks for a reset of the connection
 	}
 	if(st < 0) {
 		retval = st;
@@ -547,14 +661,81 @@ bool UsbScsi :: test_unit_ready(void)
     if (res == -7) {
 		return true; // handled by sense
 	}
+	if (res == -9) {
+		return get_state() == e_device_ready;   // busy: nothing is known about the device
+	}
 	if(res >= 0) {
+		driver->answered(lun);
 		set_state(e_device_ready);
 		return true;
 	}
 	printf("ERROR Testing Unit.. %d\n", res);
+	usb_note_error(0, 0, res);
 	no_more = true;
 	set_state(e_device_failed);
 	return false;
+}
+
+// T404 D4: a failed device: reset the connection, then TEST UNIT READY. Any answer that changes the state ends the failure.
+void UsbScsi :: retry_failed(void)
+{
+	if (!driver->recover()) {
+		return;
+	}
+	no_more = false;
+	uint8_t cmd[6] = { 0x00, uint8_t(lun << 5), 0, 0, 0, 0 };
+	for (int i = 0; i < 2; i++) {
+		int res = driver->exec_command(lun, 6, true, cmd, 0, NULL, false, true);
+		if (res >= 0) {
+			driver->answered(lun);
+			set_state(e_device_ready);
+			return;
+		}
+		if (res != -9) {
+			usb_note_error(0, 0, res);
+		}
+		if (res != -7 || !driver->take_attention(lun)) {
+			return;
+		}
+	}
+}
+
+// T404 D2: one sector command. After a transport error the connection is reset and the SAME command repeated, SCSI_TRIES in all (T376's unusable answer is one of them), no new try after 10 s.
+int UsbScsi :: transfer(bool out, uint8_t *cmd, uint8_t *buf, int bytes, uint32_t sector)
+{
+	const TickType_t t0 = xTaskGetTickCount();
+	bool quick = false;
+	bool attention = false;
+	int result = 0;
+	for (int i = 0; i < SCSI_TRIES; i++) {
+		if (i && driver->gone()) {
+			break;              // pulled, or given up by the hub: no repeat
+		}
+		result = driver->exec_command(lun, 10, out, cmd, bytes, buf, false, quick);
+		if (result == bytes) {
+			driver->answered(lun);
+			break;
+		}
+		if (result == -9) {
+			break;
+		}
+		usb_note_error(cmd[0], sector, result);
+		if (i + 1 >= SCSI_TRIES || xTaskGetTickCount() - t0 >= pdMS_TO_TICKS(10000)) {
+			break;
+		}
+		if (result == -7) {     // the device answered: repeated only once, and only for the "reset occurred" that our own reset caused
+			if (attention || !driver->take_attention(lun)) {
+				break;
+			}
+			attention = true;
+		} else if (!(out && result == SCSI_UNUSABLE)) {     // a write called short had all its bytes taken: the same again, no reset (T376)
+			if (!driver->recover()) {
+				break;
+			}
+			quick = true;
+		}
+	}
+	return result;
 }
 
 DRESULT UsbScsi :: read_capacity(uint32_t *num_blocks, uint32_t *blk_size)
@@ -864,14 +1045,13 @@ DRESULT UsbScsi :: read(uint8_t *buf, uint32_t sector, int num_sectors)
 
     ST_DWORD_BE(&read_10_command[2], sector);
         
-	int result = SCSI_UNUSABLE;
-	for (int i = 0; i < SCSI_TRIES && result == SCSI_UNUSABLE; i++) {
-		result = driver->exec_command(lun, 10, false, read_10_command, block_size*num_sectors, buf, false);
-	}
+	int result = transfer(false, read_10_command, buf, block_size*num_sectors, sector);
 	if (result != block_size*num_sectors) {
 		ioWrite8(ITU_USB_BUSY, 0);
 		printf("USB READ ERROR: Sector %d. Return: %d\n", sector, result);
-		set_state(e_device_failed);
+		if (result != -9) {
+			set_state(e_device_failed);
+		}
 		return RES_ERROR;
 	}
 
@@ -898,14 +1078,13 @@ DRESULT UsbScsi :: write(const uint8_t *buf, uint32_t sector, int num_sectors)
     //printf("USB: Writing %d sectors from %d.\n", num_sectors, sector);
 	ST_DWORD_BE(&write_10_command[2], sector);
 
-	len = SCSI_UNUSABLE;
-	for (int i = 0; i < SCSI_TRIES && len == SCSI_UNUSABLE; i++) {
-		len = driver->exec_command(lun, 10, true, write_10_command, block_size*num_sectors, (uint8_t *)buf, false);
-	}
+	len = transfer(true, write_10_command, (uint8_t *)buf, block_size*num_sectors, sector);
 	if(len != block_size*num_sectors) {
-		printf("Error %d.\n", len);
+		printf("USB WRITE ERROR: Sector %d. Return: %d\n", sector, len);
 		ioWrite8(ITU_USB_BUSY, 0);
-		set_state(e_device_failed);
+		if (len != -9) {
+			set_state(e_device_failed);
+		}
 		return RES_ERROR;
 	}
 	ioWrite8(ITU_USB_BUSY, 0);

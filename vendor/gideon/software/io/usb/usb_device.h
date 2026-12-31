@@ -119,6 +119,9 @@ public:
 	virtual void poll(void)                  { }
 	virtual void pipe_error(int pipe)		 { }
 	virtual void reset_port(int port)		 { }
+	// T404 D9, a hub: enumerate the device on `port` anew, once the caller's poll() has returned; `wait` (ticks) stays with the port for the driver that comes
+	virtual void reenumerate_port(int port, uint32_t wait) { }
+	virtual uint32_t port_retry_wait(int port, uint32_t *since) { return 0; }   // 0 = that was never asked for this port
 	virtual void disable(void)				 { }
 };
 

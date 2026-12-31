@@ -29,7 +29,13 @@ class UsbHubDriver : public UsbDriver
     UsbDevice *device;
     UsbDevice *children[7];
 
+    // T404 D9: a port whose stick did not come back (usb_scsi.cc). The wait survives here: the driver of the stick does not.
+    uint8_t  again[7];         // PORT_AGAIN_..
+    uint32_t again_wait[7];    // ticks, 0 = never asked
+    uint32_t again_at[7];      // when it was asked for, the reset issued or the try found to be in vain
+
     void handle_irqdata(void);
+    void handle_again(void);
 public:
 	static UsbDriver *test_driver(UsbInterface *intf);
 
@@ -42,6 +48,8 @@ public:
 	void poll(void);
 	void pipe_error(int pipe);
 	void reset_port(int port);
+	void reenumerate_port(int port, uint32_t wait);
+	uint32_t port_retry_wait(int port, uint32_t *since);
 
 	void interrupt_handler();
 

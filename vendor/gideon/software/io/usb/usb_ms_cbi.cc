@@ -154,7 +154,8 @@ void UsbCbiDriver :: poll(void)
 								250,   // no media
 								20,    // not ready
 								500,   // ready
-								500 }; // error
+								500, // error
+								500 }; // failed
 	UsbScsi *blk;
 	t_device_state old_state, new_state;
 
@@ -213,7 +214,7 @@ void UsbCbiDriver :: poll(void)
 		++current_lun;
 }
 
-int UsbCbiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int datalen, uint8_t *data, bool debug)
+int UsbCbiDriver :: exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int datalen, uint8_t *data, bool debug, bool quick)
 {
     if (!xSemaphoreTake(mutex, 5000)) {
         printf("UsbCbiDriver unavailable (EX).\n");

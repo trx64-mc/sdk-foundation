@@ -61,7 +61,7 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filesystem/file_info.h` | `software/filesystem/file_info.h` | 1f6b839a7c26 |
 | `software/filesystem/file_system.cc` | `software/filesystem/file_system.cc` | c5bfb552ce1e |
 | `software/filesystem/file_system.h` | `software/filesystem/file_system.h` | 80d59a78b88d (MODIFIED: T352 D2: is_remote(), acquire(), release(): a file system whose calls wait for a server (a network drive)) |
-| `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | 8a2bfc953a13 |
+| `software/filesystem/filesystem_fat.cc` | `software/filesystem/filesystem_fat.cc` | 1e47ed637b49 (MODIFIED: T404 D4: close() of an invalidated file does not reach FatFs) |
 | `software/filesystem/filesystem_fat.h` | `software/filesystem/filesystem_fat.h` | 37a470500220 |
 | `software/filesystem/filesystem_root.cc` | `software/filesystem/filesystem_root.cc` | 498f2fd1efa2 |
 | `software/filesystem/filesystem_root.h` | `software/filesystem/filesystem_root.h` | 1f230d76fe8b |
@@ -139,23 +139,23 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/usb/nano_minimal.nan` | `software/io/usb/nano_minimal.nan` | 9f65c1377422 |
 | `software/io/usb/usb_ax88772.cc` | `software/io/usb/usb_ax88772.cc` | e3de7fc166a5 |
 | `software/io/usb/usb_ax88772.h` | `software/io/usb/usb_ax88772.h` | 7030abdd262a |
-| `software/io/usb/usb_base.cc` | `software/io/usb/usb_base.cc` | 7d86b33a9bbb |
-| `software/io/usb/usb_base.h` | `software/io/usb/usb_base.h` | 20e4b1d1e51c |
+| `software/io/usb/usb_base.cc` | `software/io/usb/usb_base.cc` | a39d8a05e9c3 (MODIFIED: T404 D2: bulk_out() takes retries) |
+| `software/io/usb/usb_base.h` | `software/io/usb/usb_base.h` | 4321083dafa8 (MODIFIED: T404 D2: bulk_out() takes retries) |
 | `software/io/usb/usb_bot.h` | `software/io/usb/usb_bot.h` | 5d83b4a9a8c5 |
 | `software/io/usb/usb_device.cc` | `software/io/usb/usb_device.cc` | bc08b0423aaf |
-| `software/io/usb/usb_device.h` | `software/io/usb/usb_device.h` | 8cb2e740f929 |
+| `software/io/usb/usb_device.h` | `software/io/usb/usb_device.h` | 28bf527491fc (MODIFIED: T404 D9: reenumerate_port(), port_retry_wait()) |
 | `software/io/usb/usb_hid.cc` | `software/io/usb/usb_hid.cc` | 09a187ae8f62 (MODIFIED: T104.1 5.6: usb_hid_set_mouse_sink(), one hook per mouse report for the mouse library; T141: usb_hid_set_keyboard_sink(), the combined boot report per keyboard report; T156: usb_hid_set_pad_sink(), an interface that is neither keyboard nor mouse is offered to the gamepad library; no sink (host app): unchanged) |
 | `software/io/usb/usb_hid.h` | `software/io/usb/usb_hid.h` | 31e350cf617b (MODIFIED: T104.1 5.6: declares the hook, usb_hid_set_mouse1_position(), usb_hid_set_joy1_output(); T141: the keyboard hook; T156: UsbPadSink, usb_hid_set_pad_sink()) |
 | `software/io/usb/usb_hid_config.h` | `software/io/usb/usb_hid_config.h` | 44264e9edfc9 |
 | `software/io/usb/usb_hid_selection.h` | `software/io/usb/usb_hid_selection.h` | 105bcbc9f5fc |
-| `software/io/usb/usb_hub.cc` | `software/io/usb/usb_hub.cc` | 88264ac1ae27 |
-| `software/io/usb/usb_hub.h` | `software/io/usb/usb_hub.h` | f9e2de06096e |
+| `software/io/usb/usb_hub.cc` | `software/io/usb/usb_hub.cc` | cc5fca63ccc6 (MODIFIED: T404 D9: a port whose stick did not come back is reset and enumerated anew) |
+| `software/io/usb/usb_hub.h` | `software/io/usb/usb_hub.h` | 4049cc25ac13 (MODIFIED: T404 D9: a port whose stick did not come back is reset) |
 | `software/io/usb/usb_hwinit.cc` | `software/io/usb/usb_hwinit.cc` | 04d17be6e902 |
-| `software/io/usb/usb_ms_cbi.cc` | `software/io/usb/usb_ms_cbi.cc` | 4fce98d02649 |
-| `software/io/usb/usb_ms_cbi.h` | `software/io/usb/usb_ms_cbi.h` | 3e69c93ff8d5 |
+| `software/io/usb/usb_ms_cbi.cc` | `software/io/usb/usb_ms_cbi.cc` | 2fbd6d8f9a16 (MODIFIED: T404: the signature of exec_command()) |
+| `software/io/usb/usb_ms_cbi.h` | `software/io/usb/usb_ms_cbi.h` | d9e2ff4e3fa5 (MODIFIED: T404: exec_command() signature, recover() does nothing for CBI) |
 | `software/io/usb/usb_nano.h` | `software/io/usb/usb_nano.h` | f50c8af693aa |
-| `software/io/usb/usb_scsi.cc` | `software/io/usb/usb_scsi.cc` | 06a6a589c953 |
-| `software/io/usb/usb_scsi.h` | `software/io/usb/usb_scsi.h` | 605ee2a633a5 |
+| `software/io/usb/usb_scsi.cc` | `software/io/usb/usb_scsi.cc` | a5bad61e5671 (MODIFIED: T404 D1, D2, D4, D7, D9: a failed transfer resets the connection and is repeated, a failed device is tried again and then enumerated anew, error counters) |
+| `software/io/usb/usb_scsi.h` | `software/io/usb/usb_scsi.h` | 02549071d35e (MODIFIED: T404 D1, D2, D4, D7, D9) |
 | `software/io/wifi/esp32.cc` | `software/io/wifi/esp32.cc` | c0e33bcc7ca9 |
 | `software/io/wifi/esp32.h` | `software/io/wifi/esp32.h` | de7e22bff53f (MODIFIED: T184: no menu.h (the Ultimate menu classes are not in the host or core app; nothing in esp32.h or esp32.cc uses them)) |
 | `software/io/wifi/wifi.cc` | `software/io/wifi/wifi.cc` | 54a3c111d71a (MODIFIED: T184: -DTRX_HOSTAPP leaves out the U64Config power-mode store and low-voltage message and the Browsable access-point list, connectWithFeedback (the host page reads wifi_aps and getConnectionFeedback() itself)) |

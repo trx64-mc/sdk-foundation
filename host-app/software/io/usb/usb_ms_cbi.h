@@ -52,6 +52,7 @@ public:
 
 	void interrupt_handler(void);
     int  request_sense(int lun, bool debug = false, bool handle = false);
-    int  exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int resplen, uint8_t *response, bool debug = false);
+    int  exec_command(int lun, int cmdlen, bool out, uint8_t *cmd, int resplen, uint8_t *response, bool debug = false, bool quick = false);
+	bool recover(void) { return false; }     // T404: the reset of D1 is Bulk-Only's; a CBI device is not repeated
 };
 #endif

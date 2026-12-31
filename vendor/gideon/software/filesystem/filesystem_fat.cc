@@ -222,7 +222,8 @@ FRESULT FileFAT :: truncate(void)
 
 FRESULT FileFAT :: close(void)
 {
-    FRESULT res = f_close(getFIL());
+    // T404 D4: invalidated: its volume is unmounted and may be freed; the old buffer and directory entry must not reach a medium that came back or was changed
+    FRESULT res = get_file_system() ? f_close(getFIL()) : FR_NOT_READY;
     delete this;
     return res;
 }
