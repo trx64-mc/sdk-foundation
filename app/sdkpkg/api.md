@@ -2373,7 +2373,7 @@ Since base 3.3.
 9.6.3 `enter` is called once when the node is entered; `tick` is called on every pass of the menu loop while the node is shown and no key is waiting, and a `true` answer redraws. Both are optional. They run on the task of the menu, one after the other with the drawing calls.
 9.6.4 The base registers no grid itself. A library exports one under the name the TOML of the core uses (`textgrid` is the name of the monitor of TRX64-Ultimate); a core that links no such library shows an empty screen.
 9.6.5 An application has a text screen too: a tab of its own screens with the layout `terminal` and `grid = "<export name>"`. It hands the table over in `export_list` of the record its `lib_register` fills (name, major 1), not through `APP_EXPORTS`, which packer and loader take for libraries only. The base looks at the open application first, then at the linked libraries, and draws, enters and ticks the grid as above.
-9.6.6 A character cell is 12 pixels wide on a canvas of 960 pixels and more, 9 from 720 and 8 below; the grid is always 80 columns. Rows are drawn closer together when they do not fit the height.
+9.6.6 A character cell is 8 pixels wide, 9 on a canvas of 720 to 959 pixels; the grid is always 80 columns and stands in the middle. On the canvas of 960 pixels (720p, 1080p) it is 640 wide with an empty border left and right. Rows are drawn closer together when they do not fit the height.
 9.6.7 On such a screen every key goes to the operation the tab names in `keys` (the argument `key`), RUN/STOP, TAB and CTRL alone (`KEY_CTRL_TAP`) included; the base turns CTRL alone on while the screen is up and off when it closes. C= and left arrow (on a USB keyboard the Windows or Command key and the key left of 1), F10 and Scroll Lock close the screen, in a core and in the host; a client over the network sends the key `close`. On every other screen of an application RUN/STOP closes it as well. The board's menu button closes no application.
 9.6.8 The argument `key` is the key's code. A printable key is its ASCII code (0x20 to 0x7E). The others that a text screen commonly reads are these.
 
@@ -2463,7 +2463,7 @@ A file holds at most 12 steps (`TOUR_STEPS`) and 8192 bytes (`TOUR_FILE_MAX`); a
 9.9.8.1 `coretour_first_start(ctx)` is the application's test for a first start: the settings file is not there and the medium says so (a folder of its path can be listed). A medium that does not answer is no first start; the settings file is written after the first start's tour only when it is still not there.
 9.9.9 A tour plays with the base 4.1 and later. A base before 4.1 does not read the file; the core runs as before.
 
-## 10. What a client of a running core sees (T389; the SDK after 0.10.1)
+## 10. What a client of a running core sees (T389; from SDK 0.11.0)
 
 10.1 A client (the web page, a terminal) asks the board over HTTP: `GET /v1/ops` (the operations, with title, help and word), `GET /v1/state`, `POST /v1/ops/<name>` and `GET /v1/list/<name>`. The lists of a core are `settings`, `configs`, `media`, `apps`, `files` and `panels`. A drive of `media` carries `size` and `contents` of its medium and the bytes `free` when the medium says them.
 
