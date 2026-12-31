@@ -30,6 +30,7 @@
 #include <stdarg.h>
 #include "host_core_cm.h"
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "host_core_dl.h"
 #include "host_core_fh.h"
 #include "boardinfo.h"
@@ -1091,7 +1092,7 @@ bool hc_pin_text(char *pin) { return g_pl.pin_text && g_pl.pin_text(pin); }
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "led1", "led2", "led3", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1113,6 +1114,9 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_AV;
         k[n++] = SK_AVCOL;
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
+        k[n++] = SK_LED1;                        // T385 D1: what each case LED shows, for the host and every core
+        k[n++] = SK_LED2;
+        k[n++] = SK_LED3;
         k[n++] = SK_SETUP;                       // T294 D6
         k[n++] = SK_CORES;
         k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
@@ -1272,6 +1276,14 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = hs_joystick_menu() ? "On: a joystick in a control port moves the menus too, as an Amiga mouse in a port does. The host follows at once, a core at its next start."
                                   : "Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.";
         break;
+    case SK_LED1:
+    case SK_LED2:
+    case SK_LED3:
+        name = hc_set_name(kind);
+        snprintf(v, sizeof(v), "%s", ledshare_labels()[hs_led(kind - SK_LED1)]);
+        help = kind == SK_LED3 ? "What the third LED line at P6 shows; Auto: off. The host follows at once, a core at its next start."
+                               : "What this LED at P6 shows; Auto: as before, the core sets it. The host follows at once, a core at its next start.";
+        break;
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
         snprintf(v, sizeof(v), "%s", flashprot_enabled() ? "on" : "off");
@@ -1350,7 +1362,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
         snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
-        help = "RETURN writes report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.";
+        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
         break;
     case SK_POWER_CYCLE:
         name = hc_set_name(SK_POWER_CYCLE);
@@ -1454,7 +1466,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck", "settings.led1", "settings.led2", "settings.led3",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

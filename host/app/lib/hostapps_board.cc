@@ -43,7 +43,8 @@ void app_log(const char *line) { printf("%s\n", line); }
 
 LibHost *hostapps_libhost(void) { return new HostLibHost; }
 
-void hostapps_board_init(void (*note)(const char *, bool), void (*ended)(const char *), void (*host_action)(const char *, int))
+void hostapps_board_init(void (*note)(const char *, bool), void (*ended)(const char *), void (*host_action)(const char *, int),
+                        void (*text_screen)(bool))
 {
     static HostLibHost lh;
     static RtosOs os;
@@ -51,6 +52,6 @@ void hostapps_board_init(void (*note)(const char *, bool), void (*ended)(const c
 #if FF_USE_FASTSEEK
     fm_fs_set_fastseek(fastseek_table());          // the host application links the fast seek library itself: it has no TOML B (T239.3 P3-1)
 #endif
-    HostAppsEnv env = { fm_fs(), &lh, &os, &io, appsvc_net(), appsvc_flash_read, appsvc_handover, note, ended, host_action, app_log };
+    HostAppsEnv env = { fm_fs(), &lh, &os, &io, appsvc_net(), appsvc_flash_read, appsvc_handover, note, ended, host_action, app_log, text_screen };
     hostapps_init(env);
 }

@@ -28,6 +28,8 @@ const MenuFacts *menu_facts();
 // The text screen a node with the layout "terminal" draws (textgrid.h): its layout parameter `grid` names an export, found with the finder below. Without a finder, without the name
 // or when the table is too short for the calls the screen needs (up to `sig`), there is no grid and the screen is empty.
 const TextGrid *menu_grid(const char *name);
+// T324 D8: the open application's own tables, looked at before the linked libraries'.
+void menu_set_app_export_finder(const void *(*find)(const char *, uint32_t, uint32_t *));
 // The finder: what answers a name and a minimum version with a table and its size (LibLoader::find_export on the board; a model in the tests). Null: no export is found.
 void menu_set_export_finder(const void *(*find)(const char *name, uint32_t min_version, uint32_t *table_size));
 // The node of the grid was entered (its `enter`, when the table has one): true when the grid had one and it ran.

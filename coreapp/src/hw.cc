@@ -19,6 +19,7 @@
 #include "joystick_output.h"
 #include "sd_card.h"
 #include "drvtab.h"
+#include "ledshare.h"
 #define C64_DMA_MEMONLY_REG (*(volatile uint8_t *)(C64_IO_BASE + 0x3))
 #define C64_MODE_REG(v)  DRV_cart_regs_mode_WR(v)
 #define C64_STOP_REG(v)  DRV_cart_regs_stop_WR(v)
@@ -150,6 +151,12 @@ public:
     uint8_t bling_flags() { return BLING_RX_FLAGS; }
     void bling_lock_off(bool on) { BLING_RX_FLAGS = on ? 0x01 : 0x00; }
     void case_led_select(uint8_t v) { U64_CASELED_SELECT = v; }
+    void case_led_host(int n, uint8_t v)
+    {
+        if (n >= 0 && n < LED_HOST_COUNT) {
+            ((volatile uint8_t *)U64_IO_BASE)[LED_HOST_REG + n] = v;
+        }
+    }
     // T239.3 D36: the host's master volume and tone are the block audio_master of the driver table; a TOML A without it has no such bytes, and the write goes nowhere
     void master_volume(uint8_t v)
     {

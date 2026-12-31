@@ -99,8 +99,8 @@ Since base 3.0.
 2.2.9 The base runs one application at a time. A request for another application is refused with `OPE_BUSY` and a sentence that names the open application and asks to close it first, while the first has screens open, or still runs and is not resident.
 2.2.10 When the first application is resident and has no screens open, the base asks it to end and waits up to 4 seconds.
 2.2.11 An application that has to stop when the person closes its screens polls `api->job->stop_requested`.
-2.2.11 `apps_page = true` in the `app.toml` of an application asks for it to be shown on the page `Apps`. It is a top-level key: write it above the first table. Without the key, or with `false`, the application is not shown there; it starts from a file and by name as before.
-2.2.12 The packer does not put the key into the menu record. It writes it into the manifest of the `.u2a` as `{"apps_page":true}`, so a base that does not know it loads the file. The list `apps` has `apps_page`, `true` or `false`, in every item. The packer refuses the key in a library, a value that is not a boolean, and the key together with `--manifest`.
+2.2.12 `apps_page = true` in the `app.toml` of an application asks for it to be shown on the page `Apps`. It is a top-level key: write it above the first table. Without the key, or with `false`, the application is not shown there; it starts from a file and by name as before.
+2.2.13 The packer does not put the key into the menu record. It writes it into the manifest of the `.u2a` as `{"apps_page":true}`, so a base that does not know it loads the file. The list `apps` has `apps_page`, `true` or `false`, in every item. The packer refuses the key in a library, a value that is not a boolean, and the key together with `--manifest`.
 
 ### 2.3 `AppCtx`
 
@@ -168,7 +168,7 @@ Since base 3.0.
 3.2.10 Removed in base 4.0 (T239.3 D57): the base answers no name with a table of its own. The export `c64` and `C64Api` are gone (9.4).
 3.2.11 The core is handed to the base later too. Until then `api->io` is null, and the calls of `api->settings` and `api->ctx` answer as for a bad index (4.13.1, 4.14). `api->sync` and `api->board` work, except `video_set_system` and `case_led_select`, which do nothing. `api->sys->delay_us` and `wall_time` work (4.1.10.3).
 3.2.12 A loader that has no core does not fill the five groups of base 3.3: `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` are null, and it offers base 3.2. A file that needs `base>=3.3` is refused there (`LIB_NEEDS`). The registry application's loader in the host application is such a loader. A library of base 3.3 therefore always finds `api->sync` and `api->board` when the loader accepted it, and tests `api->io` only.
-3.2.13 The host application runs applications too (T324). Its loader has every group. There is no core: `api->io` is null; `api->settings` answers as for a bad index; `api->overlay`, `api->wb` and `api->screen` answer that the service is not there; `api->ctx` has no core folder and no media slot. An application with screens of its own is refused there for now.
+3.2.13 The host application runs applications too (T324). Its loader has every group. There is no core: `api->io` is null; `api->settings` answers as for a bad index; `api->overlay`, `api->wb` and `api->screen` answer that the service is not there; `api->ctx` has no core folder and no media slot. An application with screens of its own is drawn there as in a core: the base draws it on a screen of its own, over the host's, and it has the keys until it closes. The page `Apps` (F6) of the host lists the applications with screens that ask for it (2.2.12).
 
 | Member | Group | Present |
 |---|---|---|
@@ -1215,6 +1215,8 @@ Since base 3.3.
 #### 4.16.8 `api->board->case_led_select`
 
 4.16.8.1 `void case_led_select(uint8_t v)` writes the source select of the two case LEDs: the high nibble for LED 1, the low nibble for LED 0, each a source code of the board. The task holds the core lock.
+
+4.16.8.2 The host's rows `LED 1` to `LED 3` win over this selection, LED by LED (T385): while a row is not `Auto`, that LED shows what the row says and the call has no effect on it. The application writes the rows' bytes itself at every start; a library has no call for them.
 
 ### 4.17 `api->overlay` (`SvcOverlay`)
 
@@ -2324,6 +2326,9 @@ Since base 3.3.
 9.6.2 The base calls `render` and then `sig` on every draw pass of the screen, also on a pass that redraws nothing, and reads the rows only when `sig` changed (or the screen is drawn afresh); the other drawing calls come after `render`. A table whose `size` does not cover the members up to `sig`, or that has a null member among them, is no grid. Without a grid the screen is empty.
 9.6.3 `enter` is called once when the node is entered; `tick` is called on every pass of the menu loop while the node is shown and no key is waiting, and a `true` answer redraws. Both are optional. They run on the task of the menu, one after the other with the drawing calls.
 9.6.4 The base registers no grid itself. A library exports one under the name the TOML of the core uses (`textgrid` is the name of the monitor of TRX64-Ultimate); a core that links no such library shows an empty screen.
+9.6.5 An application has a text screen too: a tab of its own screens with the layout `terminal` and `grid = "<export name>"`. It hands the table over in `export_list` of the record its `lib_register` fills (name, major 1), not through `APP_EXPORTS`, which packer and loader take for libraries only. The base looks at the open application first, then at the linked libraries, and draws, enters and ticks the grid as above.
+9.6.6 A character cell is 12 pixels wide on a canvas of 960 pixels and more, 9 from 720 and 8 below; the grid is always 80 columns. Rows are drawn closer together when they do not fit the height.
+9.6.7 On such a screen every key goes to the operation the tab names in `keys` (the argument `key`), RUN/STOP, TAB and CTRL alone (`KEY_CTRL_TAP`) included; the base turns CTRL alone on while the screen is up and off when it closes. F10, Scroll Lock and the Menu button close the screen. On every other screen of an application RUN/STOP closes it.
 
 ### 9.7 The core hooks
 

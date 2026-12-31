@@ -1165,8 +1165,9 @@ static void build_library(lv_obj_t *c, MenuCtl &m, int sel)
     draw_selpan(m, sel);
 }
 
-// ---- the terminal layout: a text grid of a library (textgrid.h), 80 x 40 cells on the whole layer, no frame, no rail, no footer -----------------------------------------------------------------
-// The cell is 12 x 13 pixels (the 8 x 8 pixel font with 4 px between the letters), the colours the C64 palette gives the user interface's schemes (userinterface.cc).
+// ---- the terminal layout: a text grid of a library or an application (textgrid.h), 80 columns on the whole layer, no frame, no rail, no footer -----------------------------------------------------------------
+// T324 D8: the cell follows the canvas, 12 pixels wide at 960, 9 at 720, 8 at 640 (the 8 x 8 pixel font, the rest between the letters), so 80 columns always fit; it is 13 pixels
+// high, less when the grid's rows do not fit the canvas. The colours are those the C64 palette gives the user interface's schemes (userinterface.cc).
 static uint32_t mon_color(int attr)
 {
     switch (attr) {
@@ -1186,17 +1187,24 @@ static lv_obj_t *g_mrow[MON_ROWS_MAX];
 static char g_mtxt[MON_ROWS_MAX][96];
 static int g_mattr[MON_ROWS_MAX];
 static lv_obj_t *g_mcur;
+static int g_mw, g_mh;                               // the cell of the grid as it was built
 
 // The rows are made once; a key writes the rows that changed (the label's text and colour) and moves the cursor cell. `g` is the grid the node's `grid` parameter names (textgrid.h),
 // built by render() before this call; null: no grid, an empty screen without a cursor.
 static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
 {
+    const int cw = trx_canvas_w() >= 960 ? 12 : trx_canvas_w() >= 720 ? 9 : 8;
+    const int need = g ? g->rows() : 0;
+    const int ch = need > 0 && 10 + need * 13 > trx_canvas_h() ? (trx_canvas_h() - 10) / need : 13;
+    fresh = fresh || cw != g_mw || ch != g_mh;
     if (fresh) {
+        g_mw = cw;
+        g_mh = ch;
         trx_shell_forget();
         lv_obj_clean(scr);
         lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-        g_mcur = trx_box(scr, 0, 10, 12, 13, 0xFFFFFF);                // the cursor: a reversed cell, under the letters
+        g_mcur = trx_box(scr, 0, 10, cw, ch, 0xFFFFFF);                // the cursor: a reversed cell, under the letters
         for (int r = 0; r < MON_ROWS_MAX; r++) {
             g_mrow[r] = 0;
             g_mtxt[r][0] = 0;
@@ -1209,7 +1217,7 @@ static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
     }
     lv_obj_set_flag(g_mcur, LV_OBJ_FLAG_HIDDEN, cx < 0 || cy < 0);
     if (cx >= 0 && cy >= 0) {
-        lv_obj_set_pos(g_mcur, cx * 12, 10 + cy * 13);
+        lv_obj_set_pos(g_mcur, cx * cw, 10 + cy * ch);
     }
     int rows = g ? g->rows() : 0;
     for (int r = 0; r < MON_ROWS_MAX; r++) {
@@ -1219,8 +1227,8 @@ static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
             if (!l[0]) {
                 continue;
             }
-            g_mrow[r] = trx_txt(scr, 0, 10 + r * 13 + 2, "", &lv_font_unscii_8, 0xFFFFFF);
-            lv_obj_set_style_text_letter_space(g_mrow[r], 4, 0);
+            g_mrow[r] = trx_txt(scr, 0, 10 + r * ch + 2, "", &lv_font_unscii_8, 0xFFFFFF);
+            lv_obj_set_style_text_letter_space(g_mrow[r], cw - 8, 0);
         }
         if (strcmp(g_mtxt[r], l)) {
             snprintf(g_mtxt[r], sizeof(g_mtxt[r]), "%s", l);
@@ -1813,8 +1821,8 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         }
         return true;
     }
-    if (m.layout_is("terminal") && !m.app_mode()) {               // a library's text screen (textgrid.h) on the whole layer
-        char gn[40];
+    char gn[40];
+    if (m.layout_is("terminal") && (!m.app_mode() || m.text_screen())) {   // a library's or an application's (T324 D8) text screen (textgrid.h) on the whole layer
         const TextGrid *grid = m.layout_param("grid", gn, sizeof(gn)) ? menu_grid(gn) : 0;
         uint32_t h = 0;
         if (grid) {

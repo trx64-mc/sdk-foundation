@@ -342,7 +342,7 @@ const HItem *find_item_any(const char *name)
         if (!strcmp(iid, name) || !strcmp(d.items[i].field, name)) {
             return &d.items[i];
         }
-        if (!strcmp(d.items[i].id, name)) {
+        if (!strcmp(d.items[i].id, name) || !strcmp(d.items[i].title, name)) {      // T385 S3: by its title too ("LED 1"), when one item alone has it
             short_hit = &d.items[i];
             shorts++;
         }
@@ -1984,9 +1984,11 @@ bool hostapi_put_setting(int i, char *out, int cap, int *p)
         }
     }
     // the values a choice takes: the words settings.set takes
+#define LED_CHOICES "[\"Auto\",\"Off\",\"Power\",\"Drive\",\"Drive idle\",\"Hard disk\",\"Audio filter\"]"      // ledshare.h's labels (T385 D1)
     static const struct { const char *field, *choices; } CH[] = {
         { "settings.boot", "[\"auto\",\"last\",\"menu\"]" }, { "settings.coreapp", "[\"sd\",\"flash\"]" }, { "settings.joymenu", "[\"off\",\"on\"]" },
         { "settings.av", "[\"off\",\"rgb\",\"s-video\"]" }, { "settings.avcol", "[\"auto\",\"ntsc\",\"pal\"]" }, { "settings.corecheck", "[\"off\",\"on\"]" },
+        { "settings.led1", LED_CHOICES }, { "settings.led2", LED_CHOICES }, { "settings.led3", LED_CHOICES },
         { "settings.fhbackup", "[\"ddr2\",\"medium\"]" }, { "settings.showtest", "[\"off\",\"on\"]" },
         { "settings.appslot", "[\"256\",\"320\",\"384\",\"448\",\"512\",\"576\",\"640\",\"704\",\"768\",\"832\",\"896\",\"960\",\"1024\"]" },
     };

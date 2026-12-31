@@ -129,6 +129,10 @@ public:
     // T104.3: the screens of an application (apphost.cc) are a menu of their own on this class. `app_mode`: no rail of areas, the application's keys.
     void set_app_mode(bool on) { app_mode_ = on; }
     bool app_mode() const { return app_mode_; }
+    // T324 D8: the screen up now is an application's text screen with a grid of its own (layout `terminal`, parameter `grid`): every key but the closing ones is the
+    // application's, RUN/STOP too.
+    bool text_screen() const;
+    bool grid_tick();                                              // its grid's tick (textgrid.h); true: the grid changed
     bool goto_spec(const char *spec);                              // "F3", "F5/drives", "APP/flash": an area, an area and a tab
     bool action_pending() const { return pend_on_; }                // an action waits for its file to be fetched (run_action)
     bool goto_when_open(const char *spec);                         // goto_spec now when the menu is open, else open() takes it (T256 D13); false: no such place

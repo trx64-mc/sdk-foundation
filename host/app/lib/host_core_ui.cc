@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "host_core_dl.h"
 #include "fmtconfirm.h"
 #include "host_core_fh.h"
@@ -600,6 +601,11 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COREAPP: row_set(kind, hs_app_flash() ? "sd" : "flash"); break;          // T297 D16: two values, every key flips (and the next three)
     case SK_CORECHECK: row_set(kind, hs_core_check() ? "off" : "on"); break;
     case SK_JOYMENU: row_set(kind, hs_joystick_menu() ? "off" : "on"); break;
+    case SK_LED1:                                        // T385 D2: LEFT and RIGHT / RETURN step through the seven values
+    case SK_LED2:
+    case SK_LED3:
+        row_set(kind, next_of(ledshare_labels(), LEDSHARE_VALUES, hs_led(kind - SK_LED1), dir));
+        break;
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV: {
@@ -1688,6 +1694,11 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
+    case HCA_NAV_APPS:                                                          // T324 D15: a page over the view that is up
+        if (g_env.open_apps && !env_busy()) {
+            g_env.open_apps(g_env.ctx);
+        }
+        return;
     case HCA_START_LATER:
         if (g_later_set) {
             g_later_set = false;

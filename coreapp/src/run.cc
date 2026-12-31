@@ -744,6 +744,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     } else {
         settings_start(ctx.settings, fallback ? SS_FALLBACK : SS_NORMAL);
     }
+    for (int n = 0; n < LED_HOST_COUNT; n++) {          // T385 D6: the host's choice for each case LED, once at every start (a safe start too); Auto is 0x00
+        ctx.io->case_led_host(n, host_layer.led(n));
+    }
     {                                                   // the "Splash" setting (T153, Alex 2026-10-29): Off takes the start screen away as soon as the settings are known
         int ix = ctx.settings->find("Splash");
         if (ix >= 0 && ctx.settings->value(ix) == 0) {
@@ -886,6 +889,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     static AppHost app_host(&ctx, lib_board_loader(), &app_index, &board_os, &core_lock, menu, &board_host);
     appsvc_init(&ctx);
     app_host.install();
+    app_host.set_text_hook([](bool on) { if (matrix_kb) { matrix_kb->set_report_ctrl(on); } });   // T324 D8: CTRL alone while a text screen is open
     app_host.set_machine_groups(appsvc_net(), appsvc_flash_read, appsvc_handover);
     if (!desc->hooks_lib) {
         hooks_attach();    // the table "corehooks" of a linked library of the core (core_hooks.h, libslot.h), if one exports it; a record that names its library took its table above

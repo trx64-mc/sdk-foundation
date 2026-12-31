@@ -21,6 +21,7 @@
 #include "host_core_flow_roms.h"
 #include "host_core_flow_wifi.h"
 #include "hostapps_board.h"
+#include "ui.h"          // T324 D7: the base renderer draws an application's screens
 #include "coretouch.h"
 #include "host_core_flow_guard.h"
 #include "guard.h"
@@ -195,7 +196,9 @@ static int nav_w_compact(void)
 }
 
 enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS };
-#define NAV_N 5          // the views with an entry in the navigation (V_COLORS has none)
+#define NAV_N 6          // the entries of the navigation: the views but V_COLORS, and the page Apps (T324 D15) between F5 and F7
+#define NAV_APPS_AT 3
+static int rail_of_view(int v) { return v >= NAV_APPS_AT ? v + 1 : v; }
 
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
@@ -1307,7 +1310,12 @@ static const TrxRoute &host_route(void)
     static TrxArea areas[NAV_N];
     static TrxRoute route = { areas, NAV_N, false };
     for (int i = 0; i < NAV_N; i++) {
-        areas[i] = { hc_nav_key(i), nav_title(i), 0, 0 };
+        if (i == NAV_APPS_AT) {
+            areas[i] = { hc_apps_key(), "Apps", 0, 0 };
+        } else {
+            const int v = i > NAV_APPS_AT ? i - 1 : i;
+            areas[i] = { hc_nav_key(v), nav_title(v), 0, 0 };
+        }
     }
     return route;
 }
@@ -1318,8 +1326,12 @@ static HcChip s_chips[TRX_HOST_CHIPS_MAX];
 static int s_nchips;
 static void chips_read(void) { s_nchips = hc_chips(s_chips, TRX_HOST_CHIPS_MAX); }
 
+static lv_obj_t *apps_scr;                             // T324 D7: the screen of an application or of the page Apps while it is up
 static lv_obj_t *host_frame(void)
 {
+    if (apps_scr) {
+        return 0;                                       // the shell's state is the application screen's now; the host's frame is built anew when it goes
+    }
     static TrxHostLook look;
     static TrxShellInfo info;
     memset(&info, 0, sizeof(info));
@@ -1332,7 +1344,7 @@ static lv_obj_t *host_frame(void)
         look.chips[i].ok = s_chips[i].ok;
     }
     look.nchips = (uint8_t)s_nchips;
-    return trx_shell(scr, info, host_route(), (int)nv.view, 0);
+    return trx_shell(scr, info, host_route(), rail_of_view((int)nv.view), 0);
 }
 
 // ---- header chips: the SDK's frame redraws them when their text changed ------------------------------------------
@@ -1656,7 +1668,7 @@ static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y 
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
 // T53 8.1 D4: tab 1's information box "Board" above the rows: two columns of two lines (left FPGA and FPGA ID, right Flash and Flash ID), little padding, because the
-// twelve rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
+// rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
 #define BD_KV 4
 static lv_obj_t *b_box, *b_val[BD_KV];
 static int board_box_h(void) { return 2 * (COMPACT ? 19 : 22) + (COMPACT ? 8 : 10); }
@@ -2470,13 +2482,13 @@ static void build_settings(void)
     int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30;
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
-    {                                               // S9 (R1, R2): the longest tab (twelve rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
+    {                                               // S9 (R1, R2): twelve rows and the divider's gap (T328 D4; tab 1 has more, its own pitch below) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
                                                     // tab 2 has a pitch of its own below; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
-        if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
-            fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
+        if (HC_SET_OTHER_ROWS * pitch + gap > avail) {
+            fit = (avail - gap) / HC_SET_OTHER_ROWS;
         }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
@@ -2492,11 +2504,13 @@ static void build_settings(void)
             s_pitch2 = f2 < lh + 1 ? lh + 1 : f2;
             s_sh2 = s_pitch2 - 3 < lh ? s_pitch2 - 1 : s_pitch2 - 3;
         }
-        // T53 D4: tab 1 has the Board box above its twelve rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits
+        // T53 D4: tab 1 has the Board box above its rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits its rows (T385: fourteen)
+        int k1[HC_SET_KINDS_CAP];
+        const int n1 = hc_set_kinds_of_tab(0, k1);
         s_pitch1 = pitch;
         s_sh1 = sh;
-        if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
-            const int f1 = (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX;
+        if (n1 && board_data_h() + n1 * pitch + gap > avail) {
+            const int f1 = (avail - board_data_h() - gap) / n1;
             s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
             s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
         }
@@ -2724,7 +2738,7 @@ static void update_settings(void)
     if (div >= 0 && lv_obj_get_y(s_div) != ydiv) {
         lv_obj_set_y(s_div, ydiv);
     }
-    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + 4;                 // the info line stays under the list (D6)
+    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + (COMPACT && board ? 0 : 4);   // the info line stays under the list (D6); T385: tab 1 compact keeps three help lines on the page
     if (s_help.y != yh) {
         s_help.y = yh;
         lv_obj_set_y(s_help.help, yh);
@@ -2773,6 +2787,8 @@ static void layout_counts(void)
 // again by the build passes (all at once when lazy_build is off; areas_forget), all drawn at the next render. The state of the pages (selection, windows, notes) is kept; the widgets are not.
 // `show` false (T391 D1): only the shell; the caller calls show_view() itself.
 static void show_view(View v);
+static void host_rebuild(bool show);
+static bool apps_dirty;                                // T324: the application's screen is to be drawn again
 static void canvas_apply(const TrxCanvas &c, bool show)
 {
     if (c.w == trx_canvas_w() && c.h == trx_canvas_h()) {
@@ -2787,6 +2803,17 @@ static void canvas_apply(const TrxCanvas &c, bool show)
     if (!have_ui || !ui_built) {
         return;
     }
+    if (apps_scr) {
+        ui_menu_visible(false);                      // T324: drawn again for the canvas; the host's widgets when the application's screen goes
+        apps_dirty = true;
+        return;
+    }
+    host_rebuild(show);
+}
+
+// Every widget of the host's screen anew, on the canvas that is up.
+static void host_rebuild(bool show)
+{
     buffers_mode(true);
     snap_shown = false;                              // a saved picture of the other canvas is not on the layer any more
     lv_obj_clean(scr);                               // the pages, the overlay container and its panels
@@ -3558,7 +3585,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_SET };   // nav.net has no key of its own: F8 tab 2
         for (int i = 0; i < 6; i++) {
             if (!strcmp(name, NAVN[i])) {
-                return co_rect(trx_host_nav_item(VIEW[i]), out);
+                return co_rect(trx_host_nav_item(rail_of_view(VIEW[i])), out);
             }
         }
         return false;
@@ -4438,7 +4465,7 @@ static void web_hold_poll(void)
         g_power_t = 0;
         uploads_go();
     }
-    if (sj_active() || fmt_active || apps_up || hostapi_flow_running()) {
+    if (sj_active() || fmt_active || apps_up || apps_scr || hostapi_flow_running()) {
         wh.drawn = 0;                                           // another page of the board is up: nothing is drawn over it (an upload goes on without it); the overlay is drawn again after it
         return;
     }
@@ -5539,7 +5566,8 @@ static void on_key(int k)
     if (web_hold_key(k)) {
         return;
     }
-    if (hostapps_key(k)) {                                  // T324 D5: an application's question, its bar or the choice of an action has the keys
+    if (hostapps_key(k)) {                                  // T324 D5: an application's screens, its question, bar or choice of an action, or the page Apps have the keys
+        apps_dirty = true;
         g_key_usb = false;
         return;
     }
@@ -6409,10 +6437,48 @@ static void ue_job(void *, HcJob *j)
     sj_adopt(j->kind == HCJK_ASK ? SJ_ASK : j->kind == HCJK_CALL ? SJ_CALL : j->kind == HCJK_JOIN ? SJ_JOIN : SJ_WIFI, j);
 }
 // ---- T324: the host's applications (hostapps.cc) - the screen's side ----
+static void apps_text_screen(bool on)                  // T324 D8: CTRL alone is a key while an application's text screen is up
+{
+    if (matrix_kb) {
+        matrix_kb->set_report_ctrl(on);
+    }
+}
+// T324 D7: an application's screens and the page Apps are drawn by the base (ui.cc) on an LVGL screen of their own; the host's screen stays behind it and is
+// built again when that goes, because the shell and the overlay container are one for both.
+static void apps_screen_sync(void)
+{
+    MenuCtl *m = have_ui && ui_built ? hostapps_screen() : 0;
+    if (m) {
+        if (!apps_scr) {
+            apps_scr = lv_obj_create(NULL);
+            lv_obj_set_style_bg_color(apps_scr, lv_color_hex(C_BG), 0);
+            lv_obj_set_style_bg_opa(apps_scr, LV_OPA_COVER, 0);
+            lv_obj_set_flag(apps_scr, LV_OBJ_FLAG_SCROLLABLE, false);
+            lv_screen_load(apps_scr);
+            ui_attach(apps_scr, 0);
+            ui_menu_visible(false);                       // the shell of the host's screen is forgotten
+            apps_dirty = true;
+        }
+        if (apps_dirty) {
+            apps_dirty = false;
+            ui_menu_render(*m);
+            ui_dialog_render(hostapps_apphost()->dialog());
+        }
+    } else if (apps_scr) {
+        ui_dialog_render(hostapps_apphost()->dialog());     // none is open: a card left in the top layer goes
+        ui_menu_visible(false);
+        lv_screen_load(scr);
+        lv_obj_delete(apps_scr);
+        apps_scr = 0;
+        ui_attach(scr, 0);
+        host_rebuild(true);
+    }
+}
 static bool apps_leave(void)
 {
     char why[160];
     if (hostapps_leave(why, sizeof(why))) {
+        apps_screen_sync();                                // the start's panel comes over the host's screen
         return true;
     }
     set_note(why, HCT_WARN);
@@ -6437,6 +6503,7 @@ static void apps_ended(const char *file)
     }
 }
 static void apps_host_action(const char *, int what) { hostapi_push_key(what == HAPP_START ? 's' : 'u'); }   // the File Browser's own keys on the row the cursor is on
+static void ue_open_apps(void *) { hostapps_open_page(); }
 static void ue_open_file(void *, const char *path)
 {
     hostapps_browse(path);
@@ -6447,7 +6514,8 @@ static void apps_pass(void)
     if (!hostapps_ready()) {
         return;
     }
-    hostapps_service(!sj_active() && !fmt_active);
+    apps_dirty |= hostapps_service(!sj_active() && !fmt_active);
+    apps_screen_sync();
     static HcPage pg, shown;
     static bool flow;
     const DlgView &v = hostapps_apphost()->dialog_view();
@@ -6505,6 +6573,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.footer = ue_footer;
     env.job = ue_job;
     env.open_file = ue_open_file;
+    env.open_apps = ue_open_apps;
     env.fo = &fo_env;
     env.cm = &cm_env_ref();
     env.wifi = &wifi_env;
@@ -6611,7 +6680,10 @@ void hostui_run(void)
     hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
     hostops_init();
-    hostapps_board_init(apps_note, apps_ended, apps_host_action);      // T324
+    if (have_ui) {
+        ui_attach(scr, 0);                                  // T324 D7: else the loader's dialogs take the host for one without a screen
+    }
+    hostapps_board_init(apps_note, apps_ended, apps_host_action, apps_text_screen);      // T324
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif
@@ -6634,7 +6706,7 @@ void hostui_run(void)
             redraw_pending = true;
         }
         redraw_pending = hostapi_pass(redraw_pending || need_full || need_sel) || redraw_pending;      // the service: remote intents queue keys, the snapshot follows
-        if (redraw_pending) {
+        if (redraw_pending && !apps_scr) {
             apply_updates();
             redraw_pending = false;
         }
@@ -6657,7 +6729,10 @@ void hostui_run(void)
             }
             last_key_ms = now_ms();
             uint32_t t0 = core_cycles();
-            apply_updates();
+            apps_screen_sync();
+            if (!apps_scr) {
+                apply_updates();
+            }
             uint32_t t1 = core_cycles();
             last_inv = inv_pixels();
             if (have_ui) {
@@ -6709,14 +6784,16 @@ void hostui_run(void)
                 need_full = true;
             }
         }
-        if (wiz_first && have_ui && nv.view == V_MENU && !hv_state()->pending) {
+        if (wiz_first && !apps_scr && have_ui && nv.view == V_MENU && !hv_state()->pending) {
             wiz_first = false;                                    // T294 D6: the mark was written in direct_phase, so ESC, the last page and a power cycle all end it for good
             hc_wiz_open(wiz_occ ? wiz_occ : TO_NEW);                // T299 P1: the flow of the occasion
             STARTLOG("first start: the setup wizard opens");
         }
-        move_ask_pass(nk, t);                                     // T358 D19
+        if (!apps_scr) {
+            move_ask_pass(nk, t);                                     // T358 D19
+        }
         save_held_pass(t);                                        // #528
-        if (direct_ask_pending && have_ui && nv.view == V_MENU) {
+        if (direct_ask_pending && !apps_scr && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
             start_boot_target("direct boot (ESP32 question)");
         }
@@ -6726,19 +6803,19 @@ void hostui_run(void)
                 cfg_after(or_);
             }
         }
-        if (!apps_up) {
+        if (!apps_up && !apps_scr) {
             snap_tick(t, nk);
         }
         rows_tick(t, nk);                    // T229 D6: the file of the rows, when they have settled
         // T229: what the first frame did not need is built in steps within the pass budget, when no key came in this pass; with rows to read, in turn with them
         bool built_now = false;
         uint32_t tb0 = now_ms();
-        if (have_ui && !nk && build_pending() && (!lazy_busy() || (build_turn = !build_turn))) {
+        if (have_ui && !apps_scr && !nk && build_pending() && (!lazy_busy() || (build_turn = !build_turn))) {
             build_pass();
             built_now = true;
         }
         uint32_t tb1 = now_ms();
-        if (!built_now && !browse_pass(nk, t, last_key_ms)) {
+        if (!apps_scr && !built_now && !browse_pass(nk, t, last_key_ms)) {
             lazy_pass(nk, t, last_key_ms);   // after the keys of this pass: one phase of one entry, when no key is near
         }
         uint32_t tb2 = now_ms();
@@ -6751,7 +6828,7 @@ void hostui_run(void)
         dl_tick();                           // T239.4.2 D10: F5's read on its task
         nd_tick();                           // T352: the answer of a network drive's test
         dl_link_pass(nk, t, last_key_ms);    // T347 D9
-        if (!nk && (need_full || need_sel)) {
+        if (!nk && !apps_scr && (need_full || need_sel)) {
             apply_updates();
         }
         uint32_t r0 = core_cycles();
@@ -7115,10 +7192,13 @@ uint32_t hostui_test_key(int k)
 {
     g_key_usb = false;
     on_key(k);
+    apps_screen_sync();                                       // T324: as the main loop, before anything is drawn
     if (hc_order_flush() == HCR_SAVE_FAILED) {                // T347 D5: the bench has no clock that rests: a moved order is written after each key, as before
         cfg_after(HCR_SAVE_FAILED);
     }
-    apply_updates();
+    if (!apps_scr) {
+        apply_updates();
+    }
     uint32_t px = inv_pixels();
     lv_refr_now(NULL);
     return px;
@@ -7815,7 +7895,27 @@ bool hostui_test_board_cell(int i, int lab[4], int bx[4], int *textw, int *room)
     return true;
 }
 const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help.help) : which == -2 ? lv_label_get_text(s_help.note) : ""; }
-void hostui_test_pump(void) { web_pump(); picture_tick(); apply_updates(); lv_refr_now(NULL); }
+// T324: the host's applications in the bench and the host simulator: the caller brings the machine (LibHost, files, tasks, clock), the screen's side is this file's.
+void hostui_test_apps(HostAppsEnv env)
+{
+    hostops_init();
+    ui_attach(scr, 0);
+    env.note = apps_note;
+    env.ended = apps_ended;
+    env.host_action = apps_host_action;
+    env.text_screen = apps_text_screen;
+    hostapps_init(env);
+}
+void hostui_test_pump(void)
+{
+    web_pump();
+    picture_tick();
+    apps_pass();
+    if (!apps_scr) {
+        apply_updates();
+    }
+    lv_refr_now(NULL);
+}
 // The browser's rows as the person reads them: "name|size" per visible row.
 int hostui_test_browse_rows(char *out, int max)
 {

@@ -7,7 +7,8 @@
 
 LibHost *hostapps_libhost(void);             // a new LibHost of the board for a loader of its own (the registry app, regaccess_board.cc): one per loader
 
-// The host's applications, made once; the three calls are the screen's.
-void hostapps_board_init(void (*note)(const char *text, bool bad), void (*ended)(const char *file), void (*host_action)(const char *path, int what));
+// The host's applications, made once; the four calls are the screen's.
+void hostapps_board_init(void (*note)(const char *text, bool bad), void (*ended)(const char *file), void (*host_action)(const char *path, int what),
+                        void (*text_screen)(bool on));
 
 #endif

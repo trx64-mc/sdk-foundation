@@ -39,10 +39,18 @@ take = { kinds = ["core"], always = true, start = ["sdk"] }
 
 [[block]]
 name = "coreloop"
-sources = ["run.cc", "uiapp.cc", "uiapp_board.cc", "ui.cc"]
-headers = ["run.h", "uiapp.h", "ui.h"]
-needs = ["saves"]
+sources = ["run.cc", "uiapp.cc", "uiapp_board.cc"]
+headers = ["run.h", "uiapp.h"]
+needs = ["saves", "view"]
 take = { kinds = ["core"], always = true }
+
+# The base's renderer (T324 D7): what draws a menu of the base (MenuCtl), its dialogs and its message pages on an LVGL screen. The loop of a core needs it; the host takes it because
+# its own screens file includes ui.h, to draw the screens of an application and the page Apps.
+[[block]]
+name = "view"
+sources = ["ui.cc"]
+headers = ["ui.h"]
+take = { kinds = ["core", "host"] }
 
 # The network side of a core (T377, issue #515): the server on port 80 (restsrv.cc: REST, the WebSockets) and the web page of the running core (webpage.cc, webpage_pkg.inc: one packed document, made by
 # uicore/web/build.py). The page holds no name of a core: it draws the state of the UI service (uiapp.cc). The block exports ONE table, "web" (webapi.h WebApi): run.cc starts the server by it, and `hello` says "page":true
