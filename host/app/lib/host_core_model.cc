@@ -494,6 +494,26 @@ public:
             touched();
             return 0;
         }
+        if (kind == SK_SYNCPAUSE || kind == SK_CONFIRM) {  // T395: by name
+            const bool pause = kind == SK_SYNCPAUSE;
+            const VidTime *list = pause ? VID_SYNC_PAUSE : VID_CONFIRM_TIME;
+            const int count = pause ? VID_SYNC_PAUSE_COUNT : VID_CONFIRM_COUNT;
+            const char *title = pause ? "Sync pause" : "Confirm time";
+            const int i = video_time_find(list, count, value);
+            if (i < 0) {
+                snprintf(why, n, "%s", pause ? "short, 0.3 s, 0.6 s, 1 s or 2 s" : "8 s, 12 s, 20 s or 30 s");
+                return 1;
+            }
+            if (!(pause ? hv_sync_pause_set(i) : hv_confirm_time_set(i))) {
+                char b[96], w[64];
+                snprintf(w, sizeof(w), "%s: host.cfg could not be written", title);
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), w));
+                return 1;
+            }
+            snprintf(why, n, "%s: %s - used at the next change of the picture", title, list[i].name);
+            touched();
+            return 0;
+        }
         if (kind == SK_COREAPP) {                         // T297 D16: SD card or Flash by name
             int m = !strcasecmp(value, "sd") || !strcasecmp(value, "sd card") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "flash") || !strcmp(value, "1") ? 1 : -1;
             if (m < 0) {

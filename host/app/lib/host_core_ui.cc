@@ -259,7 +259,7 @@ static bool g_wiz_pass;                       // T299: a coach step hands a key 
 int hc_ui_ctx(void)
 {
     if (hv_state()->pending) {
-        return HCX_PICTURE;                   // the 8 s question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
+        return HCX_PICTURE;                   // the picture question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
     }
     if (hc_find_open()) {
         return HCX_FIND;                      // T192.4: the overlay owns every key
@@ -637,6 +637,12 @@ void hc_ui_settings_change(int kind, int dir)
         row_set(kind, next_of(v, 3, hc_cfg().vid_avcol, dir));
         break;
     }
+    case SK_SYNCPAUSE:                                   // T395: LEFT and RIGHT / RETURN step through the values
+        row_set(kind, VID_SYNC_PAUSE[(hv_sync_pause() + (dir < 0 ? VID_SYNC_PAUSE_COUNT - 1 : 1)) % VID_SYNC_PAUSE_COUNT].name);
+        break;
+    case SK_CONFIRM:
+        row_set(kind, VID_CONFIRM_TIME[(hv_confirm_time() + (dir < 0 ? VID_CONFIRM_COUNT - 1 : 1)) % VID_CONFIRM_COUNT].name);
+        break;
     case SK_PROTECT: row_set(kind, flashprot_enabled() ? "off" : "on"); break;
     case SK_FTP: row_set(kind, ftp_state_now().on ? "off" : "on"); break;
     case SK_NTP: row_set(kind, ntp_state_now() ? "off" : "on"); break;

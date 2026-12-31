@@ -2965,7 +2965,7 @@ static void pq_update(void)
     trx_lv_handler();
 }
 // T391 D1: the question is on the screen before the page of a new canvas is built (that takes seconds). Keys from before it are dropped (any key
-// but LEFT keeps the mode); the 8 s start when it stands, and again after the page, in which time no key was read.
+// but LEFT keeps the mode); the Confirm time (T395 D5) starts when it stands, and again after the page, in which time no key was read.
 static void picture_ask(void)
 {
     if (have_ui) {
@@ -5436,7 +5436,9 @@ static void web_video(int hdmi)
     snprintf(in.args, sizeof(in.args), "{\"name\":\"settings.hdmi\",\"value\":\"%s\"}", hdmi < 0 ? "screen" : video_hdmi_name(hdmi));
     UicReply r;
     hostapi_apply(in, &r);
-    web_result(r.r != UR_TAKEN ? "picture not changed: the screen does not list it" : hv_state()->pending ? "picture changed, kept after a key on the host within 8 s" : "picture changed");
+    char kept[80];
+    snprintf(kept, sizeof(kept), "picture changed, kept after a key on the host within %d s", (int)(hv_state()->confirm_ms / 1000));
+    web_result(r.r != UR_TAKEN ? "picture not changed: the screen does not list it" : hv_state()->pending ? kept : "picture changed");
 }
 
 static void web_pump(void)

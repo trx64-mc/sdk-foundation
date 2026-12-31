@@ -14,6 +14,39 @@
 
 #include <stdint.h>
 
+// T395: the two times a person chooses on the host (host.cfg [Video] "Sync pause" and "Confirm time"); the cores take the host's values. One list each, for both.
+struct VidTime { const char *name; int ms; };       // the name is what host.cfg holds
+static const VidTime VID_SYNC_PAUSE[] = { { "Short", 0 }, { "0.3 s", 300 }, { "0.6 s", 600 }, { "1 s", 1000 }, { "2 s", 2000 } };       // how long the output stays off when the picture mode changes
+static const VidTime VID_CONFIRM_TIME[] = { { "8 s", 8000 }, { "12 s", 12000 }, { "20 s", 20000 }, { "30 s", 30000 } };              // how long "Keep this picture?" waits
+#define VID_SYNC_PAUSE_COUNT   5
+#define VID_SYNC_PAUSE_DEFAULT 2
+#define VID_CONFIRM_COUNT      4
+#define VID_CONFIRM_DEFAULT    1
+
+// The index of a name in a list (letters of either case), -1 when the list has none: an unknown value is no choice.
+inline int video_time_find(const VidTime *list, int n, const char *name)
+{
+    for (int i = 0; i < n; i++) {
+        const char *a = list[i].name, *b = name;
+        while (*a && (*a | 0x20) == (*b | 0x20)) {
+            a++;
+            b++;
+        }
+        if (!*a && !*b) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// T395 D1, D2: every accepted request on 0x4F00 starts the mode change again, so asking for the same row every VID_HOLD_STEP_MS keeps the output off for `pause_ms`:
+// later than the 14 ms of the synthesizer's writes, before the 56 ms the gap of one request lasts. 0 does nothing.
+#define VID_HOLD_STEP_MS 30
+void video_sync_hold(int row, int pause_ms, void (*wait)(int ms), void (*again)(void *user, int row), void *user);
+// The pause video_gw_apply_io (a core's mode change) holds; 0 until a core has read the host's choice.
+void video_set_sync_pause(int ms);
+int  video_sync_pause(void);
+
 // t_video_mode / t_hdmi_mode without dragging u64.h into the tests: the numbers are its enums.
 #define VID_SYS_PAL50    0
 #define VID_SYS_NTSC60   1
@@ -174,6 +207,7 @@ int video_gw_row_for(const GwStatus &st, int sys, int hdmi);
 bool video_gw_set_scale_io(const GwIo *io, int scale, int timeout_ms);
 #define GW_SCALE_TIMEOUT_MS 200
 // Writes the request and polls the status every 10 ms until the row is up or `timeout_ms` has passed. False: refused, or not up in time.
+// With a sync pause (video_set_sync_pause) it first waits for the gateware's answer (a refusal returns at once), then holds the pause; the timeout runs after it.
 bool video_gw_apply_io(const GwIo *io, int sys, int hdmi, int timeout_ms);
 #define GW_APPLY_TIMEOUT_MS 1000
 // Board side: is it the gateware that takes the mode (the status answers its magic)? And the row it runs, -1 when it does not answer.

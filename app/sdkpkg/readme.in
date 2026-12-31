@@ -390,6 +390,10 @@ The base API stays 4.3; no public header changes.
 - **Changed for tests and clients:** `settings.reset_defaults` and `files.delete_job` are the menu's own steps now; call `settings.reset_to_host` and `files.delete`. The operation `files.unzip` is gone (an application does it), and so is the folder
   of MultiCore's own first installer (T397).
 
+- **The host's two times of a picture change count in every core (T395).** F8 of the host has `Sync pause` (how long HDMI stays off when the picture mode changes: `Short`, `0.3 s`, `0.6 s`, `1 s`, `2 s`; default
+  `0.6 s`) and `Confirm time` (how long `Keep this picture?` waits: `8 s`, `12 s`, `20 s`, `30 s`; default `12 s`, before it was 8 s). A core built with this SDK reads both at its start and has no row of its own; a key pressed
+  while the screen is dark answers nothing. Under an older host it takes the defaults. A core built before keeps 8 s and no pause. An application needs no change: build it with this SDK. The Amiga's `Frame follow` switch
+  keeps its own timing.
 - **A ROM set lists 32 files (T396).** A core with `[romset]` (the Amiga's Kickstart) lists the first 32 files of a fitting size by name, with names up to 127 characters; it was the first 8 in
   the folder's order, up to 47 characters. The menu says which file is in, the version read from inside it and how many files are not listed. The record in the `.cor` is unchanged (`max` 8).
   Source: `ROMSET_MAX` is 32, `ROMSET_NAME` 128, `RomHit::name` 128 characters; the macro `ROMSET_LABELS` is gone. Build the app with this SDK.

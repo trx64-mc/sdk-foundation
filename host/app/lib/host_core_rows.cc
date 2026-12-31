@@ -1126,7 +1126,7 @@ bool hc_pin_text(char *pin) { return g_pl.pin_text && g_pl.pin_text(pin); }
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "led1", "led2", "led3", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "led1", "led2", "led3", "syncpause", "confirmtime", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1145,6 +1145,8 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_BOOT;
         k[n++] = SK_COREAPP;                     // T297 D16: how a large core starts, beside how the board starts
         k[n++] = SK_HDMI;
+        k[n++] = SK_SYNCPAUSE;                   // T395 D3, D5: the two times of a change of the picture, under the picture
+        k[n++] = SK_CONFIRM;
         k[n++] = SK_AV;
         k[n++] = SK_AVCOL;
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
@@ -1291,9 +1293,22 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         } else {
             snprintf(v, sizeof(v), "%s (not offered, %s up)", video_hdmi_name(hs->def_hdmi), up < 0 ? "?" : video_hdmi_name(up));
         }
-        help = "Only the modes the screen names are offered. A change asks for a key within 8 s, else it goes back. RETURN or V opens the modes.";
+        static char h[160];
+        snprintf(h, sizeof(h), "Only the modes the screen names are offered. A change asks for a key within %s, else it goes back. RETURN or V opens the modes.",
+                 VID_CONFIRM_TIME[hv_confirm_time()].name);
+        help = h;
         break;
     }
+    case SK_SYNCPAUSE:
+        name = hc_set_name(SK_SYNCPAUSE);
+        snprintf(v, sizeof(v), "%s", VID_SYNC_PAUSE[hv_sync_pause()].name);
+        help = "How long HDMI stays off when the picture mode changes. Longer helps a screen or capture device that stays black until the cable is replugged. Cores too.";
+        break;
+    case SK_CONFIRM:
+        name = hc_set_name(SK_CONFIRM);
+        snprintf(v, sizeof(v), "%s", VID_CONFIRM_TIME[hv_confirm_time()].name);
+        help = "How long 'Keep this picture?' waits for a key before the previous mode comes back. A core takes it at its next start.";
+        break;
     case SK_AV:
         name = hc_set_name(SK_AV);
         snprintf(v, sizeof(v), "%s", cfg.vid_av == 2 ? "S-Video" : cfg.vid_av ? "RGB" : "Off");
@@ -1500,7 +1515,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck", "settings.led1", "settings.led2", "settings.led3",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck", "settings.led1", "settings.led2", "settings.led3", "settings.syncpause", "settings.confirmtime",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

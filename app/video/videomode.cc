@@ -383,6 +383,21 @@ bool video_gw_set_smooth_io(const GwIo *io, int on, int timeout_ms)
     }
 }
 
+static int g_sync_pause_ms;                            // T395: video_set_sync_pause
+
+void video_set_sync_pause(int ms) { g_sync_pause_ms = ms; }
+int video_sync_pause(void) { return g_sync_pause_ms; }
+
+void video_sync_hold(int row, int pause_ms, void (*wait)(int ms), void (*again)(void *user, int row), void *user)
+{
+    for (int t = 0; t < pause_ms; t += VID_HOLD_STEP_MS) {
+        wait(VID_HOLD_STEP_MS);
+        again(user, row);
+    }
+}
+
+static void gw_again(void *user, int row) { ((const GwIo *)user)->wr(GW_REQ, (uint8_t)row); }
+
 bool video_gw_apply_io(const GwIo *io, int sys, int hdmi, int timeout_ms)
 {
     GwStatus st0;
@@ -390,6 +405,19 @@ bool video_gw_apply_io(const GwIo *io, int sys, int hdmi, int timeout_ms)
     int row = video_gw_row_for(st0, sys, hdmi);
     io->wr(GW_REQ, (uint8_t)row);
     GwStatus st;
+    if (g_sync_pause_ms > 0) {                          // T395 D2: the answer first - a refused request is told at once, without the pause
+        for (int t = 0; t <= timeout_ms; t += 10) {
+            video_gw_probe_io(io, &st);
+            if (st.present && st.seen != st0.seen && st.seen == st.done) {
+                if (st.flags & GW_F_REFUSED) {
+                    return false;
+                }
+                video_sync_hold(row, g_sync_pause_ms, io->wait_ms, gw_again, (void *)io);
+                break;
+            }
+            io->wait_ms(10);
+        }
+    }
     for (int t = 0;; t += 10) {
         video_gw_probe_io(io, &st);
         if (st.present && st.seen == st.done && (st.flags & GW_F_REFUSED)) {
@@ -410,6 +438,8 @@ bool video_gw_apply_io(const GwIo *io, int sys, int hdmi, int timeout_ms)
 #include "itu.h"
 #include "i2c_drv.h"
 #include "hdmi_scan.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 extern "C" void SetVideoPll(t_video_mode mode, int ppm);
 extern "C" void ResetHdmiPll(void);
@@ -452,7 +482,14 @@ void video_apply(int sys, int hdmi)
 
 static void gw_wr(uint32_t off, uint8_t v) { *(volatile uint8_t *)(VID_IO_BASE + off) = v; }
 static uint8_t gw_rd(uint32_t off) { return *(volatile uint8_t *)(VID_IO_BASE + off); }
-static void gw_wait(int ms) { wait_ms(ms); }
+static void gw_wait(int ms)
+{
+    if (ms >= VID_HOLD_STEP_MS) {
+        vTaskDelay(pdMS_TO_TICKS(ms));              // T395 D2: the sync pause lasts seconds; the other tasks run meanwhile
+    } else {
+        wait_ms(ms);
+    }
+}
 static const GwIo k_gw_io = { gw_wr, gw_rd, gw_wait };
 
 bool video_gateware_present(void)

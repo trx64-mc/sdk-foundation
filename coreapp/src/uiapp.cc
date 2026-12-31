@@ -1215,7 +1215,7 @@ public:
             snprintf(q->def, sizeof(q->def), "no");
             snprintf(q->yes_key, sizeof(q->yes_key), "any");
             snprintf(q->no_key, sizeof(q->no_key), "revert");
-            q->timeout_ms = 8000;
+            q->timeout_ms = picture_confirm_ms();            // T395 D5: the whole time, never the seconds left (0 is "for ever" here)
             return true;
         }
         if (dialog_up()) {                                   // an application's dialog; its editable list is no question (T389 D8)

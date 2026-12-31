@@ -1989,6 +1989,7 @@ bool hostapi_put_setting(int i, char *out, int cap, int *p)
         { "settings.boot", "[\"auto\",\"last\",\"menu\"]" }, { "settings.coreapp", "[\"sd\",\"flash\"]" }, { "settings.joymenu", "[\"off\",\"on\"]" },
         { "settings.av", "[\"off\",\"rgb\",\"s-video\"]" }, { "settings.avcol", "[\"auto\",\"ntsc\",\"pal\"]" }, { "settings.corecheck", "[\"off\",\"on\"]" },
         { "settings.led1", LED_CHOICES }, { "settings.led2", LED_CHOICES }, { "settings.led3", LED_CHOICES },
+        { "settings.syncpause", "[\"Short\",\"0.3 s\",\"0.6 s\",\"1 s\",\"2 s\"]" }, { "settings.confirmtime", "[\"8 s\",\"12 s\",\"20 s\",\"30 s\"]" },   // videomode.h's names (T395)
         { "settings.fhbackup", "[\"ddr2\",\"medium\"]" }, { "settings.showtest", "[\"off\",\"on\"]" },
         { "settings.appslot", "[\"256\",\"320\",\"384\",\"448\",\"512\",\"576\",\"640\",\"704\",\"768\",\"832\",\"896\",\"960\",\"1024\"]" },
     };

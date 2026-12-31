@@ -433,6 +433,8 @@ public:
         events.push_back(on ? "mode_reset" : "mode_unreset");
     }
     virtual void advance(uint32_t u) { us += u; t = (uint32_t)(us / 1000); }
+    int keys_drops = 0;                      // T395 D2
+    void keys_drop() { keys_drops++; }
     uint32_t now_ms() { return t; }
     void delay_ms(uint32_t ms) { advance(ms * 1000); }
     void delay_us(uint32_t u) { advance(u); }

@@ -9,8 +9,8 @@
 //                        the screen names no row of it, the other family is taken silently.
 //   D11b                 about every 500 ms the hot-plug line and the EDID are looked at; a screen that does not name the running mode
 //                        gets the default (if it names it) or the best fitting row, once. The same EDID again applies nothing.
-//   Q7                   a change by the user (F8, V, the web page) is kept after any key and goes back to the confirmed mode after 8 s
-//                        otherwise. Only with the mode-request gateware (a screen that refuses it cannot show the question otherwise).
+//   Q7                   a change by the user (F8, V, the web page) is kept after any key and goes back to the confirmed mode after the
+//                        Confirm time (T395 D5) otherwise. Only with the mode-request gateware (a screen that refuses it cannot show the question otherwise).
 //   boot.cfg             `video=` is read once: the first start that finds a choice there and none in host.cfg moves it over and clears it.
 #ifndef HOSTVIDEO_H
 #define HOSTVIDEO_H
@@ -20,7 +20,6 @@
 #include "edid.h"
 
 #define HV_POLL_MS    500           // D11b: the cadence of the hot-plug and EDID look
-#define HV_CONFIRM_MS 8000          // Q7
 #define HV_SETTLE_MS  2000          // how long a request may take until the transmitter and the screen's clock are up
 #define HV_ACK_MS     500           // how long the request register may take to answer at all
 
@@ -93,11 +92,18 @@ struct HostVideoIo {
     uint32_t (*ms)(void);
     void     (*pause_ms)(int ms);
     void     (*gw_av_write)(int mode, int std, int col);    // T265 P4: 0x4F0A, the A/V port: mode 0 off / 1 RGB / 2 S-Video, std 0 follow the core / 1 50 Hz / 2 60 Hz, col (T259 D32) 0 Auto / 1 NTSC / 2 PAL (a host older than version 2 has none: no write); null in an older rig
+    int      (*gap_ms)(void);                               // T395 D3: how long the output stays off at a mode change; null = as short as the gateware makes it
+    int      (*confirm_ms)(void);                           // T395 D5: how long the question waits; null = the default
 };
 
 // The stored default (host.cfg [Video]); the board and the benches bring it. hdmi -1: from the screen. sys: VID_SYS_*.
 void hv_saved_load(int *hdmi, int *sys);
 void hv_saved_store(int hdmi, int sys);
+// T395: the two stored choices of host.cfg [Video], an index of VID_SYNC_PAUSE / VID_CONFIRM_TIME (hostvideo_board.cc). _set false: host.cfg could not be written, the choice stays.
+int  hv_sync_pause(void);
+bool hv_sync_pause_set(int i);
+int  hv_confirm_time(void);
+bool hv_confirm_time_set(int i);
 
 // ---- the state and the calls ----------------------------------------------------------------------------------------------------
 enum HvEvent { HV_NONE = 0, HV_FOLLOWED, HV_REVERTED, HV_CONFIRM_TICK };
@@ -116,6 +122,7 @@ struct HvState {
     int      pend_def;       // ... and the stored choice it would become (-1 from the screen)
     int      prev_sys, prev_hdmi;
     uint32_t deadline;
+    uint32_t confirm_ms;     // T395 D5: the whole time of the question, frozen when it began
     uint32_t next_poll;
     bool     migrated;       // a choice from boot.cfg was moved over in this boot
     bool     loaded;         // the stored default has been read from host.cfg in this boot
@@ -149,7 +156,7 @@ bool hv_revert(void);
 // Called from the UI loop: the hot-plug follow (D11b) and the revert timer (Q7). The event says what the screen did.
 HvEvent hv_tick(void);
 int hv_seconds_left(void);
-// T391 D1: the 8 s run from now, while a change is pending. Called when the question is on the screen.
+// T391 D1: the question's time runs from now, while a change is pending. Called when the question is on the screen.
 void hv_confirm_start(void);
 
 #endif

@@ -467,7 +467,7 @@ static bool apply_mode(int sys, int hdmi)
 // ---- Q7: confirm or revert --------------------------------------------------------------------------------------------------------
 static struct {
     bool active, fresh, end;
-    uint32_t t0;
+    uint32_t t0, ms;                               // when the question began and how long it waits (T395 D5: frozen then)
     int prev_sys, prev_hdmi, prev_value;
     bool restore;                                  // T294 review SF1: the value before was the fallback start's override (picture_safe): the timeout puts `prior` back
     Settings::Prior prior;                         // what the Picture item held before the person's set() (Settings::take_prior)
@@ -573,6 +573,9 @@ const char *picture_take_result(void)
 }
 
 static uint32_t g_cf_now;                          // the time of the last picture_service
+static uint32_t g_confirm_ms = VID_CONFIRM_TIME[VID_CONFIRM_DEFAULT].ms;    // T395 D5: the host's Confirm time (read_host_choice)
+
+uint32_t picture_confirm_ms() { return g_cf.active ? g_cf.ms : g_confirm_ms; }
 
 bool picture_confirm_pending() { return g_cf.active; }
 
@@ -582,7 +585,7 @@ int picture_confirm_left_s()
         return 0;
     }
     uint32_t used = g_cf_now - g_cf.t0;
-    return used >= PICTURE_CONFIRM_MS ? 0 : (int)((PICTURE_CONFIRM_MS - used + 999) / 1000);
+    return used >= g_cf.ms ? 0 : (int)((g_cf.ms - used + 999) / 1000);
 }
 
 void picture_confirm_key()
@@ -602,7 +605,7 @@ void picture_confirm_key()
 void picture_confirm_revert()
 {
     if (g_cf.active) {
-        g_cf.t0 = g_cf_now - PICTURE_CONFIRM_MS;       // the time is up: the next picture_service puts the previous mode back
+        g_cf.t0 = g_cf_now - g_cf.ms;              // the time is up: the next picture_service puts the previous mode back
     }
 }
 
@@ -727,7 +730,11 @@ void picture_apply(CoreCtx *c, int value)
     if (changed) {                                 // Q7 (every change - menu, REST, web - asks; run.cc shows the question with the menu closed too): any key keeps it, else the previous mode and the previous item come back
         g_cf.active = true;
         g_cf.fresh = true;
-        g_cf.t0 = c->io->now_ms();
+        g_cf.t0 = c->io->now_ms();                 // after apply_mode: the sync pause is over, the picture is up (T395 S5)
+        g_cf.ms = g_confirm_ms;
+        if (g_gw && video_sync_pause() > 0) {
+            c->io->keys_drop();                    // T395 D2: a key pressed while the screen was dark answers no question
+        }
         g_cf.prev_sys = nsys;
         g_cf.prev_hdmi = now;
         g_cf.prev_value = g_last_value;
@@ -889,32 +896,44 @@ static void set_machine_sys(CoreCtx *c, int sys)
 
 // T164 D10c: the host's own Picture choice, read from the file the host writes it to (the same [section] text as the core's .cfg, cfgfile.h). The flash disk
 // is readable here (only writes are refused, fsif.h). "From the screen" matches no resolution, so it stays -1, as do a missing file and a failed read.
+// T395 D3, D5: the same read takes the host's Sync pause and Confirm time; a missing or unknown entry is the default.
 #define HOST_CFG_MAX  8192                         // the host's HOSTCFG_MAX: the whole file
-static void host_mode_item(void *user, const char *store, const char *key, const char *value)
+struct HostChoice { int hdmi, pause, confirm; };
+static void host_video_item(void *user, const char *store, const char *key, const char *value)
 {
-    if (!cfgfile_label_equal(store, "Video") || !cfgfile_label_equal(key, "Mode")) {
+    HostChoice *hc = (HostChoice *)user;
+    if (!cfgfile_label_equal(store, "Video")) {
         return;
     }
-    for (int h = 0; h < VID_HDMI_COUNT; h++) {
-        if (cfgfile_label_equal(value, video_hdmi_name(h))) {
-            *(int *)user = h;
+    if (cfgfile_label_equal(key, "Mode")) {
+        for (int h = 0; h < VID_HDMI_COUNT; h++) {
+            if (cfgfile_label_equal(value, video_hdmi_name(h))) {
+                hc->hdmi = h;
+            }
         }
+    } else if (cfgfile_label_equal(key, "Sync pause")) {
+        const int i = video_time_find(VID_SYNC_PAUSE, VID_SYNC_PAUSE_COUNT, value);
+        hc->pause = i >= 0 ? i : hc->pause;
+    } else if (cfgfile_label_equal(key, "Confirm time")) {
+        const int i = video_time_find(VID_CONFIRM_TIME, VID_CONFIRM_COUNT, value);
+        hc->confirm = i >= 0 ? i : hc->confirm;
     }
 }
 
 static int read_host_choice(CoreCtx *c)
 {
     static char text[HOST_CFG_MAX + 1];
-    int hdmi = -1;
-    if (!c->fs) {
-        return -1;
+    HostChoice hc = { -1, VID_SYNC_PAUSE_DEFAULT, VID_CONFIRM_DEFAULT };
+    if (c->fs) {
+        SetIoCoreFs io(c->fs);
+        int n = setloc_load(io, SETF_HOST_CFG, text, HOST_CFG_MAX);
+        if (n > 0) {
+            cfgfile_parse(text, n, host_video_item, &hc);
+        }
     }
-    SetIoCoreFs io(c->fs);
-    int n = setloc_load(io, SETF_HOST_CFG, text, HOST_CFG_MAX);
-    if (n > 0) {
-        cfgfile_parse(text, n, host_mode_item, &hdmi);
-    }
-    return hdmi;
+    video_set_sync_pause(VID_SYNC_PAUSE[hc.pause].ms);
+    g_confirm_ms = VID_CONFIRM_TIME[hc.confirm].ms;
+    return hc.hdmi;
 }
 
 int picture_safe(CoreCtx *c)
@@ -1028,7 +1047,7 @@ int picture_service(CoreCtx *c)
         g_cf.end = false;
         ev |= PS_CONFIRM_END;
     }
-    if (g_cf.active && (uint32_t)(now - g_cf.t0) >= PICTURE_CONFIRM_MS) {
+    if (g_cf.active && (uint32_t)(now - g_cf.t0) >= g_cf.ms) {
         g_cf.active = false;
         printf("[core] picture: nobody confirmed, back to %s\n", video_hdmi_name(g_cf.prev_hdmi));
         if (g_cf.prev_hdmi >= 0 && apply_mode(g_cf.prev_sys, g_cf.prev_hdmi)) {

@@ -15,6 +15,8 @@ struct Model {
     uint8_t up_mode_xor = 0;        // a status that shows another row than the one asked for
     int waited_ms = 0;
     int writes = 0;
+    bool ack_now = false;           // T395: the request counter is "processed" at once, as the gateware's is (the row is up `delay` polls later)
+    int wrote_at = 0, max_step = 0; // T395: waited_ms at the last request, the longest time between two
     uint8_t last_req = 0xFF;
     uint8_t scale = 1;              // T222: the scale in use (0x4F0A), written at 0x4F01
     int scale_delay = 2;            // reads of 0x4F0A before a written scale shows
@@ -46,9 +48,12 @@ static void wr(uint32_t off, uint8_t v)
     if (off == GW_AV) { M.av_writes++; M.av = v; return; }
     if (off == GW_SCALE) { M.scale_writes++; M.scale_pend = v; M.scale_polls = 0; return; }
     if (off == GW_REQ) {
+        if (M.writes && M.waited_ms - M.wrote_at > M.max_step) M.max_step = M.waited_ms - M.wrote_at;
+        M.wrote_at = M.waited_ms;
         M.writes++;
         M.last_req = v;
         M.seen++;
+        if (M.ack_now) M.done = M.seen;
         M.polls = 0;
         M.target = v;
         if (M.refuse) {
@@ -310,5 +315,21 @@ int main()
         CHECK(M.av == 2);                                                           // Auto again: b6:5 = 0, the mode kept
     }
 
+    // ---- T395 S4, S6: with the host's sync pause the row is asked for again until the time is over; a refusal is told at once; no pause = one request
+    for (int k = 0; k < VID_SYNC_PAUSE_COUNT; k++) {
+        const int ms = VID_SYNC_PAUSE[k].ms;
+        video_set_sync_pause(ms);
+        fresh(); M.ack_now = true;
+        CHECK(video_gw_apply_io(&io, VID_SYS_PAL50, VID_HDMI_720P, 1000));
+        CHECK_EQ(M.writes, 1 + (ms + VID_HOLD_STEP_MS - 1) / VID_HOLD_STEP_MS);
+        CHECK(M.waited_ms >= ms && M.waited_ms < ms + 100);
+        CHECK(M.max_step <= VID_HOLD_STEP_MS);
+        fresh(); M.ack_now = true; M.refuse = true;
+        CHECK(!video_gw_apply_io(&io, VID_SYS_PAL50, VID_HDMI_720P, 1000));
+        CHECK(M.writes == 1 && M.waited_ms == 0);
+    }
+    video_set_sync_pause(0);
+    CHECK_EQ(video_time_find(VID_SYNC_PAUSE, VID_SYNC_PAUSE_COUNT, "short"), 0);
+    CHECK_EQ(video_time_find(VID_SYNC_PAUSE, VID_SYNC_PAUSE_COUNT, "5 s"), -1);
     DONE("gwstatus");
 }

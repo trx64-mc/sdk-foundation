@@ -118,6 +118,8 @@ static int pick(bool use_saved, int *sys)
     return video_row_hdmi(row);
 }
 
+static void hold_again(void *user, int row) { ((const HostVideoIo *)user)->gw_write(row); }
+
 // Puts the mode up. The gateware path writes the request and waits for its answer (0x4F04..09); false for a refusal or silence. The old path cannot fail.
 static bool apply(int sys, int hdmi)
 {
@@ -151,6 +153,11 @@ static bool apply(int sys, int hdmi)
     if (b.flags & HV_GW_REFUSED) {
         printf("[video] row %d refused by the gateware, the mode stays\n", row);
         return false;
+    }
+    int gap = io->gap_ms ? io->gap_ms() : 0;               // T395 D1: every request starts the change again, so the output stays off until the last one
+    if (gap > 0) {
+        video_sync_hold(row, gap, io->pause_ms, hold_again, (void *)io);
+        io->gw_status(&b);
     }
     t0 = io->ms();
     while (!((b.flags & HV_GW_RUNNING) && (b.flags & HV_GW_PIXLOCK) && (b.flags & HV_GW_GTREADY) && b.mode == row)) {
@@ -247,7 +254,8 @@ bool hv_user_set(int hdmi, char *why, int why_n)
         st.prev_sys = ps;
         st.prev_hdmi = ph;
         st.pend_def = def;
-        st.deadline = io->ms() + HV_CONFIRM_MS;
+        st.confirm_ms = io->confirm_ms ? io->confirm_ms() : VID_CONFIRM_TIME[VID_CONFIRM_DEFAULT].ms;
+        st.deadline = io->ms() + st.confirm_ms;                // apply() has returned: the sync pause is over (S5)
     } else {
         st.def_hdmi = def;
         hv_saved_store(st.def_hdmi, st.def_sys);
@@ -290,7 +298,7 @@ bool hv_revert(void)
 void hv_confirm_start(void)
 {
     if (st.pending) {
-        st.deadline = io->ms() + HV_CONFIRM_MS;
+        st.deadline = io->ms() + st.confirm_ms;
     }
 }
 
@@ -309,7 +317,7 @@ HvEvent hv_tick(void)
     uint32_t now = io->ms();
     if (st.pending) {
         if ((int32_t)(now - st.deadline) >= 0) {
-            printf("[video] no key within %d s: back to %s\n", HV_CONFIRM_MS / 1000, video_hdmi_name(st.prev_hdmi));
+            printf("[video] no key within %d s: back to %s\n", (int)(st.confirm_ms / 1000), video_hdmi_name(st.prev_hdmi));
             st.pending = false;
             if (!apply(st.prev_sys, st.prev_hdmi)) {
                 // the old row would be refused only if the screen changed meanwhile; the poll below picks again

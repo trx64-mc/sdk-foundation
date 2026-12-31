@@ -32,8 +32,15 @@ extern "C" uint32_t get_fattime(void) __attribute__((weak));
 
 namespace {
 
+int getch_nowait(void) __attribute__((weak));           // run.cc: the keyboards (weak: an image that links this file without the core's loop has none)
+
 class HwIo : public CoreIo {
 public:
+    void keys_drop()                                     // T395 D2
+    {
+        while (getch_nowait && getch_nowait() >= 0) {
+        }
+    }
     uint8_t rd(uint32_t reg) { return ioRead8(TRX_IO_BASE + reg); }
     void wr(uint32_t reg, uint8_t v) { ioWrite8(TRX_IO_BASE + reg, v); }
     bool read32(uint32_t addr, uint32_t *v)

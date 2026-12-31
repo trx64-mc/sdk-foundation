@@ -88,16 +88,16 @@ void picture_register(OpRegistry &r);       // Picture, Scale and Smoothing
 
 // T164 G12, Q7: called on every pass of the application's loop, menu open or not. Every ~500 ms it looks at the hot-plug line and the screen's
 // signature; a screen it has not seen is read again, the list is rebuilt, and when the running row is not in the new mask the best row is applied
-// once. Every mode change (menu, REST, web) is held for PICTURE_CONFIRM_MS: picture_confirm_key() keeps it, the time running out puts the
+// once. Every mode change (menu, REST, web) is held for the host's Confirm time (T395 D5, picture_confirm_ms): picture_confirm_key() keeps it, the time running out puts the
 // previous mode and the previous Picture value back. Returns PS_* bits.
 #define PICTURE_POLL_MS    500
-#define PICTURE_CONFIRM_MS 8000
 #define PS_LIST_CHANGED 1       // the Picture list or the mode changed: the menu is built again
 #define PS_CONFIRM_ASK  2       // a confirm wait began: show the question
 #define PS_CONFIRM_END  4       // it ended (kept or reverted): take the question away
 int picture_service(CoreCtx *c);
 bool picture_confirm_pending();
 int picture_confirm_left_s();   // whole seconds left
+uint32_t picture_confirm_ms();  // T395 D5: the whole time of the question: the host's choice, frozen when the question began
 void picture_confirm_key();     // any key keeps the mode
 // T288 D5: the fingerprint of an EDID's bytes. picture_auto(true) brackets the application of the stored settings at a start (boot_apply_settings): a Picture change in there asks only when the
 // EDID names no row of the family that runs and this screen did not keep it before (picture_screen_confirmed: the core's settings hold it). A person's change always asks.

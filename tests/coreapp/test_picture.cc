@@ -14,6 +14,7 @@
 #include "keyboard.h"
 #include "desc_check.h"
 #include "picture.h"
+#include "setloc.h"
 #include "picmodes.h"
 #include "videomode.h"
 #include "edid.h"
@@ -786,8 +787,44 @@ static void home_video_line()
     CHECK_STR(sd->get(&r.c), "320 x 200, scale 2");
 }
 
+// T395 S4, S9: the core's reader takes the host's Sync pause and Confirm time from host.cfg [Video] (none, an unknown one: the defaults); the question waits that long, frozen
+// when it began, and keys typed while the screen was dark are dropped
+static void host_times()
+{
+    static const struct { const char *cfg; int pause; uint32_t confirm; } K[] = {
+        { "[Video]\nSystem=PAL 50 Hz\n", 600, 12000 },
+        { "[Video]\nSync pause=1 s\nConfirm time=20 s\n", 1000, 20000 },
+        { "[Video]\nsync pause=Short\nConfirm time=8 s\n", 0, 8000 },
+        { "[Video]\nSync pause=5 s\nConfirm time=never\n", 600, 12000 },
+    };
+    CoreDesc d = vic_core();
+    for (const auto &k : K) {
+        PictureEnv env = vic_env_from(k_dynex, sizeof(k_dynex), VID_SYS_PAL50);
+        FakeFs fs;
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), k.cfg);
+        Rig r(&d, &fs, "/usb0/cores/t.cfg", &env);
+        video_current = video_pack(VID_SYS_PAL50, VID_HDMI_1080P);
+        picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
+        CHECK_EQ(video_sync_pause(), k.pause);
+        CHECK_EQ(picture_confirm_ms(), k.confirm);
+        picture_apply(&r.c, 3);                                // 1280 x 720
+        CHECK(picture_confirm_pending());
+        CHECK_EQ(picture_confirm_ms(), k.confirm);
+        CHECK_EQ(r.io.keys_drops, k.pause ? 1 : 0);
+        r.io.advance((k.confirm - 100) * 1000);
+        picture_service(&r.c);
+        CHECK(picture_confirm_pending());
+        CHECK_EQ(picture_confirm_left_s(), 1);
+        r.io.advance(100 * 1000);
+        picture_service(&r.c);
+        CHECK(!picture_confirm_pending());
+    }
+    video_set_sync_pause(0);
+}
+
 int main()
 {
+    host_times();
     rate_named_system();
     home_video_line();
     set_system_same_family();
