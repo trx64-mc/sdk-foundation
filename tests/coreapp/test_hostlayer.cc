@@ -119,6 +119,25 @@ int main()
         CHECK_EQ(empty.led(0), 0x00);
         printf("T385 S4: the host's LED rows\n");
     }
+    {   // T403 S6: the host's home folder ([File Browser]) is no core's Home Directory
+        static const char *const TXT[] = { " ", "Not set" };
+        Setting home[1];
+        memset(home, 0, sizeof(home));
+        home[0].key = "Home Directory";
+        home[0].values = TXT;
+        home[0].nvalues = 2;
+        home[0].kind = 4;
+        FakeFs fs;
+        fs.put_text(setloc_cpath(SETF_HOST_CFG), "[File Browser]\nHome directory=/SD/games\n");
+        HostCfgLayer hl(&fs);
+        char v[80];
+        CHECK(!hl.get("C128", "Home Directory", v, sizeof(v)));
+        Settings s(home, 1, "C128", &fs, CFG, &hl);
+        settings_start(&s, SS_NORMAL);
+        CHECK_STR(s.text(0), " ");
+        CHECK_EQ(s.layer(0), Settings::L_DEFAULT);
+        printf("T403 S6: the host's home folder is not a core's\n");
+    }
     {   // a core without a .cfg takes the host's PAL-60; its layer is the host's
         FakeFs fs;
         fs.put_text(setloc_cpath(SETF_HOST_CFG), HOSTCFG);

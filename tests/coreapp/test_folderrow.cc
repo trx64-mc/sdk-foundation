@@ -13,6 +13,7 @@
 #include "keyboard.h"
 #include "winslot.h"
 #include "sectors.h"
+#include "filemgr.h"
 
 static std::string g_folder;
 static int op_folder(CoreCtx *c, const OpArgs &, OpOut &) { g_folder = c->settings->text(0); return OPE_OK; }
@@ -209,11 +210,78 @@ static void test_rdb()
     sec_set_rdb_chain(false);
 }
 
+// T403 S9, S10: one level up the cursor is on what was left: a folder, a disk image, a folder that is still loading (the Library) and the folder selector of a setting.
+static void no_say(void *, const char *, bool) { }
+static bool not_shown(void *) { return false; }
+static const char *at(const FileMgr &f) { return f.sel < f.nlist ? f.list[f.sel].name : ""; }
+static void test_up()
+{
+    static const FileType image[] = { { ".d64", 0, 0 } };
+    FakeFs fs;
+    for (int i = 0; i < 40; i++) {
+        char p[64];
+        snprintf(p, sizeof(p), "/usb0/games/d%02d/x.bin", i);
+        fs.put_size(p, 10);
+    }
+    fs.put_size("/usb0/games/disk.d64", 174848);
+    CoreDesc d = testcore::desc;
+    d.filetypes = image;
+    CoreCtx c;
+    memset(&c, 0, sizeof(c));
+    c.desc = &d;
+    c.fs = &fs;
+    FileMgr f(&c, FileMgr::Port{ 0, no_say, not_shown });
+    strcpy(f.path, "/usb0/games");
+    f.load_dir();
+    f.enter_dir("d29");
+    f.parent_dir();
+    CHECK_STR(f.path, "/usb0/games");
+    CHECK_STR(at(f), "d29");
+    f.parent_dir();
+    CHECK_STR(at(f), "games");
+    f.parent_dir();                                           // from the top of a medium to the media
+    CHECK_STR(f.path, "/");
+    CHECK_STR(at(f), "usb0");
+    strcpy(f.path, "/usb0/games/disk.d64");                   // inside a disk image
+    f.image_ft = 0;
+    f.load_dir();
+    f.enter_dir("..");
+    CHECK_STR(at(f), "disk.d64");
+    strcpy(f.path, "/usb0/games/d29");                        // the parent is fetched by a job: the name is kept until the list is there
+    f.load_dir();
+    fs.slow_dir = "/usb0/games";
+    fs.slow_n = 2;
+    f.parent_dir();
+    CHECK(f.loading);
+    f.relist();
+    CHECK(f.loading);
+    f.relist();
+    CHECK(!f.loading);
+    CHECK_STR(at(f), "d29");
+    fs.slow_dir.clear();
+    strcpy(f.path, "/usb0/games/gone");                       // S10: not in the list any more: the first row
+    f.load_dir();
+    f.parent_dir();
+    CHECK_STR(at(f), "..");
+
+    Rig r;                                                    // the selector of a folder setting
+    r.picker();
+    CHECK(r.go_to("usb0/"));
+    r.m->key(KEY_RETURN);
+    CHECK(r.go_to("games/"));
+    r.m->key(KEY_RETURN);
+    r.m->key(KEY_LEFT);
+    CHECK_STR(r.left(r.m->selected()).c_str(), "games/");
+    r.m->key(KEY_LEFT);
+    CHECK_STR(r.left(r.m->selected()).c_str(), "usb0/");
+}
+
 int main()
 {
     setvbuf(stdout, 0, _IONBF, 0);
     test_picker();
     test_read_only_disk();
     test_rdb();
+    test_up();
     DONE("test_folderrow");
 }
