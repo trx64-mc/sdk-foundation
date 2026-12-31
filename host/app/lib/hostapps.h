@@ -24,8 +24,6 @@ struct HostAppsEnv {
     void (*log)(const char *line);
     void (*text_screen)(bool on);                                // T324 D8: an application's text screen came or went (the keyboard's CTRL alone)
     class LocalSvc *local;                                       // T324 D10: what api->svc calls; null: it answers "not there"
-    // The board's menu button, true once per press (null: none). The C64 keyboard has no F10, Scroll Lock or Menu key, and a text screen keeps RUN/STOP (D8): the button is how it is left.
-    bool (*menu_button)(void);
 };
 
 void hostapps_init(const HostAppsEnv &env);

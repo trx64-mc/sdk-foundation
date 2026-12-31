@@ -210,7 +210,7 @@ int key_code(const char *name)
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
         { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_DELETE }, { "bksp", KEY_BACK }, { "runstop", KEY_BREAK },
         { "space", KEY_SPACE }, { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
-        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END }, { "find", KEY_CBM_SPACE },
+        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END }, { "find", KEY_CBM_SPACE }, { "close", KEY_CBM_LARROW },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
     for (unsigned i = 0; i < sizeof(K) / sizeof(K[0]); i++) {

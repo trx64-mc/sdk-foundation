@@ -144,7 +144,7 @@ Since base 4.7. The package's folder `example-app/` is one application that has 
 
 2.5.1 The list is the text of a state, one row a line (6.19.2). The button "Change order" turns the list around; the application keeps that only while it is open.
 2.5.2 "Ask the board" starts a job that asks `GET /v1/info` through `api->svc->request` (4.20) and shows the `version` of the answer. The call waits, so it is not made from the operation itself.
-2.5.3 The text screen keeps the lines typed with RETURN, moves its cursor with LEFT, RIGHT and CLR/HOME, and names the key it got last. F10, Scroll Lock or the menu button closes it (the C64 keyboard has only the button); every other key, RUN/STOP included, is the application's (9.6.7).
+2.5.3 The text screen keeps the lines typed with RETURN, moves its cursor with LEFT, RIGHT and CLR/HOME, and names the key it got last. C= and left arrow, F10 or Scroll Lock closes it; every other key, RUN/STOP included, is the application's (9.6.7).
 2.5.4 The settings of an application's record (`[[setting]]`) make no row on its own screens (6.9): a value the person changes there is a state line with a button, as "Order" is.
 
 ## 3. The root: `LibApi`
@@ -2374,7 +2374,7 @@ Since base 3.3.
 9.6.4 The base registers no grid itself. A library exports one under the name the TOML of the core uses (`textgrid` is the name of the monitor of TRX64-Ultimate); a core that links no such library shows an empty screen.
 9.6.5 An application has a text screen too: a tab of its own screens with the layout `terminal` and `grid = "<export name>"`. It hands the table over in `export_list` of the record its `lib_register` fills (name, major 1), not through `APP_EXPORTS`, which packer and loader take for libraries only. The base looks at the open application first, then at the linked libraries, and draws, enters and ticks the grid as above.
 9.6.6 A character cell is 12 pixels wide on a canvas of 960 pixels and more, 9 from 720 and 8 below; the grid is always 80 columns. Rows are drawn closer together when they do not fit the height.
-9.6.7 On such a screen every key goes to the operation the tab names in `keys` (the argument `key`), RUN/STOP, TAB and CTRL alone (`KEY_CTRL_TAP`) included; the base turns CTRL alone on while the screen is up and off when it closes. F10, Scroll Lock, the Menu key of a USB keyboard and the board's menu button close the screen, in a core and in the host; the C64 keyboard has only the button. On every other screen of an application RUN/STOP closes it.
+9.6.7 On such a screen every key goes to the operation the tab names in `keys` (the argument `key`), RUN/STOP, TAB and CTRL alone (`KEY_CTRL_TAP`) included; the base turns CTRL alone on while the screen is up and off when it closes. C= and left arrow (on a USB keyboard the Windows or Command key and the key left of 1), F10 and Scroll Lock close the screen, in a core and in the host; a client over the network sends the key `close`. On every other screen of an application RUN/STOP closes it as well. The board's menu button closes no application.
 9.6.8 The argument `key` is the key's code. A printable key is its ASCII code (0x20 to 0x7E). The others that a text screen commonly reads are these.
 
 | Code | Key |

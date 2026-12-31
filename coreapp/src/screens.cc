@@ -1165,8 +1165,9 @@ static void build_library(lv_obj_t *c, MenuCtl &m, int sel)
     draw_selpan(m, sel);
 }
 
-// ---- the terminal layout: a text grid of a library or an application (textgrid.h), 80 columns on the whole layer, no frame, no rail, no footer -----------------------------------------------------------------
-// T324 D8: the cell follows the canvas, 12 pixels wide at 960, 9 at 720, 8 at 640 (the 8 x 8 pixel font, the rest between the letters), so 80 columns always fit; it is 13 pixels
+// ---- the terminal layout: a text grid of a library or an application (textgrid.h), 80 columns, no frame, no rail, no footer -----------------------------------------------------------------
+// T324 D8: the cell follows the canvas, 8 pixels wide at 960 and 640, 9 at 720 (the 8 x 8 pixel font), so 80 columns always fit. The grid stands in the middle: at 960 (1080p, 720p)
+// 80 columns are 640 wide, with an empty border left and right (Alex, 2026-12-31: like the monitor of trx64g, not the whole width). The cell is 13 pixels
 // high, less when the grid's rows do not fit the canvas. The colours are those the C64 palette gives the user interface's schemes (userinterface.cc).
 static uint32_t mon_color(int attr)
 {
@@ -1187,24 +1188,26 @@ static lv_obj_t *g_mrow[MON_ROWS_MAX];
 static char g_mtxt[MON_ROWS_MAX][96];
 static int g_mattr[MON_ROWS_MAX];
 static lv_obj_t *g_mcur;
-static int g_mw, g_mh;                               // the cell of the grid as it was built
+static int g_mw, g_mh, g_mx;                         // the cell of the grid and its left edge as they were built
 
 // The rows are made once; a key writes the rows that changed (the label's text and colour) and moves the cursor cell. `g` is the grid the node's `grid` parameter names (textgrid.h),
 // built by render() before this call; null: no grid, an empty screen without a cursor.
 static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
 {
-    const int cw = trx_canvas_w() >= 960 ? 12 : trx_canvas_w() >= 720 ? 9 : 8;
+    const int cw = trx_canvas_w() < 960 && trx_canvas_w() >= 720 ? 9 : 8;
+    const int gw = (g ? g->cols() : 80) * cw, x0 = gw < trx_canvas_w() ? (trx_canvas_w() - gw) / 2 : 0;       // the grid stands in the middle
     const int need = g ? g->rows() : 0;
     const int ch = need > 0 && 10 + need * 13 > trx_canvas_h() ? (trx_canvas_h() - 10) / need : 13;
-    fresh = fresh || cw != g_mw || ch != g_mh;
+    fresh = fresh || cw != g_mw || ch != g_mh || x0 != g_mx;
     if (fresh) {
         g_mw = cw;
         g_mh = ch;
+        g_mx = x0;
         trx_shell_forget();
         lv_obj_clean(scr);
         lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-        g_mcur = trx_box(scr, 0, 10, cw, ch, 0xFFFFFF);                // the cursor: a reversed cell, under the letters
+        g_mcur = trx_box(scr, x0, 10, cw, ch, 0xFFFFFF);                // the cursor: a reversed cell, under the letters
         for (int r = 0; r < MON_ROWS_MAX; r++) {
             g_mrow[r] = 0;
             g_mtxt[r][0] = 0;
@@ -1217,7 +1220,7 @@ static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
     }
     lv_obj_set_flag(g_mcur, LV_OBJ_FLAG_HIDDEN, cx < 0 || cy < 0);
     if (cx >= 0 && cy >= 0) {
-        lv_obj_set_pos(g_mcur, cx * cw, 10 + cy * ch);
+        lv_obj_set_pos(g_mcur, x0 + cx * cw, 10 + cy * ch);
     }
     int rows = g ? g->rows() : 0;
     for (int r = 0; r < MON_ROWS_MAX; r++) {
@@ -1227,7 +1230,7 @@ static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
             if (!l[0]) {
                 continue;
             }
-            g_mrow[r] = trx_txt(scr, 0, 10 + r * ch + 2, "", &lv_font_unscii_8, 0xFFFFFF);
+            g_mrow[r] = trx_txt(scr, x0, 10 + r * ch + 2, "", &lv_font_unscii_8, 0xFFFFFF);
             lv_obj_set_style_text_letter_space(g_mrow[r], cw - 8, 0);
         }
         if (strcmp(g_mtxt[r], l)) {

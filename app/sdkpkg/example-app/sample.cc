@@ -196,7 +196,7 @@ static const char *line(int r)
         return g_last;
     }
     if (r == ROWS - 1) {
-        return "F10 or the menu button closes";
+        return "C= and left arrow, or F10, closes";
     }
     return "";
 }

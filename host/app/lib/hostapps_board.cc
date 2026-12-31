@@ -5,7 +5,6 @@
 #include "appsvc.h"
 #include "io.h"
 #include "webnet.h"
-#include "itu.h"
 #include <stdio.h>
 
 // The NEORV32 instruction cache has no fence.i on this core: the 2 KB run of NOPs of libboard.cc (lib_icache_sweep) refills every block with something that is not the heap.
@@ -41,16 +40,6 @@ public:
 
 void app_log(const char *line) { printf("%s\n", line); }
 
-// The board's menu button as a core reads it (coreapp/src/hw.cc hw_menu_button_pressed): true when it goes down.
-bool menu_button(void)
-{
-    static uint8_t prev;
-    const uint8_t b = ioRead8(ITU_BUTTON_REG) & ITU_BUTTONS;
-    const bool hit = ((b & ~prev) & ITU_BUTTON1) != 0;
-    prev = b;
-    return hit;
-}
-
 }  // namespace
 
 LibHost *hostapps_libhost(void) { return new HostLibHost; }
@@ -64,6 +53,6 @@ void hostapps_board_init(void (*note)(const char *, bool), void (*ended)(const c
 #if FF_USE_FASTSEEK
     fm_fs_set_fastseek(fastseek_table());          // the host application links the fast seek library itself: it has no TOML B (T239.3 P3-1)
 #endif
-    HostAppsEnv env = { fm_fs(), &lh, &os, &io, appsvc_net(), appsvc_flash_read, appsvc_handover, note, ended, host_action, app_log, text_screen, webnet_local_svc(), menu_button };
+    HostAppsEnv env = { fm_fs(), &lh, &os, &io, appsvc_net(), appsvc_flash_read, appsvc_handover, note, ended, host_action, app_log, text_screen, webnet_local_svc() };
     hostapps_init(env);
 }

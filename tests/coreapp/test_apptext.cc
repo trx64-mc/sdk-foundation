@@ -1,4 +1,4 @@
-// T324 D8, S10: an application's text screen. Every key is the application's, RUN/STOP, TAB and CTRL alone included; F10, Scroll Lock and Menu close it. On every other
+// T324 D8, S10: an application's text screen. Every key is the application's, RUN/STOP, TAB and CTRL alone included; C= and left arrow, F10 and Scroll Lock close it, the menu button does not. On every other
 // screen of an application RUN/STOP closes it.
 #include <string.h>
 #include <vector>
@@ -89,12 +89,16 @@ int main()
         CHECK(g_keys == std::vector<int>(keys, keys + 7));
         CHECK_EQ((int)s.m->key(KEY_F10), (int)MenuCtl::R_CLOSE);
         CHECK_EQ((int)s.m->key(KEY_SCRLOCK), (int)MenuCtl::R_CLOSE);
-        CHECK_EQ((int)s.m->key(KEY_MENU), (int)MenuCtl::R_CLOSE);
+        CHECK_EQ((int)s.m->key(KEY_CBM_LARROW), (int)MenuCtl::R_CLOSE);
+        CHECK(s.m->key(KEY_MENU) != MenuCtl::R_CLOSE);
+        CHECK_EQ((int)g_keys.size(), 7);                          // none of them reached the application
     }
     {
         Screens s(ops, io, fs, "app;title=Apps");               // an application of today
         CHECK(!s.m->text_screen());
         CHECK_EQ((int)s.m->key(KEY_BREAK), (int)MenuCtl::R_CLOSE);
+        CHECK_EQ((int)s.m->key(KEY_CBM_LARROW), (int)MenuCtl::R_CLOSE);
+        CHECK(s.m->key(KEY_MENU) != MenuCtl::R_CLOSE);
     }
     DONE("test_apptext");
 }

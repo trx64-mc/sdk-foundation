@@ -68,6 +68,8 @@ public:
 
 // C= + SPACE (T192.4: opens the search overlay of both applications). Only the C= key and SPACE: no SHIFT, no CTRL.
 #define KEY_CBM_SPACE 0xBB
+// C= + left arrow (T324: closes an application's screen). Only the C= key and the left arrow: no SHIFT, no CTRL.
+#define KEY_CBM_LARROW 0xBC
 
 #define KEY_A      0x61
 #define KEY_S      0x73

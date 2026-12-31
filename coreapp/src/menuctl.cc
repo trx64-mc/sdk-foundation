@@ -6021,8 +6021,11 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_REDRAW;
     case MI_APP_CLOSE: {
         char why[100];
-        if (text_screen_key(k)) {                       // T324 D8: RUN/STOP is the application's there; F10, Scroll Lock and Menu close
+        if (text_screen_key(k)) {                       // T324 D8: RUN/STOP is the application's there; C= + left arrow, F10 and Scroll Lock close
             *took = false;
+            return R_NONE;
+        }
+        if (k == KEY_MENU) {                            // the board's menu button does not close an application (Alex, 2026-12-31)
             return R_NONE;
         }
         if (locked(why, sizeof(why))) {                              // a step that cannot stop: R/S LOCKED, and the reason stays on the screen

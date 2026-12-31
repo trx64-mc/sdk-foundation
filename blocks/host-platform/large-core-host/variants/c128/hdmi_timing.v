@@ -12,7 +12,7 @@
 //
 // Counters, as the pixel chain takes them (cx, cy): cx = 0 at the first clock after the active area, then front porch, sync, back porch
 // (blanking B = hfp + hsync + hbp), the active area is cx B .. B + hact - 1; cy = 0 at the first line after the active lines, vertical
-// front porch, sync, back porch (Bv), active lines Bv .. Bv + vact - 1. xact0 = B and yact0 = Bv go down to the layers as their origin
+// front porch, sync, back porch (Bv), active lines Bv .. Bv + vact - 1. vs changes at the pixel where hs starts (T390 D1, CTA-861). xact0 = B and yact0 = Bv go down to the layers as their origin
 // (they replaced the 768 / 45 of vic_scaler's fixed 1080p). hs/vs have the mode's polarity. rgb is black.
 //
 // For the encoder: sx_e = g * B (first active TMDS clock of the line), fw_m1 = g * htot - 1, sy = Bv, ey = Bv + vact = vtot, and the
@@ -107,10 +107,14 @@ module hdmi_timing (
     reg  [11:0] hc = 12'd0;
     reg  [10:0] vc = 11'd0;
     wire last_h = hc == htot_m1;
+    // T390 D1: vsync takes the state of the line at the pixel where hsync starts, and keeps it to that pixel of the next line (a register, not a
+    // compare of vc and hc: the Amiga's follower repeats a line, which must not raise it again)
+    reg  vs_on = 1'b0;
+    wire vs_n = (hc == hs0) ? (vc >= vs0 && vc < vs1) : vs_on;
     always @(posedge clk) begin
         if (rst) begin
             running <= 1'b0; aligned <= 1'b0; wait_n <= 4'd0; ph <= 3'd0; ce <= 1'b0; ph_e <= 3'd0;
-            hc <= 12'd0; vc <= 11'd0; de <= 1'b0; hs <= 1'b0; vs <= 1'b0; cx <= 12'd0; cy <= 11'd0; rgb <= 24'd0;
+            hc <= 12'd0; vc <= 11'd0; vs_on <= 1'b0; de <= 1'b0; hs <= 1'b0; vs <= 1'b0; cx <= 12'd0; cy <= 11'd0; rgb <= 24'd0;
         end else if (!running) begin
             wait_n <= wait_n + 4'd1;
             if (wait_n == 4'd8 && valid) begin running <= 1'b1; ce <= (gear == 4'd1); ph <= 3'd0; end
@@ -121,7 +125,8 @@ module hdmi_timing (
             if (ce) begin
                 de <= (hc >= xact0) && (vc >= yact0);
                 hs <= (hc >= hs0 && hc < hs1) ? hpol : ~hpol;
-                vs <= (vc >= vs0 && vc < vs1) ? vpol : ~vpol;
+                vs <= vs_n ? vpol : ~vpol;
+                vs_on <= vs_n && !do_align;
                 cx <= hc;
                 cy <= vc;
                 if (do_align) begin
