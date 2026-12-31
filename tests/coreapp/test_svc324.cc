@@ -139,10 +139,21 @@ int main()
     g_on_ui = false;
     CHECK(g_api->svc->event(ev, sizeof(ev)) > 0 && strstr(ev, "changed"));
 
-    // an open question is answered at the board, not from here
-    g_question = true;
-    turn();
-    CHECK(call("POST", "/v1/ui/intent", "{\"do\":\"answer\",\"choice\":\"yes\"}", &st) > 0 && st == 409);
+    // no key and no answer from here, whether a question is open or not; an operation is left, and the cancel of a job while nothing asks
+    static const char *const PRESS[] = { "{\"do\":\"key\",\"key\":\"ret\"}", "{\"do\":\"answer\",\"choice\":\"yes\"}", "{\"do\":\"activate\",\"item\":\"x\"}",
+                                         "{\"do\":\"select\",\"item\":\"x\"}", "{\"do\":\"back\"}", "{\"do\":\"text\",\"value\":\"x\",\"submit\":true}",
+                                         "{\"do\":\"open\",\"target\":\"x\"}", "{\"do\":\"set\",\"item\":\"x\",\"value\":\"1\"}", "not json" };
+    for (int q = 0; q < 2; q++) {
+        g_question = q != 0;
+        turn();
+        for (unsigned i = 0; i < sizeof(PRESS) / sizeof(PRESS[0]); i++) {
+            CHECK(call("POST", "/v1/ui/intent", PRESS[i], &st) > 0 && st == 403);
+        }
+        CHECK(call("POST", "/v1/answer", "q=1&choice=yes", &st) > 0 && st == 403);
+        CHECK(call("PUT", "/v1/machine:input", "{}", &st) > 0 && st == 403);
+        CHECK(call("POST", "/v1/ui/intent", "{\"do\":\"op\",\"item\":\"zz.fresh\"}", &st) > 0 && st != 403);
+        CHECK(call("POST", "/v1/ui/intent", "{\"do\":\"cancel\"}", &st) > 0 && (st == 403) == (q != 0));
+    }
     CHECK(g_question);
 
     // the menu's task would wait for itself

@@ -73,7 +73,7 @@ public:
     // T256 D13 (exit_to_machine, goto_screen): the screens end, and with them the application unless it is resident and `keep_app`. Without `keep_app` a resident application in the background ends too
     // (its task and jobs are waited for, 4 s, as open_now does for another application). True when nothing is left to end or it ended; false when a task or job cannot stop (`why` says so).
     bool leave_app(bool keep_app, char *why, int whylen);
-    // T324 D4, D6: the operation `app.close`, any task: nothing open says so; an application without screens is asked to stop and waited for (4 s), else "still working".
+    // T324 D4, D6: the operation `app.close`, any task: nothing open says so, else the close is asked for and service() does it (the application is waited for, 4 s, else it says "still working").
     int request_close(char *msg, int msglen);
     static int close_op(CoreCtx *c, char *msg, int msglen);
     // T324 D6: a job of the application runs or its progress bar is up: it may be writing.
@@ -146,11 +146,7 @@ private:
     void (*text_hook_)(bool) = 0;
     bool text_on_ = false;
     void text_screen(bool on);
-    void *volatile menu_task_ = 0;        // the task of service()
-    volatile bool close_req_ = false;     // app.close from another task: taken up by service()
-    volatile bool close_done_ = false;
-    int close_rc_ = 0;
-    char close_msg_[160];
+    volatile bool close_req_ = false;     // app.close: taken up by service()
 
     int close_now(char *msg, int msglen);
 

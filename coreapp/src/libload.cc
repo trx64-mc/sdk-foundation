@@ -760,6 +760,13 @@ void LibLoader::close_sockets(int handle)
     }
 }
 
+void LibLoader::drop_events(int handle)
+{
+    if (local_svc_) {
+        local_svc_->drop(handle);
+    }
+}
+
 // The records are read and cleared inside the critical section, as api->job's own (libsvc.cc) are: another task may claim a record whose job has ended while this one looks at it.
 void LibLoader::cancel_jobs(int handle)
 {

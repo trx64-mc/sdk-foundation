@@ -71,10 +71,32 @@ void svclocal_no_yes(char *text)
     }
 }
 
-// The routes that would answer a question that is open: the intent of the UI service, the page's two buttons, and the keys REST holds down.
-static bool answers(const HttpReq &q)
+// What could answer a question, asked already or about to be: the page's two buttons, the keys REST holds down, and every intent of the UI service that presses, types or moves the
+// cursor. Of the intents an operation is left (the service refuses it while a question is open), and the cancel of a job while none is.
+static bool presses(const HttpReq &q, UicService *s)
 {
-    return strcmp(q.method, "GET") && (!strncmp(q.path, "/v1/ui/intent", 13) || !strncmp(q.path, "/v1/answer", 10) || !strncmp(q.path, "/v1/machine:input", 17));
+    if (!strcmp(q.method, "GET")) {
+        return false;
+    }
+    if (!strncmp(q.path, "/v1/answer", 10) || !strncmp(q.path, "/v1/machine:input", 17)) {
+        return true;
+    }
+    if (!s || strncmp(q.path, "/v1/ui/intent", 13)) {
+        return false;
+    }
+    UicIntent *in = net_new<UicIntent>();
+    bool r = true;
+    if (in && uic_intent_parse(q.body, q.body_len, in)) {      // what the service's route reads (uic_net.cc)
+        if (in->kind == UD_OP) {
+            r = false;
+        } else if (in->kind == UD_CANCEL) {
+            uic_hold(s);
+            r = s->q_open;                                      // cancelling a job that asks is its "no"
+            uic_release(s);
+        }
+    }
+    net_delete(in);
+    return r;
 }
 
 int LocalSvc::request(const char *method, const char *address, const char *body, char *out, int cap, int *status)
@@ -112,18 +134,14 @@ int LocalSvc::request(const char *method, const char *address, const char *body,
         } else {
             svclocal_no_yes(q->query);
             svclocal_no_yes(q->body);
-            if (s && answers(*q)) {
-                uic_hold(s);
-                refused = s->q_open;
-                uic_release(s);
-            }
+            refused = presses(*q, s);
             n = refused ? 0 : port_.serve(port_.user, *q, resp, port_.out_max);
         }
         int code = 0;
         const char *at = 0;
         if (refused) {
-            code = 409;
-            at = "{\"code\":-3,\"msg\":\"A question is open: it is answered at the board.\",\"more\":false}";
+            code = 403;
+            at = "{\"code\":-3,\"msg\":\"Not from the board itself: no keys and no answers; a question is answered at the board.\",\"more\":false}";
             n = (int)strlen(at);
         } else if (n > 0 && sscanf(resp, "HTTP/1.1 %d", &code) == 1) {
             for (int i = 0; i + 4 <= n; i++) {

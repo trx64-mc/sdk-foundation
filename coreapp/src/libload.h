@@ -261,6 +261,7 @@ public:
     int account_jobs(int handle) const;       // jobs of api->job started and not joined yet (a job that has ended counts until it is joined or its slot is used again)
     // What one image holds of the machine (S14); the base calls these when an application ends (apphost.cc) and discard() calls them when an image goes. Nothing of any other image is touched.
     void close_sockets(int handle);           // closes the sockets of the account
+    void drop_events(int handle);             // ends the events of its api->svc client
     void cancel_jobs(int handle);             // asks the jobs of the account to stop (set_job_cancel)
     bool jobs_running(int handle) const;      // does one of them run
     void reap_jobs(int handle);               // joins the jobs of the account that have ended, so their slots are free
