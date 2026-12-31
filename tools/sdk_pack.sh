@@ -21,6 +21,7 @@
 #             (descrec.py reads it beside itself; --toml-a names the TOML A of an app linked for another design)
 #   menusim/  the menu simulator with the tree it builds from (tools/menusim/run.sh inside; tools/core_toml.py, an empty cores/, app/sdkpkg/maps, u64_str.h), and bin/menusim, which runs it
 #   example/  app/sdkpkg/example: a library of two files with a menu TOML, the core hooks and a host test, and the TOML A, TOML B and description of the example core's app
+#   example-app/  app/sdkpkg/example-app: one application (.u2a) with screens, built with mk/app.mk (api.md 2.5, T324 D12)
 #   licenses/ the licence texts of the third-party code the base links (FreeRTOS, lwIP, LVGL, FatFs), copied from vendor/gideon/software
 #   api.md    app/sdkpkg/api.md: the API document; tools/check_api_doc.py (lint) keeps it complete against the headers
 #   handover/uci/  command_intf.cc and its headers, Gideon's UCI server core, handed to TRX64-Ultimate once (D48, D49), with LICENSE.txt and a PROVENANCE file; nothing links them
@@ -76,7 +77,8 @@ cp "$ROOT/coreapp/version.toml" "$P/base-version.toml"
 python3 -I "$ROOT/tools/app_build.py" pack-base "$bdir" "$P" "$ROOT/coreapp/libs/shared.toml" | tee "$t/base.txt"
 mv "$P/base-version.toml" "$P/base/version.toml"
 cp -r "$ROOT/app/sdkpkg/example" "$P/example"
-find "$P/example" \( -name '*.o' -o -name '*.d' -o -name '*.elf' -o -name '*.u2a' -o -name '*.bin' -o -name test_example -o -name obj -o -name appout \) -prune -exec rm -rf {} + 2>/dev/null || true
+cp -r "$ROOT/app/sdkpkg/example-app" "$P/example-app"
+find "$P/example" "$P/example-app" \( -name '*.o' -o -name '*.d' -o -name '*.elf' -o -name '*.u2a' -o -name '*.bin' -o -name test_example -o -name obj -o -name appout \) -prune -exec rm -rf {} + 2>/dev/null || true
 
 # the menu simulator (D32) with the tree it builds from: tools/menusim/run.sh builds the application's sources natively against the stubs of the render bench
 M="$P/menusim"
