@@ -33,6 +33,19 @@ struct SvcHost : LibHost {
 
 static bool g_on_ui;
 static bool on_ui(void *) { return g_on_ui; }
+static UicService *g_svc;
+static uint32_t g_ms = 10000;
+static uint32_t now_ms(void *) { return g_ms; }
+// the UI task's turn: also while a request of the application waits
+static void turn()
+{
+    const bool was = g_on_ui;
+    g_on_ui = true;
+    g_ms += 250;
+    uic_service(g_svc);
+    g_on_ui = was;
+}
+static void wait_ms(void *, int) { turn(); }
 static bool g_question;
 struct SvcDom : TokDomBase {
     bool question(UicQuestion *q) override
@@ -65,8 +78,11 @@ int main()
     static char snap[2000];
     port.file_load = tok_load;
     port.on_ui_task = on_ui;
+    port.now_ms = now_ms;
+    port.sleep_ms = wait_ms;
     uic_init(&svc, &port, &dom, snap, sizeof(snap));
-    uic_service(&svc);
+    g_svc = &svc;
+    turn();
     rest_uic = &svc;
 
     SvcHost host;
@@ -118,12 +134,14 @@ int main()
     CHECK(g_api->svc->event(ev, sizeof(ev)) > 0 && strstr(ev, "\"t\":\"hello\""));
     CHECK(g_api->svc->event(ev, sizeof(ev)) > 0);                                 // the first note
     CHECK_EQ(g_api->svc->event(ev, sizeof(ev)), 0);
+    g_on_ui = true;
     uic_event(&svc, "zz", "changed");
+    g_on_ui = false;
     CHECK(g_api->svc->event(ev, sizeof(ev)) > 0 && strstr(ev, "changed"));
 
     // an open question is answered at the board, not from here
     g_question = true;
-    uic_service(&svc);
+    turn();
     CHECK(call("POST", "/v1/ui/intent", "{\"do\":\"answer\",\"choice\":\"yes\"}", &st) > 0 && st == 409);
     CHECK(g_question);
 

@@ -137,12 +137,16 @@ int main()
         b46.d = image("base46app", 4, 6);                            // built against 4.6 (T358 D10): this base is that
         int h12 = -1;
         CHECK_EQ(ld.load(&b46, &h12, err, LIB_ERR_MAX), 0);
+        MemSource b47;
+        b47.d = image("base47app", 4, 7);                            // built against 4.7 (T324 D10): this base is that
+        int h13 = -1;
+        CHECK_EQ(ld.load(&b47, &h13, err, LIB_ERR_MAX), 0);
         MemSource future;
-        future.d = image("base47app", 4, 7);                         // needs 4.7: this base is 4.6 and says so
+        future.d = image("base48app", 4, 8);                         // needs 4.8: this base is 4.7 and says so
         int h3 = -1;
         err[0] = 0;
         CHECK_EQ(ld.load(&future, &h3, err, LIB_ERR_MAX), LIB_NEEDS);
-        CHECK(strstr(err, "needs base 4.7, this base is 4.6") != 0);
+        CHECK(strstr(err, "needs base 4.8, this base is 4.7") != 0);
         MemSource major3;
         major3.d = image("major3app", 3, 4, 3);                      // built for base API 3: refused, nothing of major 3 runs (D57)
         err[0] = 0;
@@ -153,7 +157,7 @@ int main()
         err[0] = 0;
         CHECK_EQ(ld.load(&libfile, &h3, err, LIB_ERR_MAX), LIB_BAD_FILE);
         CHECK(strstr(err, "\"libfile\" is a library file: base 4.0 loads no library file; a library is linked into the core's app through its TOML B.") != 0);
-        CHECK_EQ(ld.count(), 9);                                     // the nine that load (3.4, 3.6, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6): the refusals left nothing behind
+        CHECK_EQ(ld.count(), 10);                                    // the ten that load (3.4, 3.6, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7): the refusals left nothing behind
     }
     // S2, S3: the library's view of the table
     {
