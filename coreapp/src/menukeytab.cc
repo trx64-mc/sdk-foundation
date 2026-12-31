@@ -60,6 +60,7 @@ static const KeyRow g_rows[] = {
     ROW(KS_SHEET, PRINT, MI_SHEET_LETTER, 0, 0, 0, 0),
 
     // an application's screens
+    ROW(KS_APP, K(KEY_MENU), MI_SWALLOW, 0, 0, 0, 0),                  // T324: the board's menu button closes no application (before the closing keys)
     CLOSEKEYS(KS_APP, MI_APP_CLOSE),
     ROW(KS_APP, K(KEY_CBM_LARROW), MI_APP_CLOSE, 0, 0, 0, 0),         // T324: C= + left arrow closes every application's screen
     ROW(KS_APP, K(KEY_UP), MI_APP_GRID, 0, 0, 0, 0),
@@ -75,7 +76,6 @@ static const KeyRow g_rows[] = {
 
     // an application's terminal: every key is the application's, only the keys that close the menu are the menu's
     CLOSEKEYS(KS_APP_TERM, MI_DECLINE),
-    ROW(KS_APP_TERM, K(KEY_CBM_LARROW), MI_DECLINE, 0, 0, 0, 0),
     ROW(KS_APP_TERM, ANY, MI_APP_TERMKEY, 0, 0, 0, 0),
 
     // the monitor's and Timewarp's keys are the core's own (KS_CORE): its record's key table, tried here (menuctl.cc resolve_from)
