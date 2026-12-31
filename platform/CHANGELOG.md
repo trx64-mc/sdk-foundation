@@ -1,5 +1,10 @@
 # trx64mc-cli: what changed
 
+## 0.4.0
+
+- `repo/stage` 1.2.0: the build script reads `spdif_out.v` when the stage has it. The host block of kit-0.3.0 needs it (optical S/PDIF, LED registers, the vertical sync together with a horizontal one).
+- `update` of the host block goes with it: `trx64mc-cli update repo/stage host-platform/large-core-host sdk`.
+
 ## 0.3.0
 
 - The build scripts and the release pipeline of a core repository come from the CLI, for both FPGA parts (XC7A50T and XC7A100T): `repo/stage`, `repo/tools`, `repo/pipeline`. The CLI carries their

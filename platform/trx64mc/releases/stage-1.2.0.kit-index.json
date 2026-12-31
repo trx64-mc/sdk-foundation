@@ -1,0 +1,56 @@
+{
+  "archive": "trx64-stage-1.2.0.tar.gz",
+  "archive_sha256": "ce1497f634e5a31a18b56cac1ce9b4a9fe0318a41426478da0b82dc21d903190",
+  "commit": "68dae77f794a6ead3744856b98307e12728b29f4",
+  "components": [
+    {
+      "files": [
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/LICENSE-stage.txt",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "mode": "100755",
+          "path": "blocks/repo/stage/tools/build_core.sh",
+          "sha256": "330b2fcdc35817e48d09981a44d116c0a8750d169e1439992486917a67f6fd85"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/build_core.tcl",
+          "sha256": "add2a5c19f030384b63b4803819c67ad89d4fe3e01415197670fb9b71a40d240"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/stage_core.py",
+          "sha256": "adf2524034a018a3f2c0b4162b1eb71df09583f653ff84e17a59664f8f049018"
+        },
+        {
+          "mode": "100644",
+          "path": "blocks/repo/stage/tools/vivado_lib.tcl",
+          "sha256": "c263cc324a490d5a09269064db2c88344a1a56dce2ec063293158f97eae7a555"
+        }
+      ],
+      "id": "repo/stage",
+      "install": "root",
+      "licence": "GPL-3.0-or-later",
+      "licence_files": [
+        "blocks/repo/stage/tools/LICENSE-stage.txt"
+      ],
+      "needs": [],
+      "notes": [
+        "repo/stage 1.0 against what core repositories had: build_core.tcl reads host/sd_pins.xdc when the stage has it (the block sd-fast) and takes .vhdl files as VHDL. You need it for those two only",
+        "repo/stage is in the bitstream key: `python3 ci/keys.py --all` now prints other entries when code of it changed, and Vivado builds those cores again"
+      ],
+      "optional": [
+        "tools/build_core.tcl"
+      ],
+      "provides": [],
+      "requires": [],
+      "summary": "The stage and the 50T's Vivado run: build_core.sh, build_core.tcl, stage_core.py, vivado_lib.tcl (in the bitstream key)"
+    }
+  ],
+  "release": "stage-1.2.0",
+  "repository": "trx64-mc/sdk-foundation",
+  "schema": 1
+}
