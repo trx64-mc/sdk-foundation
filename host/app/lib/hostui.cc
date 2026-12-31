@@ -1161,7 +1161,23 @@ static lv_obj_t *n_eth, *n_ftp, *n_rest;
 
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
-static void set_foot(lv_obj_t *l, const char *s) { trx_lbl_keys(l, s, COMPACT, SW - 24); }
+// T389 D9: at 960 a legend wider than the line takes two too, inside the same 30 px bar (the page above covers whatever would stand out of it): the lines move closer
+static void set_foot(lv_obj_t *l, const char *s)
+{
+    bool two = COMPACT;
+    if (!COMPACT && l) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, s, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        two = sz.x > SW - 28;
+        const int y = two ? 0 : 6;
+        if (lv_obj_get_style_y(l, LV_PART_MAIN) != y) {
+            lv_obj_set_y(l, y);
+            lv_obj_set_style_text_line_space(l, two ? -2 : 0, 0);
+            lv_obj_set_height(l, two ? FOOT_H : lv_font_get_line_height(F_SMALL));
+        }
+    }
+    trx_lbl_keys(l, s, two, COMPACT ? SW - 24 : SW - 28);
+}
 
 
 
@@ -2974,6 +2990,7 @@ static void rename_set(const HcRenamePage &p)
 static void rn_draw(void *, const HcRenamePage &p, bool first)
 {
     if (first) {
+        set_foot(foot_label, "RETURN saves    <- cancels");   // the keys of the page below are text now
         lv_obj_move_foreground(rn_root);             // a config's name or a setting's text is typed while the config or settings overlay is up: the entry stands on it, not behind it
         {
             TrxPage page(rn_root);
@@ -2990,6 +3007,7 @@ static void rn_draw(void *, const HcRenamePage &p, bool first)
 static void rn_end(void *)
 {
     trx_page_hide(rn_root);
+    need_full = true;                                // the page and its foot again (T389 D9)
     trx_lv_handler();
     hostapi_entry_end();
 }
@@ -3573,7 +3591,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         lv_text_get_size(&a, pre, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         lv_text_get_size(&b, seg, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         const int lh = lv_font_get_line_height(f);
-        *out = { fl.x + a.x - b.x, fl.y + line * lh, b.x, lh };
+        *out = { fl.x + a.x - b.x, fl.y + line * (lh + lv_obj_get_style_text_line_space(foot_label, LV_PART_MAIN)), b.x, lh };
         (void)keys;
         return true;
     }
@@ -5493,14 +5511,14 @@ void usb_hid_set_keyboard_sink(void (*sink)(const uint8_t report[8]));      // u
 static void host_usb_report(const uint8_t r[8]) { hc_usb_report(r, now_ms()); }
 #endif
 
-// The legend names the jump only where the text still fits the line the foot has: one line, and in the compact layout (480p) the two lines the foot already takes (never a line more).
+// The legend names the jump only where the text still fits the lines the foot already takes (never a line more).
 static bool foot_fits_line(const char *base, const char *with)
 {
     lv_point_t a, b;
     lv_text_get_size(&a, base, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&b, with, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const int one = SW - 28;
-    return COMPACT && a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
+    return a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
 }
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
@@ -6589,7 +6607,6 @@ void hostui_run(void)
 #ifndef HOSTUI_RENDER_TEST
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
-    hc_ui_set_web_name(hostapi_name_commit);
     hc_ui_set_key(web_key_new);
     hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
@@ -7069,7 +7086,7 @@ int hostui_test_foot_overflow(void)
         const char *f = hc_foot(foot_all[v]);
         lv_point_t sz;
         lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        bad += COMPACT ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines
+        bad += COMPACT || strstr(f, "new folder") ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines, and so has the File Browser's with rename and new folder (T389 D9)
     }
     static const int paged[] = { HCF_DOWNLOAD, HCF_DL_NOU };          // T328 D15: F5's list longer than its window adds "+/- page"
     for (unsigned v = 0; v < sizeof(paged) / sizeof(paged[0]); v++) {
@@ -7235,6 +7252,23 @@ void hostui_test_start_panel(void)
     lv_refr_now(NULL);
 }
 
+// The foot as one line, whatever the width made of it (set_foot breaks between two keys, where four blanks stood)
+static const char *foot_text(void)
+{
+    static char out[400];
+    int n = 0;
+    for (const char *c = lv_label_get_text(foot_label); *c && n < (int)sizeof(out) - 5; c++) {
+        if (*c == '\n') {
+            memcpy(out + n, "    ", 4);
+            n += 4;
+        } else {
+            out[n++] = *c;
+        }
+    }
+    out[n] = 0;
+    return out;
+}
+
 // What is on the screen, as text, read from the LVGL objects: one header line, then one line per visible row.
 int hostui_test_dump(char *out, int max)
 {
@@ -7244,7 +7278,7 @@ int hostui_test_dump(char *out, int max)
     int n = snprintf(out, max, "view=%d sel=%d first=%d total=%d entries=%d def=%d pos='%s' sub='%s' note='%s' foot='%s' rows=%d detail='%s'\n",
                      (int)nv.view, nv.sel, first, total, cfg.n, cfg.def,
                      nv.view == V_EDIT ? lv_label_get_text(e_pos) : lv_label_get_text(m_pos), lv_label_get_text(m_sub), nv.note,
-                     lv_label_get_text(foot_label), nv.view == V_EDIT ? erows_n : mrows_n,
+                     foot_text(), nv.view == V_EDIT ? erows_n : mrows_n,
                      lv_label_get_text(nv.view == V_EDIT ? e_note : m_note));
     int bottom = 0;
     for (int r = 0; r < (nv.view == V_EDIT ? EROWS : MROWS); r++) {
@@ -7337,7 +7371,7 @@ int hostui_test_cm(char *out, int max)
 }
 const char *hostui_test_cm_head(void) { return lv_label_get_text(cm_head); }
 const char *hostui_test_cm_note(void) { return lv_label_get_text(cm_note); }
-const char *hostui_test_foot(void) { return lv_label_get_text(foot_label); }
+const char *hostui_test_foot(void) { return foot_text(); }
 // T348 D2: the keys have rested. The File Browser's own pass (browse_pass: the board's loop calls it) runs until the selected file has nothing left to read, each step
 // drawn as the loop draws it; no test-only way to fill the panel or the foot.
 void hostui_test_rest(void)

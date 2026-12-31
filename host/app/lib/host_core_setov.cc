@@ -261,6 +261,6 @@ void hc_setov_view(HcSetView *v)
         r.kind = (g_so.ro && g_so.ro[0]) || webcset_why_ro(s)[0] ? HC_SETROW_LOCKED : g_so.val[it].saved ? HC_SETROW_SAVED : HC_SETROW_DEFAULT;
         r.act = r.kind == HC_SETROW_LOCKED ? 0 : s.kind == 0 && s.nvalues > 0 ? 1 : s.kind == 1 ? 2 : 0;       // the same tests as hc_setov_key
     }
-    snprintf(v->legend, sizeof(v->legend), "UP/DOWN row    LEFT/RIGHT change    RETURN change or edit    ESC closes");
+    snprintf(v->legend, sizeof(v->legend), "UP/DOWN select    LEFT/RIGHT change    RETURN change or edit    <- back");
 }
 

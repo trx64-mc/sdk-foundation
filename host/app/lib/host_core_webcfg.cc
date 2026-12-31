@@ -1,6 +1,7 @@
 #include "host_core_webcfg.h"
 #include "host_core_webcset.h"
 #include "host_core_setov.h"
+#include "hostkeys.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
 #include "hostfs.h"
@@ -63,7 +64,22 @@ bool target_file(const char *cor_path, const char *config, const ConfigList &l, 
 
 static int so_write(const char *cor, int entry, const char *key, const char *value, const char *config, const char **why)
 {
-    return hc_web_cfg_op(HWC_SET, cor, entry, key, value, config, why);
+    static char m[200];                                  // the settings overlay writes through the operation every client calls (T389 D9)
+    const int r = entry >= 0 ? hostops_board_entry("config.set", entry, m, sizeof(m), key, value, config) : hostops_board("config.set", m, sizeof(m), cor, key, value, config);
+    *why = m;
+    return r;
+}
+
+bool hc_web_cfg_has_settings(const char *cor_path)
+{
+    uint32_t rn = 0;
+    uint8_t *rec = is_firmware(cor_path) ? 0 : read_record(cor_path, &rn);
+    DescRecord *d = rec ? new DescRecord : 0;
+    char w[120];
+    const bool has = d && descrec_parse(rec, rn, d, w, sizeof(w)) == 0 && d->has_core && d->ncsettings > 0;
+    delete d;
+    free(rec);
+    return has;
 }
 
 static bool open_settings(const char *cor_path, const char *title, int entry, const char *config, const char **why)
@@ -244,7 +260,7 @@ void hc_web_cfg_settle(const char *cor_path)
 int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why)
 {
     *why = "";
-    if (op == HWC_EDIT) {                                                  // the page opens the settings overlay of the core (the config overlay closes: one overlay at a time)
+    if (op == HWC_EDIT) {                                                  // the settings overlay of the core opens (the config overlay closes: one overlay at a time)
         g_back.valid = false;
         if (hc_cfgov_is_open()) {
             const HcCfgOv &o = hc_cfgov();
@@ -261,9 +277,6 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
             return 404;
         }
         return 0;
-    }
-    if (op == HWC_EDITTEXT) {
-        return hc_setov_text_commit(a, why);
     }
     if (op == HWC_AUTO || op == HWC_RENAME || op == HWC_DELETE) {
         return hc_config_change(op, cor_path, entry, a, b, why);

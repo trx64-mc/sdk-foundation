@@ -68,7 +68,8 @@ enum HcCtx {
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
     X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
-    X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
+    X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") X(CONFIG_CREATE, "config.create") X(CONFIG_SETTINGS, "config.settings") \
+    X(BROWSE_RENAME, "browse.rename") X(BROWSE_MKDIR, "browse.mkdir") \
     X(START_LATER, "start.later") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
@@ -153,6 +154,7 @@ enum HcFoot {
 const char *hc_foot(int foot);                 // generated once, kept
 // T296: `base` and the page keys of the context's list ("+/- page", or "PGDN/PGUP page" where the view takes + and - for itself), for a list longer than its window; `buf` holds it.
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
+const char *hc_foot_add(char *buf, int cap, const char *base, int ctx, int act, const char *word);   // T389 D9: base and one more "<key> <word>" (buf is not base)
 // T348 D1: the screen's measure. hc_foot_page adds "SHIFT +/- 4 pages" when fit(base, with) says the longer text still fits the line(s) the base has; none set: the jump is not named.
 void hc_foot_set_fit(bool (*fit)(const char *base, const char *with));
 // T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.

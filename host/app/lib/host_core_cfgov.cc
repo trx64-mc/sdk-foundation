@@ -347,7 +347,8 @@ bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool brow
     }
     HcCfgOv o;
     memset(&o, 0, sizeof(o));
-    read_list(cor_path, o.dir, sizeof(o.dir), &o.l);         // T224 D1: a core with no config (or no folder) opens too, the last row is the rescue start
+    const bool folder = read_list(cor_path, o.dir, sizeof(o.dir), &o.l);         // T224 D1: a core with no config (or no folder) opens too, the last row is the rescue start
+    o.can_new = folder && !cfw_is_name(cor_path);
     o.open = true;
     o.entry = entry;
     o.fw = cfw_is_name(cor_path);
@@ -697,7 +698,7 @@ bool hc_cfgov_rename(const char *to)
     return true;
 }
 
-// T360 D13: a config was made on disk (the page's "New config", hostapi_name_commit): the list is read again and the cursor stands on it, as after a rename.
+// A config was made on disk (the board's "New config", config.create): the list is read again and the cursor stands on it, as after a rename.
 void hc_cfgov_created(const char *name)
 {
     hc_cfgov_disarm();
