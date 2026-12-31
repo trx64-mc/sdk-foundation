@@ -301,7 +301,7 @@ class Blocks(unittest.TestCase):
     def test_an_application_without_the_abilities_takes_no_block(self):                  # S9
         desc = open(os.path.join(EXAMPLE, "desc.toml")).read()
         out = self.build(desc)
-        self.assertEqual([l.split(":")[0] for l in open(os.path.join(out, "sdkblocks.txt")) if not l.startswith("#")], ["start", "coreloop", "web", "ultimate_rest", "saves", "install", "sound"])   # a core's own life, its server with the web page (T377), the Ultimate's REST routes (T354 D16), saves and install by every core; media, hotkeys and roms only when the record uses them; sound: the example's TOML A has audio_master
+        self.assertEqual([l.split(":")[0] for l in open(os.path.join(out, "sdkblocks.txt")) if not l.startswith("#")], ["start", "coreloop", "view", "web", "ultimate_rest", "saves", "install", "sound"])   # a core's own life, its server with the web page (T377), the Ultimate's REST routes (T354 D16), saves and install by every core; media, hotkeys and roms only when the record uses them; sound: the example's TOML A has audio_master
         self.assertNotIn("freeze", open(os.path.join(out, "build.mk")).read())
         self.assertNotIn("freeze_hold", open(os.path.join(out, "lib", "libtab_table.cc")).read())
 
@@ -311,7 +311,7 @@ class Blocks(unittest.TestCase):
         out = self.build(desc.replace("[core]\n", "[core]\nno_ultimate_rest = true\n", 1))
         names = [l.split(":")[0] for l in open(os.path.join(out, "sdkblocks.txt")) if not l.startswith("#")]
         self.assertNotIn("ultimate_rest", names)
-        self.assertEqual(names, ["start", "coreloop", "web", "saves", "install", "sound"])      # nothing else changes
+        self.assertEqual(names, ["start", "coreloop", "view", "web", "saves", "install", "sound"])      # nothing else changes
         table = open(os.path.join(out, "lib", "libtab_table.cc")).read()
         self.assertNotIn("restx", table)                                               # no export slot, no table function: rest.cc finds no table and answers 404
         self.assertNotIn("restx", open(os.path.join(out, "build.mk")).read() + open(os.path.join(out, "lib", "libtab.mk")).read())
@@ -323,7 +323,7 @@ class Blocks(unittest.TestCase):
         desc = open(os.path.join(EXAMPLE, "desc.toml")).read()
         out = self.build(desc.replace("[core]\n", "[core]\nno_network = true\n", 1))
         names = [l.split(":")[0] for l in open(os.path.join(out, "sdkblocks.txt")) if not l.startswith("#")]
-        self.assertEqual(names, ["start", "coreloop", "ultimate_rest", "saves", "install", "sound"])   # nothing else changes
+        self.assertEqual(names, ["start", "coreloop", "view", "ultimate_rest", "saves", "install", "sound"])   # nothing else changes
         self.assertNotIn("web_table", open(os.path.join(out, "lib", "libtab_table.cc")).read())         # no export slot: run.cc finds no table and starts no server
         self.assertNotRegex(open(os.path.join(out, "build.mk")).read() + open(os.path.join(out, "lib", "libtab.mk")).read(), r"restsrv|webpage")   # neither the server nor the page is linked
         on = self.build(desc)                                                          # the default: linked, with its table
@@ -339,7 +339,7 @@ class Blocks(unittest.TestCase):
             L.choose(blocks, "core", {"core": {"no_ultimate_rest": True}}, [], {"restx.h": "mylib.cc"})
         got, why = L.choose(blocks, "core", {"core": {"no_ultimate_rest": True}}, [], None)
         self.assertNotIn("ultimate_rest", [b["name"] for b in got])
-        self.assertEqual([b["name"] for b in got], ["start", "coreloop", "web", "saves", "install"])
+        self.assertEqual([b["name"] for b in got], ["start", "coreloop", "view", "web", "saves", "install"])
 
     def test_sound_follows_the_gateware_the_record_or_a_setting(self):                  # T354 step 2
         blocks = L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block")
@@ -353,7 +353,7 @@ class Blocks(unittest.TestCase):
 
     def test_a_core_with_its_own_start_does_not_take_the_base_start(self):
         got, why = L.choose(L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block"), "core", {}, [], None, start="own")
-        self.assertEqual([b["name"] for b in got], ["coreloop", "web", "ultimate_rest", "saves", "install"])
+        self.assertEqual([b["name"] for b in got], ["coreloop", "view", "web", "ultimate_rest", "saves", "install"])
 
     def test_a_host_takes_no_block_of_a_core(self):                                    # T354 step 1: the host's link has none of the core's own life
         got, why = L.choose(L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block"), "host", None, [], None, start="own")
@@ -395,12 +395,12 @@ class SampleApp(unittest.TestCase):
     def test_the_menu_record_and_the_names(self):
         doc = D.toml_loads(open(os.path.join(self.DIR, "app.toml")).read())
         self.assertIs(doc.pop("apps_page"), True)                  # no part of the record: u2a_pack.py writes it into the manifest
+        self.assertEqual([a["app"] for a in doc["file_action"]], ["sample"])      # before compile_desc, which rewrites the app form into an operation
         D.compile_desc(doc)
         src = open(os.path.join(self.DIR, "sample.cc")).read()
         names = [n[k] for n in doc["node"] for k in ("op", "state") if k in n] + [t["ui"]["keys"] for a in doc["area"] for t in a["tab"] if "ui" in t]
         for name in names:
             self.assertIn('{ "%s", ' % name, src)
-        self.assertEqual([a["app"] for a in doc["file_action"]], ["sample"])
 
     @unittest.skipUnless(shutil.which(os.environ.get("CXX_HOST", "c++")), "no host C++ compiler")
     def test_the_source_compiles(self):
