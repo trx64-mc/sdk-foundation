@@ -1164,8 +1164,8 @@ static lv_obj_t *n_eth, *n_ftp, *n_rest;
 
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
-// At 960 a legend wider than the line takes two as well: under the boot menu, the editor and the File Browser the bar grows from 30 to 40 px (their pages
-// end 10 px above the 30 px bar, view_box); under the other pages it stays 30 px and the lines move closer (T389 D9).
+// At 960 a legend wider than the line takes two as well: under the boot menu, the editor and the File Browser the bar grows from 30 to 40 px (it lies above
+// the pages, build_ui; their status lines end 10 px above the 30 px bar); under the other pages it stays 30 px and the lines move closer (T389 D9).
 static void set_foot(lv_obj_t *l, const char *s)
 {
     bool two = COMPACT;
@@ -1398,8 +1398,7 @@ static lv_obj_t *vhold;                         // T229: the views built after t
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
 static lv_obj_t *view_box(int v)
 {
-    const bool under_tall_foot = !COMPACT && (v == V_MENU || v == V_EDIT || v == V_BROWSE);      // set_foot: their status line ends at CH - 10
-    lv_obj_t *o = trx_page_box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH - (under_tall_foot ? 10 : 0));
+    lv_obj_t *o = trx_page_box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH);
     vwin[v] = o;
     trx_lbl_hide(o, true);
     return o;
@@ -3246,6 +3245,7 @@ static void build_ui(void)
     lv_obj_set_size(vhold, SW, SH);
     lv_obj_set_flag(vhold, LV_OBJ_FLAG_SCROLLABLE, false);
     lv_obj_set_flag(vhold, LV_OBJ_FLAG_CLICKABLE, false);
+    lv_obj_move_to_index(lv_obj_get_parent(foot_label), lv_obj_get_index(vhold));      // the foot lies above the pages: its taller form covers their empty bottom
     trx_overlay();                                  // the overlay container is the last child of the screen, above the holder (before the first frame: nothing to redraw yet)
     mt_mark("build_ui: header, nav, foot");
     build_menu();
@@ -4324,7 +4324,12 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
 // There is no route for it in webui.cc and no state of it in the snapshot (D9, S3).
 typedef TrxFlowData FmPage;
 
-static bool page_over_keys(void) { return hc_setov_is_open() || (fm.root && fm.up); }
+#ifdef HOSTUI_RENDER_TEST
+static bool fm_kept;          // fm_close left the page standing for the bench's picture: for the program it is closed
+#else
+static const bool fm_kept = false;
+#endif
+static bool page_over_keys(void) { return hc_setov_is_open() || (fm.root && fm.up && !fm_kept); }
 static FmPage fm_last;               // what the panel shows now (the bench reads it)
 static int fm_pages;                 // pages drawn, for the bench
 static uint32_t fm_last_draw;
@@ -4411,6 +4416,9 @@ static void fm_draw(const FmPage &pg, bool force = true)
             trx_lv_handler();                           // the footer is its own small refresh, so that the page change below stays one area
         }
     }
+#ifdef HOSTUI_RENDER_TEST
+    fm_kept = false;
+#endif
     dl_flow_up = false;                                 // #496: the page on fm is this flow's now, F5's busy page does not hide it
     trx_flow_apply(&fm, pg);
     trx_lv_handler();
@@ -4425,6 +4433,7 @@ static void fm_close(void)
     hostapi_pick_end();
 #ifdef HOSTUI_RENDER_TEST
     if (fm_keep) {
+        fm_kept = true;
         return;
     }
 #endif

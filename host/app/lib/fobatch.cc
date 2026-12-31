@@ -551,12 +551,20 @@ void fb_delete_question(const FoBatch &b, const BootCfg &cfg, bool again, char *
     for (int i = 0; i < b.items(); i++) {
         dirs = dirs || b.item_dir(i);
     }
-    char what[96], nm[32];
-    if (b.items() == 1 && b.item_dir(0)) {
+    char what[96], nm[32];                       // the board's question is one line: its names are cut in the middle
+    if (b.items() == 1 && b.item_dir(0) && again) {
         cut_mid(nm, b.name_of_item(0));
         snprintf(what, sizeof(what), "%s (%d file%s)", nm, b.files(), b.files() == 1 ? "" : "s");
-    } else if (b.items() == 1) {
+    } else if (b.items() == 1 && b.item_dir(0)) {
+        const char *d = b.name_of_item(0);
+        const int l = (int)strlen(d);
+        snprintf(what, sizeof(what), "%s%s and the %d file%s in it", l > 40 ? "..." : "", l > 40 ? d + l - 40 : d, b.files(), b.files() == 1 ? "" : "s");
+    } else if (b.items() == 1 && again) {
         cut_mid(what, b.name_of_item(0));
+    } else if (b.items() == 1) {
+        const char *f = b.name_of_item(0);
+        const int l = (int)strlen(f);
+        snprintf(what, sizeof(what), "%s%s", l > 60 ? "..." : "", l > 60 ? f + l - 60 : f);
     } else if (dirs) {
         snprintf(what, sizeof(what), "the %d marked (%d file%s)", b.items(), b.files(), b.files() == 1 ? "" : "s");
     } else {
