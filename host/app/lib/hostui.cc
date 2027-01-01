@@ -4219,6 +4219,29 @@ static int progress(int step, int pct, const char *msg, void *)
 }
 
 // T414 D3, D6: the search before a start (romimport.h ri_start). Its line stands on the start panel; a direct start shows it on its overlay text.
+// hint_r: the start came from a menu entry and was refused while it read the file (missing, changed, damaged): the person is told
+// what to do about the entry. The check at the start of the host is gone (T101 S10); this is where a bad file is found.
+static char st_err_last[240];
+static void start_fail(const char *why, bool hint_r = false)
+{
+    printf("[host] start failed: %s\n", why ? why : "failed");
+    hint_r = hint_r && why && strcmp(why, CORE_ABORTED) != 0;
+    char em[240];
+    snprintf(em, sizeof(em), "%s. %sAny key returns to the menu.", why ? why : "failed",
+             hint_r ? "Press R on the entry in the menu to check it again. " : "");
+    snprintf(st_err_last, sizeof(st_err_last), "%s", em);
+    if (st.err) {
+        trx_start_error(&st, em);
+        start_screen_update(true);
+    }
+    hostapi_ask(em, KEY_RETURN, KEY_RETURN);                   // any key leaves: the service answers either way with RETURN
+    while (host_getch() < 0) {
+        vTaskDelay(20);
+    }
+    hostapi_ask("", 0, 0);
+    start_screen_close();
+}
+
 namespace {
 struct RomsSay {
     const HcStartHooks *h;
@@ -4237,6 +4260,7 @@ bool roms_say(void *ctx, const char *line)
         *rest++ = 0;
     }
     if (s.direct) {
+#ifndef HOSTUI_RENDER_TEST             // the render bench has no text layer and no direct start
         if (fresh) {
             if (!rest && strlen(first) > 40 && (rest = strrchr(first, ' ')) != 0) {      // 40 characters a row
                 *rest++ = 0;
@@ -4245,6 +4269,9 @@ bool roms_say(void *ctx, const char *line)
             snprintf(two, sizeof(two), "%s%s%s", first, rest ? "\n" : "", rest ? rest : "");
             ovtext_line(two);
         }
+#else
+        (void)fresh;
+#endif
         return s.h->progress(0, 0, NULL, s.h->ctx) != 0;
     }
     const bool stop = s.h->progress(st_step, st_pct, first, s.h->ctx) != 0;      // the step and the bar stay, the line changes
@@ -4275,29 +4302,6 @@ static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, 
         trx_start_error(&st, "");
     }
     return r;
-}
-
-// hint_r: the start came from a menu entry and was refused while it read the file (missing, changed, damaged): the person is told
-// what to do about the entry. The check at the start of the host is gone (T101 S10); this is where a bad file is found.
-static char st_err_last[240];
-static void start_fail(const char *why, bool hint_r = false)
-{
-    printf("[host] start failed: %s\n", why ? why : "failed");
-    hint_r = hint_r && why && strcmp(why, CORE_ABORTED) != 0;
-    char em[240];
-    snprintf(em, sizeof(em), "%s. %sAny key returns to the menu.", why ? why : "failed",
-             hint_r ? "Press R on the entry in the menu to check it again. " : "");
-    snprintf(st_err_last, sizeof(st_err_last), "%s", em);
-    if (st.err) {
-        trx_start_error(&st, em);
-        start_screen_update(true);
-    }
-    hostapi_ask(em, KEY_RETURN, KEY_RETURN);                   // any key leaves: the service answers either way with RETURN
-    while (host_getch() < 0) {
-        vTaskDelay(20);
-    }
-    hostapi_ask("", 0, 0);
-    start_screen_close();
 }
 
 // The menu's way of starting (hostui.cc paints, host_core.cc decides the order: hc_start_sequence). The same sequence serves the direct boot.
