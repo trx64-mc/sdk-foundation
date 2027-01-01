@@ -524,10 +524,10 @@ public:
             touched();
             return 0;
         }
-        if (kind == SK_COREAPP) {                         // T297 D16: SD card or Flash by name
-            int m = !strcasecmp(value, "sd") || !strcasecmp(value, "sd card") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "flash") || !strcmp(value, "1") ? 1 : -1;
+        if (kind == SK_COREAPP) {                         // T297 D16: Core medium or Flash by name (T415 D3: "sd" and "SD card" still work)
+            int m = !strcasecmp(value, "medium") || !strcasecmp(value, "core medium") || !strcasecmp(value, "sd") || !strcasecmp(value, "sd card") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "flash") || !strcmp(value, "1") ? 1 : -1;
             if (m < 0) {
-                snprintf(why, n, "sd or flash");
+                snprintf(why, n, "medium or flash");
                 return 1;
             }
             if (!hs_app_flash_set(m == 1)) {
@@ -535,7 +535,7 @@ public:
                 snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "Core program: host.cfg could not be written"));
                 return 1;
             }
-            snprintf(why, n, "%s", m ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores");
+            snprintf(why, n, "%s", m ? "Core program: Flash - later starts are fast starts" : "Core program: Core medium - no fast start for large cores");
             touched();
             return 0;
         }

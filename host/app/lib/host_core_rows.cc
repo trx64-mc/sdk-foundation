@@ -1312,9 +1312,9 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         break;
     case SK_COREAPP:
         name = hc_set_name(SK_COREAPP);
-        snprintf(v, sizeof(v), "%s", hs_app_flash() ? "Flash" : "SD card");
+        snprintf(v, sizeof(v), "%s", hs_app_flash() ? "Flash" : "Core medium");
         help = hs_app_flash() ? "Flash: the program is copied to the flash too, so the first start of a core takes longer. Every later start, also Last at power-on, is a fast start from the flash. Stock firmware always does this."
-                              : "SD card: a large core's program comes from the SD card at every start; only its bitstream stays in the flash. No fast start, also not for Last at power-on. Stock firmware always uses the flash.";
+                              : "Core medium: a large core's program is read from where the core lies at each start; only the bitstream is in flash. No fast start, also not for Last at power-on. Stock firmware uses the flash.";
         break;
     case SK_HDMI: {
         name = hc_set_name(SK_HDMI);
@@ -1444,8 +1444,8 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         break;
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
-        snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
-        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
+        snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write a file");
+        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, a card or a stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
         break;
     case SK_POWER_CYCLE:
         name = hc_set_name(SK_POWER_CYCLE);
@@ -1472,7 +1472,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
         snprintf(v, sizeof(v), "%s", hc_fh_backup_text());
-        help = "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).";
+        help = "LEFT/RIGHT: DDR2 (fast) or a card or stick (survives a power cut).";
         break;
     case SK_FREELOST: {
         name = hc_set_name(SK_FREELOST);
@@ -1635,7 +1635,7 @@ int hc_chips(HcChip *out, int cap)
         snprintf(out[n].text, sizeof(out[n].text), "USB");
         out[n++].ok = g_st.usb;
     }
-    if (n < cap) {
+    if (g_st.sd && n < cap) {                                    // T415: no card, no chip
         snprintf(out[n].text, sizeof(out[n].text), "SD");
         out[n++].ok = g_st.sd;
     }

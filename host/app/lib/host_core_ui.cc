@@ -417,7 +417,7 @@ void hc_ui_mc_pick_start(void)
     hc_ui_go(HCV_BROWSE);
     hc_fo_pick_mc_start(hc_nav().bpath, hc_nav().bsel);
     hc_nav_set_br_mode(HCB_PICK);
-    hc_ui_note("Open the new folder. It must be on the SD card or a USB stick.", HCT_HOST);
+    hc_ui_note("Open the new folder. It must be on a card or stick.", HCT_HOST);
     g_changed = true;
 }
 

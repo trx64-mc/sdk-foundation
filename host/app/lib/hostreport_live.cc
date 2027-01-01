@@ -133,7 +133,7 @@ static bool pick_dir(const WebSnapshot *s, char *why, int whylen)
             }
         }
     }
-    snprintf(why, whylen, "no SD card or USB stick%s", s->sd || s->usb ? " takes a folder" : "");
+    snprintf(why, whylen, "no card or stick%s", s->sd || s->usb ? " takes a folder" : "");
     return false;
 }
 

@@ -343,7 +343,7 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
     }
     const bool replace = webapi_qfield(query, "overwrite", v, sizeof(v)) && !strcmp(v, "1");
     if (in_flash(t.path) && (uint64_t)len > WEBFILE_FLASH_MAX) {
-        *why = "The flash drive takes small files only; use SD, USB or a network drive.";
+        *why = "The flash drive takes small files only; use a card, a stick or a network drive.";
         return 413;
     }
     if (!folder_there(g_env.fs, t.parent)) {

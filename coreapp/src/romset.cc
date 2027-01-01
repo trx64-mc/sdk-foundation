@@ -200,7 +200,7 @@ static RomStatus scan_dirs(CoreCtx *c, char *summary, int sumlen, FsEntry *ls)
         snprintf(summary, sumlen, "%s (a %s %s file, e.g. %s) is missing in %s/", s.role, s.size_text, s.ext, s.example, dirs[0]);
         return ROM_MISSING;
     }
-    snprintf(summary, sumlen, "%s not found. Put a %s %s file (e.g. %s) in roms/%s on a USB stick or SD card.", s.role, s.size_text, s.ext,
+    snprintf(summary, sumlen, "%s not found. Put a %s %s file (e.g. %s) in roms/%s on a card or stick.", s.role, s.size_text, s.ext,
              s.example, c->desc->folder);
     return ROM_MISSING;
 }

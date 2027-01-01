@@ -2002,7 +2002,7 @@ bool hostapi_put_setting(int i, char *out, int cap, int *p)
     // the values a choice takes: the words settings.set takes
 #define LED_CHOICES "[\"Auto\",\"Off\",\"Power\",\"Drive\",\"Drive idle\",\"Hard disk\",\"Audio filter\"]"      // ledshare.h's labels (T385 D1)
     static const struct { const char *field, *choices; } CH[] = {
-        { "settings.boot", "[\"auto\",\"last\",\"menu\"]" }, { "settings.coreapp", "[\"sd\",\"flash\"]" }, { "settings.joymenu", "[\"off\",\"on\"]" },
+        { "settings.boot", "[\"auto\",\"last\",\"menu\"]" }, { "settings.coreapp", "[\"Core medium\",\"Flash\"]" }, { "settings.joymenu", "[\"off\",\"on\"]" },
         { "settings.av", "[\"off\",\"rgb\",\"s-video\"]" }, { "settings.avcol", "[\"auto\",\"ntsc\",\"pal\"]" }, { "settings.corecheck", "[\"off\",\"on\"]" },
         { "settings.led1", LED_CHOICES }, { "settings.led2", LED_CHOICES }, { "settings.led3", LED_CHOICES },
         { "settings.syncpause", "[\"Short\",\"0.3 s\",\"0.6 s\",\"1 s\",\"2 s\"]" }, { "settings.confirmtime", "[\"8 s\",\"12 s\",\"20 s\",\"30 s\"]" },   // videomode.h's names (T395)

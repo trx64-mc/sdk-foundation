@@ -67,5 +67,21 @@ int main()
         CHECK_STR(od->word, "/shot");
     }
     CHECK_EQ(uix_load("nonsense", 8, why, sizeof(why)), -1);
+
+    // T415 D2, S1: the row of the state media.sd is left out while it has no value ("" on the host, "none" in a core); a row that is only labelled SD stays
+    static const PanelDef card = { "MEDIA", 3, { { "SD", "media.sd", 0, 0 }, { "SD", "media.slot", 0, 0 }, { "USB0", "media.usb0", 0, 0 } } };
+    static const char *sd_value;
+    const PanelValueFn val = [](void *, const PanelRow &row, char *, int) -> const char * { return !strcmp(row.name, "media.sd") ? sd_value : "none"; };
+    static char b[600];
+    int status = 0;
+    const char *const empty[] = { "", "none", 0 };
+    for (const char *v : empty) {
+        sd_value = v;
+        CHECK(panels_list(&card, 1, val, 0, 0, b, sizeof(b), &status) > 0);
+        CHECK(has(b, "\"rows\":[{\"label\":\"SD\",\"value\":\"none\"},{\"label\":\"USB0\""));
+    }
+    sd_value = "in";
+    CHECK(panels_list(&card, 1, val, 0, 0, b, sizeof(b), &status) > 0);
+    CHECK(has(b, "\"rows\":[{\"label\":\"SD\",\"value\":\"in\"},{\"label\":\"SD\",\"value\":\"none\"}"));
     DONE("test_panels389");
 }

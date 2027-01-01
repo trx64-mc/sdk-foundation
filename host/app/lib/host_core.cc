@@ -1292,10 +1292,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 snprintf(ln, sizeof(ln), "[host] staging: %s in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", plan.app_sd ? "bitstream" : "core",
                          (unsigned)plan.ms_check, (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             } else if (plan.app_sd) {
-                snprintf(ln, sizeof(ln), "[host] staging: bitstream copied to flash, program from the SD card (SD read %u ms, bitstream %u ms), %u ms in all, largest free flash run %u KiB",
+                snprintf(ln, sizeof(ln), "[host] staging: bitstream copied to flash, program from the core's medium (medium read %u ms, bitstream %u ms), %u ms in all, largest free flash run %u KiB",
                          (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             } else {
-                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (SD read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
+                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (medium read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
                          (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_app, (unsigned)plan.ms_total,
                          (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             }

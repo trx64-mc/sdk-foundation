@@ -449,7 +449,7 @@ void hc_fh_backup_step(char *note, int n)
     medium_probe();
     if (!g_mname[0]) {
         g_medium = false;
-        copy(note, n, "Backup: DDR2. No SD card or USB stick is in");
+        copy(note, n, "Backup: DDR2. No card or stick is in");
         return;
     }
     g_medium = !g_medium;

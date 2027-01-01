@@ -246,7 +246,7 @@ bool core_report_save(CoreCtx *c, const char *text, int len, uint32_t fattime, b
     char stamp[BR_STAMP_LEN];
     br_stamp(stamp, fattime, time_valid);
     if (!pick_dir(c)) {
-        snprintf(why, whylen, "no SD card or USB stick");
+        snprintf(why, whylen, "no card or stick");
         return false;
     }
     // two reports in one second (or with the clock not set) must not replace each other

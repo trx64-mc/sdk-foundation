@@ -1035,7 +1035,7 @@ bool hc_roms_drop_open(FoFs &fs, CmFs &cm, const char *medium, char *folder, int
 {
     FoStat st;
     if (!hc_roms_drop_root(medium)) {
-        *why = "Put an SD card or a USB stick into the board first.";
+        *why = "Put a card or stick into the board first.";
         return false;
     }
     snprintf(folder, (size_t)cap, "%s/%s", medium, HC_ROMS_DROP);

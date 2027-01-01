@@ -228,7 +228,7 @@ int main()
         mf.sd = false;
         for (int u = 0; u < 4; u++) mf.usb[u] = false;
         CHECK(!core_report_save(&mr.c, txt, (int)strlen(txt), ft, true, name, sizeof(name), why, sizeof(why)));
-        CHECK_STR(why, "no SD card or USB stick");
+        CHECK_STR(why, "no card or stick");
         CHECK(mf.files.empty());
     }
     // ---- S2: REST ------------------------------------------------------------------------------------------------------------------------------

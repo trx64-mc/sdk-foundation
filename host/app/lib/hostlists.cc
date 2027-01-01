@@ -100,7 +100,7 @@ static int l_files(CoreCtx *, const char *query, int from, char *out, int cap, i
     char raw[220], path[220], after[260] = "";
     const WebFs *fs = webapi_fs();
     if (!svc_qfield(query, "path", raw, sizeof(raw)) || !webapi_path_ok(raw, path, sizeof(path))) {
-        return svc_list_fail(out, cap, status, 400, "path= is a folder of a drive, as /SD/cores; the list media has the drives.");
+        return svc_list_fail(out, cap, status, 400, "path= is a folder of a drive, as /USB0/cores; the list media has the drives.");
     }
     HostPageEntry *e = fs ? (HostPageEntry *)NET_ALLOC(FILES_PAGE * sizeof(HostPageEntry)) : 0;
     if (!e) {

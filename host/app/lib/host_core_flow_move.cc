@@ -428,14 +428,14 @@ bool MoveJob::run()
             from = place[0];
         }
         if (!mc_volume(me, arg + 4, &to)) {
-            snprintf(pl.err, sizeof(pl.err), "%s", "Only a folder on the SD card or a USB stick can be used.");
+            snprintf(pl.err, sizeof(pl.err), "%s", "Only a folder on a card or stick can be used.");
             goto refused;
         }
         pl.what = MCW_USE;
         goto plan;
     }
     if (!nplace) {
-        snprintf(pl.err, sizeof(pl.err), "%s", setloc_notice()[0] ? setloc_notice() : "No folder named cores was found on the SD card or a stick.");
+        snprintf(pl.err, sizeof(pl.err), "%s", setloc_notice()[0] ? setloc_notice() : "No folder named cores was found on a card or stick.");
         goto refused;
     }
     from = place[0];
@@ -455,7 +455,7 @@ bool MoveJob::run()
     to = from;
     if (!strncmp(arg, "to:", 3)) {
         if (!mc_volume(me, arg + 3, &to)) {
-            snprintf(pl.err, sizeof(pl.err), "%s", "Only a folder on the SD card or a USB stick can be used.");
+            snprintf(pl.err, sizeof(pl.err), "%s", "Only a folder on a card or stick can be used.");
             goto refused;
         }
         if (!to.folder[0]) {

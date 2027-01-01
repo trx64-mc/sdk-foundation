@@ -1171,6 +1171,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         if (!corefolder_dir(ex, dir, sizeof(dir))) {
             snprintf(dir, sizeof(dir), "%s/%s", sdcores, stem);
         }
+        const int cut = g_ncores ? 0 : 4;                                   // T415: the placeholder names no medium (without "/SD/")
         // D11: the two choices only when a core misses its folders, and directly above them the line that names those cores (UX second review); they keep their
         // rows, the layout gives way (a blank row first, then its last rows)
         const int need = g_nfold ? 3 : 0;
@@ -1181,8 +1182,8 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         for (int i = 0; i < layout; i++) {
             HcWizRow &r = v->row[n++];
             switch (i) {
-            case 0: snprintf(r.a, sizeof(r.a), "%s", ex); break;
-            case 1: snprintf(r.a, sizeof(r.a), "%s/", dir); break;
+            case 0: snprintf(r.a, sizeof(r.a), "%s", ex + cut); break;
+            case 1: snprintf(r.a, sizeof(r.a), "%s/", dir + cut); break;
             case 2: snprintf(r.a, sizeof(r.a), "    %s.cfg", stem); break;
             case 3: snprintf(r.a, sizeof(r.a), "    roms/"); break;
             case 4: snprintf(r.a, sizeof(r.a), "    saves/"); break;

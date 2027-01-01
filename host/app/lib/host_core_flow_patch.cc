@@ -285,7 +285,7 @@ bool PatchJob::run()
         PT_REFUSE(srcp ? "The file does not hold an application on its own." : "The file cannot be read.", "");
     }
     if (!hc_txp_place()) {
-        PT_REFUSE("There is no SD card and no MultiCore folder for the patch.", "");
+        PT_REFUSE("There is no card and no MultiCore folder for the patch.", "");
     }
     hc_patch_file_name(path, fname, sizeof(fname));
     nent = hc_patch_cores(ent, 16);

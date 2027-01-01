@@ -40,11 +40,14 @@ int panels_list(const PanelDef *p, int np, PanelValueFn value, void *user, int f
     ListW w(out, cap, "panels");
     for (int i = from; i < np; i++) {
         bool ok = w.item() && json_put(w.out, w.cap, &w.p, "{\"title\":") && json_put_string(w.out, w.cap, &w.p, p[i].title) && json_put(w.out, w.cap, &w.p, ",\"rows\":[");
-        for (int k = 0; ok && k < p[i].nrows; k++) {
+        for (int k = 0, n = 0; ok && k < p[i].nrows; k++) {
             const PanelRow &r = p[i].row[k];
             char vb[256], sb[40];
             const char *v = shown(r, value(user, r, vb, sizeof(vb)), sb, sizeof(sb));
-            ok = json_put(w.out, w.cap, &w.p, "%s{\"label\":", k ? "," : "") && json_put_string(w.out, w.cap, &w.p, r.label) && json_put(w.out, w.cap, &w.p, ",\"value\":") &&
+            if (!r.setting && !strcmp(r.name, "media.sd") && (!v || !strcmp(v, "none"))) {
+                continue;                                                 // T415 D2: no card, no row (the state counts, not the label)
+            }
+            ok = json_put(w.out, w.cap, &w.p, "%s{\"label\":", n++ ? "," : "") && json_put_string(w.out, w.cap, &w.p, r.label) && json_put(w.out, w.cap, &w.p, ",\"value\":") &&
                  (v ? json_put_string(w.out, w.cap, &w.p, v) : json_put(w.out, w.cap, &w.p, "null")) && json_put(w.out, w.cap, &w.p, "}");
         }
         if (!ok || !json_put(w.out, w.cap, &w.p, "]}")) {

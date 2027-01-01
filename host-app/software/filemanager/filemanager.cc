@@ -614,7 +614,7 @@ FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &
             res = dir->get_entry(info);
             if (res != FR_OK)
                 break;
-            if (all ? !strcmp(info.lfname, ".") || !strcmp(info.lfname, "..") : (info.lfname[0] == '.') || (info.attrib & AM_HID))
+            if (all && fs != rootfs ? !strcmp(info.lfname, ".") || !strcmp(info.lfname, "..") : (info.lfname[0] == '.') || (info.attrib & AM_HID))   // T415: a hidden drive of the root is no file
                 continue;
             if (!all && (private_files[0][0] || private_rule)) {
                 mstring one(p->get_path());

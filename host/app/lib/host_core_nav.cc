@@ -486,7 +486,7 @@ bool hc_browse_goto(const char *path, char *why, int cap)
 {
     path = home_resolve(path);
     if (path[0] != '/') {
-        snprintf(why, cap, "an absolute path, like /SD/games");
+        snprintf(why, cap, "an absolute path, like /USB0/games");
         return false;
     }
     if (strcmp(path, "/") && !(g_plat.exists && g_plat.exists(path))) {

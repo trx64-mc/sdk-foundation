@@ -10,8 +10,8 @@
 #include "ops.h"
 
 // The lines F5 shows. Missing and not matching come after regfix_run (regfix.h) found no .txu that carries this host's registry app.
-#define REGLOAD_MISSING  "Registry app missing - copy the host update (.txu) to /SD/txu, then open F5 again"
-#define REGLOAD_MISMATCH "Registry app does not match this host - copy the host update (.txu) to /SD/txu, then open F5 again"
+#define REGLOAD_MISSING  "Registry app missing - copy the host update (.txu) to txu/ on a card or stick, then open F5 again"
+#define REGLOAD_MISMATCH "Registry app does not match this host - copy the host update (.txu) to txu/ on a card or stick, then open F5 again"
 #define REGLOAD_NO_ROOM  "Not enough memory for the registry app - restart the board, then try again"
 
 enum RegLoadFail { RLF_NONE, RLF_MISSING, RLF_MISMATCH, RLF_NO_ROOM };   // why the last open() gave no client

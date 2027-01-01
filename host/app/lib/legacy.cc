@@ -211,7 +211,7 @@ static int g_wrong;                                              // T297 D17: th
 
 // The application, permuted into the staging area under the map (D3). from `s` at off/len, read once; sha: its SHA-256 to check it against, or NULL (not hashed: T297 D14).
 static bool stage_app(const CfwInfo &ci, CorSource &s, uint32_t off, uint32_t len, const char *sha, const char *lpath, int phase, core_progress_t cb, void *ctx,
-                      const char **why, int step = STEP_VERIFY, const char *msg = "Reading the core from the SD card...", bool twice = false)
+                      const char **why, int step = STEP_VERIFY, const char *msg = "Reading the core...", bool twice = false)
 {
     StageCtx sc_app = { cb, ctx, phase, len, &ci, step, msg };
     SvJob ja = { off, len, NULL, chunk, sizeof(chunk), sha, twice, stage_sink, &sc_app, 3, 1, "application", lpath, &g_wrong };
@@ -251,7 +251,7 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
     p->cluster = geo.csize;
     p->ms_total = ms_since(t0);
     if (p->app_sd) {
-        printf("[host] legacy: bitstream file at 0x%x, the application from the SD card, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->ms_total);
+        printf("[host] legacy: bitstream file at 0x%x, the application from the core's medium, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->ms_total);
     } else {
         printf("[host] legacy: bitstream file at 0x%x, application file at 0x%x, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->app_addr, (unsigned)p->ms_total);
     }
@@ -375,8 +375,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             p->flash_addr = fv.start + fnd.bit_addr;
             p->app_addr = fnd.app_addr ? fv.start + fnd.app_addr : 0;
             p->ms_check = ms_since(t1);
-            printf(p->app_sd ? "[host] legacy: bitstream in flash (record, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
-                             : "[host] legacy: core in flash (record, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
+            printf(p->app_sd ? "[host] legacy: bitstream in flash (record, one run, checked in %u ms), no flash write; the application comes from the core's medium\n"
+                             : "[host] legacy: core in flash (record, both files in one run, checked in %u ms), no medium read, no flash write\n", (unsigned)p->ms_check);
             report(cb, ctx, STEP_VERIFY, PROGRESS_NONE, "Checking the flash...");     // T356 D3: nothing is read or written, so no bar
             report(cb, ctx, STEP_STAGE, PROGRESS_NONE);
             report(cb, ctx, STEP_READY, PROGRESS_NONE);
@@ -396,12 +396,12 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     // T356 D2: the one bar of the copy counts what it reads (the bitstream, the application) and what it writes (the bitstream, and the application's slot unless it stays on the SD
     // card); the write of a file counts its length, the same bytes the read counted. Equal weight per byte: the same bitstream took 1,680 and 20,938 ms to write on the board (T322 §5.3's logs), so no fixed ratio is true
     g_bar.plan(ci.bit_len, app_len, p->app_sd ? 0 : p->stage_len);
-    if (report(cb, ctx, STEP_VERIFY, g_bar.pct(LB_READ_BIT, 0), "Reading the core from the SD card...")) {     // the bar comes up at 0
+    if (report(cb, ctx, STEP_VERIFY, g_bar.pct(LB_READ_BIT, 0), "Reading the core...")) {     // the bar comes up at 0
         *why = CORE_ABORTED;
         return false;
     }
     {
-        StageCtx sc_bit = { cb, ctx, LB_READ_BIT, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
+        StageCtx sc_bit = { cb, ctx, LB_READ_BIT, ci.bit_len, NULL, STEP_VERIFY, "Reading the core..." };
         SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), verify && ci.from_cor ? ci.bit_sha : NULL, check && !ci.from_cor, stage_sink, &sc_bit, 3, 1, "bitstream", path, &g_wrong };
         sv_result_t sr = sv_read(src, jb);
         if (sr != SV_OK) {
@@ -417,7 +417,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         uint32_t t2 = core_cycles();
         bool ok = patch ? stage_app(ci, *psrc.s, pti.app_off, app_len, pti.app_sha, patch, LB_READ_APP, cb, ctx, why)   // a .txp is offered from its folder unregistered too: a copy checks it
                         : stage_app(ci, src, ci.app_data, app_len, verify && ci.from_cor ? ci.app_sha : NULL, path, LB_READ_APP, cb, ctx, why, STEP_VERIFY,
-                                    "Reading the core from the SD card...", check && !ci.from_cor);
+                                    "Reading the core...", check && !ci.from_cor);
         if (!ok) {
             if (check && g_wrong) {
                 snprintf(p->check, sizeof(p->check), "the core was read wrong %d times from the medium: not started", g_wrong);
@@ -429,7 +429,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         }
     }
     p->ms_read = ms_since(t1);
-    printf("[host] legacy: read from the SD card once in %u ms\n", (unsigned)p->ms_read);
+    printf("[host] legacy: read from the core's medium once in %u ms\n", (unsigned)p->ms_read);
     if (report(cb, ctx, STEP_STAGE, g_bar.pct(LB_WRITE_BIT, 0))) {
         *why = CORE_ABORTED;
         return false;

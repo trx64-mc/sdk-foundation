@@ -24,6 +24,8 @@ class SdCardManager //: public DeviceManager
 	uint32_t err_ms;   // T322: when the card went into e_device_error (ms); init is tried again SD_RETRY_MS later while the card is in
 	bool     err_told; // the observers have been told about this error (a retry that fails again does not tell them again)
 	uint32_t now_ms(void);
+	void follow(int sense);                        // T415: "SD" is in the root listing only while the slot is not empty
+	void tell(eFileManagerEventType e, int sense); // follow(), then the observers: who lists on the event sees the new listing
 public:
 	SdCardManager();
 	~SdCardManager();

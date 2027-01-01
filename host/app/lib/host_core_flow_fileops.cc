@@ -825,7 +825,7 @@ int register_plan(const HcFoEnv &e, const char *path, FoPlan *plan, char *ask, i
 {
     *ok = false;
     if (!hc_txp_place()) {
-        note(e, "Cannot register: there is no SD card and no MultiCore folder.", HCT_BAD);
+        note(e, "Cannot register: there is no card and no MultiCore folder.", HCT_BAD);
         return REG_DONE;
     }
     if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {

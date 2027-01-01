@@ -225,7 +225,7 @@ void patch_help(int row, char *h, int n)
             snprintf(h, (size_t)n, "Installed %s. RIGHT on the boot menu's row of %s %s chooses it. DEL removes it.", r.installed, e.fwname, e.fwver);
         }
     } else if (t[0]) {
-        snprintf(h, (size_t)n, "Version %s, a patch. %s RETURN or I puts it on the SD card anyway.", e.version, t);
+        snprintf(h, (size_t)n, "Version %s, a patch. %s RETURN or I installs it anyway.", e.version, t);
     } else {
         snprintf(h, (size_t)n, "Version %s, a patch for %s %s. RETURN or I installs it; RIGHT on that firmware's boot menu row then chooses it.", e.version, e.fwname, e.fwver);
     }
@@ -501,7 +501,7 @@ void home_ask(int act, int row)
 {
     g_nhome = g_e.media ? g_e.media(g_e.ctx, g_home, 6) : 0;
     if (!g_nhome) {
-        note("No SD card or USB stick is in: a core has nowhere to go.", HCT_BAD);
+        note("No card or stick is in: a core has nowhere to go.", HCT_BAD);
         return;
     }
     g_home_act = act;

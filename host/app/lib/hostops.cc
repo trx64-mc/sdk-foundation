@@ -1425,7 +1425,7 @@ static const OpDesc DESC[] = {
     { "roms.folder", "Set as ROM folder", "Makes a folder the ROM folder, which is imported from and searched when a core starts without a ROM; without a path the folder that is shown, / for none.", "!romdir", 1, 0 },
     { "roms.drop", "Folder for ROM files", "Makes the empty folder on a drive that ROM files are uploaded into; roms.import takes it and removes it.", "/dropbox", 0, 0 },
     { "settings.set", "Change a setting", "Sets a setting of the host by its name; the list settings has the names and values.", "/set", 0, 0 },
-    { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to the SD card or a USB stick.", "/report", 0, 0 },
+    { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to a card or stick.", "/report", 0, 0 },
     { "board.power_cycle", "Power cycle", "Switches the board off and on again.", "/power", 0, OD_ASKS },
     { "board.power_off", "Power off", "Switches the board off.", "/off", 0, OD_ASKS },
     { "firmware.restore", "Restore a firmware", "Checks a firmware file or a backup, asks twice, and writes it to the flash in place of MultiCore.", "/restore", 0, OD_JOB | OD_ASKS },

@@ -195,7 +195,7 @@ static void make_text_base(const RomSpec &s, RomStatus bad, const char *bad_text
     } else if (bad == ROM_BAD_CONTENT) {
         snprintf(out, outlen, "%s: %s. Put the right file in %s.", s.role, bad_text, put);
     } else if (s.shared) {
-        snprintf(out, outlen, "%s (%s) not found. Looked in roms/%s and in the shared roms folder of the flash, the USB sticks and the SD card.",
+        snprintf(out, outlen, "%s (%s) not found. Looked in roms/%s and in the shared roms folder of the flash, the cards and the sticks.",
                  s.role, nm, folder);
     } else {
         char roots[200] = "";
@@ -204,10 +204,10 @@ static void make_text_base(const RomSpec &s, RomStatus bad, const char *bad_text
             strncat(roots, dirs[r], sizeof(roots) - strlen(roots) - 1);
         }
         if (own_roms[0]) {
-            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in %s, beside the core, or in roms/%s on a USB stick or SD card.",
+            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in %s, beside the core, or in roms/%s on a card or stick.",
                      s.role, nm, roots, own_roms, folder);
         } else {
-            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in roms/%s on a USB stick or SD card.", s.role, nm, roots, folder);
+            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in roms/%s on a card or stick.", s.role, nm, roots, folder);
         }
     }
 }

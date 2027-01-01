@@ -164,5 +164,18 @@ int main()
     char small[8];
     CHECK_EQ(g_api->svc->request("GET", "/v1/info", 0, small, sizeof(small), &st), SVCL_E_FIT);
     rest_uic = 0;
+
+    // T415 S7: only a stick is in (the card manager hides the empty slot, so the root lists no SD) and no folder is chosen: a new file goes onto the stick
+    {
+        CoreCtx c;
+        memset(&c, 0, sizeof(c));
+        FakeFs fs;
+        fs.files["/flash/trx/host.cfg"];
+        fs.files["/usb0/games/a.tst"];
+        c.fs = &fs;
+        char out[200] = "";
+        CHECK(ctx_target_path(&c, "new", ".tst", out, sizeof(out)));
+        CHECK_STR(out, "/usb0/new.tst");
+    }
     DONE("test_svc324");
 }
