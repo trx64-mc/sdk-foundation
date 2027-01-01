@@ -7,8 +7,10 @@
 #include "appindex.h"
 #include "menuctl.h"
 
-// Builds the page from the index as it stands (again when it is up). Null: no application asks for the page (D16), or no memory.
-MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh);
+// Builds the page from the index as it stands (again when it is up). Null: no application asks for the page (D16), or no memory. `keep`: the application the cursor is
+// put on, when it is on the page (apps_page_selected() of the page that is replaced).
+MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh, const char *keep = 0);
+const char *apps_page_selected(void);     // the name of the application in the cursor, "" without a page
 void apps_page_close(void);
 MenuCtl *apps_page(void);                 // the page that is up, else null
 

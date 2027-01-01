@@ -227,6 +227,7 @@ void AppIndex::scan(CoreFs *fs, char folders[][APP_PATH_MAX], int nf, LibLog *lo
 {
     clear();
     sig_ = signature(fs, folders, nf);
+    gen_++;
     FsEntry *e = (FsEntry *)malloc(sizeof(FsEntry) * LIB_LIST_MAX);        // 17 KB for this scan, not for good
     if (!e) {
         return;

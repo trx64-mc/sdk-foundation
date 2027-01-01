@@ -6576,7 +6576,7 @@ static void apps_screen_sync(void)
 static void apps_rail_sync(void)
 {
     const bool shown = hc_apps_state && hc_apps_state();
-    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || !hc_ui_plain()) {
+    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || page_over_keys() || !hc_ui_plain()) {
         return;
     }
     rail_apps = shown;
@@ -6873,7 +6873,7 @@ void hostui_run(void)
         uint32_t t = now_ms();
         if (t - last >= 3000 && t - last_key_ms >= 1500) {   // not while the user is typing
             last = t;
-            hostapps_rescan();
+            apps_dirty |= hostapps_rescan();
             // an entry whose medium has not shown up yet is looked at again
             bool redraw = false;
             {

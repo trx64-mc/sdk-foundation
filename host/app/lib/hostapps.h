@@ -37,11 +37,12 @@ bool hostapps_service(bool may_open);
 
 // RETURN on a file in the File Browser: a .u2a starts, one action runs, several are asked for. False: nothing here takes it (RETURN does nothing, as before).
 bool hostapps_browse(const char *path);
-void hostapps_rescan(void);                                      // the apps folders are looked at again (the loop's status pass)
+bool hostapps_rescan(void);                                      // the apps folders are looked at again (the loop's status pass); true: the page Apps was built again
 
 // T324 D7, D15: the menu that has the picture and the keys, else null: the open application's screens, or the page Apps. The caller draws it with ui_menu_render.
 MenuCtl *hostapps_screen(void);
 void hostapps_open_page(void);                                   // F6: the page Apps
+uint32_t hostapps_rev(void);                                     // counts the scans of the apps folders: a client's list is read again when it changes
 void hostapps_close_page(void);
 // T324 D16: 0 no page Apps, 1 there is one (an application asks for it, or an application's screens are up), 2 it is up
 int hostapps_state(void);

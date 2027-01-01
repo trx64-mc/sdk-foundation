@@ -272,7 +272,7 @@ int hc_ui_ctx(void)
 
 bool hc_ui_plain(void)
 {
-    const int c = hc_ui_view_ctx();
+    const int c = hc_ui_ctx();             // not the view's alone: the picture question and the find overlay lie over it
     return !hc_wiz_is_open() && (c == HCX_MENU || c == HCX_BROWSE || c == HCX_DOWNLOAD || c == HCX_EDIT || c == HCX_SET || c == HCX_COLORS);
 }
 

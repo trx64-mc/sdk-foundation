@@ -33,6 +33,8 @@ extern void (*hc_file_labels)(const char *path, char *out, int n);
 // T324 D16: the page Apps: 0 there is none (no application asks for it), 1 there is one, 2 it is up (hostapps_state); null: no applications here. F6, the rail and the
 // snapshot's areas follow it.
 extern int (*hc_apps_state)(void);
+// The scan of the apps folders the applications are from (hostapps_rev): a client reads the list again when it changes; null with hc_apps_state.
+extern uint32_t (*hc_apps_rev)(void);
 // What the rows need from the board's side: the REST route's line on the network page (the service's hostapi_rest_text), the WiFi page's note (the screen prints it to the
 // console and tells the service) and the app's version for its chip.
 struct HcRowsPlatform {

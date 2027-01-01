@@ -12,6 +12,7 @@
 #include "test_core.h"
 #include "appindex.h"
 #include "bundle.h"
+#include "descrec.h"
 #include "menutree.h"
 
 const CoreDesc *const core_table[] = { &testcore::desc, 0 };
@@ -25,8 +26,12 @@ static std::vector<uint8_t> slurp(const std::string &p)
     return std::vector<uint8_t>(t.begin(), t.end());
 }
 
-// The menu of a core whose apps folder holds `files`: the dump of the merged tree.
-static std::string menu_of(const std::string &dir, const std::vector<const char *> &files, int *pages)
+// A route of a core's own, as the SDK's example has it (app/sdkpkg/example/app/desc.toml): one area on F1, no F6.
+static const SkelTab own_tab[] = { { "example", "Example", 1, TW_INFO, 0 } };
+static const SkelArea own_areas[] = { { "F1", "Example", false, own_tab, 1 }, { "F7", "APP", false, own_tab, 1 } };
+
+// The menu of a core whose apps folder holds `files`: the dump of the merged tree. `route`: the core has the route above.
+static std::string menu_of(const std::string &dir, const std::vector<const char *> &files, int *pages, bool route = false)
 {
     static FakeFs *fs;
     static FakeIo io;
@@ -46,6 +51,12 @@ static std::string menu_of(const std::string &dir, const std::vector<const char 
     idx.scan(fs, folders, 1, 0);
     *pages = idx.page_count();
     static BundleExtras x;
+    static DescRecord own;
+    memset(&own, 0, sizeof(own));
+    own.has_route = true;
+    own.skel.areas = own_areas;
+    own.skel.nareas = 2;
+    x.desc = route ? &own : 0;
     static CoreDesc merged;
     static MenuMerge mm;
     CHECK_EQ(bundle_merge(&c, &testcore::desc, &x, 0, 0, &merged, &mm, &idx), 0);
@@ -74,5 +85,12 @@ int main(int argc, char **argv)
     CHECK(d.find("area F6") == std::string::npos);
     d = menu_of(dir, {}, &pages);
     CHECK(d.find("area F6") == std::string::npos);
+    // a core with a route of its own (the example's): the area goes in between F5 and F7; without an application the route is as it was
+    d = menu_of(dir, { "page.u2a" }, &pages, true);
+    printf("%s\n", d.c_str());
+    CHECK(d.find("node page") != std::string::npos);
+    CHECK(d.find("area F1") < d.find("area F6 " APPS_PAGE_TITLE) && d.find("area F6 " APPS_PAGE_TITLE) < d.find("area F7"));
+    d = menu_of(dir, { "plain.u2a" }, &pages, true);
+    CHECK(d.find("area F6") == std::string::npos && d.find("area F7") != std::string::npos);
     DONE("test_appsf6");
 }

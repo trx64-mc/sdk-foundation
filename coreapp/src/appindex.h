@@ -76,7 +76,7 @@ struct AppPageRows {
 
 class AppIndex {
 public:
-    AppIndex() : room_(0xFFFFFFFFu), room_ld_(0), n_(0), sig_(0), has_extra_(false) { memset(app_, 0, sizeof(app_)); memset(&extra_, 0, sizeof(extra_)); }
+    AppIndex() : room_(0xFFFFFFFFu), room_ld_(0), n_(0), sig_(0), gen_(0), has_extra_(false) { memset(app_, 0, sizeof(app_)); memset(&extra_, 0, sizeof(extra_)); }
     ~AppIndex() { clear(); }
 
     // The folders of this core's apps on the media: from the .cor path, else one per root. Returns how many (at most `max`).
@@ -112,6 +112,8 @@ public:
     // An application file from anywhere on the media (opened in the Library): read, and kept as an entry of its own until the next scan. Null: it is not usable (log).
     const AppEntry *adhoc(CoreFs *fs, const char *path, LibLog *log);
     uint32_t signature() const { return sig_; }
+    // Counts the scans: who built something from the entries compares it, whoever had the folders read again (the loop, app.open, app.add).
+    uint32_t generation() const { return gen_; }
 
     // ---- what an application needs (base 4.0, T239.3 D58: the base loads no library file; a need is met by an export of the libraries the app is linked with)
     // Does an application fit the loader window (the heap the board can give, `room`) with APP_WORK_BYTES? A need no linked export answers: no. `ld` is not asked
@@ -149,6 +151,7 @@ private:
     AppEntry app_[APPS_MAX];
     int n_;
     uint32_t sig_;
+    uint32_t gen_;
     AppEntry extra_;
     bool has_extra_;
     mutable AppPageRows page_rows_;       // page_record()

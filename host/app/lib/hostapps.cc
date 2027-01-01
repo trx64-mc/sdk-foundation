@@ -41,11 +41,12 @@ struct Rig {
     LogTo log;
     char file[FS_PATH_MAX];              // what the application that is open was opened with
     bool was_busy;
+    uint32_t page_gen;                   // the index's scan the page Apps was built from
     // the question which action
     Act act[ACTS_MAX];
     int nact, sel;
     char act_path[FS_PATH_MAX];
-    explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), nact(0), sel(0)
+    explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), page_gen(0), nact(0), sel(0)
     {
         file[0] = act_path[0] = 0;
         log.fn = e.log;
@@ -476,6 +477,7 @@ void hostapps_init(const HostAppsEnv &env)
     core_lists_cart_port = false;
     hc_file_labels = labels_of;
     hc_apps_state = hostapps_state;
+    hc_apps_rev = hostapps_rev;
     hc_app_add = &g_add;
     rescan();
 }
@@ -487,6 +489,7 @@ void hostapps_reset(void)
     }
     hc_file_labels = 0;
     hc_apps_state = 0;
+    hc_apps_rev = 0;
     hc_app_add = 0;
     CoreCtx *c = hostops_ctx();
     c->app_open = 0;
@@ -538,7 +541,10 @@ void hostapps_open_page(void)
     rescan();                                                    // a file that was just copied is listed
     g->nact = 0;
     apps_page_open(hostops_ctx(), g->idx, &g_mh);
+    g->page_gen = g->idx.generation();
 }
+
+uint32_t hostapps_rev(void) { return g ? g->idx.generation() : 0; }
 
 int hostapps_state(void)
 {
@@ -550,16 +556,19 @@ int hostapps_state(void)
 
 void hostapps_close_page(void) { apps_page_close(); }
 
-void hostapps_rescan(void)
+bool hostapps_rescan(void)
 {
     if (!g) {
-        return;
+        return false;
     }
-    const uint32_t was = g->idx.signature();
     rescan();
-    if (apps_page() && (was != g->idx.signature())) {           // D16: the page follows the folder; without an application that asks for it, it closes
-        apps_page_open(hostops_ctx(), g->idx, &g_mh);
+    // D16: the page follows the folder, whoever had it read again (here, app.open, app.add, RETURN on a file); without an application that asks for it, it closes
+    if (!apps_page() || g->page_gen == g->idx.generation()) {
+        return false;
     }
+    apps_page_open(hostops_ctx(), g->idx, &g_mh, apps_page_selected());
+    g->page_gen = g->idx.generation();
+    return true;
 }
 
 bool hostapps_browse(const char *path)
