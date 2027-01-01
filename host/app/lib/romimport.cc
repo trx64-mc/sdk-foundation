@@ -803,9 +803,10 @@ bool start_complete(CmFs &list, const char *roms, const CmRows &rows, const Else
     free(e);
     return *have >= *need;
 }
-// The core's own places (corefolder.h rom_place), by the same names and sizes. The board's /flash/roms counts only for a core of the machine whose ROMs
-// lie there (ROM_FLASH_FOLDER; TRX64U copies them at its first start) and for one whose .cor states no ROM needs. For any other machine a file of the same name and size there is a wrong ROM.
-void look_elsewhere(CmFs &list, const char *cor, const char *folder, bool stated, const CmRows &rows, Elsewhere *out)
+// The core's own places (corefolder.h rom_place), by the same names and sizes. The board's /flash/roms counts for a core that is the firmware
+// of a board of its own (own_board: TRX64U copies its ROMs from there at its first start) or whose .cor states no ROM needs. For any other machine a file of that name and size there is
+// a wrong ROM.
+void look_elsewhere(CmFs &list, const char *cor, const char *folder, bool flash, const CmRows &rows, Elsewhere *out)
 {
     enum { N = 128 };                                                 // as many as the core reads of a folder (romfind.cc)
     struct Work {
@@ -834,7 +835,7 @@ void look_elsewhere(CmFs &list, const char *cor, const char *folder, bool stated
         shared = shared || (rows.req[i].flags & 2);
     }
     int kind;
-    for (int k = 0; rom_place(k, stated && strcmp(folder, ROM_FLASH_FOLDER) ? 0 : ROM_FLASH_PLACE, w->roots, folder, shared, beside, src, sizeof(src), &kind); k++) {
+    for (int k = 0; rom_place(k, flash ? ROM_FLASH_PLACE : 0, w->roots, folder, shared, beside, src, sizeof(src), &kind); k++) {
         if ((kind == ROMPLACE_CORE && !folder[0]) || !list.dir_exists(src)) {
             continue;
         }
@@ -885,12 +886,13 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
         other = (Elsewhere *)malloc(sizeof(Elsewhere));
         if (other) {
             char folder[32] = "";
+            bool own_board = false;
             if (stated) {
-                list.core_folder(cor, folder, sizeof(folder));
+                list.core_folder(cor, folder, sizeof(folder), &own_board);
             } else if (rows->n) {
                 snprintf(folder, sizeof(folder), "%s", rows->req[0].folder);
             }
-            look_elsewhere(list, cor, folder, stated, *rows, other);
+            look_elsewhere(list, cor, folder, !stated || own_board, *rows, other);
             complete = start_complete(list, roms, *rows, other, &need, &have, missing, sizeof(missing));
             if (complete) {
                 io.log(io.ctx, "[host] roms: the core has them in a place of its own");

@@ -9,7 +9,6 @@
 // ---- the places a core copies its ROMs from (T148 D2) ----------------------------------------------------------------------------
 // One list, read by the core (romfind.cc rom_import, romset.cc romset_import) and by the host before it searches the ROM folder (romimport.cc, T414).
 #define ROM_FLASH_PLACE "/flash/roms"     // the place a standalone board names (board.h BOARD_MONOLITH_ROM_DIR)
-#define ROM_FLASH_FOLDER "c64"            // the ROM folder of the machine whose ROMs the board's firmware keeps there
 enum { ROMPLACE_BOARD, ROMPLACE_CORE, ROMPLACE_SHARED, ROMPLACE_BESIDE };
 
 // Place number k, from 0: `board` (null: none), <root>/roms/<folder> of every root, <root>/roms of every root when `shared`, then `beside` (the old roms/ beside

@@ -523,12 +523,13 @@ bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
     return ok;
 }
 
-bool cm_folder_from_record(const uint8_t *rec, uint32_t n, char *out, int len)
+bool cm_folder_from_record(const uint8_t *rec, uint32_t n, char *out, int len, bool *own_board)
 {
     DescRecord *d = new DescRecord;                  // as cm_rows_from_record: on the heap, only while it is read
     char why[120];
     const bool ok = descrec_parse(rec, n, d, why, sizeof(why)) == 0 && d->has_core && d->sec && d->sec->ident.folder;
     snprintf(out, (size_t)len, "%s", ok ? d->sec->ident.folder : "");
+    *own_board = ok && (d->sec->ident.flags & 2);    // board_caps (descrec.h)
     delete d;
     return ok;
 }

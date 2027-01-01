@@ -41,7 +41,7 @@ struct CmFs {
     // core's data sections, false when it has none or it cannot be read - then the table of the descriptors compiled into the application is asked by the core's name.
     virtual bool core_roms(const char *cor_path, CmRows *out) { (void)cor_path; (void)out; return false; }
     // T414: the folder name of the record core_roms answers from (<root>/roms/<folder>: a place the core copies ROMs from). False: none.
-    virtual bool core_folder(const char *cor_path, char *out, int len) { (void)cor_path; (void)out; (void)len; return false; }
+    virtual bool core_folder(const char *cor_path, char *out, int len, bool *own_board) { (void)cor_path; (void)out; (void)len; (void)own_board; return false; }
     // T378: the known dumps of the core's ROMs (record 11 of its .cor, coreapp/src/romsum.h) in out (room for `max`); their count, 0 when it states none or the record cannot be read. Never kept:
     // only the ROM import asks, once per core.
     virtual int core_sums(const char *cor_path, RomSum *out, int max) { (void)cor_path; (void)out; (void)max; return 0; }
@@ -93,7 +93,7 @@ struct CmRows {
 // Reads the ROM needs out of a description record (coreapp/src/descrec.h parses it: section 3, the ROMs, then section 14, the ROM set as one row of a set of files of
 // an extension). True when the record has the core's data sections (then *out is its answer, possibly with no rows), false for a record without them or one the reader refuses.
 bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out);
-bool cm_folder_from_record(const uint8_t *rec, uint32_t n, char *out, int len);          // T414: the record's folder name
+bool cm_folder_from_record(const uint8_t *rec, uint32_t n, char *out, int len, bool *own_board);   // T414: the record's folder name; own_board: its flag board_caps (the firmware of a board of its own)
 
 // T373: the rows of the .cor at `path`: its record's, else the table's for its name. False when neither states anything (the core's needs are not known).
 bool cm_rows_of_core(CmFs &list, const char *cor_path, CmRows *out);
