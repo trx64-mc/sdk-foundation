@@ -152,13 +152,20 @@ static std::string job(int n, const char *phase, const char *text)
     return "{\"id\":\"j" + std::to_string(n) + "\",\"title\":\"t\",\"phase\":\"" + phase + "\",\"cancelable\":true,\"result\":{\"ok\":true,\"text\":\"" + text + "\"}}";
 }
 
+static bool in(const std::string &s, const char *w);
 static std::string fake(const std::string &m, const std::string &p, const std::string &, int *status)
 {
     if (p == "/v1/ui/hello") return "{\"app\":\"host\",\"name\":\"Host\",\"version\":\"1\"}";
     if (p == "/v1/ops") return "{\"ops\":[{\"name\":\"files.delete\",\"title\":\"Delete\",\"word\":\"!delete\",\"asks\":true,\"args\":[{\"name\":\"path\",\"type\":\"path\"}]},"
                               "{\"name\":\"wifi.join\",\"title\":\"Join\",\"word\":\"/join\",\"args\":[{\"name\":\"ssid\",\"type\":\"string\"},{\"name\":\"key\",\"type\":\"string\",\"optional\":true}]},"
                               "{\"name\":\"settings.set\",\"title\":\"Set\",\"word\":\"/set\",\"args\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"string\"}]}]}";
-    if (p == "/v1/list/settings" || p == "/v1/list/panels") return "{\"items\":[]}";
+    if (p == "/v1/list/settings") return "{\"items\":[]}";
+    if (p == "/v1/list/panels") {                             // four panels beside JOB: each is narrow
+        return "{\"items\":[{\"title\":\"NETWORK\",\"rows\":[{\"label\":\"Address\",\"value\":\"192.168.242.189\"},{\"label\":\"Name\",\"value\":\"a name that is far too long\"},"
+               "{\"label\":\"Up\",\"value\":\"yes\"}]},{\"title\":\"B\",\"rows\":[]},{\"title\":\"C\",\"rows\":[]}]}";
+    }
+    if (p == "/v1/list/media") return "{\"items\":[{\"name\":\"USB0\"}]}";
+    if (p.compare(0, 15, "/v1/list/files?") == 0 && F.files == 0) return in(p, "Files") ? "{\"items\":[]}" : "{\"items\":[{\"name\":\"Files\",\"dir\":true}]}";
     if (p.compare(0, 15, "/v1/list/files?") == 0) {
         const size_t at = p.find("from=");
         const int from = at == std::string::npos ? 0 : atoi(p.c_str() + at + 5);
@@ -245,6 +252,41 @@ static void lines()
     CHECK(F.posts == 0 && in(o, "Only the first 1024 entries. Nothing was done."));
     o = run_fake("!ls /d", f);
     CHECK(in(o, "f1023.x") && !in(o, "f1024.x") && in(o, "Only the first 1024 entries."));
+    CHECK(g_mem == 0);
+    // N2: an address is whole in a narrow panel (the value alone), a value that is still too long ends in "..."
+    F = Fake();
+    Term *t = g_term = term_new(&PORT, 40);
+    term_step(t);
+    std::string s = screen(t);
+    CHECK(in(s, "192.168.242.189") && in(s, "Up ") && in(s, "...") && !in(s, "far too long"));
+    // N4: /help is shown from its first line, on a screen it does not fit
+    term_free(t);
+    t = g_term = term_new(&PORT, 24);
+    term_step(t);
+    type(t, "/help");
+    term_key(t, TK_RETURN);
+    term_step(t);
+    s = screen(t);
+    CHECK(in(s, "Commands. CTRL or TAB completes;") && in(s, "lines below"));
+    // N7: !cd takes the names as the listing spells them
+    type(t, "!cd /usb0/files");
+    term_key(t, TK_RETURN);
+    term_step(t);
+    CHECK(in(command_row(t), "host:/USB0/Files> "));
+    term_free(t);
+    // N12: a job the person cancelled is a hint
+    F = Fake();
+    t = g_term = term_new(&PORT, 40);
+    term_step(t);
+    F.running = F.cancelled = true;
+    type(t, "!delete /d/a");
+    term_key(t, TK_RETURN);
+    term_step(t);
+    s = screen(t);
+    int row = -1;
+    for (int r = 0; r < term_rows(t); r++) if (strstr(term_line(t, r), "| Cancelled.")) row = r;
+    CHECK(row >= 0 && term_attr(t, row) == TA_HINT);
+    term_free(t);
     CHECK(g_mem == 0);
     g_fake = 0;
 }

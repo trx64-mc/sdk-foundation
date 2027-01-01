@@ -463,7 +463,7 @@ int tc_parse(const TcBoard *b, const char *line, TcCall *c)
                 return c->kind = TC_CALL;
             }
         }
-        return fail(c, "This core has no monitor. Commands begin with / or !");
+        return fail(c, "Commands begin with / or !  /help lists them.");
     }
     if (open) return fail(c, "A quote is open: the second \" is missing.");
     const Own *o = own_of(b, w);
@@ -806,7 +806,7 @@ static int help_one(const TcBoard *b, const char *topic, tc_emit emit, void *u)
                 const Src *s = src_of(op, a);
                 snprintf(v, sizeof(v), is_path(op, a) ? "a file or folder of the board" : s ? "from the list %s" : "a text", s ? s->list : "");
             }
-            say(emit, u, "    %-14s  %s%s", a->name, v, a->opt ? "; may be left out" : "");
+            say(emit, u, "    %-16s  %s%s", a->name, v, a->opt ? "; may be left out" : "");
         }
         if (op->flags & TC_ASKS) say(emit, u, "  Asks before it does anything.");
         if (op->flags & TC_JOB) say(emit, u, "  Shows its progress and can be cancelled.");
@@ -816,30 +816,42 @@ static int help_one(const TcBoard *b, const char *topic, tc_emit emit, void *u)
     return 0;
 }
 
+// What the list of commands shows: not an operation the terminal has a word of its own for, and - where the board gives titles at all - not one without (still there with /op).
+static int listed(const TcBoard *b, const TcOp *op, int titles)
+{
+    return !(has(op->word) && own_of(b, op->word)) && (!titles || has(op->title));
+}
+
 int tc_help(const TcBoard *b, const char *topic, tc_emit emit, void *u)
 {
     if (has(topic)) return help_one(b, topic, emit, u);
-    say(emit, u, "Commands. Tab completes; /help <command> explains one.");
+    say(emit, u, "Commands. %s completes; /help <command> explains one.", b->computer ? "Tab" : "CTRL or TAB");
     say(emit, u, "  TERMINAL");
     for (int i = 0; i < NOWN; i++) {
-        if (!OWN[i].computer || b->computer) say(emit, u, "    %-14s  %s", OWN[i].word, OWN[i].help);
+        if (!OWN[i].computer || b->computer) say(emit, u, "    %-16s  %s", OWN[i].word, OWN[i].help);
     }
-    say(emit, u, "    %-14s  %s", "/op", OP_HELP);
+    say(emit, u, "    %-16s  %s", "/op", OP_HELP);
+    int titles = 0;
+    for (int i = 0; i < b->nops; i++) titles |= has(b->op[i].title);
     for (int i = 0; i < b->nops; i++) {                                  // a group for each part of the names, in the order of the board
         const int nf = (int)strcspn(b->op[i].name, ".");
         int seen = 0;
         for (int k = 0; k < i; k++) seen |= !strncmp(b->op[k].name, b->op[i].name, (size_t)nf + 1);
         if (seen) continue;
-        char f[32];
-        snprintf(f, sizeof(f), "%.*s", nf < 30 ? nf : 30, b->op[i].name);
-        for (char *c = f; *c; c++) *c = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
-        say(emit, u, "  %s", f);
+        int head = 0;
         for (int k = i; k < b->nops; k++) {
             const TcOp *op = &b->op[k];
             char cmd[60];
-            if (strncmp(op->name, b->op[i].name, (size_t)nf + 1)) continue;
+            if (strncmp(op->name, b->op[i].name, (size_t)nf + 1) || !listed(b, op, titles)) continue;
+            if (!head) {                                                 // the heading only when a row follows
+                char f[32];
+                snprintf(f, sizeof(f), "%.*s", nf < 30 ? nf : 30, b->op[i].name);
+                for (char *c = f; *c; c++) *c = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+                say(emit, u, "  %s", f);
+                head = 1;
+            }
             command_of(b, op, cmd, sizeof(cmd));
-            say(emit, u, "    %-14s  %s", has(op->word) && op->word[0] == '*' ? "(no sign)" : cmd, has(op->title) ? op->title : op->name);
+            say(emit, u, "    %-16s  %s", has(op->word) && op->word[0] == '*' ? "(no sign)" : cmd, has(op->title) ? op->title : op->name);
         }
     }
     return 1;

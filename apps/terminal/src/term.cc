@@ -44,6 +44,7 @@ struct Term {
     // ---- what the menu's task and the application's task share (under the port's lock) ----
     LogLine log[TERM_LOG];
     int head, count, scroll, page;
+    uint32_t pushed;                        // lines ever written to the log
     char line[TC_LINE];
     int len, cur;
     char hist[TERM_HISTORY][TC_LINE];
@@ -177,6 +178,7 @@ static void push_locked(Term *t, int attr, const char *s, int n, int indent)
     memcpy(l->text + indent, s, (size_t)n);
     l->text[indent + n] = 0;
     l->attr = (uint8_t)attr;
+    t->pushed++;
     t->scroll = 0;
     t->rev++;
 }
@@ -712,7 +714,7 @@ static void asked(Term *t, const char *qid, const char *text)
     t->qopen = t->asked = true;
     t->qchoice[0] = 0;
     t->nqlabel = 0;
-    sayf(t, TA_HINT, "Asked at the board: %s", text);
+    sayf(t, TA_HINT, "Asked: %s", text);
 }
 static void answered(Term *t, const char *choice)
 {
@@ -723,8 +725,8 @@ static void answered(Term *t, const char *choice)
     for (int i = 0; i < t->nqlabel; i++) {
         if (!strcmp(t->qlabel[i].id, choice)) label = t->qlabel[i].label;
     }
-    if (choice[0]) sayf(t, TA_HINT, "Answered at the board: %s", label);
-    else say(t, TA_HINT, "The question was answered at the board or elsewhere.");
+    if (choice[0]) sayf(t, TA_HINT, "Answer: %s", label);
+    else say(t, TA_HINT, "The question is closed.");
 }
 
 // What the board says by itself (api->svc->event)
@@ -882,8 +884,9 @@ static int follow(Term *t, const TcOp *op, const Called *c)
             copy(t->own_job, sizeof(t->own_job), j->id);
             job_panel(t, over(j) ? 0 : j);
             if (over(j)) {
-                if (j->text[0]) say(t, j->ok ? TA_NORMAL : TA_ERR, j->text);
-                else sayf(t, j->ok ? TA_NORMAL : TA_ERR, "%s: %s", j->title, j->phase);
+                const int tone = !strcmp(j->phase, "cancelled") ? TA_HINT : j->ok ? TA_NORMAL : TA_ERR;      // what the person cancelled is no error
+                if (j->text[0]) say(t, tone, j->text);
+                else sayf(t, tone, "%s: %s", j->title, j->phase);
                 return j->ok ? END_OK : END_FAILED;
             }
             if (stop && !cancel_job(t, j->id)) say(t, TA_ERR, t->err);
@@ -1030,10 +1033,40 @@ static void help_line(void *u, const char *s)
     Term *t = (Term *)u;
     int hang = 0;
     while (s[hang] == ' ') hang++;
-    if (hang == 4 && strlen(s) > 20) hang = 20;                   // the description's column
+    if (hang == 4 && strlen(s) > 22) hang = 22;                   // the description's column
     lock(t);
     wrap_locked(t, TA_NORMAL, s, hang);
     unlock(t);
+}
+
+// Each part of the path as the listing spells it, where it matches without regard to case ("/Usb0" -> "/USB0"). A part the listing does not have stays as typed.
+static void spell(Term *t, char *path, int cap)
+{
+    char out[256] = "/";
+    for (const char *s = path; *s;) {
+        while (*s == '/') s++;
+        const int n = (int)strcspn(s, "/");
+        if (!n) break;
+        char part[128], of[264];
+        snprintf(part, sizeof(part), "%.*s", n, s);
+        s += n;
+        snprintf(of, sizeof(of), "path=%s", out);
+        TcList l;
+        const char *name = 0;
+        if (!rows_of(t, "files", of, &t->lists_mem, &l)) {
+            for (int i = 0; i < l.n; i++) {
+                const char *r = l.row[i].name;
+                if (!(l.row[i].flags & TC_DIR)) continue;
+                int k = 0;
+                while (r[k] && part[k] && (r[k] | 32) == (part[k] | 32)) k++;
+                if (r[k] || part[k]) continue;
+                if (!name || !strcmp(r, part)) name = r;
+            }
+        }
+        const size_t len = strlen(out);
+        snprintf(out + len, sizeof(out) - len, "%s%s", len > 1 ? "/" : "", name ? name : part);
+    }
+    copy(path, cap, out);
 }
 
 // without the slash at the end that a folder may be typed with
@@ -1056,7 +1089,13 @@ static void own(Term *t, const TcCall *c)
         unlock(t);
     } else if (!strcmp(w, "/help")) {
         const TcBoard bd = board_of(t);
+        const uint32_t from = t->pushed;
         if (!tc_help(&bd, a ? a : "", help_line, t)) sayf(t, TA_ERR, "There is no command %s. /help lists them.", a ? a : "");
+        lock(t);                                              // the log shows the text from its first line
+        const int n = (int)(t->pushed - from), h = t->page + 1;
+        if (n > h) t->scroll = (n < t->count ? n : t->count) - h;
+        t->rev++;
+        unlock(t);
     } else if (!strcmp(w, "!pwd")) {
         say(t, TA_NORMAL, t->cwd);
     } else if (!strcmp(w, "/media")) {
@@ -1137,6 +1176,7 @@ static void own(Term *t, const TcCall *c)
         copy(to, sizeof(to), a ? a : "/");
         folder(to);
         if (strcmp(to, "/")) {
+            spell(t, to, sizeof(to));
             char of[264];
             snprintf(of, sizeof(of), "path=%s", to);
             TcList l;
@@ -1553,14 +1593,22 @@ static int draw_panels(Term *t)
                 job_rows(t, row + 1, col + 2, w - 2, content);
             } else {
                 int lw = 0;
-                for (int k = 0; k < p->n; k++) {
+                for (int k = 0; k < p->n && k < content; k++) {
                     const int l = (int)strlen(p->row[k].label);
                     if (l > lw) lw = l;
                 }
                 if (lw > (w - 2) / 2) lw = (w - 2) / 2;
                 for (int k = 0; k < p->n && k < content; k++) {
-                    put(t, row + 1 + k, col + 2, p->row[k].label, lw);
-                    put(t, row + 1 + k, col + 2 + (lw ? lw + 1 : 0), p->row[k].value, w - 2 - (lw ? lw + 1 : 0));
+                    const int at = lw ? lw + 1 : 0;
+                    if ((int)strlen(p->row[k].label) <= lw && (int)strlen(p->row[k].value) <= w - 2 - at) {
+                        put(t, row + 1 + k, col + 2, p->row[k].label, lw);
+                        put(t, row + 1 + k, col + 2 + at, p->row[k].value, w - 2 - at);
+                        continue;
+                    }
+                    char v[sizeof(p->row[0].value)];               // the value alone over the full width; still too long: cut with "..."
+                    copy(v, sizeof(v), p->row[k].value);
+                    if ((int)strlen(v) > w - 2 && w > 5) strcpy(v + w - 5, "...");
+                    put(t, row + 1 + k, col + 2, v, w - 2);
                 }
             }
             col += w + 1;
