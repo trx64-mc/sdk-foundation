@@ -395,7 +395,7 @@ void hc_browse_title(char *out, int n)
 {
     const HcNav &v = hc_nav();
     if (v.br_mode == HCB_PICK) {
-        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "Import ROMs from" : hc_fo_pick_mc() ? "Move MultiCore to" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
+        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "ROM folder" : hc_fo_pick_mc() ? "Move MultiCore to" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
     } else {
         snprintf(out, n, "%s", v.bpath);
     }
@@ -1430,7 +1430,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_CORES:
         name = hc_set_name(SK_CORES);
         snprintf(v, sizeof(v), "open");
-        help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
+        help = "Each core's folder, its ROM files and saves. The page sets the ROM folder (R), imports from it (I) and deletes the files of no core (DEL).";
         break;
     case SK_MCFOLDER:
         name = hc_set_name(SK_MCFOLDER);

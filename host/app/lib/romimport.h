@@ -8,6 +8,7 @@
 #include "coremaint.h"
 #include "hostfs.h"
 #include "romsum.h"
+#include "romstart.h"
 
 struct HostPageEntry;
 typedef int (*RiPage)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page
@@ -70,10 +71,34 @@ typedef bool (*RiTick)(void *ctx, const char *what, int files);       // called 
 
 // 1. the installed cores and their needs. 2. the files of `root`. 3. which core gets what. Each false when `tick` stopped it (or no memory for the rows).
 bool ri_cores(CmFs &list, RiPlan *p, RiTick tick, void *ctx);
+// T414: one core of the plan: the .cor at `cor`, its folder `dir`. False: no memory.
+bool ri_core_one(CmFs &list, const char *cor, const char *dir, const char *label, RiPlan *p);
+// A plan from malloc (null: no memory), and its end.
+RiPlan *ri_plan_new(void);
+void ri_plan_free(RiPlan *p);
 bool ri_walk(RiPage page, FoFs &fs, const char *root, RiPlan *p, RiTick tick, void *ctx);
 bool ri_sort(CmFs &list, FoFs &fs, RiPlan *p, RiTick tick, void *ctx);
 // One copy: makes <core>/ and <core>/roms/ when they are not there, copies and reads back (fileops.cc). The result is in the entry's `why`; false: the person stopped it.
 bool ri_copy(FoFs &fs, RiPlan *p, int i, uint8_t *buf, uint32_t cap, FoProgress cb, void *ctx);
+
+// ---- T414: the folder set in F8 (host.cfg [ROMs] Folder) ----
+// `set` as it is now: itself when `there`, else, for a folder on a USB drive, the same path on another USB volume that is there. False: nowhere (out holds `set`).
+bool ri_folder(const char *set, bool (*there)(const char *path), char *out, int cap);
+// A path for a line of the screen: itself up to `max` characters, else its start and its end with "..." between.
+void ri_short(const char *path, char *out, int cap, int max);
+
+// The search before a start (D3-D6): `say` shows the line (a second row after '\n') and looks at the keys, true = the person stops the start.
+struct RiStartIo {
+    void *ctx;
+    bool (*say)(void *ctx, const char *line);
+    void (*wait)(void *ctx, int ms);
+    void (*log)(void *ctx, const char *line);
+    uint32_t (*now)(void *ctx);
+};
+
+// The core at `cor` that cannot start with what its folder has (a ROM it needs, or a complete set, is missing) gets it from `set` and below, by the import's rules. Nothing is read
+// without a set folder, or when nothing is missing; no memory: no search. RI_GO: start (with or without the ROMs), RI_STOPPED: the person stopped, RI_FAILED: a copy failed, *why says it.
+int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path), const char *cor, const char *set, const RiStartIo &io, const char **why);
 
 // ---- the folder the web page puts dropped files into ----
 #define HC_ROMS_DROP "trx64-rom-drop"    // the folder on a medium the web page puts dropped files into; it goes when the import ends

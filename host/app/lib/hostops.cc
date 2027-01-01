@@ -257,13 +257,28 @@ static int op_roms_drop(CoreCtx *, const OpArgs &a, OpOut &o)      // T373: the 
 
 static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
 {
+    const char *path = a.s(0);
+    char at[CM_PATH];
+    if (!path[0]) {                                              // T414 D8: no path: the set folder
+        if (!hs_romdir()[0]) {
+            SAY(o, "Set a ROM folder or give one");
+            return OPE_ARG;
+        }
+        if (!ri_folder(hs_romdir(), hc_folder_there, at, sizeof(at))) {
+            char name[48];
+            ri_short(hs_romdir(), name, sizeof(name), 40);
+            SAY(o, "%s is not there", name);
+            return OPE_NOT_FOUND;
+        }
+        path = at;
+    }
     if (g_board) {
-        return flow(o, HUF_ROMS, a.s(0), "", "");
+        return flow(o, HUF_ROMS, path, "", "");
     }
     char probe[240], np[240];
     const char *why = "";
-    snprintf(probe, sizeof(probe), "%s/x", a.s(0));              // webfile_check takes no drive: a name in it stands for the folder
-    const int st = strlen(a.s(0)) < 200 ? webfile_check(probe, np, sizeof(np), &why) : 400;
+    snprintf(probe, sizeof(probe), "%s/x", path);              // webfile_check takes no drive: a name in it stands for the folder
+    const int st = strlen(path) < 200 ? webfile_check(probe, np, sizeof(np), &why) : 400;
     if (st) {
         SAY(o, "%s", why[0] ? why : "That is not a folder of a drive.");
         return st == 400 ? OPE_ARG : OPE_FAILED;
@@ -900,7 +915,8 @@ static int op_mkdir(CoreCtx *, const OpArgs &a, OpOut &o)
     return web_ope(st);
 }
 // T403 D3: the home folder of the File Browser. No path (or an empty one): the folder that is shown; "/" (the list of media): none.
-static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
+// T414 D7: roms.folder sets the ROM folder after the same pattern: `what` "home folder" / "ROM folder", `title` the same with a capital.
+static int folder_set(const OpArgs &a, OpOut &o, bool (*set)(const char *), const char *what, const char *title)
 {
     const char *path = a.s(0)[0] ? a.s(0) : hc_nav().bpath;
     char p[220] = "";
@@ -911,7 +927,7 @@ static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
             return OPE_ARG;
         }
         if (strlen(p) > HS_HOME_MAX) {
-            SAY(o, "That path is too long for a home folder.");
+            SAY(o, "That path is too long for a %s.", what);
             return OPE_ARG;
         }
         if (!hostfs_fo()->stat(p, &st) || !st.dir) {
@@ -919,15 +935,15 @@ static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
             return OPE_NOT_FOUND;
         }
     }
-    if (!hs_home_set(p)) {
-        SAY(o, "The home folder could not be saved.");
+    if (!set(p)) {
+        SAY(o, "The %s could not be saved.", what);
         hc_ui_note(o.msg, HCT_BAD);
         return OPE_IO;
     }
     if (p[0]) {
         const int n = (int)strlen(p);
         if (n <= 76) {
-            SAY(o, "Home folder: %s", p);
+            SAY(o, "%s: %s", title, p);
         } else {                                // two lines at 480p: the start and the end of the path (UX review)
             char head[24];
             int h = 20, t = n - 50;
@@ -939,10 +955,10 @@ static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
             }
             memcpy(head, p, h);
             head[h] = 0;
-            SAY(o, "Home folder: %s...%s", head, p + t);
+            SAY(o, "%s: %s...%s", title, head, p + t);
         }
     } else {
-        SAY(o, "No home folder now.");
+        SAY(o, "No %s now.", what);
     }
     if (hc_nav().view == HCV_BROWSE && hc_browse_at_media()) {
         hc_browse_load();                       // the "[Home]" row comes or goes
@@ -951,6 +967,9 @@ static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o)
     hc_ui_changed();
     return OPE_OK;
 }
+
+static int op_set_home(CoreCtx *, const OpArgs &a, OpOut &o) { return folder_set(a, o, hs_home_set, "home folder", "Home folder"); }
+static int op_rom_folder(CoreCtx *, const OpArgs &a, OpOut &o) { return folder_set(a, o, hs_romdir_set, "ROM folder", "ROM folder"); }
 
 // A flow of the screen for one file
 static int file_flow(const char *path, int kind, const char *what, bool ok, const char *no, OpOut &o)
@@ -1347,7 +1366,7 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "menu.start", A_START, 4, op_start },       { "menu.default", A_ENTRY, 1, op_default }, { "menu.move", A_MOVE, 2, op_move },
     { "menu.add", A_PATH, 1, op_add },            { "menu.remove", A_ENTRY, 1, op_remove },   { "firmware.update", A_PATH, 1, op_update },
     { "app.add", A_PATH, 1, op_app_add },
-    { "roms.import", A_PATH, 1, op_roms },        { "roms.drop", A_PATH, 1, op_roms_drop },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
+    { "roms.import", A_HOME, 1, op_roms },        { "roms.folder", A_HOME, 1, op_rom_folder },        { "roms.drop", A_PATH, 1, op_roms_drop },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
     { "board.power_cycle", 0, 0, op_power_cycle }, { "board.power_off", 0, 0, op_power_off },  { "firmware.restore", A_PATH, 1, op_restore },
     { "files.format", A_MEDIUM, 1, op_format },   { "flash.format", 0, 0, op_flash_format },  { "flash.free", 0, 0, op_flash_free },
     { "flash.compact", 0, 0, op_flash_compact },  { "flash.delete_copy", 0, 0, op_flash_delcopy },
@@ -1402,7 +1421,8 @@ static const OpDesc DESC[] = {
     { "app.add", "Add to apps", "Copies an application file (.u2a) into the apps folder of the MultiCore folder under its own name; asks before it replaces one.", "!addapp", 0, OD_JOB },
     { "menu.remove", "Remove from the menu", "Takes an entry out of the boot menu; the file stays.", "/remove", 0, OD_ASKS },
     { "firmware.update", "Install an update", "Checks an update file (.txu), asks, and writes it to the flash.", "/update", 0, OD_JOB | OD_ASKS },
-    { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder, shows what each core gets, asks, and copies them.", "/roms", 0, OD_JOB | OD_ASKS },
+    { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder (without a path: the ROM folder), shows what each core gets, asks, and copies them.", "/roms", 1, OD_JOB | OD_ASKS },
+    { "roms.folder", "Set as ROM folder", "Makes a folder the ROM folder, which is imported from and searched when a core starts without a ROM; without a path the folder that is shown, / for none.", "!romdir", 1, 0 },
     { "roms.drop", "Folder for ROM files", "Makes the empty folder on a drive that ROM files are uploaded into; roms.import takes it and removes it.", "/dropbox", 0, 0 },
     { "settings.set", "Change a setting", "Sets a setting of the host by its name; the list settings has the names and values.", "/set", 0, 0 },
     { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to the SD card or a USB stick.", "/report", 0, 0 },

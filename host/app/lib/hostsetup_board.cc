@@ -254,6 +254,44 @@ InitFunction init_hostbrowsercfg("Host browser setting", [](void *, void *) { ho
 const char *hs_home(void) { return hostBrowserConfig.home(); }
 bool hs_home_set(const char *path) { return hostBrowserConfig.set(path); }
 
+// T414 D7: [ROMs] Folder (hostsetup.h hs_romdir). "" = none.
+static struct t_cfg_definition roms_config[] = {
+    { 0x01, CFG_TYPE_STRING, "Folder", "%s", NULL, 0, HS_HOME_MAX, (long)"" },
+    { CFG_TYPE_END, CFG_TYPE_END, "", "", NULL, 0, 0, 0 }
+};
+
+class HostRomsConfig : public ConfigurableObject {
+public:
+    void init()
+    {
+        cfg = ConfigManager :: getConfigManager()->register_store(0x48535408, "ROMs", roms_config, this);
+        cfg->set_effectuated();
+    }
+    const char *folder() { return cfg ? cfg->get_string(0x01) : ""; }
+    bool set(const char *path)
+    {
+        if (!cfg || strlen(path) > HS_HOME_MAX) {
+            return false;
+        }
+        char old[HS_HOME_MAX + 1];
+        snprintf(old, sizeof(old), "%s", cfg->get_string(0x01));
+        cfg->set_string(0x01, path);
+        bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+        } else {
+            cfg->set_string(0x01, old);                       // not saved: the host keeps what host.cfg says
+        }
+        return ok;
+    }
+};
+
+static HostRomsConfig hostRomsConfig;
+InitFunction init_hostromscfg("Host ROM folder setting", [](void *, void *) { hostRomsConfig.init(); }, NULL, NULL, 21);
+
+const char *hs_romdir(void) { return hostRomsConfig.folder(); }
+bool hs_romdir_set(const char *path) { return hostRomsConfig.set(path); }
+
 // T385 D1, D6: [LED] LED 1 .. LED 3 (hostsetup.h hs_led): the seven values of ledshare.h, "Auto" by default. The store writes each LED's register byte when it registers
 // (the host's start) and when a change has been saved.
 static struct t_cfg_definition led_config[] = {

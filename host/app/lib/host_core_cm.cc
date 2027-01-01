@@ -5,6 +5,8 @@
 #include "mediaui.h"
 #include "keyboard.h"
 #include "hostkeys.h"
+#include "hostsetup.h"
+#include "romimport.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -229,6 +231,12 @@ const char *hc_cm_msg(int *tone)
     return g_msg;
 }
 
+void hc_cm_say(int tone, const char *msg)
+{
+    g_msg_tone = (uint8_t)tone;
+    snprintf(g_msg, sizeof(g_msg), "%s", msg);
+}
+
 void hc_cm_clamp_top(void)
 {
     int maxtop = g_nlines > hc_nav_cores_rows() ? g_nlines - hc_nav_cores_rows() : 0;
@@ -259,8 +267,12 @@ void hc_cm_head(char *h, int cap, int *tone)
     } else if (hc_nav().cm_mode == HCM_ASK2) {
         snprintf(h, cap, "Really delete %d entries? No undo. Y again; other key is No.", g_rep.ndelete);
         *tone = HCT_BAD;
+    } else if (hs_romdir()[0]) {                          // T414 D8: the head says the ROM folder
+        char p[72];
+        ri_short(hs_romdir(), p, sizeof(p), 60);
+        snprintf(h, cap, "ROM folder: %s", p);
     } else {
-        snprintf(h, cap, "%s", "Each core keeps its ROMs and saves in a folder beside its .cor.");
+        snprintf(h, cap, "%s", "No ROM folder set: R picks one.");
     }
 }
 

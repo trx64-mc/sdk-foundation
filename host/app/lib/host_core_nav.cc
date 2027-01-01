@@ -918,3 +918,5 @@ void hc_nav_test_init(void)
     g_nav.view = HCV_MENU;
     g_nav.pm_mode = 0;                  // a bench case may end with the Picture page open
 }
+
+bool hc_folder_there(const char *path) { return g_plat.home_ok && g_plat.home_ok(path); }

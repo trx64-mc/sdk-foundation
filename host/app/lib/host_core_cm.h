@@ -35,6 +35,7 @@ int hc_cm_ndelete(void);                            // entries the cleanup would
 void hc_cm_head(char *out, int cap, int *tone);     // the head line: what it says now (the question while it asks), and its tone
 const char *hc_cm_foot(void);                       // the footer of the page now
 const char *hc_cm_msg(int *tone);                   // the result of the last cleanup
+void hc_cm_say(int tone, const char *msg);          // T414: a message of the page (the note line)
 void hc_cm_ask_sync(const HcCmEnv &e);              // the question the page asks, for the service
 
 #endif

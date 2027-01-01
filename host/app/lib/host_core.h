@@ -67,7 +67,7 @@ enum HcCtx {
     X(SET_KEY_REPORT, "set.key_report") X(SET_KEY_CYCLE, "set.key_cycle") X(SET_KEY_OFF, "set.key_off") \
     X(WIFI_DEC, "wifi.dec") X(WIFI_INC, "wifi.inc") X(WIFI_ACTIVATE, "wifi.activate") X(WIFI_SCAN, "wifi.scan") X(WIFI_MANUAL, "wifi.manual") \
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
-    X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
+    X(CORES_DELETE, "cores.delete") X(CORES_FOLDER, "cores.folder") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") X(CONFIG_CREATE, "config.create") X(CONFIG_SETTINGS, "config.settings") \
     X(BROWSE_RENAME, "browse.rename") X(BROWSE_MKDIR, "browse.mkdir") X(BROWSE_HOME, "browse.home") \
@@ -172,6 +172,7 @@ const char *hc_apps_key(void);                              // T324 D15: the key
 // ---- the boot menu: boot.cfg and the settings it holds --------------------------------------------------------------------------------------------
 // The state of the boot menu lives here and nowhere else (T192.2 P1). The screen reads it through hc_cfg() (const) and changes it only through the commands
 // below; each command is the old call path of hostui.cc (bootcfg_*, then the save), with the same result. Pure C++11: the file comes through HcPlatform.
+struct HcStartHooks;
 struct HcPlatform {
     int (*cfg_load)(char *buf, int cap);                 // Flash:/boot.cfg: its length; -1 when it is there or may be and cannot be read (the flash disk may not be mounted yet, a read failed); -2 when it is certainly not there (the flash disk is mounted and has no such file). Only -2 lets the host go on without it; defaults are never written over a boot.cfg that exists
     bool (*cfg_save)(const char *text, int n);
@@ -202,6 +203,9 @@ struct HcPlatform {
     bool (*core_folder)(const char *cor_path, char *failed, int cap);
     // T360: puts right what a power cut left of a change of the core's settings file (cfgswap.h), before the core reads it; one look-up when nothing was cut. Null: none.
     void (*settle_cfg)(const char *cor_path);
+    // T414 D3: before a core of ours starts, the ROMs it cannot start without are looked for in the folder set in F8 and copied to its folder (romimport.h ri_start: RI_GO, RI_STOPPED,
+    // RI_FAILED with *why). h: the start's hooks; direct: no start panel. Null: none.
+    int (*roms)(const char *cor_path, const HcStartHooks &h, bool direct, const char **why);
 };
 // The person answered the question "two media have the serial number of the settings" with answer idx (0 or 1): the pointer names the picked medium, written through the platform, taken at the next
 // start. 1: done; 0: nothing to answer (no such question, answered already); -1: the pointer could not be saved.

@@ -58,6 +58,11 @@ const char *hs_home(void);
 // Sets it ("" clears) and writes host.cfg; false when the path is longer than HS_HOME_MAX or the write did not land (the value stays as it was).
 bool hs_home_set(const char *path);
 
+// T414 D7: host.cfg [ROMs] Folder - the folder the ROM import reads and that is searched before a core starts without a ROM it needs; "" (the default) = none. No core reads this section.
+const char *hs_romdir(void);
+// Sets it ("" clears) and writes host.cfg; false when the path is longer than HS_HOME_MAX or the write did not land (the value stays as it was).
+bool hs_romdir_set(const char *path);
+
 // T327 D6, S7: host.cfg [Flash] Application slot - the clusters of the application slot /Flash/legacy/fullcore.app, 256 .. 1024 in steps of 64 (default 512, also a
 // host.cfg without [Flash]). hostui.cc hands it to fh_board_set_app_clusters before the direct start (which writes the slot) and before the guard's boot check.
 uint32_t hs_app_slot(void);

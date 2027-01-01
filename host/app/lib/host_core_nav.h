@@ -76,6 +76,7 @@ struct HcNavPlatform {
     uint32_t (*free_heap)(void);                                 // the heap that is free now (the browser grows its list by a quarter of it); 0 = unknown
     void (*why)(const char *path, char *out, int n);             // T352: a sentence for a folder that could not be read (what is wrong, what to do); 0 = none
     bool (*home_ok)(const char *path);                           // T403 D2, D6: the home folder is there to be opened (a folder, its drive answers); 0 = F3 never goes there
+    // (T414: the same answers whether the ROM folder is there, hc_folder_there)
 };
 void hc_nav_init(const HcNavPlatform *p);
 void hc_nav_reset(void);                                         // the start state
@@ -186,5 +187,8 @@ void hc_nav_set_cm(int mode, int top);
 // The bench's way to a state (hostui_test_*): the view and the cursors set as they are.
 void hc_nav_test_view(int view, int sel, int bsel);
 void hc_nav_test_init(void);                                   // the cursor on the default entry, the windows at the top, no note, settings row 0, the browser ordinary, the menu view
+
+// T414: the folder can be opened now (the platform's home_ok: a network drive that did not answer is not asked again); false without a platform.
+bool hc_folder_there(const char *path);
 
 #endif

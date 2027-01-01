@@ -171,6 +171,7 @@ bool corefolder_copy_verified(CoreFs *fs, const char *src, const char *dst, uint
     uint8_t want[32], have[32];
     digest(buf, (uint32_t)got, want);
     if (!fs->save(dst, buf, (uint32_t)got)) {
+        fs->remove(dst);                                // T414 D11: a half file (a full card) would count as the ROM being there
         return false;
     }
     int back = fs->load(dst, buf, max);

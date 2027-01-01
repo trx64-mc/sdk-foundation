@@ -1105,8 +1105,9 @@ static const HcTakeIo core_take = { cs_board_last, cs_board_has, cs_board_take }
 #define CORE_LIST_KEEP core_list_keep
 #define CORE_SETTLE hc_web_cfg_settle
 #endif
+static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, const char **why);      // T414, below progress()
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make, CORE_SETTLE };
+                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make, CORE_SETTLE , core_roms_start };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
@@ -4215,6 +4216,65 @@ static int progress(int step, int pct, const char *msg, void *)
         return 1;
     }
     return 0;
+}
+
+// T414 D3, D6: the search before a start (romimport.h ri_start). Its line stands on the start panel; a direct start shows it on its overlay text.
+namespace {
+struct RomsSay {
+    const HcStartHooks *h;
+    bool direct;
+    char shown[200];
+};
+bool roms_say(void *ctx, const char *line)
+{
+    RomsSay &s = *(RomsSay *)ctx;
+    const bool fresh = strcmp(line, s.shown) != 0;
+    snprintf(s.shown, sizeof(s.shown), "%s", line);
+    char first[96];
+    snprintf(first, sizeof(first), "%s", line);
+    char *rest = strchr(first, '\n');
+    if (rest) {
+        *rest++ = 0;
+    }
+    if (s.direct) {
+        if (fresh) {
+            if (!rest && strlen(first) > 40 && (rest = strrchr(first, ' ')) != 0) {      // 40 characters a row
+                *rest++ = 0;
+            }
+            char two[100];
+            snprintf(two, sizeof(two), "%s%s%s", first, rest ? "\n" : "", rest ? rest : "");
+            ovtext_line(two);
+        }
+        return s.h->progress(0, 0, NULL, s.h->ctx) != 0;
+    }
+    const bool stop = s.h->progress(st_step, st_pct, first, s.h->ctx) != 0;      // the step and the bar stay, the line changes
+    if (fresh) {
+        start_screen_update(true);
+        if (have_ui && st.err) {
+            trx_start_error(&st, rest ? rest : "");
+            trx_lv_handler();
+        }
+    }
+    return stop;
+}
+void roms_wait(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+void roms_log(void *, const char *line)
+{
+    printf("%s\n", line);
+    startrec_event("%s", !strncmp(line, "[host] ", 7) ? line + 7 : line);
+}
+uint32_t roms_now(void *) { return now_ms(); }
+}  // namespace
+
+static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, const char **why)
+{
+    RomsSay s = { &h, direct, "" };
+    const RiStartIo io = { &s, roms_say, roms_wait, roms_log, roms_now };
+    const int r = ri_start(*host_cores(), *hostfs_fo(), hostfs_page, hc_folder_there, cor, hs_romdir(), io, why);
+    if (!direct && have_ui && st.err && s.shown[0]) {
+        trx_start_error(&st, "");
+    }
+    return r;
 }
 
 // hint_r: the start came from a menu entry and was refused while it read the file (missing, changed, damaged): the person is told

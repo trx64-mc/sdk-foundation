@@ -17,28 +17,15 @@ using namespace hcf;
 
 namespace {
 
-// malloc: the board's operator new stops the machine when the heap is empty
-RiPlan *plan_new(void)
-{
-    void *m = malloc(sizeof(RiPlan));
-    return m ? new (m) RiPlan : 0;
-}
-
 class RomsJob : public HcJob {
 public:
-    RomsJob(const HcFoEnv &fe, CmFs &c, const char *folder, bool d) : HcJob(*fe.base), fo(fe), cm(c), drop(d), plan(plan_new()), i(0), copied(0), failed(0), stopped(false), last(0), shown(-1)
+    RomsJob(const HcFoEnv &fe, CmFs &c, const char *folder, bool d) : HcJob(*fe.base), fo(fe), cm(c), drop(d), plan(ri_plan_new()), i(0), copied(0), failed(0), stopped(false), last(0), shown(-1)
     {
         kind = 12;
         list.clear();
         snprintf(root, sizeof(root), "%s", folder);
     }
-    ~RomsJob()
-    {
-        if (plan) {
-            plan->~RiPlan();
-            free(plan);
-        }
-    }
+    ~RomsJob() { ri_plan_free(plan); }
 
 protected:
     bool run() override;
