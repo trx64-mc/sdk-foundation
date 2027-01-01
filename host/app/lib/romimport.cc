@@ -164,6 +164,8 @@ static bool sha1_of(FoFs &fs, const char *path, uint8_t out[20])
 
 static int sum_rom(const CmReq &r, int row) { return r.flags & 4 ? ROMSUM_SET : row; }
 
+static bool row_listed(const RiCore &c, int row) { return romsum_has(c.sums, c.nsums, sum_rom(c.rows->req[row], row)); }
+
 // The place of the file in the core's list for that row (0 = the preferred dump), the entry in *at; -1: not listed, or a size the core does not take
 static int listed(const RiCore &c, int row, const RiFile &f, int *at = 0)
 {
@@ -517,8 +519,6 @@ static bool set_has(FoFs &fs, const RiPlan *p, int core, RiFile &f, const Sort &
     }
     return false;
 }
-
-static bool row_listed(const RiCore &c, int row) { return romsum_has(c.sums, c.nsums, sum_rom(c.rows->req[row], row)); }
 
 // T414: before a start a row with listed dumps takes no file of a set by name and size alone: a listed one, one in a folder named as the core, or a Kickstart by its version
 static bool start_takes(const RiPlan *p, int core, int row, const RiFile &f)
