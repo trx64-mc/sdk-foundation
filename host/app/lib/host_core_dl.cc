@@ -52,6 +52,8 @@ volatile bool g_rd;                    // the read's task runs
 bool g_stop;                           // <- came while it runs
 bool g_app;                            // the registry app is being loaded (reg_open)
 bool g_read_start;                     // a read began in this start of the host: the first F5 of each start reads, the next ones show the kept list
+bool g_defer_read;                     // T407 E8: the read of the registries waits until the files are known
+uint32_t g_steps_at;                   // T407: when the files began to be read (the bar comes after half a second)
 bool g_close_after;                    // F5 was left while the read ran: the client goes when it has ended
 HttpsGate g_rgate;                     // the read's four checks
 RcResult g_rr;
@@ -258,6 +260,49 @@ void fail_note(const char *name, int r, const RcOutcome &o)
 }
 
 // The watch as it was last whole (the read's task may be in the middle of writing it)
+// T407: the cursor stays on its row while the rows are made again (a read's end, a step): by the row's id
+bool web_rid_of(int i, char *rid, int n)
+{
+    if (!g_rc || i < 0 || i >= g_rc->count()) {
+        return false;
+    }
+    if (g_rc->has_entry(i)) {
+        snprintf(rid, (size_t)n, "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+    } else {
+        snprintf(rid, (size_t)n, "%s@-", g_rc->loose_of(i).id);
+    }
+    return true;
+}
+
+struct Cursor {
+    char rid[RC_ID_MAX + 8];
+    bool have;
+};
+Cursor cursor_take(void)
+{
+    Cursor c;
+    c.have = web_rid_of(g_sel, c.rid, sizeof(c.rid));
+    return c;
+}
+void cursor_put(const Cursor &c)
+{
+    char rid[RC_ID_MAX + 8];
+    for (int i = 0; c.have && g_rc && i < g_rc->count(); i++) {
+        if (web_rid_of(i, rid, sizeof(rid)) && !strcmp(rid, c.rid)) {
+            g_sel = i;
+            break;
+        }
+    }
+    clamp();
+}
+// ... and when the first file is waited for: a bar after half a second (E8)
+void steps_begin(void)
+{
+    if (g_rc && g_rc->pending()) {
+        g_steps_at = now();
+    }
+}
+
 void wsnap(void)
 {
     for (int i = 0; i < 8; i++) {
@@ -287,6 +332,7 @@ void read_end(void)
 {
     g_rd = false;
     const unsigned saves = hc_cfg_saves();
+    const Cursor cur = cursor_take();
     const RcResult r = g_rc->index_take();
     if (hc_cfg_saves() != saves) {
         menu_changed();                                            // index_take's clean_cut rescue wrote boot.cfg (a line added or refreshed)
@@ -304,7 +350,8 @@ void read_end(void)
     }
     if (g_rc->read_time()) {                                       // a list: the new one, or the kept one when this read got none
         g_state = HDL_LIST;
-        clamp();
+        cursor_put(cur);
+        steps_begin();
         if (r == RCR_OK) {
             for (int i = 0; i < g_rc->source_count(); i++) {     // a source that did not answer: the others are listed (T239.4.2 S21)
                 if (!g_rc->source(i).ok) {
@@ -386,11 +433,23 @@ void load(bool again)
         return;
     }
     g_rc->set_watch(&g_w);
+    g_defer_read = false;
+    if (again && g_state == HDL_LIST) {
+        const Cursor cur = cursor_take();
+        g_rc->refresh();                                           // R: the folders too
+        cursor_put(cur);
+    }
     if (!again && g_rc->index_kept()) {                            // D10: the kept list at once, with the time it was read
         g_state = HDL_LIST;
         clamp();
         if (g_read_start) {
+            steps_begin();
             return;                                                // read in this start already: R reads anew
+        }
+        if (g_rc->pending()) {                                     // T407 E8: the files first, then the network
+            steps_begin();
+            g_defer_read = true;
+            return;
         }
     } else if (!again || g_state != HDL_LIST) {
         g_state = HDL_LOADING;
@@ -412,6 +471,7 @@ void home_ask(int act, int row)
 }
 
 void act(int row, int what);
+const char *const STILL_READING = "Still being read. One moment.";
 int g_pend_what = 1;                                               // T389: what the job of the row does: 1 install, 2 download, 3 update all
 // T391 D5: a host that is not newer than the one that runs is not installed, on no way (rc_row_act says which); D downloads it
 const char *const NOT_NEWER = "Not newer than the host that runs. D downloads it.";
@@ -436,6 +496,10 @@ void act(int row, int what)                                       // what: 1 ins
         return;
     }
     const RcEntry e = g_rc->entry_of(row);
+    if (g_rc->row(row).flags & RCF_PENDING) {                      // T407 E5
+        note(STILL_READING, HCT_WARN);
+        return;
+    }
     if (what == 1 && host_refused(row)) {
         note(NOT_NEWER, HCT_WARN);
         return;
@@ -554,6 +618,10 @@ void help_of(int row, char *h, int n)
         return;
     }
     const RcEntry &e = g_rc->entry_of(row);
+    if (r.flags & RCF_PENDING) {
+        snprintf(h, (size_t)n, "Installed on %s. The file is being read: its version and mark follow.", r.medium);
+        return;
+    }
     const char *reg = e.fw ? e.site : g_rc->source(e.src).name;     // T374: a firmware comes from its maker's site
     for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
         if (!strcmp(g_failed[i].id, e.id)) {
@@ -641,10 +709,17 @@ bool hc_dl_link(void)
     if (!g_rc || g_state != HDL_LIST || g_rd || g_busy || g_ask != HDQ_NONE) {
         return false;                                             // only on a settled list: not while a read, a download or a question is under way
     }
-    if (g_rc->link_step() != RCLK_LINKED) {
+    if (g_defer_read && !g_rc->pending()) {                       // T407 E8: every file is known: now the registries
+        g_defer_read = false;
+        read_start();
+        return true;
+    }
+    const Cursor cur = cursor_take();
+    const int s = g_rc->link_step();
+    if (s != RCLK_LINKED && s != RCLK_ROW) {
         return false;
     }
-    clamp();
+    cursor_put(cur);
     return true;
 }
 
@@ -653,6 +728,7 @@ void hc_dl_leave(void)
     g_ask = HDQ_NONE;
     g_note[0] = 0;
     g_nfailed = 0;
+    g_defer_read = false;
     if (g_rd) {                                                   // the read's task still runs in the client: it stops, and the client goes when it has ended
         g_w.cancel = true;
         g_stop = true;
@@ -832,7 +908,16 @@ void hc_dl_view(HcDlView *v)
         snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", ne, ne == 1 ? "y" : "ies", ok);
     }
     char when[32] = "";
-    if (g_e.when && g_rc->read_time()) {                            // D10: when the list was read (the kept one too)
+    const int pend = g_rc->pending();
+    if (pend && now() - g_steps_at >= 500) {                       // T407 E8: a bar with the count
+        v->prog_n = g_rc->pending_total();
+        v->prog_k = v->prog_n - pend + 1;
+        const size_t k = strlen(v->sub);
+        snprintf(v->sub + k, sizeof(v->sub) - k, ", reading core %d of %d", v->prog_k, v->prog_n);
+    } else if (g_rd) {
+        const size_t k = strlen(v->sub);
+        snprintf(v->sub + k, sizeof(v->sub) - k, ", reading the registries ...");
+    } else if (g_e.when && g_rc->read_time()) {                            // D10: when the list was read (the kept one too)
         g_e.when(g_e.ctx, g_rc->read_time(), when, sizeof(when));
     }
     if (when[0]) {
@@ -865,14 +950,25 @@ void hc_dl_view(HcDlView *v)
             copy(o.ver, sizeof(o.ver), r.installed);
             copy(o.reg, sizeof(o.reg), l.source);
         }
-        copy(o.mark, sizeof(o.mark), mark_text(r.mark));
-        o.mark_tone = (uint8_t)mark_tone(r.mark);
+        const bool pending = (r.flags & RCF_PENDING) != 0;         // T407 E5
+        if (pending) {
+            o.ver[0] = 0;
+        }
+        copy(o.mark, sizeof(o.mark), pending ? "..." : mark_text(r.mark));
+        o.mark_tone = (uint8_t)(pending ? HCT_MUTED : mark_tone(r.mark));
     }
     if (v->n > g_rows) {
         snprintf(v->pos, sizeof(v->pos), "%d-%d of %d", g_first + 1, g_first + g_rows > v->n ? v->n : g_first + g_rows, v->n);
     }
-    if (g_busy || g_rd) {                                          // T328 D22, D10: the overlay of the download or the read
+    if (g_busy) {                                                  // T328 D22, D10: the overlay of the download or the read
         overlay(v);
+        return;
+    }
+    if (g_rd) {                                                    // T407: a read behind a list that is shown: no overlay; <- stops it
+        help_of(g_sel, v->help, sizeof(v->help));
+        copy(v->note, sizeof(v->note), g_note);
+        v->note_tone = g_note_tone;
+        v->foot = HCF_DL_BUSY;
         return;
     }
     help_of(g_sel, v->help, sizeof(v->help));                     // the help of the selected row (not while a download runs: its bar says what happens)
@@ -938,11 +1034,10 @@ static void remove_row(int row)                                     // DEL after
 
 static bool removable(int row)                                      // T328 D16: only an installed core of this source
 {
-    return row < g_rc->count() && (g_rc->row(row).flags & RCF_INSTALLED) && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
+    return row < g_rc->count() && (g_rc->row(row).flags & (RCF_INSTALLED | RCF_PENDING)) == RCF_INSTALLED && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
 }
 
 // T389: a key of the list calls its operation with the row's id
-static bool web_rid_of(int i, char *rid, int n);
 static void row_op(const char *op, int row)
 {
     char id[RC_ID_MAX + 8];
@@ -958,6 +1053,10 @@ void hc_dl_key(int a)
         if (g_rd && a == HCA_BACK) {                               // D10: the read stops at its next read or write; the kept list stays
             g_w.cancel = true;
             g_stop = true;
+        } else if (g_rd && g_state == HDL_LIST && (a == HCA_CURSOR_UP || a == HCA_CURSOR_DOWN)) {
+            g_sel += a == HCA_CURSOR_UP ? -1 : 1;
+            clamp();
+            g_note[0] = 0;
         }
         return;
     }
@@ -1023,7 +1122,9 @@ void hc_dl_key(int a)
         row_op("cores.download", g_sel);
         break;
     case HCA_DL_REMOVE:                                            // T328 D16: after a question
-        if (removable(g_sel)) {
+        if (g_sel < g_rc->count() && (g_rc->row(g_sel).flags & RCF_PENDING)) {
+            note(STILL_READING, HCT_WARN);
+        } else if (removable(g_sel)) {
             g_ask = HDQ_REMOVE;
             g_ask_row = g_sel;
         }
@@ -1250,6 +1351,7 @@ bool hc_dl_web_open(void)
     if (g_rc->index_kept()) {
         g_state = HDL_LIST;
         clamp();
+        steps_begin();
     } else {
         g_state = HDL_NOINDEX;
         copy(g_why, sizeof(g_why), "The registries were not read yet.");
@@ -1266,7 +1368,6 @@ void hc_dl_web_close(void)
 
 bool hc_dl_web_open_now(void) { return g_rc != 0 || g_rd; }
 
-static bool web_rid_of(int i, char *rid, int n);
 static int web_find_row(const char *rid)
 {
     char want[RC_ID_MAX + 8];
@@ -1385,6 +1486,10 @@ static int row_start(const char *id, int what, char *msg, int n)
         copy(msg, n, "No registry lists this core.");
         return 2;
     }
+    if (g_rc->row(row).flags & RCF_PENDING) {
+        copy(msg, n, STILL_READING);
+        return 2;
+    }
     if (what == 1 && host_refused(row)) {                          // before the question about the write lock and the job
         copy(msg, n, NOT_NEWER);
         return 2;
@@ -1423,7 +1528,7 @@ bool hc_dl_removable(const char *id, char *name, int nn, char *msg, int n, int *
     }
     copy(name, nn, name_of(g_sel));
     if (!removable(g_sel)) {
-        copy(msg, n, "That one is not installed.");
+        copy(msg, n, (g_rc->row(g_sel).flags & RCF_PENDING) ? STILL_READING : "That one is not installed.");
         return false;
     }
     return true;
@@ -1507,7 +1612,7 @@ bool hc_dl_web_put(int i, char *out, int cap, int *p)
     }
     return json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, rid) && json_put(out, cap, p, ",\"name\":") &&
          json_put_string(out, cap, p, name_of(i)) && json_put(out, cap, p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
-         json_put_string(out, cap, p, r.mark != RCM_HOST ? mark_text(r.mark) : (r.flags & RCF_HOST_NEWER) ? "host update" : "not newer") && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
+         json_put_string(out, cap, p, (r.flags & RCF_PENDING) ? "..." : r.mark != RCM_HOST ? mark_text(r.mark) : (r.flags & RCF_HOST_NEWER) ? "host update" : "not newer") && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
          json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
          json_put(out, cap, p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, p, e ? r.origin : g_rc->loose_of(i).source) &&
          json_put(out, cap, p, ",\"site\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).site : "") &&
@@ -1517,7 +1622,7 @@ bool hc_dl_web_put(int i, char *out, int cap, int *p)
 
 const char *hc_dl_web_state(int *rows, const char **why)
 {
-    *rows = g_rc && (g_state == HDL_LIST || g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd && !g_busy ? g_rc->count() : 0;
+    *rows = g_rc && (g_state == HDL_LIST || ((g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd)) && !g_busy ? g_rc->count() : 0;
     *why = g_why;
     return g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
            g_state == HDL_LOADING ? "reading" : "closed";
@@ -1537,6 +1642,9 @@ int hc_dl_web_more(char *out, int cap)
         ok = ok && json_put(out, cap, &p, ",\"read\":{\"step\":%d,\"src\":%d,\"nsrc\":%d,\"name\":", g_wv.step, g_wv.src, g_wv.nsrc) && json_put_string(out, cap, &p, g_wv.name) &&
              json_put(out, cap, &p, ",\"done\":%u,\"total\":%u}", (unsigned)g_wv.done, (unsigned)g_wv.total);
     }
+    if (g_rc && g_state == HDL_LIST && g_rc->pending()) {           // T407: the board's "core k of n"
+        ok = ok && json_put(out, cap, &p, ",\"cores\":{\"k\":%d,\"n\":%d}", g_rc->pending_total() - g_rc->pending() + 1, g_rc->pending_total());
+    }
     if (g_state == HDL_GATE) {
         ok = ok && json_put(out, cap, &p, ",\"gate\":{\"network\":%s,\"clock\":%s,\"tls\":%s,\"random\":%s,\"why\":", g_gate.network ? "true" : "false", g_gate.clock ? "true" : "false",
                             g_gate.tls ? "true" : "false", g_gate.random ? "true" : "false") && json_put_string(out, cap, &p, g_gate.why) && json_put(out, cap, &p, "}");
@@ -1555,19 +1663,6 @@ int hc_dl_web_more(char *out, int cap)
 
 // T360 D13: the page shows the board's own F5: the row the board's cursor is on (as an id of the list above), what the board asks and what it does. The page selects a row through
 // hc_dl_web_select: the same g_sel the board's keys move.
-static bool web_rid_of(int i, char *rid, int n)
-{
-    if (!g_rc || i < 0 || i >= g_rc->count()) {
-        return false;
-    }
-    if (g_rc->has_entry(i)) {
-        snprintf(rid, (size_t)n, "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
-    } else {
-        snprintf(rid, (size_t)n, "%s@-", g_rc->loose_of(i).id);
-    }
-    return true;
-}
-
 bool hc_dl_web_select(const char *rid)
 {
     const int row = web_find_row(rid);

@@ -15,7 +15,7 @@ inline const char *rc_row_version(const RcRow &r, const char *listed)
 // or, for a host that is not newer than the one that runs, here alone (T391 D5: the client downloads it, D)
 inline const char *rc_row_act(const RcRow &r, int kind)
 {
-    if (r.entry < 0 || (r.flags & RCF_OTHER_SOURCE)) {
+    if (r.entry < 0 || (r.flags & (RCF_OTHER_SOURCE | RCF_PENDING))) {   // T407 E5: not read yet: no action
         return "";
     }
     if (kind == RCK_HOST) {

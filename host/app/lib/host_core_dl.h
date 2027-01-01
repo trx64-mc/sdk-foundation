@@ -48,6 +48,8 @@ struct HcDlView {
     bool busy;
     // T356 D1: a bar only while bytes of a file are counted (pbar); the read of the registries and every wait for a connection show text only: pbytes and ppct are empty then
     bool pbar;
+    // T407 E8: files of cores are read behind the list: core prog_k of prog_n (0: no bar)
+    int prog_k, prog_n;
     char ptitle[96], pwhat[96], pbytes[64], pstep[80], ppct[8];
     int pval, prange;
     // the info area under the list (T328 D6's rule on F5): the selected row's help, and the question or the last note in its place

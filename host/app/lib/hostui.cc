@@ -1881,7 +1881,7 @@ static void build_net_data(lv_obj_t *p)
 // the help under them (the question or the note in its place), the bar of a download over the list (D22), the box of the four checks (D20). T239.4.2 D10:
 // the bar's box sits in the middle of the page and names the step (the app, a connection, an index, the bytes); the read of the indexes shows it too.
 #define DL_COLS 3
-static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why;
+static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why, *dl_prog;   // dl_prog: T407, the bar of "core k of n"
 static TrxCells dl_head;
 static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static TrxBoxRow dl_row[HC_DL_ROWS];
@@ -1907,6 +1907,13 @@ static void build_download(void)
         dl_pos = trx_page_pos(p, CX0 + CW - 160, COMPACT ? 18 : 24, 160);
         trx_line1(dl_pos);
         dl_sub = trx_page_line(p, CX0, COMPACT ? 38 : 46, CW);
+        dl_prog = lv_bar_create(p);
+        lv_obj_set_pos(dl_prog, CX0, COMPACT ? 57 : 68);
+        lv_obj_set_size(dl_prog, CW, 3);
+        lv_obj_set_style_bg_color(dl_prog, lv_color_hex(C_LINE), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(dl_prog, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(dl_prog, lv_color_hex(C_HOST), LV_PART_INDICATOR);
+        trx_lbl_hide(dl_prog, true);
         const int cols[DL_COLS] = { 14, dl_col_x(1), dl_col_x(2) };
         trx_cells_build(&dl_head, p, CX0, COMPACT ? 62 : 74, CW, cols, DL_COLS, F_SMALL, C_MUTED);
         trx_cells_set(&dl_head, 0, "Name");
@@ -1966,6 +1973,11 @@ static void update_download(void)
     trx_lbl_set(dl_sub, v.sub);
     trx_lbl_col(dl_sub, C_MUTED);
     trx_lbl_set(dl_pos, v.pos);
+    trx_lbl_hide(dl_prog, !v.prog_n);
+    if (v.prog_n) {
+        lv_bar_set_range(dl_prog, 0, v.prog_n);
+        lv_bar_set_value(dl_prog, v.prog_k - 1, LV_ANIM_OFF);
+    }
     const bool gate = v.state == HDL_GATE, nolist = v.state != HDL_LIST;
     trx_lbl_hide(dl_gate, !gate);
     for (int i = 0; gate && i < 4; i++) {
@@ -2132,10 +2144,10 @@ static void nd_tick(void)
 // T347 D9: F5's idle work, as the lazy reader's: one slice per pass, none while a key is near
 static void dl_link_pass(int nkeys, uint32_t now, uint32_t last_key)
 {
-    if (nkeys || now - last_key < LAZY_QUIET_MS || nv.view != V_DOWNLOAD) {
+    if (nkeys || now - last_key < LAZY_QUIET_MS || (nv.view != V_DOWNLOAD && !hc_dl_web_open_now())) {   // T407: the page's rows are read too
         return;
     }
-    if (hc_dl_link() && have_ui) {
+    if (hc_dl_link() && have_ui && nv.view == V_DOWNLOAD) {
         update_download();
     }
 }
@@ -3909,7 +3921,7 @@ static void areas_forget(void)
     memset(&s_tabs, 0, sizeof(s_tabs));
     memset(s_key, 0, sizeof(s_key));
     s_div = n_box1 = n_box2 = 0;
-    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = 0;   // T328 UI-2: F5
+    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = dl_prog = 0;   // T328 UI-2: F5
     memset(dl_gate_v, 0, sizeof(dl_gate_v));
     memset(&dl_head, 0, sizeof(dl_head));
     memset(dl_row, 0, sizeof(dl_row));
