@@ -576,8 +576,8 @@ const char *hc_foot_add(char *buf, int cap, const char *base, int ctx, int act, 
 
 const char *hc_foot_of_view(int view)
 {
-    static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_DOWNLOAD, HCF_EDIT, HCF_SET };
-    return view == HCV_APPS ? hc_foot(HCF_APPS) : view >= 0 && view < 5 ? hc_foot(F[view]) : "";
+    static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_DOWNLOAD, HCF_EDIT, HCF_SET, -1, HCF_APPS };      // by HcView (host_core_nav.h); the colour test has none
+    return view >= 0 && view < (int)(sizeof(F) / sizeof(F[0])) ? hc_foot(F[view]) : "";
 }
 
 const char *hc_nav_key(int view)
