@@ -82,6 +82,7 @@ parse|/get picture|own /get [picture.mode]
 parse|/get nothing|error There is no setting "nothing". /get shows them.
 parse|/join "home net" secret123|call wifi.join {"ssid":"home net","key":"secret123"}
 parse|/join hidden|call wifi.join {"ssid":"hidden"}
+parse|/join home my secret|error The words do not fit. It is: /join <ssid> [key]. A name or a password with blanks needs quotes.
 parse|!copy game.d64 /SD/|call files.copy {"from":"/USB0/games/game.d64","to":"/SD/"}
 parse|!copy "game two.d64" ../old|call files.copy {"from":"/USB0/games/game two.d64","to":"/USB0/old"}
 parse|!copy *.d64 /SD|call files.copy {"from":"/USB0/games/*.d64","to":"/SD"} wild 0
@@ -135,6 +136,7 @@ mask|/join home my secret|/join home **** ****
 mask|/op wifi.join home secret|/op wifi.join home ****
 mask|/set web.pin 4321|/set web.pin ****
 mask|/set picture.mode auto|/set picture.mode auto
+mask|/set web.hidden abc123|/set web.hidden ****
 mask|/start alpha|/start alpha
 help|start|/start <entry> [config]/  Start/    entry           from the list menu/    config          from the list configs; may be left out/  Operation: menu.start
 help|copy|!copy <from> <to>/  Copy/    from            a file or folder of the board/    to              a file or folder of the board/  Shows its progress and can be cancelled./  Operation: files.copy

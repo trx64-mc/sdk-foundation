@@ -15,6 +15,8 @@
 #include "httpreq.h"
 #include "rpc.h"
 #include "uiapp.h"
+#include "contrib.h"
+#include "textgrid.h"
 
 static bool g_ui, g_open;
 static MenuCtl *g_m;
@@ -47,6 +49,23 @@ static std::string http(CoreCtx *c, const char *method, const char *path, const 
 static bool has(const std::string &s, const char *t) { bool r = s.find(t) != std::string::npos; if (!r) printf("not in: %s\n", s.c_str()); return r; }
 
 static std::string g_answer;
+// a text grid of an application, as in test_apptext
+static void none(void) { }
+static int cols80(void) { return 80; }
+static int one(void) { return 1; }
+static const char *empty_line(int) { return ""; }
+static int normal(int) { return TG_NORMAL; }
+static int zero(void) { return 0; }
+static void cursor(int *x, int *y) { *x = *y = 0; }
+static uint32_t sig1(void) { return 1; }
+static const TextGrid g_grid = { sizeof(TextGrid), none, cols80, one, empty_line, normal, zero, cursor, sig1, 0, 0 };
+static const void *find_export(const char *name, uint32_t, uint32_t *size)
+{
+    if (strcmp(name, "textgrid")) return 0;
+    *size = sizeof(g_grid);
+    return &g_grid;
+}
+static int key_op(CoreCtx *, const OpArgs &, OpOut &o) { o.msg[0] = 0; return OPE_OK; }
 static int op_ask(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     if (a.i(0) == 0) {
@@ -304,5 +323,38 @@ int main()
         }
         CHECK(through && fs.files["/usb1/o.d64"].size() == big.size() && !fs.has("/usb0/s.d64") && left() == 0);
     }
+    // T386: while an application's text screen is up (T324 D8) an operation asks and a file job starts, as on any screen of the menu
+    {
+        static const ArgSpec key_arg[] = { ARG_INT("key", 0, 0xFFFF) };
+        ops_of(&c)->add_op("t.key", key_arg, 1, key_op);
+        menu_set_app_export_finder(find_export);
+        static CoreDesc base = testcore::desc, merged;
+        static MenuMerge mm;
+        static SkelTab tab = { "t", "Text", 1, TW_NODES, 0, "terminal;grid=textgrid;keys=t.key" };
+        static SkelArea area = { "APP", "App", false, &tab, 1 };
+        static Skeleton skel = { &area, 1 };
+        const Contributor app = { "app", 0, 0 };
+        contrib_merge(&base, &skel, 0, &app, 0, ops_of(&c), &merged, &mm);
+        c.desc = &merged;
+        c.merge = &mm;
+        g_m = new MenuCtl(&c, &host);
+        g_m->set_app_mode(true);
+        g_open = c.menu_open = true;
+        g_m->app_start();
+        pump();
+        CHECK(g_m->text_screen());
+        CHECK(has(state(), "\"keys_owner\":\"menu\""));
+        fs.save("/usb1/t/text.d64", "x", 1);
+        CHECK(has(http(&c, "POST", "/v1/ops/files.delete", "{\"path\":\"/usb1/t/text.d64\"}"), " 202 "));
+        pump();
+        CHECK(has(state(), "Delete text.d64?") && !g_m->text_screen());
+        CHECK(has(answer("yes"), "taken"));
+        run();
+        CHECK(!fs.files.count("/usb1/t/text.d64") && g_m->text_screen());
+        CHECK(has(http(&c, "POST", "/v1/ops/files.copy", "{\"from\":\"/usb0/a.d64\",\"to\":\"/usb1/text-copy.d64\"}"), "\"job\":"));
+        run();
+        CHECK(!libfiles_job() && (int)fs.files["/usb1/text-copy.d64"].size() == 400000 && g_m->text_screen());
+    }
+
     DONE("test_jobs389");
 }

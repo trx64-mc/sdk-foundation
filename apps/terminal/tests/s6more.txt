@@ -1,0 +1,11 @@
+~/st
+~/start am
+~!cd /US
+?yes !delete /USB0/games/intro.prg
+!copy /USB0/games/game.d64 /SD
+?no !copy /USB0/games/game.d64 /SD
+?yes !copy /USB0/games/game.d64 /SD
+?no /join home
+/join home geheim123
+/get settings.webkey
+/start amiga

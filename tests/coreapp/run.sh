@@ -580,6 +580,10 @@ if ca_in shared && ca_unit termcmd; then
     { echo "test termcmd: FAIL" >&2; exit 1; }
   echo "test termcmd: PASS"
   PASS=$((PASS + 1))
+  # T386 W4: the terminal on the board without a board: its snprintf, its JSON reader, the command line and the screen at 40 and 36 rows
+  { OUT="$T" sh "$ROOT/apps/terminal/tests/run.sh"; } || { echo "test terminal: FAIL" >&2; exit 1; }
+  echo "test terminal: PASS"
+  PASS=$((PASS + 1))
 fi
 # T377: the web page of a core is what uicore/web holds, and it leaves the image as one packed answer; one page at a time
 python3 -I "$ROOT/uicore/web/build.py" --check || exit 1
