@@ -22,6 +22,7 @@
 #include "hkapi.h"
 #include "find.h"
 #include "tour.h"                    // T299: the shared player (TourFlow, TOUR_LINE)
+#include "returnguard.h"
 
 class MenuHost {
 public:
@@ -282,6 +283,12 @@ public:
     int asks(char *text, int n);
     int take_remote_answer();
     void remote_close();
+    // T324 D16: a key of the board itself while a remote question is up. False: it is dropped, a typed-ahead or held RETURN (or A) answers nothing (returnguard.h).
+    bool remote_local_key(int k);
+    // T324 D10: what stands over an application's text screen, which stays the picture: its job of files (the JOB panel shows it) or a question. The question's text, else null.
+    bool over_text() const;
+    const char *ask_over_text() const;
+    bool job_over_text() const;
     bool replace_text(const char *text);
     static void (*entry_hook)(const char *text);
     const char *tab_id() const { return cur().id ? cur().id : ""; }
@@ -485,6 +492,7 @@ private:
     bool entry_secret() const { return (prompt_ && prompt_secret_) || (!prompt_ && !ask_node_ && entry_set_ >= 0 && c_->desc->settings[entry_set_].kind == 2); }
     bool remote_q_ = false;                                        // T192.1: a remote request's confirmation is up (confirm_q_ holds it)
     int remote_ans_ = -1;
+    ReturnGuard remote_guard_;
     void item_ident(const MenuEntry &e, Item *it) const;
     const Task *confirm_task_;                                     // a file job waiting for RETURN (delete)
     bool entry_rename_;

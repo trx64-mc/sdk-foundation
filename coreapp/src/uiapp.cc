@@ -1446,6 +1446,9 @@ public:
             g_pumped = true;
         }
         int a = m->take_remote_answer();                  // the screen answered a remote request's question
+        if (a >= 0 && (g_conflict || g_pend.used)) {
+            uic_close(&g_svc, "screen", a == 2 ? "all" : a == 1 ? "yes" : "no");      // with the person's choice, as the host does
+        }
         if (a >= 0 && g_conflict) {
             g_conflict = false;
             libfiles_answer(a);
@@ -1595,6 +1598,9 @@ void uiapp_local_key(int key)
         g_env.dialog_key_intent(g_env.user, key, &di);
         snprintf(in.key, sizeof(in.key), "D%d.%d", (int)di.id, di.arg);
     } else {
+        if (!act()->remote_local_key(key)) {                           // T324 D16: a typed-ahead or held RETURN answers no question
+            return;
+        }
         MenuIntent mi = act()->resolve_local(key);                    // the key table makes the intent, with the USB SHIFT of this key (T296 D2); the service applies it, local first (T192.3 S6, S10)
         snprintf(in.key, sizeof(in.key), "@%d.%d.%d.%d.%d.%d", (int)mi.id, (int)mi.arg, mi.key, (int)mi.stage, (int)mi.row, mi.shift ? 1 : 0);
     }

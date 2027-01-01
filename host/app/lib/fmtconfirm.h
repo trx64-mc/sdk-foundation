@@ -13,11 +13,11 @@
 
 #include <stdint.h>
 
+#include "returnguard.h"      // FMTC_MIN_GAP_MS, FMTC_REPEAT_MS, ReturnGuard: the same rule for a list or a question that one RETURN answers (T382)
+
 #define FMTC_NAME_MAX      24
 #define FMTC_ARM_MS        10000     // the second RETURN has to come within this
 #define FMTC_IDLE_MS       60000     // no key at all while typing
-#define FMTC_MIN_GAP_MS    1000      // the second RETURN counts only this long after arming
-#define FMTC_REPEAT_MS     150       // a RETURN this close to the previous one is a key repeat
 
 enum FmtcState { FMTC_CLOSED, FMTC_TYPING, FMTC_ARMED, FMTC_STARTED, FMTC_CANCELLED };
 enum FmtcKey { FMTK_CHAR, FMTK_RETURN, FMTK_BACKSPACE, FMTK_ESCAPE, FMTK_OTHER };
@@ -38,19 +38,6 @@ struct FmtConfirm {
     uint32_t t_ret;                 // the last RETURN
     bool have_ret;
     const char *msg;                // one line for the page ("the name does not match"), NULL = none
-};
-
-// The same rule for a list or a question that one RETURN of the board answers (T382): a RETURN less than FMTC_MIN_GAP_MS after it opened, or less than FMTC_REPEAT_MS after the previous
-// RETURN, does not count; one that does not count is the previous one for the next. The RETURN that opened it is the first previous one.
-struct ReturnGuard {
-    uint32_t t_open, t_ret;
-    void open(uint32_t now) { t_open = t_ret = now; }
-    bool counts(uint32_t now)
-    {
-        const bool ok = (uint32_t)(now - t_open) >= FMTC_MIN_GAP_MS && (uint32_t)(now - t_ret) >= FMTC_REPEAT_MS;
-        t_ret = now;
-        return ok;
-    }
 };
 
 void fmtc_open(FmtConfirm *c, const char *medium, uint32_t now);

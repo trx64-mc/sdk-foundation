@@ -78,7 +78,7 @@ void screens_forget(void)
     memset(g_robj, 0, sizeof(g_robj));
 }
 
-bool screens_wanted(MenuCtl &m) { return m.screen(); }
+bool screens_wanted(MenuCtl &m) { return m.screen() || m.over_text(); }
 
 // ---- small things ------------------------------------------------------------------------------------------------------------------------
 static uint32_t hs(uint32_t h, const char *s)
@@ -1789,7 +1789,7 @@ bool screens_repage_take()
 
 bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, MenuCtl &m)
 {
-    if (!m.screen()) {
+    if (!m.screen() && !m.over_text()) {
         return false;
     }
     if (m.viewer()) {
@@ -1825,7 +1825,7 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         return true;
     }
     char gn[40];
-    if (m.layout_is("terminal") && (!m.app_mode() || m.text_screen())) {   // a library's or an application's (T324 D8) text screen (textgrid.h) on the whole layer
+    if (m.layout_is("terminal") && (!m.app_mode() || m.text_screen() || m.over_text())) {   // a library's or an application's (T324 D8) text screen (textgrid.h) on the whole layer
         const TextGrid *grid = m.layout_param("grid", gn, sizeof(gn)) ? menu_grid(gn) : 0;
         uint32_t h = 0;
         if (grid) {

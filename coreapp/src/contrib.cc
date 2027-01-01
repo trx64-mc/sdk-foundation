@@ -18,7 +18,7 @@ static const SkelTab t_machine[] = { { "settings", 0, 0, TW_SETTINGS, 0 }, { "vi
                                      { "audio", "Audio", 0, TW_SETTINGS, "audio", 0 }, { "input", "Input", 0, TW_SETTINGS, "input", 0 } };
 // T324 D16: F6 is the applications that ask to be shown (rows from AppIndex::page_record, bundle.cc); an area without rows does not appear.
 static const SkelTab t_apps[] = { { "apps", APPS_PAGE_TITLE, 0, TW_NODES, 0 } };
-// T212 D1/D6: F7 (APP) is the generic app's settings; the groups "app" claim no descriptor setting, the routed rows (the base UI TOML, menutree.cc) and what a library registers
+// T212 D1/D6: F7 (Menu, T324 D16.1) is the generic app's settings; the groups "app" claim no descriptor setting, the routed rows (the base UI TOML, menutree.cc) and what a library registers
 // land here. The drive and reset tasks that were its Quick list are on Home.
 static const SkelTab t_app[] = { { "settings", "Settings", 0, TW_SETTINGS, "app" } };
 static const SkelTab t_system[] = { { "expert", "System", 0, TW_SYSTEM, 0 } };       // T187 D8: named System; the id stays, anchors name it
@@ -27,7 +27,7 @@ static const SkelArea default_areas[] = {
     { "F3", "Library", false, t_lib, 1 },
     { "F5", 0, false, t_machine, 4 },                        // the core's short title
     { "F6", APPS_PAGE_TITLE, false, t_apps, 1 },
-    { "F7", "APP", false, t_app, 1 },
+    { "F7", "Menu", false, t_app, 1 },
     { "F8", "System", true, t_system, 1 },
 };
 static const Skeleton default_skel = { default_areas, 6 };
