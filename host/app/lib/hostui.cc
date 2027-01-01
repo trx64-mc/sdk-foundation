@@ -687,7 +687,6 @@ static struct {
     const char *rows_why;
     bool reported;
     int tries;
-    char area_name[9][32];           // the mark names of the areas built after the first frame
     uint32_t t_loop, t_key1;         // the first main-loop pass (keys are read from here), the first key handled
 } g_mt;
 static uint32_t mt_now(void) { return startlog_ms(); }
@@ -4048,11 +4047,12 @@ static bool area_step(int a)
             }
         }
     }
-    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "apps", "rename", "wifi panels", "start panels", "question" };
     if (g_mt.t_frame) {
-        char *nm = g_mt.area_name[a];
-        snprintf(nm, sizeof(g_mt.area_name[a]), "area built: %s", names[a]);
-        mt_mark(nm);
+        // a mark keeps the pointer: literals, one per area
+        static const char *const marks[] = { "area built: browser", "area built: download", "area built: editor", "area built: settings", "area built: colours", "area built: apps",
+                                             "area built: rename", "area built: wifi panels", "area built: start panels", "area built: question" };
+        static_assert(sizeof(marks) / sizeof(marks[0]) == A_N, "a mark for every area");
+        mt_mark(marks[a]);
     }
     return true;
 }
