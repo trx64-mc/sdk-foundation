@@ -29,7 +29,8 @@ static void menu_changed(void)
         g_e.menu_changed(g_e.ctx);
     }
 }
-RegClient *g_rc;                       // held while F5 is up (reg_open on entry, reg_close on leaving)
+RegClient *g_rc;                       // held while F5 is up (reg_open on entry, parked on leaving)
+RegClient *g_spare;                    // T407: the client F5 left, kept for the next opening (no reg_close): its list is parsed, only the folders are listed again
 int g_state = HDL_CLOSED;
 char g_why[160];
 HttpsGate g_gate;
@@ -303,6 +304,39 @@ void steps_begin(void)
     }
 }
 
+// T407: F5 is left: the client is parked, not closed
+void client_park(void)
+{
+    if (g_rc) {
+        g_rc->park();
+        g_spare = g_rc;
+        g_rc = 0;
+    }
+}
+// ... and let go: the registries changed, or it cannot be used again
+void spare_drop(void)
+{
+    if (g_spare) {
+        g_spare = 0;
+        reg_close();
+    }
+}
+// The parked client for this opening: true when it is taken and its list and rows are up
+bool client_resume(void)
+{
+    if (g_rc || !g_spare) {
+        return false;
+    }
+    g_rc = g_spare;
+    g_spare = 0;
+    if (g_rc->resume()) {
+        return true;
+    }
+    g_rc = 0;
+    reg_close();
+    return false;
+}
+
 void wsnap(void)
 {
     for (int i = 0; i < 8; i++) {
@@ -340,8 +374,7 @@ void read_end(void)
     if (g_close_after) {                                           // F5 was left meanwhile
         g_close_after = false;
         g_state = HDL_CLOSED;
-        g_rc = 0;
-        reg_close();
+        client_park();
         return;
     }
     char m[200];
@@ -418,6 +451,8 @@ void load(bool again)
     g_why[0] = 0;
     g_nfailed = 0;
     memset(&g_gate, 0, sizeof(g_gate));
+    const uint32_t t0 = now();
+    const bool resumed = client_resume();
     if (!g_rc) {
         g_state = HDL_LOADING;
         g_app = true;
@@ -439,7 +474,12 @@ void load(bool again)
         g_rc->refresh();                                           // R: the folders too
         cursor_put(cur);
     }
-    if (!again && g_rc->index_kept()) {                            // D10: the kept list at once, with the time it was read
+    const uint32_t t1 = now();
+    const bool kept = !again && (resumed || g_rc->index_kept());
+    if (!again) {
+        printf("[host] time: F5 opened: client %u ms%s, list %u ms\n", (unsigned)(t1 - t0), resumed ? " (kept)" : "", (unsigned)(now() - t1));
+    }
+    if (kept) {                                                    // D10: the kept list at once, with the time it was read
         g_state = HDL_LIST;
         clamp();
         if (g_read_start) {
@@ -523,6 +563,7 @@ void act(int row, int what)                                       // what: 1 ins
     }
     g_busy = false;
     g_rc->set_progress(0, 0);
+    steps_begin();                                                 // T407 F4: what still waits is read on
     if (e.kind != RCK_HOST && (what == 1 || hc_cfg_saves() != saves)) {
         menu_changed();                                            // I and RETURN also after a failure (a replace can fail after its line moved); D when it refreshed the line of an installed core
     }
@@ -582,6 +623,7 @@ void update_all(void)
     g_busy = false;
     g_rc->set_progress(0, 0);
     g_rc->set_all_progress(0, 0);
+    steps_begin();
     menu_changed();
     clamp();
     char m[200];
@@ -619,7 +661,11 @@ void help_of(int row, char *h, int n)
     }
     const RcEntry &e = g_rc->entry_of(row);
     if (r.flags & RCF_PENDING) {
-        snprintf(h, (size_t)n, "Installed on %s. The file is being read: its version and mark follow.", r.medium);
+        if (r.flags & RCF_INSTALLED) {
+            snprintf(h, (size_t)n, "Installed on %s. The file is being read: its version and mark follow.", r.medium);
+        } else {
+            copy(h, n, "Its firmware's file is being read: the mark follows.");
+        }
         return;
     }
     const char *reg = e.fw ? e.site : g_rc->source(e.src).name;     // T374: a firmware comes from its maker's site
@@ -666,6 +712,7 @@ void hc_dl_init(const HcDlEnv *e)
         g_e = *e;
     }
     hc_dl_leave();                                                // a new start holds no client and no question of the last one
+    spare_drop();
     g_sel = g_first = 0;
     g_read_start = false;                                         // D10: the first F5 of this start reads
 }
@@ -736,10 +783,7 @@ void hc_dl_leave(void)
         return;
     }
     g_state = HDL_CLOSED;
-    if (g_rc) {
-        g_rc = 0;
-        reg_close();
-    }
+    client_park();
 }
 
 int hc_dl_state(void) { return g_state; }
@@ -1021,6 +1065,7 @@ static void remove_row(int row)                                     // DEL after
     g_cancelled = false;                                           // a cancel of an earlier download is not this remove's reason (review C7)
     const RcResult r = g_rc->remove(row, &o);
     g_act_ok = r == RCR_OK;
+    steps_begin();
     menu_changed();
     clamp();
     if (r != RCR_OK) {
@@ -1130,7 +1175,9 @@ void hc_dl_key(int a)
         }
         break;
     case HCA_DL_ALL:                                               // T328 D21: one question with the count
-        if (g_rc->update_count()) {
+        if (g_rc->pending()) {                                     // T407: the count is not known yet
+            note(STILL_READING, HCT_WARN);
+        } else if (g_rc->update_count()) {
             mixed_now();
             g_ask = HDQ_ALL;
         }
@@ -1164,6 +1211,9 @@ RegClient *tab_open(bool *opened)
     }
     if (g_rc) {
         return g_rc;
+    }
+    if (g_spare) {                                                 // T407: F5's parked client; it stays parked
+        return g_spare;
     }
     g_rwhy[0] = 0;
     RegClient *rc = reg_open(g_rwhy, sizeof(g_rwhy));
@@ -1251,6 +1301,9 @@ bool hc_reg_remove(int i, char *note_, int n)
     if (opened) {
         reg_close();
     }
+    if (r == RCR_OK) {
+        spare_drop();
+    }
     return r == RCR_OK;
 }
 
@@ -1271,6 +1324,9 @@ bool hc_reg_add(const char *typed, char *note_, int n)
     }
     if (opened) {
         reg_close();
+    }
+    if (r == RCR_OK) {
+        spare_drop();
     }
     return r == RCR_OK;
 }
@@ -1339,7 +1395,10 @@ bool hc_dl_web_open(void)
     g_note[0] = 0;
     g_why[0] = 0;
     g_nfailed = 0;
-    g_rc = reg_open(g_why, sizeof(g_why));
+    const bool resumed = client_resume();
+    if (!g_rc) {
+        g_rc = reg_open(g_why, sizeof(g_why));
+    }
     if (!g_rc) {
         g_state = HDL_NOCLIENT;
         if (!g_why[0]) {
@@ -1348,7 +1407,7 @@ bool hc_dl_web_open(void)
         return false;
     }
     g_rc->set_watch(&g_w);
-    if (g_rc->index_kept()) {
+    if (resumed || g_rc->index_kept()) {
         g_state = HDL_LIST;
         clamp();
         steps_begin();
@@ -1511,6 +1570,10 @@ int hc_dl_updates(char *msg, int n) { return list_there(msg, n) ? g_rc->update_c
 int hc_dl_update_all_start(char *msg, int n)
 {
     if (!list_there(msg, n)) {
+        return 2;
+    }
+    if (g_rc->pending()) {
+        copy(msg, n, STILL_READING);
         return 2;
     }
     mixed_now();

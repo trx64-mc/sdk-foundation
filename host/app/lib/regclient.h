@@ -148,6 +148,9 @@ struct RcEnv {
     virtual void cor_save() { }                                    // the table to the card, when it changed
     virtual int patch_folders(char out[2][RC_CDIR_MAX]) { (void)out; return 0; }   // the patches folders: the one a new patch goes to, then the old one
     virtual const char *keep_old() { return 0; }                   // where the index was kept before T407: removed when keep_file() is written
+    // T404 D10: the medium of the MultiCore folder, where every new file goes. 0: no folder is named (the boot menu decides, rc_home_medium); 1: `out` is its
+    // medium ("SD", "USB1"); 2: it is named and does not answer, `out` is what to call it
+    virtual int folder_medium(char *out, int cap) { (void)out; (void)cap; return 0; }
 };
 
 struct RcOlder {                   // T512 D2: an earlier file of an entry (the index lists it as "older": version, size, sha256)
@@ -323,6 +326,8 @@ public:
     uint32_t read_time() const { return read_utc_; }                        // the wall-clock second the list was read (0: no list)
     const char *index_why() const { return iwhy_; }                         // why the last read gave no list ("" when it did)
     void set_watch(RcWatch *w) { watch_ = w; }
+    void park();                                                            // T407: F5 is left, the client stays: no step or connection runs on, the table is written
+    bool resume();                                                          // T407: the next opening: folders and rows only; false: make a new client (other registries, another kept file, no list)
     void refresh();                                                         // the folders listed again, every file not kept read, the rows made from that and boot.cfg (when the media changed)
     int pending() const { return npend_; }                                  // T407: .cor files the rows wait for; link_step reads one a call
     int pending_total() const { return tpend_; }                            // how many there were since the folders were listed ("core k of n")
@@ -386,6 +391,20 @@ private:
     // T407
     struct RcSnap *snap_;          // the cores and patches folders as last listed (heap)
     int npend_, tpend_;
+    struct RcPatchSeen *seen_;     // F12: installed patches as read (heap)
+    int nseen_;
+    struct RcExtra *extra_;        // F15: cores a step read that the full table did not keep (heap, this opening)
+    int nextra_;
+    bool noted_;                   // F11: the table has rows that are not written yet
+    bool relist_;                  // F7: the added registries changed since the kept file was written
+    uint8_t srcsum_[32];           // of the file of the added registries as read or written (resume)
+    char kfpath_[FO_PATH_MAX];     // the kept file as read or written: path, size, date (resume)
+    uint64_t kfsize_;
+    uint32_t kfmtime_;
+    void stamp_take(const char *kf);
+    void row_fill(RcRow &r, int i, bool read);
+    void patch_seen(const char *txp, const char *dir, const char *id, char *ver, char *bits, char *url, char *name);
+    void seen_drop(const char *txp);
     char *kbody_[RC_SOURCES];      // the index of each source as the kept file holds it, with the server's mark of it
     int klen_[RC_SOURCES];
     char ketag_[RC_SOURCES][RC_ETAG_MAX];

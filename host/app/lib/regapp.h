@@ -70,6 +70,8 @@ struct RegApp {
     RcResult (*index_read)(RegClient *c, HttpsGate *g);                   // on a task of its own: the screen calls nothing else of the table until it returned
     RcResult (*index_take)(RegClient *c);
     int (*link_step)(RegClient *c);                                       // T347 D9
+    void (*park)(RegClient *c);                                           // T407
+    bool (*resume)(RegClient *c);
 };
 
 #endif

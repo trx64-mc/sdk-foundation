@@ -48,7 +48,7 @@ bool g_table_in;
 CoreTable &table()
 {
     CoreTable &t = host_table();
-    if (!g_table_in && setloc_file_ready(SETF_CORE_TABLE)) {
+    if (!g_table_in && setloc_mc_medium() != SETM_FLASH && setloc_file_ready(SETF_CORE_TABLE)) {   // E10: without a MultiCore folder the table lives in memory only
         g_table_in = true;
         t.load(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE));
     }
@@ -71,6 +71,23 @@ public:
         }
         return k;
     }
+    int folder_medium(char *out, int cap)
+    {
+        const SetMedium m = setloc_mc_medium();
+        if (m == SETM_FLASH) {
+            return 0;
+        }
+        char home[SETLOC_PATH_MAX];
+        if (setloc_medium_ok() && setloc_home(home, (int)sizeof(home))) {
+            const char *r = setloc_global().root + 1;                // "SD", "USB1", "SD/Part2"
+            if ((int)strlen(r) < cap) {
+                snprintf(out, (size_t)cap, "%s", r);
+                return 1;
+            }
+        }
+        snprintf(out, (size_t)cap, "%s", m == SETM_SD ? "SD" : "USB");
+        return 2;
+    }
     int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX])
     {
         char d[2][CM_PATH];
@@ -92,7 +109,8 @@ public:
     void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { table().rc_known(dir, put, ctx); }
     void cor_save()
     {
-        if (setloc_file_ready(SETF_CORE_TABLE) && !table().save(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE))) {
+        CoreTable &t = table();
+        if (setloc_mc_medium() != SETM_FLASH && t.dirty() && setloc_file_ready(SETF_CORE_TABLE) && !t.save(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE))) {
             printf("[host] core table: %s could not be written\n", setloc_cpath(SETF_CORE_TABLE));
         }
     }
@@ -277,7 +295,7 @@ public:
             char now[65];
             if (!s[0] && hc_efull(i) && !cfw_is_name(hc_cfg().e[i].path)) {   // a .cor whose check at the start has not come to it yet: its manifest names the SHA-256, nothing is hashed
                 bool keyed;
-                const char *kept = table().peek_bits(hc_cfg().e[i].path, &keyed);   // T407 E3: a .cor of a cores folder is not opened here
+                const char *kept = table().bits_of(hc_cfg().e[i].path, &keyed);   // T407 E3: a .cor of a cores folder is read once, through the table
                 if (keyed) {
                     s = kept ? kept : s;
                 } else if (hc_bitsha_now(hc_cfg().e[i].path, now)) {

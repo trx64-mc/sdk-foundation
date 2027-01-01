@@ -148,7 +148,7 @@ void unpack(const uint8_t *b, uint16_t len, CmRows *out)
 
 }  // namespace
 
-CoreTable::CoreTable(CmFs &in) : in_(in), e_(0), have_last_(false), reads_(0), pool_(0), pool_used_(0)
+CoreTable::CoreTable(CmFs &in) : in_(in), e_(0), have_last_(false), dirty_(false), reads_(0), pool_(0), pool_used_(0)
 {
     memset(&spare_, 0, sizeof(spare_));
     g_table = this;
@@ -179,7 +179,10 @@ void CoreTable::drop(CtEntry &e)
 {
     if (&e == &spare_) {
         free(e.rows);
-    } else if (e.rows && pool_) {                     // the rows of the entries above it in the pool move down, so the pool stays one piece
+    } else if (e.used) {
+        dirty_ = true;
+    }
+    if (&e != &spare_ && e.rows && pool_) {           // the rows of the entries above it in the pool move down, so the pool stays one piece
         uint8_t *end = e.rows + e.rows_len;
         memmove(e.rows, end, (size_t)(pool_ + pool_used_ - end));
         for (int i = 0; i < CT_ROWS; i++) {
@@ -264,6 +267,7 @@ CtEntry *CoreTable::store(const char *medium, const char *pre, const char *file,
     e->norows = norows;
     e->seen = true;
     e->used = e != &spare_;
+    dirty_ = dirty_ || e->used;
     return e;
 }
 
@@ -332,6 +336,7 @@ void CoreTable::check(const char *medium, const char *pre, const CmEntry *out, i
         } else if (!e.size && !e.mtime) {
             e.size = (uint32_t)l->size;               // only CmFs's default core_read (a bench's file system) gives no size and date: the listing's stand for the .cor
             e.mtime = l->mtime;                       // that was read (the board's HostCm::core_read keeps nothing when it cannot read them)
+            dirty_ = true;
         } else if (e.size != (uint32_t)l->size || e.mtime != l->mtime) {
             drop(e);
         }
@@ -506,10 +511,14 @@ void CoreTable::rc_note(const char *path, const char *source, const char *sha)
         return;
     }
     if (source) {
-        e->has_source = strlen(source) < sizeof(e->source);
-        snprintf(e->source, sizeof(e->source), "%s", e->has_source ? source : "");
+        const bool has = strlen(source) < sizeof(e->source);
+        const char *s = has ? source : "";
+        dirty_ = dirty_ || has != e->has_source || strcmp(e->source, s);
+        e->has_source = has;
+        snprintf(e->source, sizeof(e->source), "%s", s);
     }
-    if (sha) {
+    if (sha && strcmp(e->sha, sha)) {
+        dirty_ = true;
         snprintf(e->sha, sizeof(e->sha), "%s", sha);
     }
 }
@@ -563,11 +572,15 @@ void CoreTable::rc_known(const char *dir, void (*put)(void *ctx, const RcFile &f
     }
 }
 
-const char *CoreTable::peek_bits(const char *path, bool *keyed)
+const char *CoreTable::bits_of(const char *path, bool *keyed)
 {
     char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX], f[56];
     *keyed = key_of(path, m, sizeof(m), pre, sizeof(pre), f, sizeof(f));
     CtEntry *e = *keyed ? find(m, pre, f) : 0;
+    if (*keyed && !e) {
+        bool k;
+        e = get(path, &k);
+    }
     return e && e->large ? e->bits : 0;
 }
 
@@ -621,6 +634,7 @@ bool CoreTable::load(FoFs &fs, const char *path)
         pool_ = (uint8_t *)malloc(CT_POOL);
     }
     ok = ok && e_;
+    const bool held = ok && entries() > 0;            // rows read before the file was (F8 asked first)
     for (uint32_t i = 0; ok && i < hd.rows; i++) {
         CtEntry r;
         memcpy(&r, b + sizeof(hd) + i * sizeof(CtEntry), sizeof(r));
@@ -628,7 +642,17 @@ bool CoreTable::load(FoFs &fs, const char *path)
         r.rows = 0;
         r.seen = false;
         CtEntry *to = 0;
-        for (int k = 0; r.used && !find(r.medium, r.pre, r.file) && k < CT_ROWS && !to; k++) {
+        CtEntry *have = r.used ? find(r.medium, r.pre, r.file) : 0;
+        if (have && have->size == r.size && have->mtime == r.mtime) {      // F3: the row that is there takes what only the file knows
+            if (!have->sha[0]) {
+                snprintf(have->sha, sizeof(have->sha), "%.64s", r.sha);
+            }
+            if (!have->has_source && r.has_source) {
+                memcpy(have->source, r.source, sizeof(have->source));
+                have->has_source = true;
+            }
+        }
+        for (int k = 0; r.used && !have && k < CT_ROWS && !to; k++) {
             to = e_[k].used ? 0 : &e_[k];
         }
         if (!to) {
@@ -647,6 +671,7 @@ bool CoreTable::load(FoFs &fs, const char *path)
     if (ok) {
         memcpy(last_, b + n - 32, 32);
         have_last_ = true;
+        dirty_ = held;
     }
     free(b);
     return ok;
@@ -654,6 +679,9 @@ bool CoreTable::load(FoFs &fs, const char *path)
 
 bool CoreTable::save(FoFs &fs, const char *path)
 {
+    if (!dirty()) {
+        return true;
+    }
     CtHead hd;
     memset(&hd, 0, sizeof(hd));
     memcpy(hd.magic, CT_MAGIC, 8);
@@ -707,6 +735,7 @@ bool CoreTable::save(FoFs &fs, const char *path)
             have_last_ = true;
         }
     }
+    dirty_ = !ok;
     free(b);
     return ok;
 }

@@ -67,16 +67,19 @@ public:
     // says nothing about what it does not show)
     void rc_seen(const char *dir, const RcFile *f, int n, bool whole);
     void rc_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx);   // the rows of that folder, as a listing would give them
-    // The bitstream's SHA-256 of a .cor as its row holds it (null: no row); *keyed false: the path is no .cor of a cores folder
-    const char *peek_bits(const char *path, bool *keyed);
+    // The bitstream's SHA-256 of a .cor as its row holds it; without a row the .cor is read once (F6). Null: it cannot be read or is no core this host reads.
+    // *keyed false: the path is no .cor of a cores folder
+    const char *bits_of(const char *path, bool *keyed);
     bool load(FoFs &fs, const char *path);     // the rows of the file that are not in the table yet; false: not there, damaged or of another format
     bool save(FoFs &fs, const char *path);     // written when it differs from what was loaded or last written; false: it could not be written
+    bool dirty(void) const { return dirty_ || !have_last_; }   // false: save() has nothing to do
 
 private:
     CmFs &in_;
     CtEntry *e_;                      // CT_ROWS of calloc, taken at the first entry (null: nothing is kept)
     uint8_t last_[32];                // the checksum of the file as loaded or written
     bool have_last_;
+    bool dirty_;                      // a row came, went or changed since the file was loaded or written
     CtEntry spare_;                   // the answer of a read that is not kept (core_read false, the table or the pool full)
     int reads_;
     uint8_t *pool_;                   // CT_POOL bytes of malloc, taken at the first read; null when there was no memory (then no entry with ROM rows is kept)

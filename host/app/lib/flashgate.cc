@@ -11,7 +11,7 @@ bool flashgate_on_flash(const char *p) { return !strncasecmp(p, "/Flash", 6) && 
 
 static bool is_cache(const char *path)
 {
-    static const char *const cache[] = { "menu.snap", "menu.rows", "registry.idx", "tls.sessions" };
+    static const char *const cache[] = { "menu.snap", "menu.rows", "registry.idx", "cores.tbl", "tls.sessions" };
     const char *b = strrchr(path, '/');
     b = b ? b + 1 : path;
     for (const char *c : cache) {
