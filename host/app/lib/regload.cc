@@ -175,6 +175,7 @@ void RegClient::set_home(const char *medium) { Call c; if (c.t) c.t->set_home(th
 RcResult RegClient::install(int row, RcOutcome *o) { Call c; return c.t ? c.t->install(this, row, o) : RCR_BAD_ROW; }
 RcResult RegClient::download(int row, RcOutcome *o) { Call c; return c.t ? c.t->download(this, row, o) : RCR_BAD_ROW; }
 RcResult RegClient::remove(int row, RcOutcome *o) { Call c; return c.t ? c.t->remove(this, row, o) : RCR_BAD_ROW; }
+RcResult RegClient::previous(int row, RcOutcome *o) { Call c; return c.t ? c.t->previous(this, row, o) : RCR_BAD_ROW; }
 RcResult RegClient::install_host(int row, RcOutcome *o) { Call c; return c.t ? c.t->install_host(this, row, o) : RCR_BAD_ROW; }
 int RegClient::update_count() const { Call c; return c.t ? c.t->update_count(this) : 0; }
 RcResult RegClient::update_all(RcAllOutcome *o) { Call c; return c.t ? c.t->update_all(this, o) : RCR_BAD_ROW; }

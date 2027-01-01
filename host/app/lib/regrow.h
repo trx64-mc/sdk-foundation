@@ -28,7 +28,7 @@ inline const char *rc_row_act(const RcRow &r, int kind)
         }
         return bind ? "bind" : there ? "update" : "install";
     }
-    return r.mark == RCM_INSTALLED ? "" : bind ? "bind" : r.mark == RCM_UPDATE ? "update" : "install";
+    return r.mark == RCM_INSTALLED ? "" : bind ? "bind" : r.mark == RCM_UPDATE || r.mark == RCM_SKIPPED ? "update" : "install";
 }
 
 #endif

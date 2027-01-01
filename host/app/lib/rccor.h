@@ -22,5 +22,11 @@ struct RcCor {                     // what is kept of one .cor
     char bits[65];                 // the bitstream's SHA-256 ("" when the manifest names none)
     char sha[65];                  // the file's SHA-256 ("": not known)
     char source[RC_SOURCE_MAX];
+    // T412 D5: of the version before (<id>.cor.old) and the record <id>.update
+    bool kept;                     // a table answered: what it lacks of the fields below is read in a step; without a table it is read at once
+    bool have_before;              // the four below were read
+    uint32_t old_size, old_mtime;  // of the .cor.old they were read with (0, 0: there is none)
+    char before[24];               // its version ("": there is none, or it is no core this host reads)
+    char skip[24];                 // the version the person went back from ("": none)
 };
 #endif

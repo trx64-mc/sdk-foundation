@@ -76,7 +76,7 @@ enum HcCtx {
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
     X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no") \
-    X(DL_INSTALL, "download.install") X(DL_KEY_INSTALL, "download.install_key") X(DL_DOWNLOAD, "download.download") X(DL_REMOVE, "download.remove") \
+    X(DL_INSTALL, "download.install") X(DL_KEY_INSTALL, "download.install_key") X(DL_DOWNLOAD, "download.download") X(DL_REMOVE, "download.remove") X(DL_PREVIOUS, "download.previous") \
     X(DL_ALL, "download.update_all") X(DL_RETRY, "download.retry") X(DL_YES, "download.yes") X(DL_NO, "download.no") \
     X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove") X(ND_TEST, "netdrive.test") \
     X(DL_READ, "download.read")
@@ -151,6 +151,7 @@ enum HcFoot {
     HCF_CFG_TAKE,              // T382: the config overlay on "Take over settings from ..."
     HCF_BR_MARKS,              // T393: the browser with marked rows
     HCF_BR_U2A,                // T324 D16: a .u2a: start it or add it to the apps
+    HCF_DL_BEFORE, HCF_DL_NOU_BEFORE,   // T412 D5: F5 on a core that has a version before: B in the place of V, with and without U
     HCF_APPS,                  // T324 D17: F6, the page Apps
     HCF_N
 };

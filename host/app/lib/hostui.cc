@@ -104,6 +104,7 @@
 #include "hostvideo.h"
 #include "picmodes.h"
 #include "directboot.h"
+#include "corerepair.h"
 #include "menukeys.h"
 #include "startfile.h"
 #include "ovtext.h"
@@ -6094,6 +6095,7 @@ static void direct_phase(void)
     in.key_fire = menukeys_fire();
     in.dstate = DD_OK;
     bool patch_unused = false;                          // T408 D1
+    bool repaired = false;                                       // T412 D4: the repair of a cut update changed something
     // T294 D6, D20, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken
     // only when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
     wiz_occ = hs_wizard_occasion();                     // T299 S2: new or update, read before the mark makes it none
@@ -6124,6 +6126,14 @@ static void direct_phase(void)
         bool removable = strncasecmp(cfg.e[direct_target].path, "/Flash", 6) != 0;
         DbEnv env = { direct_env_now, direct_env_sleep, direct_env_look, direct_env_root, direct_env_key, direct_env_waiting, &text };
         in.dstate = directboot_look(env, removable, direct_medium_wait(), DB_GRACE_MS);
+        if (in.dstate == DD_MISSING || in.dstate == DD_CHANGED) {    // T412 D4: a cut in an update or a way back; a start whose file fits its line never comes here
+            CoreFiles f;
+            char cor[sizeof(cfg.e[0].path)];
+            snprintf(cor, sizeof(cor), "%s", cfg.e[direct_target].path);
+            core_repair(rc_board_env(), cor, &f);
+            repaired = f.changed;                                    // into the start log behind startrec_decide, as patch_unused
+            in.dstate = direct_default_state();                      // also when the line follows in memory and only its save failed
+        }
         if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n) {
             // T271 D20, T408 D1: a patch starts from here when no question is due. When the media of the patches do not answer yet, the menu comes up and starts the
             // core a moment later; a patch that is gone or does not fit is left out
@@ -6149,6 +6159,9 @@ static void direct_phase(void)
     startrec_decide(in, why);
     if (patch_unused) {
         startrec_event("auto config: patch %s not used (not there, or made for another core)", hc_txp_defcfg_file(hc_boot_wanted_config()));
+    }
+    if (repaired) {
+        startrec_event("a cut update: repaired: %s", cfg.e[direct_target].path);
     }
     slog_facts();
     slog_flush();                                                // on the SD card before the core is loaded
@@ -7548,7 +7561,7 @@ int hostui_test_foot_overflow(void)
         lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         bad += COMPACT || strstr(f, "new folder") ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines, and so has the File Browser's with rename and new folder (T389 D9)
     }
-    static const int paged[] = { HCF_DOWNLOAD, HCF_DL_NOU };          // T328 D15: F5's list longer than its window adds "+/- page"
+    static const int paged[] = { HCF_DOWNLOAD, HCF_DL_NOU, HCF_DL_BEFORE, HCF_DL_NOU_BEFORE };          // T328 D15: F5's list longer than its window adds "+/- page"
     for (unsigned v = 0; v < sizeof(paged) / sizeof(paged[0]); v++) {
         HcDlView dv = HcDlView();                                    // a list one row longer than its window: the foot the view draws
         dv.foot = paged[v];

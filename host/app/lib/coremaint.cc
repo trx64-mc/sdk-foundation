@@ -1,4 +1,6 @@
 #include "coremaint.h"
+#include "corerepair.h"
+#include "sha256.h"
 #include "romsums.h"
 #include "descrec.h"
 #include "hostshare.h"
@@ -725,6 +727,18 @@ static bool orphan_folder(CmFs &list, CmReport *rep, const char *path, int depth
     return kept || in_saves;
 }
 
+// T412 D4: the core `stem` was cut in an update: it comes back at the next start or in F5, with its folder
+static bool cut_core(FoFs &fs, const char *stem, size_t len)
+{
+    char cor[CM_PATH];
+    if (len + 5 > sizeof(cor)) {
+        return false;
+    }
+    memcpy(cor, stem, len);
+    strcpy(cor + len, ".cor");
+    return core_cut(fs, cor);
+}
+
 // A folder of cores/ that holds a .cor of its own (the one-folder-per-core layout of T112) is a core's folder, not an orphan.
 static bool folder_has_cor(CmFs &list, const char *path)
 {
@@ -770,7 +784,6 @@ static bool g_stopped;                                     // CmFs::progress ask
 
 static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium, const char *cores)
 {
-    (void)fs;
     char pre[SETLOC_FOLDER_MAX];
     cm_cores_pre(medium, cores, pre, sizeof(pre));
     CmEntry *e = le0;
@@ -854,7 +867,7 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium,
                 has_cor = !e[k].dir && ends_with(e[k].name, ".cor") && strlen(e[k].name) == strlen(e[i].name) + 4 &&
                           !strncasecmp(e[k].name, e[i].name, strlen(e[i].name));
             }
-            if (!has_cor && !folder_has_cor(list, path)) {
+            if (!has_cor && !folder_has_cor(list, path) && !cut_core(fs, path, strlen(path))) {
                 orphan_folder(list, rep, path, 0, false);
             }
             continue;
@@ -864,6 +877,7 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium,
         }
         bool belongs = false;
         if (dot && (!strcasecmp(dot, ".cfg") || !strcasecmp(dot, ".icon"))) {
+            belongs = cut_core(fs, path, strlen(path) - strlen(dot));
             for (int k = 0; k < n && !belongs; k++) {
                 belongs = !e[k].dir && (ends_with(e[k].name, ".cor") || ends_with(e[k].name, ".cfw") || ends_with(e[k].name, ".ue2")) && strlen(e[k].name) == strlen(e[i].name) - strlen(dot) + 4 &&
                           !strncasecmp(e[k].name, e[i].name, strlen(e[i].name) - strlen(dot));
@@ -872,6 +886,12 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium,
             const size_t own = strlen(e[i].name) - 13;   // T304 D4: the settings seesaw's file of a firmware file lies beside it, "<name>.<ext>.settings.bin" (cfgseesaw.h CS_FW_FILE)
             for (int k = 0; k < n && !belongs; k++) {
                 belongs = !e[k].dir && (ends_with(e[k].name, ".cfw") || ends_with(e[k].name, ".ue2")) && strlen(e[k].name) == own && !strncasecmp(e[k].name, e[i].name, own);
+            }
+        }
+        if (ends_with(e[i].name, ".cor.old") || ends_with(e[i].name, ".cor.part")) {     // T412: the version before of the core beside it; the two without a .cor are a cut update, which is repaired
+            const size_t own = strlen(e[i].name) - (ends_with(e[i].name, ".old") ? 4 : 5);
+            for (int k = 0; k < n && !belongs; k++) {
+                belongs = k != i && !e[k].dir && !strncasecmp(e[k].name, e[i].name, own) && (!e[k].name[own] || !strcasecmp(e[k].name + own, ".old") || !strcasecmp(e[k].name + own, ".part"));
             }
         }
         if (!belongs) {
@@ -1109,6 +1129,19 @@ bool cm_may_delete(FoFs &fs, const char *path)
         if (!strncasecmp(rest, "apps", 4) && (rest[4] == 0 || rest[4] == '/')) {         // #43: the shared applications folder is never removed from a report
             return false;
         }
+        static const char *const beside[] = { ".cor.old", ".cor.part", ".cfg", ".icon" };
+        for (int i = 0; i < 4; i++) {          // a file beside a .cor: not when that .cor is there now or comes back (T412 D4); the report may be older than the card's content
+            const size_t pre = ends_with(path, beside[i]) ? strlen(path) - strlen(beside[i]) : 0;
+            char cor[CM_PATH];
+            FoStat st;
+            if (pre && pre + 5 <= sizeof(cor)) {
+                memcpy(cor, path, pre);
+                strcpy(cor + pre, ".cor");
+                if ((fs.stat(cor, &st) && !st.dir) || cut_core(fs, path, pre)) {
+                    return false;
+                }
+            }
+        }
         if (slash) {                                     // inside a folder of cores/: not when a .cor of that name is there
             char cor[CM_PATH];
             size_t pre = (size_t)(slash - path);
@@ -1118,7 +1151,7 @@ bool cm_may_delete(FoFs &fs, const char *path)
             memcpy(cor, path, pre);
             strcpy(cor + pre, ".cor");
             FoStat st;
-            if (fs.stat(cor, &st)) {
+            if (fs.stat(cor, &st) || cut_core(fs, path, pre)) {
                 return false;
             }
             char own[CM_PATH];                           // the one-folder layout: <folder>/<folder>.cor
@@ -1137,7 +1170,7 @@ bool cm_may_delete(FoFs &fs, const char *path)
         FoStat st;
         if (strlen(path) + 5 < sizeof(cor)) {
             snprintf(cor, sizeof(cor), "%s.cor", path);
-            if (fs.stat(cor, &st)) {
+            if (fs.stat(cor, &st) || cut_core(fs, path, strlen(path))) {
                 return false;
             }
         }

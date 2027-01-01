@@ -220,6 +220,7 @@ static const HcKey KEYMAP[] = {
     // F5 Download (T328 D15, D16, D21): RETURN and I install or update, D downloads only, DEL removes after a question, U updates every row marked update after a question
     K(HCX_DOWNLOAD, KEY_UP, CURSOR_UP), K(HCX_DOWNLOAD, KEY_DOWN, CURSOR_DOWN), K(HCX_DOWNLOAD, KEY_RETURN, DL_INSTALL), LET(HCX_DOWNLOAD, 'i', DL_KEY_INSTALL),
     LET(HCX_DOWNLOAD, 'd', DL_DOWNLOAD), K(HCX_DOWNLOAD, KEY_DELETE, DL_REMOVE), K(HCX_DOWNLOAD, KEY_BACK, DL_REMOVE), LET(HCX_DOWNLOAD, 'u', DL_ALL),
+    LET(HCX_DOWNLOAD, 'b', DL_PREVIOUS),                      // T412 D3: B changes to the version before after a question
     LET(HCX_DOWNLOAD, 'r', DL_READ),                          // T239.4.2 D10: R reads the registries anew
     K(HCX_DL_ASK, KEY_RETURN, DL_YES), K(HCX_DL_ASK, KEY_ESCAPE, DL_NO), K(HCX_DL_ASK, HC_KEY_ANY, DL_NO),
     K(HCX_DL_HOME, KEY_LEFT, DL_HOME_PREV), K(HCX_DL_HOME, KEY_RIGHT, DL_HOME_NEXT), K(HCX_DL_HOME, KEY_RETURN, DL_YES), K(HCX_DL_HOME, KEY_ESCAPE, DL_NO),
@@ -423,6 +424,10 @@ static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL
                                   S1("% update all", DL_ALL), S1("% read again", DL_READ), PIC };   // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
 static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
                                 S1("% read again", DL_READ), PIC };       // T239.4.2 D10: R
+static const Seg F_DL_BEFORE[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
+                                   S1("% change", DL_PREVIOUS), S1("% update all", DL_ALL), S1("% read again", DL_READ) };   // T412 D5: the line is full, V gives way
+static const Seg F_DL_NOU_BEFORE[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
+                                       S1("% change", DL_PREVIOUS), S1("% read again", DL_READ) };
 static const Seg F_DL_ASK[] = { S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_HOME[] = { S2("%/% medium", DL_HOME_PREV, DL_HOME_NEXT), S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_GATE[] = { S1("% try again", DL_RETRY) };            // T328 D20
@@ -466,6 +471,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_CFG, F_CFG_TAKE),
     FT(HCX_BROWSE, F_BR_MARKS),
     FT(HCX_BROWSE, F_BR_U2A),
+    FT(HCX_DOWNLOAD, F_DL_BEFORE), FT(HCX_DOWNLOAD, F_DL_NOU_BEFORE),
     FT(HCX_APPS, F_APPS),
 };
 

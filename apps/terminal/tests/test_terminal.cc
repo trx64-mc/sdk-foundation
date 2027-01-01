@@ -160,6 +160,8 @@ static std::string fake(const std::string &m, const std::string &p, const std::s
                               "{\"name\":\"wifi.join\",\"title\":\"Join\",\"word\":\"/join\",\"args\":[{\"name\":\"ssid\",\"type\":\"string\"},{\"name\":\"key\",\"type\":\"string\",\"optional\":true}]},"
                               "{\"name\":\"settings.set\",\"title\":\"Set\",\"word\":\"/set\",\"args\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"string\"}]}]}";
     if (p == "/v1/list/settings") return "{\"items\":[]}";
+    if (p == "/v1/list/cores") return "{\"items\":[{\"id\":\"demo@0\",\"name\":\"Demo\",\"mark\":\"skipped\",\"version\":\"1.1.0\",\"installed\":\"1.0.0\",\"before\":\"1.0.5\",\"skipped\":\"1.1.0\",\"medium\":\"SD\"},"
+                                             "{\"id\":\"new@0\",\"name\":\"New\",\"mark\":\"\",\"version\":\"0.1.0\",\"installed\":\"\",\"before\":\"\",\"skipped\":\"\",\"medium\":\"\"}]}";
     if (p == "/v1/list/panels") {                             // four panels beside JOB: each is narrow
         return "{\"items\":[{\"title\":\"NETWORK\",\"rows\":[{\"label\":\"Address\",\"value\":\"203.113.100.189\"},{\"label\":\"Name\",\"value\":\"a name that is far too long\"},"
                "{\"label\":\"Up\",\"value\":\"yes\"}]},{\"title\":\"B\",\"rows\":[]},{\"title\":\"C\",\"rows\":[]}]}";
@@ -239,6 +241,8 @@ static void lines()
     f.running = f.press_stop = true;
     o = run_fake("!delete /d/*", f);
     CHECK(F.posts == 1 && F.cancelled && in(o, "Stopped. 2 of 3 files were not started."));
+    o = run_fake("/list cores", Fake());                                                // T412 D5: the version before and the skipped one
+    CHECK(in(o, "(installed 1.0.0)  (before 1.0.5)") && in(o, "(skipped 1.1.0)  SD") && in(o, "0.1.0") && !in(o, "(before )") && !in(o, "(skipped )"));
     // M2: an unquoted password with a blank is in no sentence
     o = run_fake("/join home my secretword", Fake());
     CHECK(F.posts == 0 && in(o, "The words do not fit") && !in(o, "secretword"));

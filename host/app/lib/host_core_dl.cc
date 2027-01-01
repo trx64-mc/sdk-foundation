@@ -31,6 +31,15 @@ static void menu_changed(void)
 }
 RegClient *g_rc;                       // held while F5 is up (reg_open on entry, parked on leaving)
 RegClient *g_spare;                    // T407: the client F5 left, kept for the next opening (no reg_close): its list is parsed, only the folders are listed again
+bool kept_list(void)                   // D10: the kept list; a cut update is repaired before it is shown (T412 D4), which can write a menu line
+{
+    const unsigned saves = hc_cfg_saves();
+    const bool kept = g_rc->index_kept();
+    if (hc_cfg_saves() != saves) {
+        menu_changed();
+    }
+    return kept;
+}
 int g_state = HDL_CLOSED;
 char g_why[160];
 HttpsGate g_gate;
@@ -149,6 +158,7 @@ const char *mark_text(int m)
     case RCM_NOSOURCE: return "no source";
     case RCM_NEEDFW: return "needs fw";
     case RCM_NOFIT: return "no fit";
+    case RCM_SKIPPED: return "skipped";
     }
     return "";
 }
@@ -329,7 +339,12 @@ bool client_resume(void)
     }
     g_rc = g_spare;
     g_spare = 0;
-    if (g_rc->resume()) {
+    const unsigned saves = hc_cfg_saves();
+    const bool up = g_rc->resume();
+    if (hc_cfg_saves() != saves) {                                     // T412 D4: as kept_list
+        menu_changed();
+    }
+    if (up) {
         return true;
     }
     g_rc = 0;
@@ -475,7 +490,7 @@ void load(bool again)
         cursor_put(cur);
     }
     const uint32_t t1 = now();
-    const bool kept = !again && (resumed || g_rc->index_kept());
+    const bool kept = !again && (resumed || kept_list());
     if (!again) {
         printf("[host] time: F5 opened: client %u ms%s, list %u ms\n", (unsigned)(t1 - t0), resumed ? " (kept)" : "", (unsigned)(now() - t1));
     }
@@ -647,6 +662,21 @@ void update_all(void)
     note(m, HCT_BAD);
 }
 
+// T412 S7: what DEL takes along, for its question
+void before_text(int row, char *out, int n)
+{
+    out[0] = 0;
+    if (g_rc && row >= 0 && row < g_rc->count() && g_rc->row(row).before[0]) {
+        snprintf(out, (size_t)n, " and its version before (%s)", g_rc->row(row).before);
+    }
+}
+
+void previous_text(int row, char *out, int n)
+{
+    const RcRow &r = g_rc->row(row);
+    snprintf(out, (size_t)n, "Change %s from %s to %s?", name_of(row), r.installed[0] ? r.installed : "this version", r.before);
+}
+
 void help_of(int row, char *h, int n)
 {
     h[0] = 0;
@@ -655,8 +685,9 @@ void help_of(int row, char *h, int n)
     }
     const RcRow &r = g_rc->row(row);
     if (!g_rc->has_entry(row)) {                                   // T328 D19
-        snprintf(h, (size_t)n, "Installed %s on %s from %s; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.",
-                 r.installed[0] ? r.installed : "?", r.medium, g_rc->loose_of(row).source);
+        snprintf(h, (size_t)n, "Installed %s on %s from %s; no registry lists it now. It starts as before and takes no updates. %s%s%sDEL removes %s; its folder stays.",
+                 r.installed[0] ? r.installed : "?", r.medium, g_rc->loose_of(row).source, r.before[0] ? "B changes to " : "", r.before,
+                 r.before[0] ? ". " : "", r.before[0] ? "both" : "it");
         return;
     }
     const RcEntry &e = g_rc->entry_of(row);
@@ -689,12 +720,32 @@ void help_of(int row, char *h, int n)
         } else {
             snprintf(h, (size_t)n, "The host of %s, %s: not newer than the host that runs. D downloads it.", reg, e.version);
         }
+    } else if (r.mark == RCM_SKIPPED) {                            // T412 D3
+        const int l = snprintf(h, (size_t)n, "Installed %s on %s. You went back from %s, so U leaves ", r.installed, r.medium, r.skipped);
+        char *q = h + (l < n ? l : n - 1);
+        const size_t room = (size_t)(h + n - q);
+        if (strcmp(e.version, r.skipped)) {                        // the registry went back as well
+            snprintf(q, room, "%s out. RETURN or I installs it%s%s.", e.version, r.before[0] ? ", B changes to " : "", r.before);
+        } else {
+            snprintf(q, room, strcmp(e.version, r.before) ? "it out. RETURN or I installs it again." : "it out. RETURN, I or B installs it again.");
+        }
+    } else if (r.before[0] && (r.mark == RCM_UPDATE || r.mark == RCM_INSTALLED)) {   // T412 D5: shorter, so the end of the line is there
+        if (r.mark == RCM_UPDATE) {
+            snprintf(h, (size_t)n, "Installed %s on %s; %s has %s. RETURN or I updates it, B changes to %s, the version before%s; its folder stays.", r.installed, r.medium, reg, e.version, r.before,
+                     strcmp(r.before, r.skipped) ? "" : " (skipped)");
+        } else {
+            snprintf(h, (size_t)n, "Installed %s on %s from %s. B changes to %s, the version before. DEL removes both; its folder stays.", r.installed[0] ? r.installed : e.version, r.medium, reg, r.before);
+        }
     } else if (r.mark == RCM_UPDATE) {
         snprintf(h, (size_t)n, "Installed %s on %s; %s has %s. RETURN or I updates it; its folder (ROMs, saves, configs) stays.", r.installed, r.medium, reg, e.version);
     } else if (r.mark == RCM_INSTALLED) {
         snprintf(h, (size_t)n, "Installed %s on %s from %s. DEL removes it; its folder (ROMs, saves, configs) stays.", r.installed[0] ? r.installed : e.version, r.medium, reg);
     } else if (r.mark == RCM_NOSOURCE) {
         snprintf(h, (size_t)n, e.fw ? "On %s without a source. RETURN or I binds it to %s and makes it anew from version %s." : "On %s without a source. RETURN or I binds it to %s: the .cor is replaced by %s, its folder stays.", r.medium, reg, e.version);
+        if (r.before[0]) {                                         // T412 D5
+            const size_t l = strlen(h);
+            snprintf(h + l, l < (size_t)n ? (size_t)n - l : 0, " B changes to %s.", r.before);
+        }
     } else if (r.flags & RCF_OTHER_SOURCE) {
         snprintf(h, (size_t)n, "Installed on %s from another registry: %s does not replace it.", r.medium, reg);
     } else if (e.fw) {
@@ -884,6 +935,8 @@ static void overlay(HcDlView *v)
     }
 }
 
+static const char *previous_refused(int row);
+
 void hc_dl_view(HcDlView *v)
 {
     memset(v, 0, sizeof(*v));
@@ -1018,7 +1071,17 @@ void hc_dl_view(HcDlView *v)
     help_of(g_sel, v->help, sizeof(v->help));                     // the help of the selected row (not while a download runs: its bar says what happens)
     if (g_ask == HDQ_REMOVE && g_ask_row < v->n) {
         const RcRow &r = g_rc->row(g_ask_row);
-        snprintf(v->note, sizeof(v->note), "Remove %s from %s? RETURN = yes, <- = no", name_of(g_ask_row), r.medium);
+        char ver[72];
+        before_text(g_ask_row, ver, sizeof(ver));
+        snprintf(v->note, sizeof(v->note), "Remove %s%s from %s? RETURN = yes, <- = no", name_of(g_ask_row), ver, r.medium);
+        v->note_tone = HCT_WARN;
+        v->foot = HCF_DL_ASK;
+        return;
+    }
+    if (g_ask == HDQ_PREVIOUS && g_ask_row < v->n) {
+        char q[140];
+        previous_text(g_ask_row, q, sizeof(q));
+        snprintf(v->note, sizeof(v->note), "%s RETURN = yes, <- = no", q);
         v->note_tone = HCT_WARN;
         v->foot = HCF_DL_ASK;
         return;
@@ -1038,7 +1101,8 @@ void hc_dl_view(HcDlView *v)
     }
     copy(v->note, sizeof(v->note), g_note);
     v->note_tone = g_note_tone;
-    v->foot = g_rc->update_count() ? HCF_DOWNLOAD : HCF_DL_NOU;   // T328 D21: the foot names U only while a row is marked update
+    const bool before = v->n > 0 && !previous_refused(v->sel);     // T412 D5: it names B only while the selected row has a version before
+    v->foot = g_rc->update_count() ? (before ? HCF_DL_BEFORE : HCF_DOWNLOAD) : before ? HCF_DL_NOU_BEFORE : HCF_DL_NOU;   // T328 D21: and U only while a row is marked update
 }
 
 // T209 D4, T328 D15: a list longer than its window names its paging keys as the foot's last words, as the File Browser's and the boot menu's do
@@ -1048,7 +1112,7 @@ const char *hc_dl_foot(const HcDlView *v)
         return "";
     }
     const char *base = hc_foot(v->foot);
-    if ((v->foot != HCF_DOWNLOAD && v->foot != HCF_DL_NOU) || v->n <= v->rows) {
+    if ((v->foot != HCF_DOWNLOAD && v->foot != HCF_DL_NOU && v->foot != HCF_DL_BEFORE && v->foot != HCF_DL_NOU_BEFORE) || v->n <= v->rows) {
         return base;
     }
     static char buf[320];
@@ -1074,6 +1138,38 @@ static void remove_row(int row)                                     // DEL after
     }
     char m[200];
     snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
+    note(m, HCT_OK);
+}
+
+// T412 D3: why B does nothing on this row; null: it asks
+static const char *previous_refused(int row)
+{
+    if (row >= g_rc->count() || !(g_rc->row(row).flags & (RCF_INSTALLED | RCF_PENDING))) {
+        return "That one is not installed.";
+    }
+    const RcRow &r = g_rc->row(row);
+    return r.flags & RCF_PENDING ? STILL_READING : r.flags & RCF_OTHER_SOURCE ? "Installed from another registry." : r.before[0] ? 0 : "There is no version before.";
+}
+
+static void previous_row(int row)                                   // B after its question
+{
+    char name[RC_NAME_MAX], to[RC_VER_MAX];
+    copy(name, sizeof(name), name_of(row));                        // the rows are made again
+    copy(to, sizeof(to), g_rc->row(row).before);
+    RcOutcome o;
+    memset(&o, 0, sizeof(o));
+    g_cancelled = false;
+    const RcResult r = g_rc->previous(row, &o);
+    g_act_ok = r == RCR_OK;
+    steps_begin();
+    menu_changed();
+    clamp();
+    if (r != RCR_OK) {
+        fail_note(name, r, o);
+        return;
+    }
+    char m[200];
+    snprintf(m, sizeof(m), "%s is %s now", name, to);
     note(m, HCT_OK);
 }
 
@@ -1136,6 +1232,8 @@ void hc_dl_key(int a)
             hostops_board("cores.update_all");
         } else if (q == HDQ_REMOVE) {
             row_op("cores.remove", g_ask_row);
+        } else if (q == HDQ_PREVIOUS) {
+            row_op("cores.previous", g_ask_row);
         }
         return;
     }
@@ -1174,6 +1272,16 @@ void hc_dl_key(int a)
             g_ask_row = g_sel;
         }
         break;
+    case HCA_DL_PREVIOUS: {                                        // T412 D3: after a question
+        const char *no = previous_refused(g_sel);
+        if (no) {
+            note(no, HCT_WARN);
+        } else {
+            g_ask = HDQ_PREVIOUS;
+            g_ask_row = g_sel;
+        }
+        break;
+    }
     case HCA_DL_ALL:                                               // T328 D21: one question with the count
         if (g_rc->pending()) {                                     // T407: the count is not known yet
             note(STILL_READING, HCT_WARN);
@@ -1409,7 +1517,7 @@ bool hc_dl_web_open(void)
         return false;
     }
     g_rc->set_watch(&g_w);
-    if (resumed || g_rc->index_kept()) {
+    if (resumed || kept_list()) {
         g_state = HDL_LIST;
         clamp();
         steps_begin();
@@ -1610,6 +1718,33 @@ bool hc_dl_remove_run(const char *id, char *msg, int n)
     return g_act_ok;
 }
 
+void hc_dl_before_text(char *out, int n) { before_text(g_sel, out, n); }
+
+bool hc_dl_previous_ask(const char *id, char *ask, int an, char *msg, int n, int *code)
+{
+    if (!hc_dl_op_row(id, msg, n, code)) {
+        return false;
+    }
+    const char *no = previous_refused(g_sel);
+    if (no) {
+        copy(msg, n, no);
+        return false;
+    }
+    previous_text(g_sel, ask, an);
+    return true;
+}
+
+bool hc_dl_previous_run(const char *id, char *msg, int n)
+{
+    int code;
+    if (!hc_dl_op_row(id, msg, n, &code)) {
+        return false;
+    }
+    previous_row(g_sel);
+    copy(msg, n, g_note);
+    return g_act_ok;
+}
+
 bool hc_dl_read_start(char *msg, int n)
 {
     if (!hc_dl_web_open()) {
@@ -1639,8 +1774,12 @@ bool hc_dl_asks(char *text, int n, int *nmedia)
         copy(text, n, "No core yet: which medium do the cores go to?");
     } else if (g_ask == HDQ_ALL) {
         snprintf(text, (size_t)n, "Update %d %s?", g_rc->update_count(), things(g_rc->update_count()));
+    } else if (g_ask == HDQ_PREVIOUS) {
+        previous_text(g_ask_row, text, n);
     } else {
-        snprintf(text, (size_t)n, "Remove %s from %s?", name_of(g_ask_row), g_rc->row(g_ask_row).medium);
+        char ver[72];
+        before_text(g_ask_row, ver, sizeof(ver));
+        snprintf(text, (size_t)n, "Remove %s%s from %s?", name_of(g_ask_row), ver, g_rc->row(g_ask_row).medium);
     }
     return true;
 }
@@ -1678,7 +1817,8 @@ bool hc_dl_web_put(int i, char *out, int cap, int *p)
     return json_put(out, cap, p, "{\"id\":") && json_put_string(out, cap, p, rid) && json_put(out, cap, p, ",\"name\":") &&
          json_put_string(out, cap, p, name_of(i)) && json_put(out, cap, p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
          json_put_string(out, cap, p, (r.flags & RCF_PENDING) ? "..." : r.mark != RCM_HOST ? mark_text(r.mark) : (r.flags & RCF_HOST_NEWER) ? "host update" : "not newer") && json_put(out, cap, p, ",\"version\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).version : "") &&
-         json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
+         json_put(out, cap, p, ",\"installed\":") && json_put_string(out, cap, p, r.installed) && json_put(out, cap, p, ",\"before\":") && json_put_string(out, cap, p, r.before) &&
+         json_put(out, cap, p, ",\"skipped\":") && json_put_string(out, cap, p, r.skipped) && json_put(out, cap, p, ",\"medium\":") && json_put_string(out, cap, p, r.medium) &&
          json_put(out, cap, p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, p, e ? r.origin : g_rc->loose_of(i).source) &&
          json_put(out, cap, p, ",\"site\":") && json_put_string(out, cap, p, e ? g_rc->entry_of(i).site : "") &&
          json_put(out, cap, p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&

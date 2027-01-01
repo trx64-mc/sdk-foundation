@@ -28,6 +28,7 @@
 #include "host_core_flow_roms.h"
 #include "romimport.h"
 #include "regclient.h"
+#include "corerepair.h"
 #include "hostfs.h"
 #include "setloc.h"
 #include "cfw.h"
@@ -398,6 +399,9 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     char q[200];
     const int l = (int)strlen(name);
     snprintf(q, sizeof(q), "%sDelete %s%s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", l > 100 ? "..." : "", l > 100 ? name + l - 100 : name);
+    if (!st.dir && core_has_before(*hostfs_fo(), path)) {             // T412 S7
+        strcat(q, " Its version before goes too.");
+    }
     if (!hc_ui_env().fo || !confirmed("Delete", q)) {
         return asks(o);
     }
@@ -1041,16 +1045,29 @@ static int op_download(CoreCtx *, const OpArgs &a, OpOut &o)
 }
 static int op_core_remove(CoreCtx *, const OpArgs &a, OpOut &o)
 {
-    char nm[72], q[140];
+    char nm[72], ver[72], q[200];
     int code;
     if (!hc_dl_removable(a.s(0), nm, sizeof(nm), o.msg, o.msglen, &code)) {
         return code == 1 ? OPE_NOT_FOUND : OPE_FAILED;
     }
-    snprintf(q, sizeof(q), "Remove %s? Its folder stays.", nm);
+    hc_dl_before_text(ver, sizeof(ver));
+    snprintf(q, sizeof(q), "Remove %s%s? Its folder stays.", nm, ver);
     if (!confirmed("Remove a core", q)) {
         return asks(o);
     }
     return hc_dl_remove_run(a.s(0), o.msg, o.msglen) ? OPE_OK : OPE_FAILED;
+}
+static int op_core_previous(CoreCtx *, const OpArgs &a, OpOut &o)                          // T412 D3
+{
+    char q[200];
+    int code;
+    if (!hc_dl_previous_ask(a.s(0), q, sizeof(q), o.msg, o.msglen, &code)) {
+        return code == 1 ? OPE_NOT_FOUND : OPE_FAILED;
+    }
+    if (!confirmed("Change version", q)) {
+        return asks(o);
+    }
+    return hc_dl_previous_run(a.s(0), o.msg, o.msglen) ? OPE_OK : OPE_FAILED;
 }
 static int op_update_all(CoreCtx *, const OpArgs &, OpOut &o)
 {
@@ -1393,6 +1410,7 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "folder.move", A_WHERE, 1, op_folder_move },
     { "cores.download", A_ID, 1, op_download },
     { "cores.remove", A_ID, 1, op_core_remove },
+    { "cores.previous", A_ID, 1, op_core_previous },
     { "cores.update_all", 0, 0, op_update_all },
     { "cores.read", 0, 0, op_read },
     { "registry.add", A_URL, 1, op_reg_add },
@@ -1460,6 +1478,7 @@ static const OpDesc DESC[] = {
     { "folder.move", "Move the MultiCore folder", "Gathers the files of MultiCore or moves its folder; without a path it asks where to.", "/movefolder", 1, OD_JOB | OD_ASKS },
     { "cores.download", "Download a core", "Downloads a row of the list cores and checks it; nothing is installed.", "/download", 0, OD_JOB },
     { "cores.remove", "Remove a core", "Removes an installed core; its folder with ROMs, saves and configs stays.", "/uninstall", 0, OD_ASKS },
+    { "cores.previous", "Change version", "An installed core and the version it had before its last update change places.", "/previous", 0, OD_ASKS },
     { "cores.update_all", "Update all", "Installs every update the registries have.", "/updateall", 0, OD_JOB | OD_ASKS },
     { "cores.read", "Read the registries", "Reads the registries again; the list cores says when it is done.", "/read", 0, 0 },
     { "registry.add", "Add a registry", "Adds a registry by the URL of its repository.", "/addregistry", 0, 0 },

@@ -520,7 +520,30 @@ bool CoreTable::rc_row(const char *path, uint32_t size, uint32_t mtime, bool rea
     snprintf(out->bits, sizeof(out->bits), "%s", e->bits);
     snprintf(out->sha, sizeof(out->sha), "%s", e->sha);
     snprintf(out->source, sizeof(out->source), "%s", e->source);
+    out->kept = true;
+    out->have_before = e->has_before;
+    out->old_size = e->old_size;
+    out->old_mtime = e->old_mtime;
+    snprintf(out->before, sizeof(out->before), "%s", e->before);
+    snprintf(out->skip, sizeof(out->skip), "%s", e->skip);
     return true;
+}
+
+void CoreTable::rc_before(const char *path, const RcCor &c)
+{
+    char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX], f[56];
+    CtEntry *e = key_of(path, m, sizeof(m), pre, sizeof(pre), f, sizeof(f)) ? find(m, pre, f) : 0;
+    if (!e) {
+        return;
+    }
+    dirty_ = true;
+    e->has_before = c.have_before;
+    e->old_size = c.old_size;
+    e->old_mtime = c.old_mtime;
+    memset(e->before, 0, sizeof(e->before));             // the file on the card is compared byte for byte
+    memset(e->skip, 0, sizeof(e->skip));
+    snprintf(e->before, sizeof(e->before), "%s", c.before);
+    snprintf(e->skip, sizeof(e->skip), "%s", c.skip);
 }
 
 void CoreTable::rc_note(const char *path, const char *source, const char *sha)
@@ -583,6 +606,13 @@ void CoreTable::rc_known(const char *dir, void (*put)(void *ctx, const RcFile &f
         f.size = e.size;
         f.mtime = e.mtime;
         put(ctx, f);
+        if (e.old_size && strlen(e.file) + 4 < sizeof(f.name)) { // T412: the version before
+            RcFile o = f;
+            strcat(o.name, ".old");
+            o.size = e.old_size;
+            o.mtime = e.old_mtime;
+            put(ctx, o);
+        }
         if (e.has_source && e.source[0]) {                       // a record: its folder is there too
             f.name[strlen(f.name) - 4] = 0;
             f.dir = true;
@@ -638,6 +668,13 @@ bool CoreTable::load(FoFs &fs, const char *path)
             if (!have->has_source && r.has_source) {
                 memcpy(have->source, r.source, sizeof(have->source));
                 have->has_source = true;
+            }
+            if (!have->has_before && r.has_before) {
+                have->has_before = true;
+                have->old_size = r.old_size;
+                have->old_mtime = r.old_mtime;
+                memcpy(have->before, r.before, sizeof(have->before));
+                memcpy(have->skip, r.skip, sizeof(have->skip));
             }
         }
         for (int k = 0; r.used && !have && k < CT_ROWS && !to; k++) {

@@ -72,6 +72,7 @@ struct RegApp {
     int (*link_step)(RegClient *c);                                       // T347 D9
     void (*park)(RegClient *c);                                           // T407
     bool (*resume)(RegClient *c);
+    RcResult (*previous)(RegClient *c, int row, RcOutcome *o);            // T412 D3
 };
 
 #endif
