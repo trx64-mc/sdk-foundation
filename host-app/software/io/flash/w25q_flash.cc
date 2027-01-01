@@ -80,7 +80,7 @@ void W25Q_Flash :: get_image_addresses(int id, t_flash_address *addr)
 	const t_flash_address *a;
     uint8_t fpga_type = getFpgaType();
 #if U64 == 2
-    a = (fpga_type >= 3) ? flash_addresses_u64ii_100t : flash_addresses_u64ii_50t;
+    a = (fpga_type >= 3) ? flash_addresses_u64ii_100t : (fpga_type == 1) ? flash_addresses_u64 : flash_addresses_u64ii_50t;   // 1: our gateware on an Ultimate 64
 #elif U64 == 1    
     a = flash_addresses_u64;
 #else

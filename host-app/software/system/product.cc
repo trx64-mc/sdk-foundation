@@ -5,6 +5,7 @@
 #include "product.h"
 #include "small_printf.h"
 #include "u64.h"
+#include "board_info.h"
 
 // Longest supported product_name string is 17. Update below functions and callers if this increases!
 
@@ -129,6 +130,9 @@ uint8_t getProductId() {
 
 const char *getProductString() {
 #if U64
+    if (board_info()->product) {
+        return board_info()->product;
+    }
     if (isCommodoreBoard()) {
         return "C64 Ultimate";
     }
