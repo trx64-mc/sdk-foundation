@@ -6041,10 +6041,14 @@ static void direct_phase(void)
         if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n) {
             // T271 D20, T408 D1: a patch starts from here when no question is due. When the media of the patches do not answer yet, the menu comes up and starts the
             // core a moment later; a patch that is gone or does not fit is left out
+            if (hc_txp_defcfg(hc_boot_wanted_config()) && !hc_txp_defcfg(direct_cfg)) {
+                hc_txp_forget();                                 // looked for before the key window: its medium may have come up since, and the registry is read once
+                hc_boot_target(direct_cfg, sizeof(direct_cfg));
+            }
             DbPatch p = { hc_txp_defcfg(hc_boot_wanted_config()), hc_txp_defcfg(direct_cfg), false, true };
             if (p.wanted) {
                 p.asks = p.resolved && hc_config_asks(direct_cfg);
-                p.answers = p.resolved || hc_txp_media_there();
+                p.answers = p.resolved || hc_txp_media_there(startlog_ms() >= SETLOC_WAIT_SD_MS);
                 in.ask = directboot_patch_asks(p);
                 if (directboot_patch_unused(p)) {
                     STARTLOG("direct boot: the patch %s is not there or does not fit: started without it", hc_txp_defcfg_file(hc_boot_wanted_config()));

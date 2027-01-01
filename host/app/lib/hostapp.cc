@@ -161,7 +161,7 @@ public:
     {
         StickWait &w = directboot_stick_wait();
         w.ms = startlog_ms() - t0_;
-        w.end = by_key_ ? STICK_KEY : setloc_state() == SETS_THERE || setloc_state() == SETS_AMBIGUOUS ? STICK_FOUND : STICK_LIMIT;
+        w.end = setloc_state() == SETS_THERE || setloc_state() == SETS_AMBIGUOUS ? STICK_FOUND : by_key_ ? STICK_KEY : STICK_LIMIT;      // a key in the grace for a twin: the stick was there
         ovtext_off();
     }
 };
