@@ -286,7 +286,8 @@ const char *owner_of(MenuCtl *m)
     const char *d = m->dialog(t, sizeof(t));
     if (!strcmp(d, "busy")) return "job";
     if (!strcmp(d, "confirm") || !strcmp(d, "ask") || !strcmp(d, "text") || !strcmp(d, "address") || !strcmp(d, "pick") || !strcmp(d, "viewer")) return "dialog";
-    if (m->layout_is("terminal")) return "monitor";
+    // an application's text screen (T324 D8) is a screen of the menu: an operation may ask over it and a file job may start. The monitor's own (a library's) takes every key.
+    if (m->layout_is("terminal") && !m->text_screen()) return "monitor";
     return "menu";
 }
 
