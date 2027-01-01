@@ -137,6 +137,21 @@ int main()
     http(&c, "POST", "/v1/ops/files.copy", "{\"from\":\"/usb0/dir\",\"to\":\"/usb1/t\"}");
     run();
     g_ui = true;                                         // the board's keys come in on the UI task
+    uiapp_local_key('a');                                // typed ahead: it answers nothing
+    uiapp_local_key(KEY_RETURN);
+    g_ui = false;
+    run();
+    CHECK_EQ((int)fs.files["/usb1/t/dir/one.prg"].size(), 3);
+    CHECK(libfiles_job() && rest_uic->q_open);
+    io.t += 1100;
+    g_ui = true;
+    uiapp_local_key('x');                                // typing: the second starts again
+    uiapp_local_key(KEY_RETURN);
+    g_ui = false;
+    run();
+    CHECK(libfiles_job() && rest_uic->q_open);
+    io.t += 1100;
+    g_ui = true;
     uiapp_local_key('a');
     g_ui = false;
     run();

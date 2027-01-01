@@ -38,7 +38,7 @@ key = "F5"
 
 [[area]]
 key = "F7"
-name = "APP"
+name = "Menu"
   [[area.tab]]
   id = "settings"
   name = "Settings"
