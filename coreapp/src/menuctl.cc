@@ -4825,8 +4825,22 @@ MenuCtl::Result MenuCtl::fkey_node(const char *name)
 bool MenuCtl::text_screen() const
 {
     char gn[40];
-    return app_mode_ && !busy_ && !entry_ && !pick_ && !fm_.view && layout_is("terminal") && layout_param("grid", gn, sizeof(gn));
+    return app_mode_ && (!busy_ || job_files_) && !entry_ && !pick_ && !fm_.view && layout_is("terminal") && layout_param("grid", gn, sizeof(gn));
 }
+
+// A file job of the application's text screen: the screen stays and keeps its keys (KS_APP_TERM), RUN/STOP cancels through the application. The menu steps the job as before.
+bool MenuCtl::job_over_text() const
+{
+    return busy_ && job_files_ && app_mode_ && layout_is("terminal");
+}
+
+const char *MenuCtl::ask_over_text() const
+{
+    char gn[40];
+    return remote_q_ && app_mode_ && layout_is("terminal") && layout_param("grid", gn, sizeof(gn)) ? confirm_q_ : 0;
+}
+
+bool MenuCtl::over_text() const { return ask_over_text() || (job_over_text() && text_screen()); }
 
 bool MenuCtl::grid_tick()
 {
@@ -5422,8 +5436,27 @@ void MenuCtl::remote_ask(const char *question, bool all)
     confirm_task_ = 0;
     remote_q_ = true;
     remote_ans_ = -1;
+    remote_guard_.open(c_->io->now_ms());
     snprintf(confirm_q_, sizeof(confirm_q_), "%s", question);
     set_status("RETURN confirms, <- cancels", false);
+}
+
+bool MenuCtl::remote_local_key(int k)
+{
+    if (!remote_q_) {
+        return true;
+    }
+    if (k == KEY_RETURN || (remote_all_ && (k == 'a' || k == 'A'))) {
+        return remote_guard_.counts(c_->io->now_ms());
+    }
+    switch (k) {                                                      // the keys that answer no (text_key)
+    case KEY_ESCAPE: case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4: case KEY_F5: case KEY_F6: case KEY_F7: case KEY_F8:
+    case KEY_BREAK: case KEY_F10: case KEY_SCRLOCK: case KEY_MENU:
+        break;
+    default:
+        remote_guard_.open(c_->io->now_ms());                         // no answer: the person is typing
+    }
+    return true;
 }
 
 int MenuCtl::take_remote_answer()
@@ -5500,16 +5533,16 @@ bool MenuCtl::stage_on(int stage) const
 {
     switch (stage) {
     case KS_WIZARD: return wizard() != 0;
-    case KS_ALIAS: return !(layout_is("terminal") && !busy_ && !entry_ && !pick_);
+    case KS_ALIAS: return !(layout_is("terminal") && (!busy_ || job_over_text()) && !entry_ && !pick_);
     case KS_VIEWER: return fm_.view;
     case KS_SEARCH_IDLE: return is_browser() && search_tab() && !entry_ && !busy_ && !pick_ && !chooser_ && (!fm_.vmode || fm_.nlist == 0);
     case KS_SHEET: return chooser_ && !entry_ && !pick_ && !busy_;
-    case KS_APP: return app_mode_ && !busy_ && !entry_ && !pick_ && !chooser_;
-    case KS_APP_TERM: return layout_is("terminal") && app_mode_ && !busy_ && !entry_ && !pick_;
+    case KS_APP: return app_mode_ && (!busy_ || job_over_text()) && !entry_ && !pick_ && !chooser_;
+    case KS_APP_TERM: return layout_is("terminal") && app_mode_ && (!busy_ || job_over_text()) && !entry_ && !pick_;
     case KS_CORE: return c_->merge && c_->merge->nkeys_all() > 0 && !app_mode_ && !busy_ && !entry_ && !pick_;      // the rows of the core's record say which tab they are for (core_row_next)
     case KS_FIND: return find_.open;
     case KS_TOUR: return tour_ != 0;
-    case KS_BUSY: return busy_ && !remote_q_;
+    case KS_BUSY: return busy_ && !remote_q_ && !job_over_text();
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0) && !pick_new_;          // the form's own text being typed is the entry's, and so is the name of a new folder
     case KS_ENTRY: return entry_;
     case KS_PAGING: return !app_mode_ && (is_browser() && !chooser_ ? !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only

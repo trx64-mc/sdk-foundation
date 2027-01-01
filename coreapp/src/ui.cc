@@ -214,6 +214,7 @@ static void shell_info(TrxShellInfo *i, const char *section, const char *activit
         static char legend_app[200];
         char plain[4];
         if (layout_has(m->tree().a[m->area()].tabs[m->tab()].layout, "plain", plain, sizeof(plain))) {      // the page Apps: the host's kind of foot
+            i->section = "/ APPS";
             i->footer_start = true;
             i->footer_right = plain[0] == '0' ? "<- back" : "UP/DOWN select    RETURN open    <- back";
             return;
@@ -260,7 +261,7 @@ static void build_route(MenuCtl &m)
             tabs[a][nv].arg = 0;
             nv++;
         }
-        if (nv == 1 && (!strcmp(tr.a[a].key, "F7") || layout_has(tr.a[a].tabs[0].layout, "plain"))) {             // T212 D12: the APP area with one tab shows its sections directly; a strip of one tab carries no information
+        if (nv == 1 && (!strcmp(tr.a[a].key, "F6") || !strcmp(tr.a[a].key, "F7") || layout_has(tr.a[a].tabs[0].layout, "plain"))) {             // T212 D12: the APP area with one tab shows its sections directly; a strip of one tab carries no information
             nv = 0;
         }
         areas[a].key = tr.a[a].key;
@@ -1479,12 +1480,47 @@ static void ui_tour_sync(MenuCtl &m)
     }
 }
 
+static void dlg_hint(lv_obj_t *card, int w, int h, const char *s);
+
+// T324 D10: a question over an application's text screen: the dialogs' card over the screen, which stays; the keys stand at the card's foot.
+static void ui_ask_sync(MenuCtl &m)
+{
+    static lv_obj_t *veil;
+    static uint32_t gen;
+    static char shown[120];
+    const char *q = m.ask_over_text();
+    if (veil && gen != trx_overlay_gen()) {               // a frame rebuild took it
+        veil = 0;
+    }
+    if (veil && (!q || strcmp(q, shown))) {
+        lv_obj_delete(veil);
+        veil = 0;
+    }
+    if (!q || veil) {
+        return;
+    }
+    const TrxTheme &t = trx_theme();
+    const int w = SW - 40 < 600 ? SW - 40 : 600, h = 22 + 30 + 40 + 34;
+    veil = trx_box(trx_overlay(), 0, 0, SW, SH, t.bg);
+    lv_obj_set_style_bg_opa(veil, LV_OPA_50, 0);
+    gen = trx_overlay_gen();
+    snprintf(shown, sizeof(shown), "%s", q);
+    lv_obj_t *card = trx_box(veil, (SW - w) / 2, (SH - h) / 2, w, h, t.surface2, 1, t.accent);
+    lv_obj_set_style_radius(card, t.radius, 0);
+    trx_txt(card, t.space_lg, t.space_md, "Confirm", t.display, t.ink, w - 2 * t.space_lg);
+    lv_obj_t *tl = trx_txt(card, t.space_lg, t.space_md + 30, shown, t.body, t.muted, w - 2 * t.space_lg);
+    lv_label_set_long_mode(tl, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(tl, w - 2 * t.space_lg);
+    dlg_hint(card, w, h, m.remote_all() ? "RETURN  YES   A  ALL   <-  NO" : "RETURN  YES   <-  NO");
+}
+
 void ui_menu_render(MenuCtl &m)
 {
     if (!have_ui || pq_up) {
         return;
     }
     ui_menu_render_page(m);
+    ui_ask_sync(m);
     ui_find_sync(m);
     ui_tour_sync(m);
 }

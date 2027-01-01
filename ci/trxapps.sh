@@ -8,6 +8,7 @@
 #   apps/miniz      no file of its own (T239.3 D60): the zip code is compiled into unzip.u2a (apps/unzip/Makefile); no core app and not the host app links it
 #   apps/unzip      -> unzip.u2a      Unzip to folder / Unzip here / Extract one file on .zip (T104.3, T180 D9): shipped in the package and the release, the
 #                 one copy every core reads from <root>/cores/apps/ (coreapp/src/appindex.h)
+#   apps/terminal   -> terminal.u2a   the terminal on the board (T386 W4, #358): a page of Apps, on the host and in every core of base 4.7; beside unzip.u2a in the package
 #   (trex_crt.u2a, softboot.u2a and online.u2a are trx64u's features: TRX64-Ultimate builds them itself, T261 D6; their sources are not in this repository)
 #   (app/lib/testlib is no build of this stage since base 4.0: the base loads no library file, T239.3 D58; its ELF fixtures for tests/loader are made by its Makefile)
 #
@@ -49,7 +50,7 @@ out="$(stage_dir trxapps)"
 # the shell would be served out of the cache and never reach the board.
 key=""; cache=""
 if [ -z "$inplace" ]; then
-  key="$(cd "$ROOT" && set -o pipefail && git ls-files -s -- host-app host/app coreapp uicore ci/version.sh app tools/sdk_pack.sh tools/sdk_api.py tools/sdk_check.sh tools/check_no_roms.sh tools/u2a_pack.py tools/descrec.py tools/libtab.py tools/core_toml.py tools/sdk_core_app.sh tools/app_build.py tools/rtl_check.py tools/cor_pack.py tools/menusim tools/gen_base_ui.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/coreapp ':(glob)cores/*/app/**' LICENSE apps/unzip apps/miniz apps/registry cores/apple2/rtl/roms vendor/gideon/software vendor/gideon/tools vendor/gideon/target vendor/gideon/roms vendor/mbedtls > "$out/.keyall" && cut -f2 "$out/.keyall" | python3 ci/code_hash.py keep > "$out/.keynames" && [ -s "$out/.keynames" ] && { awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.keynames" "$out/.keyall"; printf 'image %s\n' "$(image_id build)"; printf 'own-app %s\n' "$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')"; } | sha256sum | cut -c1-16)" || { echo "trxapps: stage key failed" >&2; exit 1; }
+  key="$(cd "$ROOT" && set -o pipefail && git ls-files -s -- host-app host/app coreapp uicore ci/version.sh app tools/sdk_pack.sh tools/sdk_api.py tools/sdk_check.sh tools/check_no_roms.sh tools/u2a_pack.py tools/descrec.py tools/libtab.py tools/core_toml.py tools/sdk_core_app.sh tools/app_build.py tools/rtl_check.py tools/cor_pack.py tools/menusim tools/gen_base_ui.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/coreapp ':(glob)cores/*/app/**' LICENSE apps/unzip apps/terminal apps/miniz apps/registry cores/apple2/rtl/roms vendor/gideon/software vendor/gideon/tools vendor/gideon/target vendor/gideon/roms vendor/mbedtls > "$out/.keyall" && cut -f2 "$out/.keyall" | python3 ci/code_hash.py keep > "$out/.keynames" && [ -s "$out/.keynames" ] && { awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.keynames" "$out/.keyall"; printf 'image %s\n' "$(image_id build)"; printf 'own-app %s\n' "$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')"; } | sha256sum | cut -c1-16)" || { echo "trxapps: stage key failed" >&2; exit 1; }
   rm -f "$out/.keynames" "$out/.keyall"
   key="$key${only:+-$only}"
   cache="${CI_TRXAPPS_CACHE:-/cache/trxapps}/$key"
@@ -188,6 +189,9 @@ else
   libapp apps/unzip unzip.u2a
   # T239.3 D60: unzip.u2a carries the zip code of miniz (apps/miniz, linked into its image) and needs the base only.
   echo "=== trxapps: unzip.u2a $(wc -c < "$out/unzip.u2a") bytes"
+  # T386 W4: the terminal on the board; its command code is uicore/term, the same the computer's terminal links
+  libapp apps/terminal terminal.u2a uicore/term
+  echo "=== trxapps: terminal.u2a $(wc -c < "$out/terminal.u2a") bytes"
   fi
   if part host; then
   # T239.4.2 D9: the registry client, HTTPS and mbedTLS as the app the host loads from /Flash/trx when F5 opens; it includes the host's headers of the boundary
@@ -264,7 +268,7 @@ printf '%s\n' "${key:-inplace}" > "$out/trxapps_key"
 ls -l "$out"; [ ! -d "$out/coreapps" ] || ls -l "$out/coreapps"
 sums=()
 part host && sums+=("$out/recovery_slot.app" "$out/registry.u2a" "$out/netdrives.u2a"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
-part sdk && sums+=("$out/coreapp.bin" "$out/unzip.u2a")
+part sdk && sums+=("$out/coreapp.bin" "$out/unzip.u2a" "$out/terminal.u2a")
 sha256sum "${sums[@]}"; ! part sdk || [ ! -f "$out/coreapp.app" ] || sha256sum "$out/coreapp.app"   # an older cache entry has no .app
 : > "$out/DONE"
 echo "=== trxapps done in $(lap)"

@@ -4,6 +4,7 @@
 #include "host_core_flow_util.h"
 #include "coremaint.h"
 #include "stageguard.h"
+#include "fmtconfirm.h"
 #include "fwconfirm.h"
 #include "mediaui.h"
 #include "cor.h"
@@ -1062,8 +1063,12 @@ protected:
         hp_yesno(&pg, "Yes", KEY_RETURN, "No");
         pg.hint_foot = true;
         draw(env, pg);
+        guard.open(env.now(env.ctx));                      // T324 D16: a typed-ahead or held RETURN of the board does not answer (returnguard.h)
         for (;;) {
             HJ_WAIT_KEY(k);
+            if (hostapi_key_local() && !guard.pass(env.now(env.ctx), k == KEY_RETURN, k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT)) {
+                continue;
+            }
             if (k == KEY_RETURN) {
                 return finish(true);
             }
@@ -1077,6 +1082,7 @@ protected:
 private:
     char title[64], text[200];
     HcPage pg;
+    ReturnGuard guard;
     int k;
 };
 }  // namespace
@@ -1115,8 +1121,12 @@ protected:
             snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
             hp_yesno(&pg, "Yes", KEY_RETURN);
             hcf::draw(env, pg);
+            guard.open(env.now(env.ctx));
             do {
                 HJ_WAIT_KEY(k);
+                if (hostapi_key_local() && !guard.pass(env.now(env.ctx), k == KEY_RETURN, k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT)) {
+                    k = 0;
+                }
             } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
             if (k != KEY_RETURN) {
                 if (env.note) {
@@ -1141,6 +1151,7 @@ private:
     int k;
     char arg[240], msg[200];
     HcPage pg;
+    ReturnGuard guard;
 };
 }  // namespace
 

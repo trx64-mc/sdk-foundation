@@ -66,6 +66,8 @@ struct Overrides {
 // T324 D15, D16: the area F6 of the default route (the applications that ask to be shown), and what the host calls its page. The word for cores is this one too.
 #define APPS_PAGE_TITLE "Apps"
 #define APPS_PAGE_ANCHOR "F6/apps"
+// The contributor that brings the rows of that page (bundle.cc). A route of a core's own without an area F6 gets the default one when it brings rows.
+#define APPS_PAGE_OWNER "apps"
 const Skeleton *contrib_default_skeleton();       // T104 5.8's areas; T187 D1 added the Settings area
 
 // ---- the result: the maxima are defaults; an app linked from the SDK sets them in the [sizes] table of its TOML B (tools/app_build.py) ----

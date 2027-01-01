@@ -678,6 +678,8 @@ public:
                 w.ks("title", APPS_PAGE_TITLE);
                 w.ks("key", "f6");
                 w.kb("active", apps == 2);
+                w.kb("open", apps == 3);                           // an application is open: a client offers to close it
+                w.ku("rev", hc_apps_rev ? hc_apps_rev() : 0);      // another scan of the folders: a client reads the list `apps` again
                 w.close('}');
             }
         }
@@ -2221,7 +2223,7 @@ void hostapi_local_key(int k)
         q_push(k);
         return;
     }
-    if (k == KEY_ESCAPE && g_flow_on && !g_flow_cancel_sent && uic_job_cancel_local(&g_svc, g_flow_id)) {
+    if ((k == KEY_ESCAPE || k == KEY_BREAK) && g_flow_on && !g_flow_cancel_sent && uic_job_cancel_local(&g_svc, g_flow_id)) {
         g_flow_cancel_sent = true;                            // the abort key of a cancelable flow, pressed at the board: the flow ends as cancelled, like after the cancel intent
     }
     UicIntent in;

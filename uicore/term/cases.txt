@@ -69,7 +69,7 @@ parse|/flash|error /flash can be more than one command: /flashformat, /flashfree
 parse|/star|error There is no command /star. Is /start meant?
 parse|/sta|error /sta can be more than one command: /state, /start.
 parse|/nothing|error There is no command /nothing. /help lists them.
-parse|r 1000|error This core has no monitor. Commands begin with / or !
+parse|r 1000|error Commands begin with / or !  /help lists them.
 parse|/op cores.install id=gamma|call cores.install {"id":"gamma@0"}
 parse|/op cores.nothing|error The board has no operation cores.nothing. Tab lists them.
 parse|/op|error It is: /op <operation> [name=value ...]
@@ -82,6 +82,7 @@ parse|/get picture|own /get [picture.mode]
 parse|/get nothing|error There is no setting "nothing". /get shows them.
 parse|/join "home net" secret123|call wifi.join {"ssid":"home net","key":"secret123"}
 parse|/join hidden|call wifi.join {"ssid":"hidden"}
+parse|/join home my secret|error The words do not fit. It is: /join <ssid> [key]. A name or a password with blanks needs quotes.
 parse|!copy game.d64 /SD/|call files.copy {"from":"/USB0/games/game.d64","to":"/SD/"}
 parse|!copy "game two.d64" ../old|call files.copy {"from":"/USB0/games/game two.d64","to":"/USB0/old"}
 parse|!copy *.d64 /SD|call files.copy {"from":"/USB0/games/*.d64","to":"/SD"} wild 0
@@ -135,9 +136,10 @@ mask|/join home my secret|/join home **** ****
 mask|/op wifi.join home secret|/op wifi.join home ****
 mask|/set web.pin 4321|/set web.pin ****
 mask|/set picture.mode auto|/set picture.mode auto
+mask|/set web.hidden abc123|/set web.hidden ****
 mask|/start alpha|/start alpha
-help|start|/start <entry> [config]/  Start/    entry           from the list menu/    config          from the list configs; may be left out/  Operation: menu.start
-help|copy|!copy <from> <to>/  Copy/    from            a file or folder of the board/    to              a file or folder of the board/  Shows its progress and can be cancelled./  Operation: files.copy
+help|start|/start <entry> [config]/  Start/    entry             from the list menu/    config            from the list configs; may be left out/  Operation: menu.start
+help|copy|!copy <from> <to>/  Copy/    from              a file or folder of the board/    to                a file or folder of the board/  Shows its progress and can be cancelled./  Operation: files.copy
 help|op|/op <operation> [name=value ...]/  Calls any operation of the board by its name.
 help|nothing|none
 show|files|demos|<dir>          demos
@@ -181,7 +183,7 @@ tab|/insert SD/x bay=b|/insert SD/x bay="bay |bay 1 bay 2
 tab|/set f|/set "Flux Rate" 
 tab|/set "Flux Rate" 8|/set "Flux Rate" "8 MHz" 
 mask|/drive nas server=x password=y|/drive nas **** ****
-help|warp|/warp <factor> <mode> [loud]/  Engage/    factor          a number from 1 to 9/    mode            soft, hard_stop/    loud            on or off; may be left out/  Operation: warp.engage
+help|warp|/warp <factor> <mode> [loud]/  Engage/    factor            a number from 1 to 9/    mode              soft, hard_stop/    loud              on or off; may be left out/  Operation: warp.engage
 
 # a core of an older SDK (S14): names only, no lists
 board|computer|/

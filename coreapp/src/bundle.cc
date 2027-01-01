@@ -264,7 +264,7 @@ int bundle_merge(CoreCtx *c, const CoreDesc *base, const BundleExtras *x, LibLoa
     if (apps) {
         n += apps->contributors(cs + n, APPS_MAX + 1);
         if (const LibRecord *page = apps->page_record()) {       // T324 D16: the rows of F6
-            cs[n].name = "apps";
+            cs[n].name = APPS_PAGE_OWNER;
             cs[n].rank = CR_APP;
             cs[n].rec = page;
             n++;

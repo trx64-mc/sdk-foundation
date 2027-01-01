@@ -70,6 +70,7 @@ struct HcAppPlan {
 struct HcAppAdd {
     bool (*plan)(const char *path, HcAppPlan *plan, char *why, int n);            // false: refused, why says it in one sentence; nothing is written
     void (*done)(const HcAppPlan &plan, const char *dst, char *note, int n);      // the copy is there: the folders are read again, note is the closing sentence
+    int (*kind)(const char *path);                                                // the header's U2A3_KIND_*, -1: no application file
 };
 extern const HcAppAdd *hc_app_add;
 void hc_fo_app_next(const char *path);                                             // the next hc_fo_job adds this application file

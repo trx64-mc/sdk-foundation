@@ -1363,6 +1363,11 @@ static int s_nchips;
 static void chips_read(void) { s_nchips = hc_chips(s_chips, TRX_HOST_CHIPS_MAX); }
 
 static lv_obj_t *apps_scr;                             // T324 D7: the screen of an application or of the page Apps while it is up
+// T324 D10: a copy, move or delete while an application's text screen is up (defined with apps_screen_sync): the screen stays
+static bool apps_over_job(void);
+static void apps_job_draws(void);
+static bool sj_active(void);
+static int menu_getch(void);
 static lv_obj_t *host_frame(void)
 {
     if (apps_scr) {
@@ -4454,6 +4459,13 @@ static void fm_draw(const FmPage &pg, bool force = true)
     fm_last = pg;
     fm_pages++;
     fm_tell(pg);
+    if (apps_over_job()) {                                // the application's text screen shows the job: this page is not drawn
+        apps_job_draws();
+        return;
+    }
+    if (apps_scr && sj_active()) {
+        apps_job_draws();                                 // the job asks now: the host's screen is back before it draws
+    }
     if (have_ui) {
         EN(A_START);
     }
@@ -4754,7 +4766,22 @@ static void fe_draw(void *, const HcPage &p, bool force)
     fm_draw(pg, force);
     fm_src = 0;
 }
-static int fe_getch_nowait(void *) { return host_getch_nowait(); }
+// While an application's text screen stays over a file job, its keys go to it; RUN/STOP and ESC are the job's, as on the job's own page.
+static int fe_getch_nowait(void *)
+{
+    if (!apps_over_job()) {
+        return host_getch_nowait();
+    }
+    for (int n = 0; n < 24; n++) {
+        const int k = menu_getch();
+        if (k <= 0 || k == KEY_BREAK || k == KEY_ESCAPE) {
+            return k > 0 ? k : -1;
+        }
+        hostapps_key(k);
+        apps_dirty = true;
+    }
+    return -1;
+}
 static int fe_getch(void *) { return host_getch(); }
 static void fe_idle(void *) { fm_service(); }
 static void fe_sleep(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
@@ -6555,8 +6582,9 @@ static void apps_text_screen(bool on)                  // T324 D8: CTRL alone is
 // built again when that goes, because the shell and the overlay container are one for both.
 static void apps_screen_sync(void)
 {
-    // T324 D10: a question of the host's is asked at the board, and a job of the host's draws there: both on the host's own screen
-    MenuCtl *m = have_ui && ui_built && !sj_active() && !hostapi_asking() ? hostapps_screen() : 0;
+    // T324 D10: a question of the host's is asked at the board, and a job of the host's draws there: both on the host's own screen. A file job is the exception while a
+    // text screen is up: that stays and shows the job itself (the terminal's JOB panel), until the job asks something
+    MenuCtl *m = have_ui && ui_built && (apps_over_job() || (!sj_active() && !hostapi_asking())) ? hostapps_screen() : 0;
     if (m) {
         if (!apps_scr) {
             apps_scr = lv_obj_create(NULL);
@@ -6584,11 +6612,37 @@ static void apps_screen_sync(void)
         host_rebuild(true);
     }
 }
+static bool apps_over_job(void)
+{
+    MenuCtl *m = sj.job && sj.kind == SJ_FILES && (sj.job->state == HCJ_PROBING || sj.job->state == HCJ_RUNNING) ? hostapps_screen() : 0;
+    return m && m->text_screen();
+}
+// The job wants to draw: the application's screen is kept up to date instead, or (it asks) gives the picture back.
+static void apps_job_draws(void)
+{
+    static bool in;                                       // a page drawn from in here is not a second one
+    static uint32_t last;
+    const uint32_t t = now_ms();
+    const bool over = apps_over_job();
+    if (in || (over && t - last < 50)) {
+        return;
+    }
+    in = true;
+    last = t;
+    if (over) {
+        apps_dirty |= hostapps_service(false);
+    }
+    apps_screen_sync();
+    if (apps_scr) {
+        trx_lv_handler();
+    }
+    in = false;
+}
 // T324 D16: the row F6 comes and goes with the applications. Nothing is redrawn during a job, a text field or a question: it waits for a plain view.
 static void apps_rail_sync(void)
 {
     const bool shown = hc_apps_state && hc_apps_state();
-    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || !hc_ui_plain()) {
+    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || page_over_keys() || !hc_ui_plain()) {
         return;
     }
     rail_apps = shown;
@@ -6885,7 +6939,7 @@ void hostui_run(void)
         uint32_t t = now_ms();
         if (t - last >= 3000 && t - last_key_ms >= 1500) {   // not while the user is typing
             last = t;
-            hostapps_rescan();
+            apps_dirty |= hostapps_rescan();
             // an entry whose medium has not shown up yet is looked at again
             bool redraw = false;
             {

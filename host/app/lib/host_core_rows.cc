@@ -24,6 +24,7 @@
 #include "txu.h"
 #include "host_core_flow.h"
 #include "cor.h"
+#include "libfmt.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -75,6 +76,7 @@ CorSource *open_src(const char *path)
 HcStatus &hc_status(void) { return g_st; }
 void (*hc_file_labels)(const char *path, char *out, int n);
 int (*hc_apps_state)(void);
+uint32_t (*hc_apps_rev)(void);
 
 // T324 D11: the labels of the applications' actions for the file in the cursor.
 static bool app_labels(char *out, int n)
@@ -90,6 +92,25 @@ static bool has_app_actions(void)
 {
     char labels[120];
     return app_labels(labels, sizeof(labels));
+}
+// The kind of the application file in the cursor (U2A3_KIND_*), 0: none. Its header is read once per file and listing.
+static int u2a_kind(const HcNav &v)
+{
+    static char last[FS_PATH_MAX];
+    static uint32_t gen;
+    static int kind;
+    const char *name = v.bl[v.bsel].name;
+    if (!hc_app_add || !hc_app_add->kind || !hc_u2a_name(name)) {
+        return 0;
+    }
+    char path[FS_PATH_MAX];
+    join(path, sizeof(path), v.bpath, name);
+    if (v.gen != gen || strcmp(path, last)) {
+        gen = v.gen;
+        snprintf(last, sizeof(last), "%s", path);
+        kind = hc_app_add->kind(path);
+    }
+    return kind > 0 ? kind : 0;
 }
 void hc_rows_init(const HcRowsPlatform *p)
 {
@@ -905,6 +926,8 @@ void hc_browse_panel(HcPanel *p)
                 } else {
                     snprintf(t, sizeof(t), "%s", sz);
                 }
+            } else if (const int kind = u2a_kind(v)) {                   // T324 D16: an application file says what it is and what the keys do
+                snprintf(t, sizeof(t), "%s\n%s", sz, kind == U2A3_KIND_APP ? "Application. RETURN starts it, A adds it to the apps." : "A library, not an application.");
             } else if (hc_txp_name(v.bl[v.bsel].name)) {                 // T271 D12
                 snprintf(t, sizeof(t), "%s\nApp patch. P registers it: every core it fits then offers it in its Config menu.", sz);
             } else if (app_labels(labels, sizeof(labels))) {                // T324 D11

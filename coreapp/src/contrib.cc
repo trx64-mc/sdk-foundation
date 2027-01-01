@@ -18,7 +18,7 @@ static const SkelTab t_machine[] = { { "settings", 0, 0, TW_SETTINGS, 0 }, { "vi
                                      { "audio", "Audio", 0, TW_SETTINGS, "audio", 0 }, { "input", "Input", 0, TW_SETTINGS, "input", 0 } };
 // T324 D16: F6 is the applications that ask to be shown (rows from AppIndex::page_record, bundle.cc); an area without rows does not appear.
 static const SkelTab t_apps[] = { { "apps", APPS_PAGE_TITLE, 0, TW_NODES, 0 } };
-// T212 D1/D6: F7 (APP) is the generic app's settings; the groups "app" claim no descriptor setting, the routed rows (the base UI TOML, menutree.cc) and what a library registers
+// T212 D1/D6: F7 (Menu, T324 D16.1) is the generic app's settings; the groups "app" claim no descriptor setting, the routed rows (the base UI TOML, menutree.cc) and what a library registers
 // land here. The drive and reset tasks that were its Quick list are on Home.
 static const SkelTab t_app[] = { { "settings", "Settings", 0, TW_SETTINGS, "app" } };
 static const SkelTab t_system[] = { { "expert", "System", 0, TW_SYSTEM, 0 } };       // T187 D8: named System; the id stays, anchors name it
@@ -27,7 +27,7 @@ static const SkelArea default_areas[] = {
     { "F3", "Library", false, t_lib, 1 },
     { "F5", 0, false, t_machine, 4 },                        // the core's short title
     { "F6", APPS_PAGE_TITLE, false, t_apps, 1 },
-    { "F7", "APP", false, t_app, 1 },
+    { "F7", "Menu", false, t_app, 1 },
     { "F8", "System", true, t_system, 1 },
 };
 static const Skeleton default_skel = { default_areas, 6 };
@@ -708,6 +708,48 @@ static void sort_nodes(MenuMerge *mm)
     }
 }
 
+// T324 D16: a core with a route of its own ([[area]]) has no F6 to put the applications' rows in: the default area goes in at its place (before F7), when an application
+// asks for the page. A route that declares F6 itself stays as it is.
+static void add_apps_area(const Contributor *c, int nc, MenuMerge *mm)
+{
+    bool asks = false;
+    for (int i = 0; i < nc; i++) {
+        asks |= c[i].rec && c[i].rec->nnodes > 0 && !strcmp(c[i].name, APPS_PAGE_OWNER) && !strcmp(c[i].rec->nodes[0].anchor, APPS_PAGE_ANCHOR);
+    }
+    const SkelArea *dflt = 0;
+    for (int a = 0; a < default_skel.nareas; a++) {
+        if (!strcmp(default_skel.areas[a].key, "F6")) {
+            dflt = &default_skel.areas[a];
+        }
+    }
+    const int n = mm->own_skel.nareas;
+    int at = n;
+    for (int a = n - 1; a >= 0; a--) {
+        if (!strcmp(mm->own_areas[a].key, "F6")) {
+            return;
+        }
+        if (strcmp(mm->own_areas[a].key, "F6") > 0) {
+            at = a;
+        }
+    }
+    if (!asks || !dflt) {
+        return;
+    }
+    if (n >= MENU_AREAS_MAX) {
+        refuse(mm, "the route has %d areas: no room for the applications on F6", n);
+        return;
+    }
+    for (int a = n; a > at; a--) {
+        mm->own_areas[a] = mm->own_areas[a - 1];
+        memcpy(mm->own_tabs[a], mm->own_tabs[a - 1], sizeof(mm->own_tabs[a]));
+        mm->own_areas[a].tabs = mm->own_tabs[a];
+    }
+    mm->own_areas[at] = *dflt;
+    mm->own_tabs[at][0] = dflt->tabs[0];
+    mm->own_areas[at].tabs = mm->own_tabs[at];
+    mm->own_skel.nareas = n + 1;
+}
+
 // ---- contributed tabs --------------------------------------------------------------------------------------------------------
 // The route is copied into the merge's own storage, so a tab can be appended to an area without touching the (const) route it came from.
 static void copy_route(const Skeleton *src, MenuMerge *mm)
@@ -830,6 +872,7 @@ int contrib_merge(const CoreDesc *d, const Skeleton *skel, const Overrides *ov, 
 {
     memset(mm, 0, sizeof(*mm));
     copy_route(skel ? skel : contrib_default_skeleton(), mm);
+    add_apps_area(c, nc, mm);
     *out = *d;
     if (out->nsettings > SETTINGS_MAX) {
         out->nsettings = SETTINGS_MAX;

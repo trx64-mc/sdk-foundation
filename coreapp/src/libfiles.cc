@@ -42,6 +42,7 @@ struct Job {
     char over[FS_PATH_MAX];               // the file that is replaced when the copy is complete (out_path is a part file beside it), "": none
     bool delete_in_after;
     int done_files, skipped, failed;
+    bool top_dir;                         // an item of the selection was a folder: the end message counts, it names no file
     char first_err[120];
     // T239.3 D41 (review): the source is still being fetched (CoreFs::file_loading): the copy is tried again every 300 ms, the cancel stays at hand
     bool waiting;
@@ -514,12 +515,15 @@ static int job_step(CoreCtx *c, Job *j, char *msg, int msglen)
             c->job_pct = j->si * 100 / j->nsrc;
             return 0;
         }
-        process_item(c, j, s, d, is_dir(c, s));
+        const bool dir = is_dir(c, s);
+        j->top_dir |= dir;
+        process_item(c, j, s, d, dir);
         c->job_pct = j->si * 100 / j->nsrc;
         return 0;
     }
     static const char *const verb[] = { "Copied", "Moved", "Deleted" };
-    int w = snprintf(msg, msglen, "%s %d item(s)", verb[j->kind], j->done_files);
+    int w = j->nsrc == 1 && j->done_files == 1 && !j->top_dir ? snprintf(msg, msglen, "%s %s", verb[j->kind], base_of(j->srcs[0]))
+                                                              : snprintf(msg, msglen, "%s %d item(s)", verb[j->kind], j->done_files);
     if (j->src_cut && w < msglen) {
         w += snprintf(msg + w, msglen - w, ", %d more not taken (memory)", j->src_cut);
     }

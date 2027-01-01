@@ -58,8 +58,8 @@ suite_specs() {
   case "$1" in
     # hostapp and loader link no core's files (T174 D3): the sources of the cores are out of their key, as of the shared coreapp group
     hostapp) printf '%s\n' "${common[@]}" tests/hostapp vendor/mbedtls apps/registry tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py tools/app_build.py; core_excl "" ;;   # app_build.py: srclist.sh compiles the host's record with it (T239.6 S1)
-    coreapp) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "" ;;
-    coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp ;;
+    coreapp) printf '%s\n' "${common[@]}" tests/coreapp apps/terminal; core_excl "" ;;
+    coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp apps/terminal ;;
     coreapp:*) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "${1#coreapp:}" ;;
     netshare) printf '%s\n' tests/netshare tests/hostgen.sh host-app/software/netshare host-app/software/network coreapp/src/netlib_board.h host-app/software/filemanager host-app/software/filesystem host-app/software/components host-app/software/system tools/descrec.py coreapp/gateware/host.toml ;;   # T352
     uicore)  printf '%s\n' uicore tests/uicore tests/ccwrap.sh tests/ccwrap_selftest.sh ;;   # T300: it compiles through the wrapper too

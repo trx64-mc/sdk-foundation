@@ -33,8 +33,19 @@ void apps_page_close(void)
     }
 }
 
-MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh)
+const char *apps_page_selected(void)
 {
+    if (!g_page) {
+        return "";
+    }
+    const int i = g_page->menu->selected();
+    return i >= 0 && i < APPS_MAX ? g_page->rows.name[i] : "";
+}
+
+MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh, const char *keep)
+{
+    char want[U2A3_NAME_MAX];
+    snprintf(want, sizeof(want), "%s", keep ? keep : "");      // `keep` may point into the page that goes now
     apps_page_close();
     Page *p = new Page;
     if (!p) {
@@ -76,6 +87,14 @@ MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh)
     p->menu = new MenuCtl(&p->vctx, mh);
     p->menu->set_app_mode(true);
     p->menu->app_start();
+    for (int i = 1; want[0] && i < n; i++) {
+        if (!strcmp(p->rows.name[i], want)) {
+            while (i--) {
+                p->menu->key(KEY_DOWN);
+            }
+            break;
+        }
+    }
     g_page = p;
     return p->menu;
 }
