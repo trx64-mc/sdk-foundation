@@ -71,57 +71,59 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         return rc_;
     }
     char line[LIB_ERR_MAX + 48];
-    if (!file) {
-        env.log("registry: " TXU_MEMBER_REGISTRY " is not there");
-        say(why, whylen, REGLOAD_MISSING);
-        fail_ = RLF_MISSING;
-        return 0;
-    }
     LibLoader::Use use(&ld_);
-    char err[LIB_ERR_MAX] = "";
-    int h = -1;
     const uint32_t t0 = env.ms();
-    int r = ld_.load(file, &h, err, sizeof(err));
-    if (r != LIB_OK) {
-        snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " is refused: %s", err);
-        env.log(line);
-        say(why, whylen, r == LIB_NO_ROOM ? REGLOAD_NO_ROOM : REGLOAD_MISMATCH);
-        fail_ = r == LIB_NO_ROOM ? RLF_NO_ROOM : RLF_MISMATCH;
-        return 0;
-    }
-    handle_ = h;
-    app_ = 0;
-    char reply[96] = "";
-    int app_rc = -1;
-    s_open = this;
-    r = ld_.run(h, "open", "", reply, sizeof(reply), &app_rc, err, sizeof(err), true);   // kept: the image stays until close()
-    s_open = 0;
-    const char *bad = 0;
-    char detail[LIB_ERR_MAX];
-    if (r != LIB_OK) {
-        bad = err;
-    } else if (app_rc != 0) {
-        bad = reply[0] ? reply : "its app_main refused";
-    } else if (!app_) {
-        bad = "its app_main handed no table over";
-    } else if (app_->major != REGAPP_MAJOR || app_->size < sizeof(RegApp)) {
-        snprintf(detail, sizeof(detail), "its table is major %u of %u bytes, this host takes major %u of %u bytes", (unsigned)app_->major, (unsigned)app_->size,
-                 (unsigned)REGAPP_MAJOR, (unsigned)sizeof(RegApp));
-        bad = detail;
-    } else if (app_->abi != REGAPP_ABI) {
-        snprintf(detail, sizeof(detail), "it was built for another host (its stamp %08x, this host's %08x)", (unsigned)app_->abi, (unsigned)REGAPP_ABI);
-        bad = detail;
-    } else if (app_->client_size != sizeof(RegClient)) {
-        snprintf(detail, sizeof(detail), "its client is %u bytes, this host's %u", (unsigned)app_->client_size, (unsigned)sizeof(RegClient));
-        bad = detail;
-    }
-    if (bad) {
-        snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " does not match: %s", bad);
-        env.log(line);
-        drop();
-        say(why, whylen, REGLOAD_MISMATCH);
-        fail_ = RLF_MISMATCH;
-        return 0;
+    if (handle_ < 0) {                                  // T407 E12: the application stays loaded after the first F5; only the client is made anew
+        if (!file) {
+            env.log("registry: " TXU_MEMBER_REGISTRY " is not there");
+            say(why, whylen, REGLOAD_MISSING);
+            fail_ = RLF_MISSING;
+            return 0;
+        }
+        char err[LIB_ERR_MAX] = "";
+        int h = -1;
+        int r = ld_.load(file, &h, err, sizeof(err));
+        if (r != LIB_OK) {
+            snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " is refused: %s", err);
+            env.log(line);
+            say(why, whylen, r == LIB_NO_ROOM ? REGLOAD_NO_ROOM : REGLOAD_MISMATCH);
+            fail_ = r == LIB_NO_ROOM ? RLF_NO_ROOM : RLF_MISMATCH;
+            return 0;
+        }
+        handle_ = h;
+        app_ = 0;
+        char reply[96] = "";
+        int app_rc = -1;
+        s_open = this;
+        r = ld_.run(h, "open", "", reply, sizeof(reply), &app_rc, err, sizeof(err), true);   // kept: the image stays until close()
+        s_open = 0;
+        const char *bad = 0;
+        char detail[LIB_ERR_MAX];
+        if (r != LIB_OK) {
+            bad = err;
+        } else if (app_rc != 0) {
+            bad = reply[0] ? reply : "its app_main refused";
+        } else if (!app_) {
+            bad = "its app_main handed no table over";
+        } else if (app_->major != REGAPP_MAJOR || app_->size < sizeof(RegApp)) {
+            snprintf(detail, sizeof(detail), "its table is major %u of %u bytes, this host takes major %u of %u bytes", (unsigned)app_->major, (unsigned)app_->size,
+                     (unsigned)REGAPP_MAJOR, (unsigned)sizeof(RegApp));
+            bad = detail;
+        } else if (app_->abi != REGAPP_ABI) {
+            snprintf(detail, sizeof(detail), "it was built for another host (its stamp %08x, this host's %08x)", (unsigned)app_->abi, (unsigned)REGAPP_ABI);
+            bad = detail;
+        } else if (app_->client_size != sizeof(RegClient)) {
+            snprintf(detail, sizeof(detail), "its client is %u bytes, this host's %u", (unsigned)app_->client_size, (unsigned)sizeof(RegClient));
+            bad = detail;
+        }
+        if (bad) {
+            snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " does not match: %s", bad);
+            env.log(line);
+            drop();
+            say(why, whylen, REGLOAD_MISMATCH);
+            fail_ = RLF_MISMATCH;
+            return 0;
+        }
     }
     const uint32_t t1 = env.ms();
     rc_ = app_->open(&env);
@@ -147,8 +149,11 @@ void RegLoad::close()
         return;
     }
     LibLoader::Use use(&ld_);
-    app_->close(rc_);
-    drop();
+    app_->close(rc_);                                   // T407 E12: the client goes, the image stays
+    rc_ = 0;
+    if (s_live == this) {
+        s_live = 0;
+    }
 }
 
 // ---- RegClient on the host: the methods regclient.h does not define inline, each one call into the app (regapp.h RegApp). The object lies in the app's

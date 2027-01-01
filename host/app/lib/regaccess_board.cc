@@ -108,7 +108,7 @@ RegClient *reg_open(char *why, int whylen)
         LibLoader::Use keep(0);  // the loader made here does not take the zip loader's place
         g_rig = new RegLoad(hostapps_libhost());
     }
-    if (g_rig->live()) {
+    if (g_rig->loaded()) {                              // T407 E12
         return g_rig->open(0, rc_board_env(), why, whylen);
     }
     RegClient *rc = open_file(why, whylen);

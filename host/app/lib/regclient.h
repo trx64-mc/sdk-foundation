@@ -11,7 +11,7 @@
 //   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
 //   <medium>/cores/<id>.fwz, <id>.fwb            T374: a maker's firmware on its way to <id>.cor: the zip as downloaded, the file for this machine out of it; both go at the end
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
-//   RcEnv::keep_file()                           D10: the index of every source as last read, with the time it was read
+//   RcEnv::keep_file()                           D10, T407: the index of every source as last read, with the time it was read and the server's mark of each
 //   RcEnv::sessions_file()                       D11: the kept TLS sessions (https.h); it holds keys: the settings block's class SECRET, in no report or backup
 //   Both paths are the host's answer (the settings block, setloc.h): the app is an image of its own with a settings state of its own that nothing sets, so it never asks the block (T358 review F1). Null: no medium for
 //   the settings is there: the client keeps the index and the sessions in memory only.
@@ -23,6 +23,7 @@
 #include "bootcfg.h"
 #include "fileops.h"
 #include "https.h"
+#include "rccor.h"
 
 #define RC_ID_MAX      40          // the registry's id rule: [a-z0-9][a-z0-9_-]{0,39}
 #define RC_NAME_MAX    65
@@ -74,6 +75,7 @@ enum RcMark {
 #define RCF_IN_MENU       16       // the installed .cor has a boot menu line
 #define RCF_NEWER         32       // T379: a patch: the entry is another, newer version than the installed file
 #define RCF_HOLDS         64       // T379: a patch: the installed file fits a firmware of the boot menu; an entry that does not fit never replaces it
+#define RCF_PENDING       128      // T407 E5: the installed file has not been read yet: no mark, no version, and no action on it until a step (link_step) has
 #define RC_PATCH_ID_MAX   27       // T379: <id>.txp is a default config's name "@<id>.txp" (host_core_txp.h HC_TXP_FILE_MAX: 31 characters)
 
 // What the board (or a test) supplies.
@@ -117,6 +119,35 @@ struct RcEnv {
     virtual bool bits_in_menu(const char *bits) { (void)bits; return false; }               // a boot menu entry has the bitstream of this SHA-256
     virtual bool cor_bits(const char *path, char bits[65]) { (void)path; (void)bits; return false; }   // the same SHA-256 of a .cor on a medium
     virtual void patch_changed(const char *file, bool gone) { (void)file; (void)gone; }     // a .txp of that folder was written or (gone) deleted: the boot menu reads the folder anew; an entry that started with a deleted one starts plain
+    // T407: what F5 needs to open from the card. The client lists every cores folder and patches folder once (scan) and asks about files in those lists; what a
+    // .cor says comes from the host's core table (coretable.h), which is kept on the card.
+    // Every entry of `dir`, one pass: 0 all of it (a folder that is not there is empty), -2 the listing broke off, -1 it cannot be read.
+    virtual int scan(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { (void)dir; (void)put; (void)ctx; return -1; }
+    // What is kept of the .cor at `path`, whose size and date a listing gave: without `read` only what is kept. False: nothing (not read yet, or it cannot be read).
+    // An env without a table reads it every time and keeps nothing.
+    virtual bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out)
+    {
+        (void)size; (void)mtime; (void)read;
+        *out = RcCor();
+        int hooks = 0;
+        out->ok = cor_info(path, out->version, sizeof(out->version), &hooks);
+        if (!out->ok) {
+            out->version[0] = 0;
+        }
+        if (!cor_name(path, out->name, sizeof(out->name))) {
+            out->name[0] = 0;
+        }
+        if (!cor_bits(path, out->bits)) {
+            out->bits[0] = 0;
+        }
+        return true;
+    }
+    virtual void cor_note(const char *path, const char *source, const char *sha) { (void)path; (void)source; (void)sha; }   // the record's text and the file's SHA-256 (null: as it is)
+    virtual void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { (void)dir; (void)f; (void)n; (void)whole; }   // the listing of a cores folder, for the table
+    virtual void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { (void)dir; (void)put; (void)ctx; }   // E6: what the table knows of a folder whose listing did not come whole
+    virtual void cor_save() { }                                    // the table to the card, when it changed
+    virtual int patch_folders(char out[2][RC_CDIR_MAX]) { (void)out; return 0; }   // the patches folders: the one a new patch goes to, then the old one
+    virtual const char *keep_old() { return 0; }                   // where the index was kept before T407: removed when keep_file() is written
 };
 
 struct RcOlder {                   // T512 D2: an earlier file of an entry (the index lists it as "older": version, size, sha256)
@@ -201,7 +232,8 @@ enum RcResult {
     RCR_FULL,                      // RC_SOURCES sources
     RCR_SAVE,                      // the source list or the setting could not be stored
     RCR_HOME_GONE,                 // T404 D5: the medium the boot menu names does not answer: nothing is done, no question for another one
-    RCR_NO_FIT                     // T379: the entry's patch needs another firmware than the installed one, which fits and stays
+    RCR_NO_FIT,                    // T379: the entry's patch needs another firmware than the installed one, which fits and stays
+    RCR_READING                    // T407 E5: the installed file has not been read yet
 };
 const char *rc_result_str(int r);
 
@@ -239,7 +271,7 @@ struct RcWatch {
 };
 
 // T347 D9: what link_step did.
-enum { RCLK_IDLE = 0, RCLK_WORK, RCLK_LINKED };
+enum { RCLK_IDLE = 0, RCLK_WORK, RCLK_LINKED, RCLK_ROW };   // T407: ROW: a file was read, the rows are made again
 
 // What an action did, for the note UI-2 shows.
 struct RcOutcome {
@@ -291,7 +323,9 @@ public:
     uint32_t read_time() const { return read_utc_; }                        // the wall-clock second the list was read (0: no list)
     const char *index_why() const { return iwhy_; }                         // why the last read gave no list ("" when it did)
     void set_watch(RcWatch *w) { watch_ = w; }
-    void refresh();                                                         // the rows again from what is on the media and in boot.cfg (after an action, or when the media changed)
+    void refresh();                                                         // the folders listed again, every file not kept read, the rows made from that and boot.cfg (when the media changed)
+    int pending() const { return npend_; }                                  // T407: .cor files the rows wait for; link_step reads one a call
+    int pending_total() const { return tpend_; }                            // how many there were since the folders were listed ("core k of n")
     int count() const { return nrows_; }
     const RcRow &row(int i) const { return rows_[i]; }
     const RcEntry &entry(int e) const { return ent_[e]; }
@@ -349,6 +383,25 @@ private:
     void keep_save(const struct RcRead *rd);
     void clean_cut();
     static int watch_cb(void *ctx, int what, const char *host, int64_t n);
+    // T407
+    struct RcSnap *snap_;          // the cores and patches folders as last listed (heap)
+    int npend_, tpend_;
+    char *kbody_[RC_SOURCES];      // the index of each source as the kept file holds it, with the server's mark of it
+    int klen_[RC_SOURCES];
+    char ketag_[RC_SOURCES][RC_ETAG_MAX];
+    void kept_drop(int i);
+    void snap_free();
+    void scan();
+    RcFile *snap_file(const char *path, int *dir) const;
+    bool has_file(const char *path);
+    bool has_dir(const char *path);
+    void snap_put(const char *path, bool dir);
+    void snap_del(const char *path);
+    bool patch_dir(char *out, int cap, const char *id);
+    int core_info(const char *cdir, const char *id, bool read, RcCor *c, char *text, int cap);
+    void rows_make(bool read);
+    int read_step();
+    int link_bind(const char *cor, int ent, uint64_t size, uint32_t mtime, const char *hex);
     struct RcLink *link_;          // T347 D9: the comparison in flight (heap, made at the first step)
     RcOlder *old_;                 // T512 D2: RC_OLDER rows per entry, heap, made when an index names an earlier file
     bool size_known(int ent, uint64_t size) const;
@@ -362,13 +415,13 @@ private:
     RcResult fetch_fw(const RcEntry &e, const char *dir, const char *cor, RcOutcome *o);   // T374
     RcResult fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor);
     int find_cor(const char *id, char *medium);
-    void patch_row(RcRow &r, const RcEntry &e);                             // T379
+    void patch_row(RcRow &r, const RcEntry &e, bool read);                  // T379
     void patch_clean(const RcEntry &e);
     RcResult patch_act(int row, RcOutcome *o);
     RcResult patch_remove(int row, RcOutcome *o);
     void txu_dir(const char *medium, char *dir, int cap);                     // T383: the txu folder beside the cores folder
     void cores_dir(const char *medium, const char *id, char *dir, int cap);   // T358: the cores folder of `medium` that holds <id>.cor, else the one a new file goes to
-    void list_loose();
+    void list_loose(bool read);
     friend struct RcTestPeek;
 };
 

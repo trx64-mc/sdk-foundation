@@ -10,6 +10,7 @@
 #include "host_core_txp.h"
 #include "host_core_flow_convert.h"
 #include "coremaint.h"
+#include "coretable.h"
 #include "startcheck.h"
 #include "cfw.h"
 #include "cor.h"
@@ -36,6 +37,24 @@ struct Seen {
 Seen g_seen[LINK_SEEN];
 unsigned g_seen_at;
 
+bool board_there(void *, const char *dir)                        // T407: one directory entry, not a listing of the folder
+{
+    FoStat st;
+    return hostfs_fo()->stat(dir, &st) && st.dir;
+}
+
+// T407: the core table, with what the card holds of it read in at its first use
+bool g_table_in;
+CoreTable &table()
+{
+    CoreTable &t = host_table();
+    if (!g_table_in && setloc_file_ready(SETF_CORE_TABLE)) {
+        g_table_in = true;
+        t.load(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE));
+    }
+    return t;
+}
+
 class BoardEnv : public RcEnv {
 public:
     FoFs &fs() { return *hostfs_fo(); }
@@ -55,11 +74,46 @@ public:
     int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX])
     {
         char d[2][CM_PATH];
-        const int n = cm_cores_dirs(*hostfs_cm(), medium, d);
+        const int n = cm_cores_dirs_fn(board_there, 0, medium, d);
         for (int i = 0; i < n; i++) {
             snprintf(out[i], RC_CDIR_MAX, "%s", d[i]);
         }
         return n;
+    }
+    int scan(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx)
+    {
+        const int r = hostfs_visit(dir, put, ctx);
+        FoStat st;
+        return r == -1 && !hostfs_fo()->stat(dir, &st) ? 0 : r;          // a folder that is not there is empty
+    }
+    bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out) { return table().rc_row(path, size, mtime, read, out); }
+    void cor_note(const char *path, const char *source, const char *sha) { table().rc_note(path, source, sha); }
+    void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { table().rc_seen(dir, f, n, whole); }
+    void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { table().rc_known(dir, put, ctx); }
+    void cor_save()
+    {
+        if (setloc_file_ready(SETF_CORE_TABLE) && !table().save(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE))) {
+            printf("[host] core table: %s could not be written\n", setloc_cpath(SETF_CORE_TABLE));
+        }
+    }
+    int patch_folders(char out[2][RC_CDIR_MAX])
+    {
+        if (!hc_txp_place()) {
+            return 0;
+        }
+        snprintf(out[0], RC_CDIR_MAX, "%s", HC_TXP_DIR);
+        snprintf(out[1], RC_CDIR_MAX, "%s", HC_TXP_DIR_OLD);
+        return strcasecmp(out[0], out[1]) ? 2 : 1;
+    }
+    const char *keep_old()
+    {
+        static char p[SETLOC_PATH_MAX + 24];
+        const SetMedium m = setloc_medium();
+        if (m == SETM_FLASH) {
+            return SETLOC_FLASH_TRX "/registry.idx";
+        }
+        snprintf(p, sizeof(p), "%s%s/%s/registry.idx", setloc_root(m), setloc_global().folder, SETLOC_TRX);
+        return p;
     }
     const BootCfg &boot() { return hc_cfg(); }
     // The header checks (the manifest, the IDCODEs), then the line. The parts are not hashed again here (T331 P2, #444): both callers
@@ -221,8 +275,14 @@ public:
         for (int i = 0; i < hc_cfg().n; i++) {
             const char *s = hc_ebitsha(i);
             char now[65];
-            if (!s[0] && hc_efull(i) && !cfw_is_name(hc_cfg().e[i].path) && hc_bitsha_now(hc_cfg().e[i].path, now)) {   // a .cor whose check at the start has not come to it yet: its manifest names the SHA-256, nothing is hashed
-                s = now;
+            if (!s[0] && hc_efull(i) && !cfw_is_name(hc_cfg().e[i].path)) {   // a .cor whose check at the start has not come to it yet: its manifest names the SHA-256, nothing is hashed
+                bool keyed;
+                const char *kept = table().peek_bits(hc_cfg().e[i].path, &keyed);   // T407 E3: a .cor of a cores folder is not opened here
+                if (keyed) {
+                    s = kept ? kept : s;
+                } else if (hc_bitsha_now(hc_cfg().e[i].path, now)) {
+                    s = now;
+                }
             }
             if (!strcmp(s, bits)) {
                 return true;

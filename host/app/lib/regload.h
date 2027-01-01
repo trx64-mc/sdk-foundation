@@ -24,7 +24,8 @@ public:
     // The client of the app in `file` (null: the file is not there), over `env`. Null with one line in why (REGLOAD_*) when it cannot be had; the loader's own
     // words go to env.log. A second open while one is open gives the same client.
     RegClient *open(LibSource *file, RcEnv &env, char *why, int whylen);
-    void close();                                       // the client, the image and every block the app still holds go back to the heap
+    void close();                                       // T407 E12: the client goes back to the heap; the image stays until this RegLoad goes
+    bool loaded() const { return handle_ >= 0; }        // the application is there: the next open() reads no file
     bool live() const { return rc_ != 0; }
     RegLoadFail failed() const { return fail_; }         // the last open(): RLF_NONE when it gave a client
     uint32_t held() const;                              // the bytes of the host's heap the app holds now (image and blocks)

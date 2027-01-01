@@ -18,6 +18,10 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
 // first byte of a 206's Content-Range (-1 when it names none). The caller decides what the bytes are worth (append, start anew); start may be null.
 int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen);
 
+// T407 E9: https_get that sends "If-None-Match: <mark>" with every request of the chain (null or "": none; the server may then answer 304, without a body);
+// `etag` gets the ETag of a 2xx answer, "" when it names none or one too long for `ecap`.
+int https_get_marked(const char *url, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen);
+
 // T239.4.2 D10: what a transfer is doing, for the screen's overlay. `what`: HTTPS_W_CONNECT before a connection to `host` (the name, the TCP connection and the
 // TLS handshake), HTTPS_W_BODY when the body of the answer of `host` begins (`n` its Content-Length, -1 when the answer names none), HTTPS_W_POLL before every
 // read and write of a transfer. A non-zero answer stops the transfer at once ("Cancelled"). The watch runs on the task of https_get. Null: none.
