@@ -1066,17 +1066,14 @@ protected:
         guard.open(env.now(env.ctx));                      // T324 D16: a typed-ahead or held RETURN of the board does not answer (returnguard.h)
         for (;;) {
             HJ_WAIT_KEY(k);
+            if (hostapi_key_local() && !guard.pass(env.now(env.ctx), k == KEY_RETURN, k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT)) {
+                continue;
+            }
             if (k == KEY_RETURN) {
-                if (hostapi_key_local() && !guard.counts(env.now(env.ctx))) {
-                    continue;
-                }
                 return finish(true);
             }
             if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
                 return finish(false);
-            }
-            if (hostapi_key_local()) {
-                guard.open(env.now(env.ctx));              // a key that is no answer: the person is typing
             }
         }
         HJ_END();
@@ -1124,8 +1121,12 @@ protected:
             snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
             hp_yesno(&pg, "Yes", KEY_RETURN);
             hcf::draw(env, pg);
+            guard.open(env.now(env.ctx));
             do {
                 HJ_WAIT_KEY(k);
+                if (hostapi_key_local() && !guard.pass(env.now(env.ctx), k == KEY_RETURN, k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT)) {
+                    k = 0;
+                }
             } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
             if (k != KEY_RETURN) {
                 if (env.note) {
@@ -1150,6 +1151,7 @@ private:
     int k;
     char arg[240], msg[200];
     HcPage pg;
+    ReturnGuard guard;
 };
 }  // namespace
 

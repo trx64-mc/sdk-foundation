@@ -18,6 +18,17 @@ struct ReturnGuard {
         t_ret = now;
         return ok;
     }
+    // A key of the board while a question waits. False: it is an answer "yes" that does not count yet. A key that is no answer starts the second again.
+    bool pass(uint32_t now, bool yes, bool no)
+    {
+        if (yes) {
+            return counts(now);
+        }
+        if (!no) {
+            open(now);
+        }
+        return true;
+    }
 };
 
 #endif

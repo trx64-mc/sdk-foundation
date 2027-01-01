@@ -15,6 +15,7 @@
 #include "coretouch.h"
 #include "fobatch.h"
 #include "webfile.h"
+#include "returnguard.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -296,8 +297,10 @@ protected:
             if (k == APP_ASK) {
                 state = HCJ_ASKING;
                 app_ask();
+                guard.open(env.now(env.ctx));
                 do {
                     HJ_WAIT_KEY(k);
+                    k = answering(k, false);
                 } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
                 if (k != KEY_RETURN) {
                     note(e, "Not done. Nothing was changed.", HCT_MUTED);
@@ -323,8 +326,10 @@ protected:
                 snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
                 hp_yesno(&pg, "Write over it", KEY_RETURN);
                 hcf::draw(env, pg);
+                guard.open(env.now(env.ctx));
                 do {
                     HJ_WAIT_KEY(k);
+                    k = answering(k, false);
                 } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
                 if (k != KEY_RETURN) {
                     note(e, "Not done. Nothing was changed.", HCT_MUTED);
@@ -360,8 +365,10 @@ protected:
             if (k == FB_ASK) {
                 state = HCJ_ASKING;
                 ask();
+                guard.open(env.now(env.ctx));
                 do {
                     HJ_WAIT_KEY(k);
+                    k = answering(k, !b.one_file());
                 } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT && (b.one_file() || (k != 'a' && k != 'A' && k != 'n' && k != 'N')));
                 state = HCJ_RUNNING;
                 if (b.one_file()) {
@@ -453,6 +460,13 @@ private:
         }
         hostapi_fs_touched();                                        // F3 reads its folder again
     }
+    // T324 D16: a typed-ahead or held RETURN (or A) of the board does not answer a question (returnguard.h): 0 for such a key
+    int answering(int key, bool all)
+    {
+        const bool yes = key == KEY_RETURN || (all && (key == 'a' || key == 'A'));
+        const bool no = key == KEY_ESCAPE || key == KEY_BREAK || key == KEY_LEFT || (all && (key == 'n' || key == 'N'));
+        return !hostapi_key_local() || guard.pass(env.now(env.ctx), yes, no) ? key : 0;
+    }
     const char *doing(void) const { return kind_ == FB_DELETE ? "Deleting" : kind_ == FB_MOVE ? "Moving" : "Copying"; }
     void question(const char *path)
     {
@@ -488,6 +502,7 @@ private:
         fo_page = 0;
         return r;
     }
+    ReturnGuard guard;
     static int on_progress(void *, int phase, uint64_t done, uint64_t total) { return fo_progress(0, phase, done, total); }
     static void on_file(void *c, int k, int n, const char *name)          // D6: one progress page
     {
