@@ -6576,11 +6576,7 @@ static void apps_screen_sync(void)
 static void apps_rail_sync(void)
 {
     const bool shown = hc_apps_state && hc_apps_state();
-    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || hc_wiz_is_open()) {
-        return;
-    }
-    const int c = hc_ui_view_ctx();
-    if (c != HCX_MENU && c != HCX_BROWSE && c != HCX_DOWNLOAD && c != HCX_EDIT && c != HCX_SET && c != HCX_COLORS) {
+    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || !hc_ui_plain()) {
         return;
     }
     rail_apps = shown;

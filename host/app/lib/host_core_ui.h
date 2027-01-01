@@ -105,6 +105,7 @@ void hc_ui_reg_add_open(int open_key);             // T328 D14: the entry field 
 void hc_ui_list_changed(void);                    // the entries' names, order or configs changed (a save of the list, an op of the web page): the fingerprint moves, so the web page's snapshot is made again
 unsigned hc_ui_fingerprint(void);                 // what a key may change; a key that leaves it as it was does not rebuild the view (the service's snapshot follows it too)
 int hc_ui_ctx(void);                              // the context the key map is read in now
+bool hc_ui_plain(void);                  // T324 D16: a view as it stands: no question, no page over it, no wizard
 int hc_ui_view_ctx(void);                         // T299: the context of the view under the wizard (a coach step resolves a key there)
 bool hc_ui_wiz_go(void *ctx, const char *name);   // T299 P6: brings up the view a coach step names (HcWizEnv::go)
 void hc_ui_changed(void);                         // something changed that the fingerprint does not see (a note, a save, a start)

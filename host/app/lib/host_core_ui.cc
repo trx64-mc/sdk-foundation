@@ -270,6 +270,12 @@ int hc_ui_ctx(void)
     return hc_ui_view_ctx();
 }
 
+bool hc_ui_plain(void)
+{
+    const int c = hc_ui_view_ctx();
+    return !hc_wiz_is_open() && (c == HCX_MENU || c == HCX_BROWSE || c == HCX_DOWNLOAD || c == HCX_EDIT || c == HCX_SET || c == HCX_COLORS);
+}
+
 int hc_ui_view_ctx(void)
 {
     const HcNav &v = hc_nav();
