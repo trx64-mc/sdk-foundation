@@ -17,6 +17,9 @@ struct HostDirEntry {
     uint64_t size64;         // the real size (an exFAT file of 9 GB is 9 GB); only the File Browser's size column reads it
 };
 
+// T407: the clock of the log line a listing of a cores folder writes (none set: no line)
+void hostfs_set_clock(uint32_t (*ms)(void));
+
 // Lists `path` ("/" = the mounted media). Folders first, then the files; with only_bundles only *.cor and *.cfw files (discover_is_bundle).
 // Returns the number of entries (at most max), -1 if the path cannot be read.
 int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles);

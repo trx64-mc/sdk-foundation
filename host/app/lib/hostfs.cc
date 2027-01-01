@@ -26,8 +26,12 @@ static bool name_ends(const char *name, const char *end)
     return n >= e && !strcasecmp(name + n - e, end);
 }
 // *cut: the folder could not be read to its end and what is put is what was read before (nothing read at all: -1). A caller that decides something by an entry that is missing has to ask for it.
+static uint32_t (*g_list_ms)(void);
+void hostfs_set_clock(uint32_t (*ms)(void)) { g_list_ms = ms; }
+
 static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx, const char *files_end = 0, bool *cut = 0)
 {
+    const uint32_t t0 = g_list_ms ? g_list_ms() : 0;
     Path p;
     p.cd(path);
     IndexedList<FileInfo *> infos(16, NULL);
@@ -60,6 +64,10 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
             put(ctx, n, f, dir);
             n++;
         }
+    }
+    const size_t pl = strlen(path);
+    if (g_list_ms && pl > 6 && !strcasecmp(path + pl - 6, "/cores")) {
+        printf("[host] listing %s: %d entries, %u ms\n", path, infos.get_elements(), (unsigned)(g_list_ms() - t0));
     }
     for (int i = 0; i < infos.get_elements(); i++) {
         delete infos[i];

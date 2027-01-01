@@ -15,6 +15,8 @@
 #include "cor.h"
 #include "txu.h"
 #include "itu.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +24,8 @@
 
 
 namespace {
+
+uint32_t board_ms(void) { return xTaskGetTickCount() * portTICK_PERIOD_MS; }
 
 #define LINK_SEEN 16
 struct Seen {
@@ -123,6 +127,7 @@ public:
     const char *sessions_file() { return setloc_file_ready(SETF_TLS_SESSIONS) ? setloc_cpath(SETF_TLS_SESSIONS) : 0; }
     void touched(const char *path) { core_touched(path); }
     void log(const char *line) { printf("[host] %s\n", line); }
+    uint32_t ms() { return board_ms(); }
     // T328 D19: hostfs_list puts the folders first (hostfs.cc list_infos), so the first max entries hold every folder up to max
     int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max)   // review A5: only files, so the folders of `dir` hide none
     {
@@ -251,5 +256,6 @@ public:
 RcEnv &rc_board_env(void)
 {
     static BoardEnv env;
+    hostfs_set_clock(board_ms);                                     // T407: the listing of a cores folder says its time
     return env;
 }

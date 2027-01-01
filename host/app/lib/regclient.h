@@ -100,6 +100,7 @@ struct RcEnv {
     virtual const char *sessions_file() { return SETLOC_FLASH_TRX "/tls.sessions"; }
     virtual void touched(const char *path) { (void)path; }         // a .cor was written or deleted: the core table hears it (core_touched)
     virtual void log(const char *line) { (void)line; }             // "[host] ..." without the prefix
+    virtual uint32_t ms() { return 0; }                           // T407: a millisecond count, for the times the log names
     // T358 D12, D14: the cores folder(s) of a medium (the settings block's answer): 1 or 2 paths, the first is where a new .cor goes. The default is the root layout's /<medium>/cores.
     virtual int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX]) { snprintf(out[0], RC_CDIR_MAX, "/%s/cores", medium); return 1; }
     // T328 D19: what the rows of the cores no index lists need; an env without them shows no such row

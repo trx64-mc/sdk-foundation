@@ -80,6 +80,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
     LibLoader::Use use(&ld_);
     char err[LIB_ERR_MAX] = "";
     int h = -1;
+    const uint32_t t0 = env.ms();
     int r = ld_.load(file, &h, err, sizeof(err));
     if (r != LIB_OK) {
         snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " is refused: %s", err);
@@ -122,6 +123,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         fail_ = RLF_MISMATCH;
         return 0;
     }
+    const uint32_t t1 = env.ms();
     rc_ = app_->open(&env);
     if (!rc_) {
         env.log("registry: no heap for the client");
@@ -133,6 +135,8 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
     fail_ = RLF_NONE;
     s_live = this;
     snprintf(line, sizeof(line), "registry: " TXU_MEMBER_REGISTRY " loaded, %u bytes of heap", (unsigned)held());
+    env.log(line);
+    snprintf(line, sizeof(line), "registry: time: application load %u ms, client %u ms", (unsigned)(t1 - t0), (unsigned)(env.ms() - t1));
     env.log(line);
     return rc_;
 }
