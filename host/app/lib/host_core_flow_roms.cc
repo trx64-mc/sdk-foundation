@@ -100,6 +100,17 @@ int RomsJob::on_copy(void *ctx, int phase, uint64_t done, uint64_t total)
     return j.stopped;
 }
 
+// The page is amber only while there is no core or a core still misses a ROM
+static bool roms_lack(const RiPlan &p)
+{
+    for (int c = 0; c < p.ncores; c++) {
+        if (p.core[c].known && p.core[c].after < p.core[c].need) {
+            return true;
+        }
+    }
+    return !p.ncores;
+}
+
 // The list, before the copy (what each core will get) and after it (what it got): the cores that get something, the ones that miss something, then the complete ones.
 void RomsJob::build(bool after)
 {
@@ -211,10 +222,6 @@ bool RomsJob::run()
         list.clear();
         list.add(HCT_WARN, "No core is installed. Install one with F5 first.");
     }
-    bool lacks = !plan->ncores;                                        // amber only while a core still misses a ROM
-    for (int c = 0; c < plan->ncores; c++) {
-        lacks = lacks || (plan->core[c].known && plan->core[c].after < plan->core[c].need);
-    }
     state = plan->ncopies ? HCJ_ASKING : HCJ_RESULT;
     if (plan->ncopies) {
         snprintf(t, sizeof(t), "Copy %d ROM %s to the cores?", plan->ncopies, plan->ncopies == 1 ? "file" : "files");
@@ -223,7 +230,7 @@ bool RomsJob::run()
     }
     snprintf(title, sizeof(title), "%s", t);
     for (;;) {
-        list.draw(env, plan->ncopies || !lacks ? HCT_HOST : HCT_WARN, title, plan->ncopies ? "RETURN copies    <- cancels" : "RETURN back", plan->ncopies ? "Copy" : "Close");
+        list.draw(env, plan->ncopies || !roms_lack(*plan) ? HCT_HOST : HCT_WARN, title, plan->ncopies ? "RETURN copies    <- cancels" : "RETURN back", plan->ncopies ? "Copy" : "Close");
         do {
             HJ_WAIT_KEY(k);
             if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT || (k == KEY_RETURN && !plan->ncopies)) {
