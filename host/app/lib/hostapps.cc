@@ -46,6 +46,7 @@ struct Rig {
     // what was picked on the page Apps goes back to it when it closes
     bool from_page, page_screens;        // page_screens: its screens have been up
     char page_keep[U2A3_NAME_MAX];
+    char page_ran[U2A3_NAME_MAX];       // the application whose screens were up: the page says that it closed
     // the question which action
     Act act[ACTS_MAX];
     int nact, sel;
@@ -53,6 +54,7 @@ struct Rig {
     explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), page_gen(0), from_page(false), page_screens(false), nact(0), sel(0)
     {
         page_keep[0] = 0;
+        page_ran[0] = 0;
         file[0] = act_path[0] = 0;
         log.fn = e.log;
     }
@@ -555,6 +557,9 @@ bool hostapps_service(bool may_open)
     }
     bool changed = g->app->service(may_open);
     g->page_screens |= g->app->session() != 0;
+    if (g->app->session()) {
+        snprintf(g->page_ran, sizeof(g->page_ran), "%s", g->app->open_name());
+    }
     bool back = g->from_page && g->page_screens && !g->app->session() && !g->app->pending();      // its screens are gone (a resident one stays loaded)
     if (g->app->open_name()[0]) {
         g->was_busy = true;
@@ -568,6 +573,11 @@ bool hostapps_service(bool may_open)
         g->from_page = false;
         rescan();
         apps_page_open(hostops_ctx(), g->idx, &g_mh, g->page_keep);
+        if (g->page_screens && apps_page()) {                    // the page covers the host's note line: it says it itself, however it was closed
+            char t[U2A3_NAME_MAX + 16];
+            snprintf(t, sizeof(t), "%s closed.", g->page_ran);
+            apps_page()->say(t, false);
+        }
         g->page_gen = g->idx.generation();
         changed = true;
     }
