@@ -200,6 +200,15 @@ void hc_ui_refuse_full(int cfw_res)
 }
 
 // ---- the view -------------------------------------------------------------------------------------------------------------------------------
+static int g_apps_from = HCV_MENU;        // T324 D17: the view the page Apps was opened over
+void hc_ui_apps_back(void)
+{
+    if (hc_nav().view == HCV_APPS) {
+        hc_ui_go(g_apps_from == HCV_APPS || g_apps_from == HCV_COLORS ? HCV_MENU : g_apps_from);
+        g_changed = true;
+    }
+}
+
 void hc_ui_go(int view)
 {
     if (hc_cfgov_is_open()) {
@@ -273,7 +282,7 @@ int hc_ui_ctx(void)
 bool hc_ui_plain(void)
 {
     const int c = hc_ui_ctx();             // not the view's alone: the picture question and the find overlay lie over it
-    return !hc_wiz_is_open() && (c == HCX_MENU || c == HCX_BROWSE || c == HCX_DOWNLOAD || c == HCX_EDIT || c == HCX_SET || c == HCX_COLORS);
+    return !hc_wiz_is_open() && (c == HCX_MENU || c == HCX_BROWSE || c == HCX_DOWNLOAD || c == HCX_EDIT || c == HCX_SET || c == HCX_COLORS || c == HCX_APPS);
 }
 
 int hc_ui_view_ctx(void)
@@ -292,6 +301,7 @@ int hc_ui_view_ctx(void)
     case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : v.em_mode ? HCX_ETH : HCX_SET;
     case HCV_DOWNLOAD: return hc_dl_ctx();
     case HCV_COLORS: return HCX_COLORS;
+    case HCV_APPS: return HCX_APPS;
     }
     return HCX_MENU;
 }
@@ -1738,9 +1748,15 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
-    case HCA_NAV_APPS:                                                          // T324 D15: a page over the view that is up
-        if (g_env.open_apps && !env_busy() && hc_apps_state && hc_apps_state()) {      // D16: without an application F6 does nothing
+    case HCA_NAV_APPS:                                                          // T324 D15, D17: the page Apps; F6 again goes back
+        if (v.view == HCV_APPS) {
+            hc_ui_apps_back();
+            res->redraw = true;
+        } else if (g_env.open_apps && !env_busy() && hc_apps_state && hc_apps_state()) {      // D16: without an application F6 does nothing
+            g_apps_from = v.view;
             g_env.open_apps(g_env.ctx);
+            hc_ui_go(HCV_APPS);
+            res->redraw = true;
         }
         return;
     case HCA_START_LATER:
@@ -1979,6 +1995,22 @@ void hc_ui_input(int k, HcUiResult *res)
         break;
     case HCX_ETH:
         hc_ui_eth_key(act, rawk);
+        break;
+    case HCX_APPS:                                           // T324 D17
+        if (act == HCA_BACK) {
+            hc_ui_apps_back();
+        } else if (hc_apps_list && (act == HCA_CURSOR_UP || act == HCA_CURSOR_DOWN)) {
+            const int at = hc_apps_list->sel() + (act == HCA_CURSOR_UP ? -1 : 1);
+            if (at >= 0 && at < hc_apps_list->count()) {
+                hc_apps_list->select(at);
+                hc_note_clear();                             // the note belongs to the row it was made on
+            }
+        } else if (hc_apps_list && act == HCA_APPS_OPEN) {
+            hc_note_clear();
+            hc_apps_list->open();
+        }
+        res->redraw = true;
+        g_changed = true;
         break;
     case HCX_COLORS:
         // stays until Esc / RUN/STOP / RETURN (or an F key, handled above): a key's auto-repeat or a stray key must not end it (the repeat of the C that opened it did)

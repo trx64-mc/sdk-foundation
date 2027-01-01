@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-enum HView { HVW_MENU = 0, HVW_BROWSE, HVW_DOWNLOAD, HVW_EDIT, HVW_SET, HVW_COLORS, HVW_N };   // the rail's order (T328 D1): F1, F3, F5, F7, F8
+enum HView { HVW_MENU = 0, HVW_BROWSE, HVW_DOWNLOAD, HVW_EDIT, HVW_SET, HVW_COLORS, HVW_APPS, HVW_N };   // the rail's order (T328 D1): F1, F3, F5, F7, F8
 enum HMode { HMODE_NORMAL = 0, HMODE_PICK, HMODE_INSPECT };
 
 // One row of a list source ("entry": the boot menu entries, "file": the File Browser's directory listing).

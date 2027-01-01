@@ -250,6 +250,7 @@ int nav_act(int view)
     case HVW_DOWNLOAD: return HCA_NAV_DOWNLOAD;
     case HVW_EDIT: return HCA_NAV_EDIT;
     case HVW_SET: return HCA_NAV_SETTINGS;
+    case HVW_APPS: return HCA_NAV_APPS;
     }
     return HCA_NONE;
 }
@@ -669,7 +670,7 @@ public:
             w.ks("id", d.pages[i].id);
             w.ks("title", d.pages[i].title);
             w.ks("key", d.pages[i].nav);
-            w.kb("active", apps != 2 && d.pages[i].view == pg.view);
+            w.kb("active", d.pages[i].view == pg.view);
             w.close('}');
             if (apps && d.pages[i].view == HVW_DOWNLOAD) {        // its place in the rail: after F5
                 w.sep();
@@ -677,7 +678,7 @@ public:
                 w.ks("id", "apps");
                 w.ks("title", APPS_PAGE_TITLE);
                 w.ks("key", "f6");
-                w.kb("active", apps == 2);
+                w.kb("active", pg.view == HVW_APPS);
                 w.kb("open", apps == 3);                           // an application is open: a client offers to close it
                 w.ku("rev", hc_apps_rev ? hc_apps_rev() : 0);      // another scan of the folders: a client reads the list `apps` again
                 w.close('}');
@@ -724,7 +725,7 @@ public:
                 int cur = g_m->cursor(pg.list);
                 first = cur - 4 < 0 ? 0 : cur - 4;                       // the cursor row is near the top of the window: a cut at the size limit keeps it
                 int last = first + ROWS_WINDOW < total ? first + ROWS_WINDOW : total;
-                const char *const *acts = pg.view == HVW_EDIT ? d.row_actions_edit : pg.view == HVW_BROWSE ? d.row_actions_file : d.row_actions_entry;
+                const char *const *acts = pg.view == HVW_EDIT ? d.row_actions_edit : pg.view == HVW_BROWSE ? d.row_actions_file : pg.view == HVW_APPS ? d.row_actions_apps : d.row_actions_entry;
                 // the ordinals of rows that share an identity count from the first row, whatever the window
                 int nseen = 0;
                 for (int i = 0; i < last; i++) {
@@ -751,7 +752,7 @@ public:
                     w.sep();
                     w.open('{');
                     w.ks("id", rid);
-                    w.ks("kind", !strcmp(pg.list, "entry") ? "entry" : r.dir ? "dir" : "file");
+                    w.ks("kind", !strcmp(pg.list, "entry") ? "entry" : !strcmp(pg.list, "app") ? "app" : r.dir ? "dir" : "file");
                     w.ks("title", r.title);
                     if (r.sub[0]) w.ks("sub", r.sub);
                     if (r.badge[0]) w.ks("badge", r.badge);
@@ -1403,6 +1404,7 @@ public:
         snprintf(r->why, sizeof(r->why), "%s", res.msg);
         if (g_pend.used && g_pend.op) {
             r->r = UR_ASKED;
+            r->why[0] = 0;                                   // the question is up: the op's own sentence ("the board cannot ask now") is for the reply without one
             snprintf(r->q, sizeof(r->q), "%s", g_svc.q_id);
         } else if (g_flow_on && !flow0) {
             snprintf(r->job, sizeof(r->job), "%s", g_flow_id);

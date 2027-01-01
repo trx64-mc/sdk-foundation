@@ -110,6 +110,7 @@ int hc_ui_view_ctx(void);                         // T299: the context of the vi
 bool hc_ui_wiz_go(void *ctx, const char *name);   // T299 P6: brings up the view a coach step names (HcWizEnv::go)
 void hc_ui_changed(void);                         // something changed that the fingerprint does not see (a note, a save, a start)
 void hc_ui_go(int view);                          // the view changes (a pending question ends with it) and is shown
+void hc_ui_apps_back(void);                                                  // T324 D17: <- on the page Apps, and the last application is gone
 
 // The pieces the screen's own flows and callbacks use.
 void hc_ui_cfgov_draw(bool fresh);                // the config overlay's panel (T198)

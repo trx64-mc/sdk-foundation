@@ -30,11 +30,21 @@ HcStatus &hc_status(void);
 // T324 D11: what the applications offer on a file, the labels with " / " between them, "" none (hostapps.cc sets it; null: no applications).
 bool hc_u2a_name(const char *name);                          // ".u2a" in any case
 extern void (*hc_file_labels)(const char *path, char *out, int n);
-// T324 D16: the page Apps: 0 there is none (no application asks for it), 1 there is one, 2 it is up, 3 an application is open (hostapps_state); null: none here. F6, the rail and the
+// T324 D16: the page Apps: 0 there is none (no application asks for it), 1 there is one, 3 an application is open (hostapps_state); null: none here. F6, the rail and the
 // snapshot's areas follow it.
 extern int (*hc_apps_state)(void);
 // The scan of the apps folders the applications are from (hostapps_rev): a client reads the list again when it changes; null with hc_apps_state.
 extern uint32_t (*hc_apps_rev)(void);
+// T324 D17: the rows of the page Apps, a host page like the others (hostapps.cc sets it; null with hc_apps_state): the applications that ask to be listed, by name and
+// version. The cursor is hostapps': it stays on its application when the folder changes. open(): RETURN on the cursor's row.
+struct HcAppsList {
+    int (*count)(void);
+    bool (*row)(int i, char *name, int nn, char *ver, int vn);
+    int (*sel)(void);
+    void (*select)(int i);
+    void (*open)(void);
+};
+extern const HcAppsList *hc_apps_list;
 // What the rows need from the board's side: the REST route's line on the network page (the service's hostapi_rest_text), the WiFi page's note (the screen prints it to the
 // console and tells the service) and the app's version for its chip.
 struct HcRowsPlatform {

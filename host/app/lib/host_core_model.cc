@@ -10,6 +10,7 @@
 #include "ntpstate.h"
 #include "mediaui.h"
 #include "host_core_rows.h"
+#include "contrib.h"                       // APPS_PAGE_TITLE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -212,6 +213,7 @@ public:
     {
         if (!strcmp(src, "entry")) return cfg.n;
         if (!strcmp(src, "file")) return nv.bn;
+        if (!strcmp(src, "app")) return hc_apps_list ? hc_apps_list->count() : 0;
         if (!strcmp(src, "cmline")) return nv.cm_mode != HCM_OFF ? hc_cm_lines() : 0;
         return 0;
     }
@@ -243,6 +245,11 @@ public:
             }
             return true;
         }
+        if (!strcmp(src, "app")) {
+            if (!hc_apps_list || !hc_apps_list->row(i, r->title, sizeof(r->title), r->ver, sizeof(r->ver))) return false;
+            snprintf(r->ident, sizeof(r->ident), "%s", r->title);
+            return true;
+        }
         if (!strcmp(src, "cmline")) {
             if (i < 0 || i >= hc_cm_lines()) return false;
             snprintf(r->ident, sizeof(r->ident), "%d", i);
@@ -258,6 +265,7 @@ public:
         if (!strcmp(src, "entry")) return cfg.n ? nv.sel : -1;
         if (!strcmp(src, "file")) return nv.bn ? nv.bsel : -1;
         if (!strcmp(src, "cmline")) return nv.cm_top;
+        if (!strcmp(src, "app")) return hc_apps_list && hc_apps_list->count() ? hc_apps_list->sel() : -1;
         return -1;
     }
 
@@ -270,6 +278,8 @@ public:
             hc_nav_focus(1, i);
         } else if (!strcmp(src, "cmline")) {
             hc_nav_focus(2, i);
+        } else if (!strcmp(src, "app") && hc_apps_list) {
+            hc_apps_list->select(i);
         }
         touched();
     }
@@ -728,7 +738,9 @@ public:
             return true;
         }
         if (!strcmp(what, "crumb")) {
-            if (nv.view < HCV_COLORS) {
+            if (nv.view == HCV_APPS) {
+                snprintf(out, n, "Host / %s", APPS_PAGE_TITLE);
+            } else if (nv.view < HCV_COLORS) {
                 snprintf(out, n, "Host / %s", hc_nav_title(nv.view));
             } else {
                 snprintf(out, n, "Host / Colour test");
@@ -737,7 +749,7 @@ public:
         }
         if (!strcmp(what, "footer")) {
             const char *sf = g_env.footer ? g_env.footer(g_env.ctx) : 0;
-            const char *f = sf ? sf : (nv.view == HCV_MENU ? hc_menu_foot() : (nv.view == HCV_EDIT ? hc_edit_foot() : nv.view == HCV_SET ? hc_foot(hc_set_foot()) : nv.view < HCV_COLORS ? hc_foot_of_view(nv.view) : ""));   // F8: the tab's foot or the question's, as the screen's (hc_set_foot)
+            const char *f = sf ? sf : (nv.view == HCV_MENU ? hc_menu_foot() : (nv.view == HCV_EDIT ? hc_edit_foot() : nv.view == HCV_SET ? hc_foot(hc_set_foot()) : nv.view != HCV_COLORS ? hc_foot_of_view(nv.view) : ""));   // F8: the tab's foot or the question's, as the screen's (hc_set_foot)
             snprintf(out, n, "%s", f ? f : "");
             return true;
         }

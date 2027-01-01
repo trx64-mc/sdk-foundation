@@ -1,5 +1,4 @@
 #include "hostapps.h"
-#include "appspage.h"
 #include "appops.h"
 #include "hostops.h"
 #include "host_core_flow_fileops.h"
@@ -42,11 +41,11 @@ struct Rig {
     LogTo log;
     char file[FS_PATH_MAX];              // what the application that is open was opened with
     bool was_busy;
-    uint32_t page_gen;                   // the index's scan the page Apps was built from
-    // what was picked on the page Apps goes back to it when it closes
+    uint32_t page_gen;                   // the index's scan the host has drawn the page Apps from
+    // what was picked on the page Apps says there that it closed
     bool from_page, page_screens;        // page_screens: its screens have been up
-    char page_keep[U2A3_NAME_MAX];
-    char page_ran[U2A3_NAME_MAX];       // the application whose screens were up: the page says that it closed
+    char page_keep[U2A3_NAME_MAX];       // the application in the page's cursor
+    char page_ran[U2A3_NAME_MAX];       // the application whose screens were up
     // the question which action
     Act act[ACTS_MAX];
     int nact, sel;
@@ -246,6 +245,51 @@ void add_done(const HcAppPlan &p, const char *dst, char *note, int n)
 }
 const HcAppAdd g_add = { add_plan, add_done, file_kind };
 
+// ---- D17: the rows of the page Apps (hc_apps_list) --------------------------------------------------------------------------------------
+const AppEntry *page_entry(int i)
+{
+    for (int k = 0; g && k < g->idx.count(); k++) {
+        const AppEntry *e = g->idx.at(k);
+        if (g->idx.on_page(*e) && !i--) {
+            return e;
+        }
+    }
+    return 0;
+}
+
+int page_count() { return g ? g->idx.page_count() : 0; }
+
+bool page_row(int i, char *name, int nn, char *ver, int vn)
+{
+    const AppEntry *e = i >= 0 ? page_entry(i) : 0;
+    if (!e) {
+        return false;
+    }
+    snprintf(name, nn, "%s", e->name);
+    snprintf(ver, vn, "%u.%u", (unsigned)(e->version >> 16), (unsigned)(e->version & 0xFFFF));
+    return true;
+}
+
+int page_sel()
+{
+    for (int i = 0; const AppEntry *e = page_entry(i); i++) {
+        if (!strcmp(e->name, g->page_keep)) {
+            return i;
+        }
+    }
+    return 0;                                                    // its application went: the first
+}
+
+void page_select(int i)
+{
+    if (const AppEntry *e = i >= 0 ? page_entry(i) : 0) {
+        snprintf(g->page_keep, sizeof(g->page_keep), "%s", e->name);
+    }
+}
+
+void page_open();
+const HcAppsList g_list = { page_count, page_row, page_sel, page_select, page_open };
+
 int open_hook(CoreCtx *c, const char *app, const char *action, const char *file, char *msg, int msglen)
 {
     rescan();                                                    // a file that was just copied is found
@@ -262,6 +306,20 @@ void open_and_tell(const char *app, const char *action, const char *file)
     if (open_hook(hostops_ctx(), app, action, file, msg, sizeof(msg)) != OPE_OK) {
         g->env.note(msg, true);
     }
+}
+
+void page_open()
+{
+    const AppEntry *e = page_entry(page_sel());
+    if (!e) {
+        return;
+    }
+    char name[U2A3_NAME_MAX];
+    snprintf(name, sizeof(name), "%s", e->name);                 // the open reads the folders again
+    snprintf(g->page_keep, sizeof(g->page_keep), "%s", name);
+    g->from_page = true;
+    g->page_screens = false;
+    open_and_tell(name, "", "");
 }
 
 const char *file_of(const char *path)
@@ -514,7 +572,9 @@ void hostapps_init(const HostAppsEnv &env)
     hc_apps_state = hostapps_state;
     hc_apps_rev = hostapps_rev;
     hc_app_add = &g_add;
+    hc_apps_list = &g_list;
     rescan();
+    g->page_gen = g->idx.generation();
 }
 
 void hostapps_reset(void)
@@ -526,10 +586,10 @@ void hostapps_reset(void)
     hc_apps_state = 0;
     hc_apps_rev = 0;
     hc_app_add = 0;
+    hc_apps_list = 0;
     CoreCtx *c = hostops_ctx();
     c->app_open = 0;
     c->app_close = 0;
-    apps_page_close();
     delete g->app;
     g->idx.clear();
     delete g->ld;
@@ -547,50 +607,30 @@ bool hostapps_service(bool may_open)
         return false;
     }
     const bool was_pending = g->app->busy();
-    if (g->app->pending() || g->app->dialog_open()) {            // D15: what was picked on the page Apps is opening: the page steps aside
-        if (apps_page()) {
-            g->from_page = true;
-            g->page_screens = false;
-            snprintf(g->page_keep, sizeof(g->page_keep), "%s", apps_page_selected());
-        }
-        apps_page_close();
-    }
     bool changed = g->app->service(may_open);
-    g->page_screens |= g->app->session() != 0;
     if (g->app->session()) {
+        g->page_screens = true;
         snprintf(g->page_ran, sizeof(g->page_ran), "%s", g->app->open_name());
     }
-    bool back = g->from_page && g->page_screens && !g->app->session() && !g->app->pending();      // its screens are gone (a resident one stays loaded)
     if (g->app->open_name()[0]) {
         g->was_busy = true;
     } else if (!g->app->busy() && (g->was_busy || (was_pending && may_open))) {
-        back |= g->from_page && g->was_busy;                     // one that never ran leaves the host's screen with its note
-        g->from_page &= g->was_busy;
+        g->from_page &= g->page_screens;                         // one that never had screens leaves its own sentence on the page
         g->was_busy = false;
         g->env.ended(g->file);
     }
-    if (back) {                                                  // an application started from the page Apps goes back to it, while there is one
+    if (g->from_page && g->page_screens && !g->app->session() && !g->app->pending()) {      // its screens are gone (a resident one stays loaded)
         g->from_page = false;
         rescan();
-        apps_page_open(hostops_ctx(), g->idx, &g_mh, g->page_keep);
-        if (g->page_screens && apps_page()) {                    // the page covers the host's note line: it says it itself, however it was closed
-            char t[U2A3_NAME_MAX + 16];
-            snprintf(t, sizeof(t), "%s closed.", g->page_ran);
-            apps_page()->say(t, false);
-        }
-        g->page_gen = g->idx.generation();
+        char t[U2A3_NAME_MAX + 16];
+        snprintf(t, sizeof(t), "%s closed.", g->page_ran);       // the page says it, however it was closed
+        g->env.note(t, false);
         changed = true;
     }
     return changed;
 }
 
-MenuCtl *hostapps_screen(void)
-{
-    if (!g) {
-        return 0;
-    }
-    return g->app->session() ? g->app->session() : apps_page();
-}
+MenuCtl *hostapps_screen(void) { return g ? g->app->session() : 0; }
 
 void hostapps_open_page(void)
 {
@@ -599,7 +639,6 @@ void hostapps_open_page(void)
     }
     rescan();                                                    // a file that was just copied is listed
     g->nact = 0;
-    apps_page_open(hostops_ctx(), g->idx, &g_mh);
     g->page_gen = g->idx.generation();
 }
 
@@ -610,10 +649,8 @@ int hostapps_state(void)
     if (!g) {
         return 0;
     }
-    return g->app->session() ? 3 : apps_page() ? 2 : g->idx.page_count() > 0 ? 1 : 0;
+    return g->app->session() ? 3 : g->idx.page_count() > 0 ? 1 : 0;
 }
-
-void hostapps_close_page(void) { apps_page_close(); }
 
 bool hostapps_rescan(void)
 {
@@ -621,11 +658,10 @@ bool hostapps_rescan(void)
         return false;
     }
     rescan();
-    // D16: the page follows the folder, whoever had it read again (here, app.open, app.add, RETURN on a file); without an application that asks for it, it closes
-    if (!apps_page() || g->page_gen == g->idx.generation()) {
+    // D16: the page follows the folder, whoever had it read again (here, app.open, app.add, RETURN on a file)
+    if (g->page_gen == g->idx.generation()) {
         return false;
     }
-    apps_page_open(hostops_ctx(), g->idx, &g_mh, apps_page_selected());
     g->page_gen = g->idx.generation();
     return true;
 }
@@ -720,16 +756,6 @@ bool hostapps_key(int k)
         }
         return true;
     }
-    if (MenuCtl *p = apps_page()) {
-        if ((k >= KEY_F1 && k <= KEY_F8) || k >= HC_ACT_KEY(0)) {  // the host's areas are one key away; F6 is the page itself
-            apps_page_close();
-            return k == KEY_F6;
-        }
-        if (p->key(k) == MenuCtl::R_CLOSE || k == KEY_F10) {
-            apps_page_close();
-        }
-        return true;
-    }
     if (g->nact > 1) {
         if (k == KEY_UP && g->sel > 0) {
             g->sel--;
@@ -765,7 +791,6 @@ bool hostapps_leave(char *why, int n)
     }
     g->nact = 0;
     g->from_page = false;
-    apps_page_close();
     if (g->app->working()) {
         snprintf(why, n, "%s is still working: the core is not started.", g->app->open_name());
         return false;

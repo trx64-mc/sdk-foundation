@@ -223,7 +223,6 @@ SRCS_CC	 =  u64ii_init.cc \
 			appsvc.cc \
 			appindex.cc \
 			apphost.cc \
-			appspage.cc \
 			appops.cc \
 			applist.cc \
 			trxview.cc \

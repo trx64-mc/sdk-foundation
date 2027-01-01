@@ -68,6 +68,7 @@ struct HostDecl {
     const char *const *row_actions_entry;   // the actions offered on a boot entry row (menu page), edit page, file row
     const char *const *row_actions_edit;
     const char *const *row_actions_file;
+    const char *const *row_actions_apps;     // T324 D17: a row of the page Apps
 };
 
 const HostDecl &host_decl();

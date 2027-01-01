@@ -1,5 +1,6 @@
 // The host application's declaration (hostdecl.h): pages, items and actions, as constant tables (the key map is host_core.cc's). Nothing here draws; the screen is hostui.cc's.
 #include "hostdecl.h"
+#include "contrib.h"                       // APPS_PAGE_TITLE
 #include <string.h>
 #include <stdio.h>
 
@@ -29,6 +30,7 @@ const HAction ACTIONS[] = {
     KEYS("cursor.down", "Down", -1, 0, 0, 0, -1, "the row below"),
     KEYS("back", "Back", -1, 0, 0, 0, -1, "<- of the page"),
     // ---- the boot menu (F1) and the editor (F7): the same entries ------------------------------------------------------------------------
+    KEYS("apps.open", "Open", HVW_APPS, "app", HAF_ROW, 0, -1, "F6: starts the application"),
     KEYS("entry.start", "Start", HVW_MENU, "entry", HAF_ROW | HAF_FLOW, 0, -1, "a startable entry; foreign firmware asks first"),
     KEYS("config.list", "Configs", HVW_MENU, "entry", HAF_ROW, 0, -1, "a core with configs: opens the list, the cursor on its auto config; none: nothing happens"),
     KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row, No config, is the start with no config)"),
@@ -217,16 +219,18 @@ const HPage PAGES[] = {
     { "settings/eth", "Ethernet", HVW_SET, 0, 0, 0, 0 },
     { "settings/cores", "Cores and ROMs", HVW_SET, 0, 0, 0, 0 },
     { "colors", "Colour test", HVW_COLORS, 0, 0, 0, 0 },
+    { "apps", APPS_PAGE_TITLE, HVW_APPS, 0, "app", "app:", "apps.open" },      // T324 D17: its place in the areas is the snapshot's (there only while an application asks)
 };
 
 const char *const ROW_ENTRY[] = { "entry.start", "config.list", "entry.recheck", 0 };
 const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.rename", "entry.remove", 0 };
 const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.rename", "browse.delete", "browse.mark", "browse.convert", "browse.restore",
                                  "browse.update", "browse.mcfolder", "browse.format", 0 };
+const char *const ROW_APPS[] = { "apps.open", 0 };
 
 const HostDecl DECL = {
     PAGES, (int)(sizeof(PAGES) / sizeof(PAGES[0])), ITEMS, (int)(sizeof(ITEMS) / sizeof(ITEMS[0])), ACTIONS, (int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])),
-    ROW_ENTRY, ROW_EDIT, ROW_FILE
+    ROW_ENTRY, ROW_EDIT, ROW_FILE, ROW_APPS
 };
 
 }  // namespace
@@ -292,6 +296,6 @@ const HPage &hd_current_page(const HostDecl &d, HostModel &m)
             return *hd_page(d, "settings/wifi");
         }
     }
-    const HPage *p = v == HVW_COLORS ? hd_page(d, "colors") : hd_page_of_view(d, v);
+    const HPage *p = v == HVW_COLORS ? hd_page(d, "colors") : v == HVW_APPS ? hd_page(d, "apps") : hd_page_of_view(d, v);
     return p ? *p : d.pages[0];
 }

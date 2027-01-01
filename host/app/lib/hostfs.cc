@@ -66,7 +66,10 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
         }
     }
     const size_t pl = strlen(path);
-    if (g_list_ms && pl > 6 && !strcasecmp(path + pl - 6, "/cores")) {
+    // the listing of a cores folder (setloc.h names the layouts) is timed
+    const char *rest = pl > 1 ? path + 1 + setloc_volume_len(path + 1) : "";
+    const int at = setloc_cores_prefix(rest);
+    if (g_list_ms && at >= 0 && !rest[at + 6]) {
         printf("[host] listing %s: %d entries, %u ms\n", path, infos.get_elements(), (unsigned)(g_list_ms() - t0));
     }
     for (int i = 0; i < infos.get_elements(); i++) {

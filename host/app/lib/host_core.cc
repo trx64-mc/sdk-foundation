@@ -202,6 +202,9 @@ static const HcKey KEYMAP[] = {
     // F7
     K(HCX_EDIT, KEY_UP, CURSOR_UP), K(HCX_EDIT, KEY_DOWN, CURSOR_DOWN), K(HCX_EDIT, '+', ENTRY_MOVE_UP), K(HCX_EDIT, '=', ENTRY_MOVE_UP), K(HCX_EDIT, '-', ENTRY_MOVE_DOWN),
     LET(HCX_EDIT, 'a', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_RIGHT, CONFIG_LIST),   // #534: the same list as on F1
+    // F6, the page Apps (T324 D17): <-, RUN/STOP, F10 (and F6 again) go back to the view it was opened over
+    K(HCX_APPS, KEY_UP, CURSOR_UP), K(HCX_APPS, KEY_DOWN, CURSOR_DOWN), K(HCX_APPS, KEY_RETURN, APPS_OPEN), K(HCX_APPS, KEY_ESCAPE, BACK), K(HCX_APPS, KEY_BREAK, BACK),
+    K(HCX_APPS, KEY_LEFT, BACK), K(HCX_APPS, KEY_F10, BACK),
     // F8
     K(HCX_SET, KEY_UP, CURSOR_UP), K(HCX_SET, KEY_DOWN, CURSOR_DOWN), K(HCX_SET, KEY_LEFT, SET_DEC), K(HCX_SET, KEY_RIGHT, SET_INC), K(HCX_SET, KEY_RETURN, SET_ACTIVATE),
     K(HCX_SET, KEY_SPACE, SET_INC),
@@ -442,6 +445,7 @@ static const Seg F_CM_ASK2[] = { S1("% deletes the entries listed", CORES_YES), 
 static const Seg F_WM[] = { SEL, S3("%/% or % change", WIFI_DEC, WIFI_INC, WIFI_ACTIVATE), S1("% AP list", WIFI_SCAN), S1("% enter AP", WIFI_MANUAL), S1("% last AP", WIFI_LAST),
                             S1("% disconnect", WIFI_DISCONNECT), S1("% forget", WIFI_FORGET), S1("% back", BACK) };
 static const Seg F_PM[] = { SEL, S1("% use this mode", PM_APPLY), S1("% back", BACK) };
+static const Seg F_APPS[] = { SEL, S1("% open", APPS_OPEN), S1("% back", BACK) };      // T324 D17
 
 static const Seg F_CFG[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK), S1("% auto", CONFIG_DEFAULT), S1("% rename", CONFIG_RENAME), S1("% twice deletes", CONFIG_DELETE) };
 
@@ -461,6 +465,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_CFG, F_CFG_TAKE),
     FT(HCX_BROWSE, F_BR_MARKS),
     FT(HCX_BROWSE, F_BR_U2A),
+    FT(HCX_APPS, F_APPS),
 };
 
 #define FOOT_MAX 240
@@ -572,7 +577,7 @@ const char *hc_foot_add(char *buf, int cap, const char *base, int ctx, int act, 
 const char *hc_foot_of_view(int view)
 {
     static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_DOWNLOAD, HCF_EDIT, HCF_SET };
-    return view >= 0 && view < 5 ? hc_foot(F[view]) : "";
+    return view == HCV_APPS ? hc_foot(HCF_APPS) : view >= 0 && view < 5 ? hc_foot(F[view]) : "";
 }
 
 const char *hc_nav_key(int view)

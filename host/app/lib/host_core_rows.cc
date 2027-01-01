@@ -77,6 +77,7 @@ HcStatus &hc_status(void) { return g_st; }
 void (*hc_file_labels)(const char *path, char *out, int n);
 int (*hc_apps_state)(void);
 uint32_t (*hc_apps_rev)(void);
+const HcAppsList *hc_apps_list;
 
 // T324 D11: the labels of the applications' actions for the file in the cursor.
 static bool app_labels(char *out, int n)

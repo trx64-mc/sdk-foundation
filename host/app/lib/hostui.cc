@@ -199,11 +199,11 @@ static int nav_w_compact(void)
     return w;
 }
 
-enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS };
-#define NAV_N 6          // the entries of the navigation: the views but V_COLORS, and the page Apps (T324 D15) between F5 and F7
+enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS, V_APPS = HCV_APPS };
+#define NAV_N 6          // the entries of the navigation: the views but V_COLORS; the page Apps (V_APPS, T324 D15, D17) between F5 and F7
 #define NAV_APPS_AT 3
 static bool rail_apps;   // D16: the rail shows the page Apps (apps_rail_sync)
-static int rail_of_view(int v) { return rail_apps && v >= NAV_APPS_AT ? v + 1 : v; }
+static int rail_of_view(int v) { return v == V_APPS ? (rail_apps ? NAV_APPS_AT : 0) : rail_apps && v >= NAV_APPS_AT ? v + 1 : v; }
 
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
@@ -1179,7 +1179,7 @@ static lv_obj_t *sub1(lv_obj_t *p, const char *text, const char *compact_text = 
 
 typedef TrxLogoRow Row;                    // the boot menu's and the editor's entry row: the SDK's logo row (app/view/trxlogorow.h)
 
-static lv_obj_t *vwin[6];                       // one container per view, VIEW order
+static lv_obj_t *vwin[HCV_N];                   // one container per view, VIEW order
 static lv_obj_t *chips_box, *foot_label;       // the frame's parts (app/view trx_shell, host variant): kept for the life of the frame
 static char chips_sig[64];
 static Row mrow[MROWS_MAX], erow[MROWS_MAX];
@@ -1362,7 +1362,7 @@ static HcChip s_chips[TRX_HOST_CHIPS_MAX];
 static int s_nchips;
 static void chips_read(void) { s_nchips = hc_chips(s_chips, TRX_HOST_CHIPS_MAX); }
 
-static lv_obj_t *apps_scr;                             // T324 D7: the screen of an application or of the page Apps while it is up
+static lv_obj_t *apps_scr;                             // T324 D7: the screen of an application while it is up
 // T324 D10: a copy, move or delete while an application's text screen is up (defined with apps_screen_sync): the screen stays
 static bool apps_over_job(void);
 static void apps_job_draws(void);
@@ -1441,7 +1441,7 @@ static lv_obj_t *view_box(int v)
 // overlay panels (rename, wifi, start); its builder is written as STEPS: each BSTEP block runs in one call, the builder runs through again for the next
 // one (the values outside the blocks are computed again, they only read). A step is a few objects (about 7 ms each on the board), so the main loop can
 // build between two key checks, as much as the pass budget leaves (95 ms less the recent render time, build_pass); a key that opens an area not built yet builds the rest of it at once (EN).
-enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_RENAME, A_WIFI, A_START, A_ASK, A_N };      // A_ASK: the picture question's box alone (T391 D1)
+enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_APPS, A_RENAME, A_WIFI, A_START, A_ASK, A_N };      // A_ASK: the picture question's box alone (T391 D1)
 #ifdef HOSTUI_RENDER_TEST
 static bool lazy_build = false;                 // the benches build everything at the start, as before (the lazy bench turns it on)
 #else
@@ -1895,6 +1895,50 @@ static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
 static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
 static int dl_badge_w(void) { return COMPACT ? 80 : 92; }
+
+// T324 D17: the page Apps, a host page like the others: a row per application (hc_apps_list), name left, version right, and the note line.
+static TrxBoxRow a_row[APPS_MAX];
+static lv_obj_t *a_note;
+static void build_apps(void)
+{
+    lv_obj_t *p = bview(V_APPS);
+    const int y0 = COMPACT ? 66 : 76, pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, vw = 100;
+    const int lh = lv_font_get_line_height(F_TEXT), ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
+    BSTEP {
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("apps"));
+        sub1(p, "Applications of the folder cores/apps.", "Applications of the folder cores/apps.");
+    }
+    for (int i0 = 0; i0 < APPS_MAX; i0 += 4) {
+        BSTEP {
+            for (int i = i0; i < APPS_MAX && i < i0 + 4; i++) {
+                trx_brow(p, CX0, y0 + i * pitch, CW, sh, ty, CW - vw - 40, CW - vw - 14, vw, "", true, &a_row[i]);
+                lv_obj_set_user_data(a_row[i].val, 0);                   // the label keeps its width: the versions end at one edge
+                lv_obj_set_style_text_align(a_row[i].val, LV_TEXT_ALIGN_RIGHT, 0);
+                trx_lbl_hide(a_row[i].box, true);
+            }
+        }
+    }
+    BSTEP {
+        a_note = trx_page_line(p, CX0, CH - 26, CW);
+    }
+}
+
+static void update_apps(void)
+{
+    EN(A_APPS);
+    const int n = hc_apps_list ? hc_apps_list->count() : 0, sel = n ? hc_apps_list->sel() : -1;
+    for (int i = 0; i < APPS_MAX; i++) {
+        char name[32], ver[16];
+        const bool on = i < n && hc_apps_list->row(i, name, sizeof(name), ver, sizeof(ver));
+        trx_lbl_hide(a_row[i].box, !on);
+        if (on) {
+            trx_lbl_set(a_row[i].name, name);
+            trx_lbl_set(a_row[i].val, ver);
+            trx_brow_select(&a_row[i], i == sel);
+        }
+    }
+    trx_question_line(a_note, nv.note, note_color());
+}
 
 static void build_download(void)
 {
@@ -3337,6 +3381,7 @@ static void refresh_current(void)
     case V_DOWNLOAD: update_download(); break;
     case V_SET: update_settings(); break;
     case V_COLORS: update_colors(); break;
+    case V_APPS: update_apps(); break;
     }
 }
 
@@ -3354,9 +3399,10 @@ static void show_view(View v)
     case V_DOWNLOAD: EN(A_DOWNLOAD); break;
     case V_SET: EN(A_SET); break;
     case V_COLORS: EN(A_COLORS); break;
+    case V_APPS: EN(A_APPS); break;
     default: break;
     }
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < HCV_N; i++) {
         trx_lbl_hide(vwin[i], i != (int)v);
     }
     update_nav();
@@ -3560,7 +3606,7 @@ static lv_obj_t *co_page(void)
     if (nv.view == V_SET && nv.cm_mode != CMM_OFF) {
         return cm_root;
     }
-    return nv.view >= 0 && nv.view < 6 ? vwin[nv.view] : 0;
+    return nv.view >= 0 && nv.view < HCV_N ? vwin[nv.view] : 0;
 }
 
 // The first title-font label of a page: its title (no per-page handle needed)
@@ -3913,6 +3959,8 @@ static void areas_forget(void)
     trx_browse_forget(bw);
     memset(&ctest, 0, sizeof(ctest));
     memset(s_row, 0, sizeof(s_row));
+    memset(a_row, 0, sizeof(a_row));
+    a_note = 0;
     cm_root = wm_root = pm_root = 0;
     memset(&pm, 0, sizeof(pm));
     memset(wm_row, 0, sizeof(wm_row));
@@ -3964,6 +4012,7 @@ static bool area_step(int a)
     case A_DOWNLOAD: build_download(); break;
     case A_SET: build_settings(); break;
     case A_COLORS: build_colors(); break;
+    case A_APPS: build_apps(); break;
     case A_RENAME: build_rename(); break;
     case A_WIFI: build_wifi_panels(); break;
     case A_START: build_start(); break;
@@ -3988,7 +4037,7 @@ static bool area_step(int a)
             }
         }
     }
-    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "rename", "wifi panels", "start panels", "question" };
+    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "apps", "rename", "wifi panels", "start panels", "question" };
     if (g_mt.t_frame) {
         char *nm = g_mt.area_name[a];
         snprintf(nm, sizeof(g_mt.area_name[a]), "area built: %s", names[a]);
@@ -6578,7 +6627,7 @@ static void apps_text_screen(bool on)                  // T324 D8: CTRL alone is
         matrix_kb->set_report_ctrl(on);
     }
 }
-// T324 D7: an application's screens and the page Apps are drawn by the base (ui.cc) on an LVGL screen of their own; the host's screen stays behind it and is
+// T324 D7: an application's screens are drawn by the base (ui.cc) on an LVGL screen of their own; the host's screen stays behind it and is
 // built again when that goes, because the shell and the overlay container are one for both.
 static void apps_screen_sync(void)
 {
@@ -6704,6 +6753,11 @@ static void apps_pass(void)
     if (sj_active()) {                                  // a job of the host's was started in this pass: the screen is the job's
         apps_page_drop();
         return;
+    }
+    // D16, D17: the last application went while the page Apps is up: back to the view it was opened over
+    if (hc_nav().view == HCV_APPS && hc_apps_state && !hc_apps_state() && !hostapi_asking() && !hv_state()->pending && !page_over_keys()) {
+        hc_ui_apps_back();
+        need_full = true;
     }
     apps_rail_sync();
     static HcPage pg, shown;
@@ -6939,7 +6993,9 @@ void hostui_run(void)
         uint32_t t = now_ms();
         if (t - last >= 3000 && t - last_key_ms >= 1500) {   // not while the user is typing
             last = t;
-            apps_dirty |= hostapps_rescan();
+            if (hostapps_rescan() && hc_nav().view == HCV_APPS) {
+                need_full = true;
+            }
             // an entry whose medium has not shown up yet is looked at again
             bool redraw = false;
             {
@@ -7482,7 +7538,7 @@ void hostui_test_loop_pass(void)
     lv_refr_now(NULL);
     tp_on = false;
 }
-bool hostui_test_apps_screen(void) { return apps_scr != 0; }     // an application's screens (or the page Apps) have the picture
+bool hostui_test_apps_screen(void) { return apps_scr != 0; }     // an application's screens have the picture
 bool hostui_test_apps_page(void) { return apps_up; }             // an application's question, bar or choice is drawn on the host's screen
 void hostui_test_board_key(int k)
 {

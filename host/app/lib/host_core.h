@@ -42,6 +42,7 @@ enum HcCtx {
     HCX_DL_GATE,           // T328 D20: F5 has no list (the box of the four checks, no client, no index): RETURN tries again
     HCX_DL_BUSY,           // T328 D22: F5, a download runs (its bar is up): <- cancels it (the progress callback reads the key; the context names it in the foot);
                            // T239.4.2 D10: also while the indexes are read on their task: <- cancels the read, no global key leaves F5 before it ended
+    HCX_APPS,              // T324 D17: F6, the page Apps
     HCX_N,
     HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
     HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F7: + and - move an entry)
@@ -52,7 +53,7 @@ enum HcCtx {
 // cursor, the colour test's patterns).
 #define HC_ACT_LIST(X) \
     X(NONE, "") \
-    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") X(NAV_APPS, "nav.apps") \
+    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") X(NAV_APPS, "nav.apps") X(APPS_OPEN, "apps.open") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(LIST_FIRST, "list.first") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_CHECK_ALL, "entry.check_all") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
@@ -150,6 +151,7 @@ enum HcFoot {
     HCF_CFG_TAKE,              // T382: the config overlay on "Take over settings from ..."
     HCF_BR_MARKS,              // T393: the browser with marked rows
     HCF_BR_U2A,                // T324 D16: a .u2a: start it or add it to the apps
+    HCF_APPS,                  // T324 D17: F6, the page Apps
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept

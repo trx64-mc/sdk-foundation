@@ -10,7 +10,7 @@
 #include "hostfs.h"
 #include "hostmodel.h"
 
-enum HcView { HCV_MENU = 0, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_COLORS, HCV_N };      // HCV_MENU .. HCV_SET are the rail's 0..4 (F1, F3, F5, F7, F8; T328 D1); the colour test has no entry
+enum HcView { HCV_MENU = 0, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_COLORS, HCV_APPS, HCV_N };      // HCV_MENU .. HCV_SET are the rail's 0..4 (F1, F3, F5, F7, F8; T328 D1); the colour test has no entry
 #define HC_SET_TABS 5                                                                           // T328 D4, D14: the tabs of F8: 1 Host menu, 2 Network, 3 Flash, 4 Registries, 5 Network drives (T352)
 enum HcBrMode { HCB_NORMAL = 0, HCB_PICK, HCB_INSPECT };                                    // the browser: ordinary, picking the target folder of a copy / move, picking a .cfw/.ue2 to look into
 enum HcCmMode { HCM_OFF = 0, HCM_LIST, HCM_ASK1, HCM_ASK2 };                                // the page "Cores and ROMs" over the settings: off, the list, the first / the second question
