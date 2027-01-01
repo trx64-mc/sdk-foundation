@@ -40,6 +40,10 @@ DbReason directboot_decide(const DirectIn &in)
     }
 }
 
+bool directboot_patch_asks(const DbPatch &p) { return p.wanted && (p.resolved ? p.asks : !p.answers); }
+bool directboot_patch_unused(const DbPatch &p) { return p.wanted && !p.resolved && p.answers; }
+DbReason directboot_menu_start(bool key_cbm, bool key_fire) { return key_cbm ? DB_KEY_CBM : key_fire ? DB_KEY_FIRE : DB_START; }
+
 bool directboot_setup_due(bool (*due)(void), bool (*mark)(void))
 {
     return due && mark && due() && mark();

@@ -50,6 +50,20 @@ enum DbReason {
 // Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> the first start (T294) -> no entry to start -> the entry's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
 
+// T408 D1, D2: an auto config that is a patch. The menu comes up and asks (DB_ASK) only for a question that is due, or when the media that hold patches do not answer yet;
+// a patch that is gone or does not fit while they answer is left out and the core starts directly.
+struct DbPatch {
+    bool wanted;          // the auto config names a patch
+    bool resolved;        // it is there and fits the entry
+    bool asks;            // its ESP32 question is due (read only when resolved)
+    bool answers;         // the folder for patches and the SD card (the old /SD/patches) are there
+};
+bool directboot_patch_asks(const DbPatch &p);
+bool directboot_patch_unused(const DbPatch &p);      // the start goes without it: said in the start log
+
+// T408 D2: just before the menu starts the core by itself: DB_START, or the key that keeps the menu
+DbReason directboot_menu_start(bool key_cbm, bool key_fire);
+
 // One line for the menu's note and the console; "" for DB_START. boot (BOOT_AUTO, BOOT_LAST) words the notes of the file rules for the behaviour in force.
 const char *directboot_text(DbReason r, int boot = BOOT_AUTO);
 

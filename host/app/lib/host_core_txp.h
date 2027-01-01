@@ -33,6 +33,7 @@ void hc_txp_io(CmFs *cm, FoFs *fo);
 void hc_txp_forget(void);                          // a new generation: the folder is listed and the manifests read again at the next question (called by hc_cfgov_forget)
 bool hc_txp_changed(void);                         // T392 D1: a .txp came or went since the folders were read (FTP, a PC)
 bool hc_txp_place(void);                           // there is a place for patches: the MultiCore folder, or an SD card
+bool hc_txp_media_there(void);                     // T408 D1: every place a patch can lie answers: the patches folder's medium and the SD card
 int hc_txp_n(void);                                // the patches that parse (a file that does not is not offered), sorted by file name, case-insensitively
 const HcTxp &hc_txp(int i);
 int hc_txp_find(const char *file);                 // by file name (case-insensitive), -1

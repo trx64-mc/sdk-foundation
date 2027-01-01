@@ -148,6 +148,14 @@ bool hc_txp_place(void)
     return g_fo && g_fo->stat(setloc_sd(), &st) && st.dir;
 }
 
+bool hc_txp_media_there(void)
+{
+    FoStat st;
+    char now[SETLOC_PATH_MAX], root[SETLOC_PATH_MAX];
+    snprintf(now, sizeof(now), "%s", HC_TXP_DIR);
+    return g_fo && setloc_volume_root(now, root, sizeof(root)) && g_fo->stat(root, &st) && st.dir && g_fo->stat(setloc_sd(), &st) && st.dir;
+}
+
 int hc_txp_n(void)
 {
     load();

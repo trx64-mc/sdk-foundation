@@ -1253,7 +1253,8 @@ void hc_ui_cfgov_draw(bool fresh)
         HcWifiPick p;
         hc_cfgov_pick(&p);
         static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
-        const char *cbase = hc_foot(hc_cfgov_on_take() ? HCF_CFG_TAKE : hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
+        const char *cbase = hc_foot(hc_cfgov_on_take() ? HCF_CFG_TAKE : hc_cfgov().cur == 0 && hc_cfgov().def[0] ? HCF_CFG_PATCH        // T408 D3: A takes the auto config out, a lost patch too
+                                  : hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
                                                                                                                   : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
         static char cnew[320], cset[320];
         static bool settings;                              // T389 D9: the core describes settings: read when the list opens

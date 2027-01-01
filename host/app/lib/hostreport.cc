@@ -64,6 +64,9 @@ int host_report_build(const WebSnapshot *s, uint32_t fattime, bool time_valid, c
         } else {
             br_put(&o, "    size and sha256 not recorded\n");
         }
+        if (s->defcfg[i][0]) {                                  // T408 D3: a patch that is gone is found here
+            br_put(&o, "    auto config %s\n", s->defcfg[i]);
+        }
     }
 
     br_section(&o, "Start log (startlog.txt: the last starts, what the host saw)");

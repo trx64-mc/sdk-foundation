@@ -1896,6 +1896,19 @@ int dump_colors(char *out, int cap)
     return o.n;
 }
 
+int dump_apps(char *out, int cap)
+{
+    Out o = { out, cap, 0 };
+    o.add("page apps|%s|%s\n", hc_page_title("apps"), hc_foot(HCF_APPS));
+    for (int i = 0; hc_apps_list && i < hc_apps_list->count(); i++) {
+        char name[64], ver[24];
+        if (hc_apps_list->row(i, name, sizeof(name), ver, sizeof(ver))) {
+            o.add("  row|%s|%s|%s\n", name, ver, i == hc_apps_list->sel() ? "SEL" : "");
+        }
+    }
+    return o.n;
+}
+
 }  // namespace
 
 const HcPageDef HC_PAGES[] = {
@@ -1909,6 +1922,7 @@ const HcPageDef HC_PAGES[] = {
     { "settings/eth", dump_eth },
     { "settings/cores", dump_cores },
     { "colors", dump_colors },
+    { "apps", dump_apps },
 };
 const int HC_NPAGES = (int)(sizeof(HC_PAGES) / sizeof(HC_PAGES[0]));
 

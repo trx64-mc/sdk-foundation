@@ -691,8 +691,19 @@ static struct {
     uint32_t t_loop, t_key1;         // the first main-loop pass (keys are read from here), the first key handled
 } g_mt;
 static uint32_t mt_now(void) { return startlog_ms(); }
+static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
+// T408 D2: C= and fire are taken while the menu comes up for that automatic start (menukeys latches them). The UI task only: it is the one that scans the keyboard.
+static void direct_ask_keys(void)
+{
+#ifndef HOSTUI_RENDER_TEST
+    if (direct_ask_pending) {
+        menukeys_sample();
+    }
+#endif
+}
 static void mt_mark(const char *name)
 {
+    direct_ask_keys();
     if (g_mt.nmark < MT_MARKS) {
         g_mt.mark_n[g_mt.nmark] = name;
         g_mt.mark_t[g_mt.nmark++] = mt_now();
@@ -5494,6 +5505,7 @@ static void fill_snapshot(WebSnapshot *wp, bool report)       // report: the bug
         w.startable[i] = startable(i);
         w.size[i] = cfg.e[i].size;
         snprintf(w.hash[i], sizeof(w.hash[i]), "%s", cfg.e[i].hash);
+        snprintf(w.defcfg[i], sizeof(w.defcfg[i]), "%s", cfg.e[i].defcfg);
     }
 }
 
@@ -5805,7 +5817,6 @@ static bool try_load_cfg(void)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
 static bool wiz_first;                   // T294 D6, D20: the first start of a new installation whose mark landed (directboot_setup_due): the wizard opens over the menu's first frame, once
 static int wiz_occ;                      // T299 P1: its occasion (tour.h TO_NEW, TO_UPDATE), read before the mark
-static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
 static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
 static char direct_cfg[CONFIG_NAME_MAX + 1];
 #ifndef HOSTUI_RENDER_TEST             // the render bench has no hardware to decide with: it always shows the menu
@@ -6020,10 +6031,19 @@ static void direct_phase(void)
         bool removable = strncasecmp(cfg.e[direct_target].path, "/Flash", 6) != 0;
         DbEnv env = { direct_env_now, direct_env_sleep, direct_env_look, direct_env_root, direct_env_key, direct_env_waiting, &text };
         in.dstate = directboot_look(env, removable, direct_medium_wait(), DB_GRACE_MS);
-        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n && hc_txp_defcfg(hc_boot_wanted_config())) {
-            // T271 D20: a patch starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
-            // without a word: the menu comes up instead and starts the core a moment later
-            in.ask = !hc_txp_defcfg(direct_cfg) || hc_config_asks(direct_cfg);
+        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n) {
+            // T271 D20, T408 D1: a patch starts from here when no question is due. When the media of the patches do not answer yet, the menu comes up and starts the
+            // core a moment later; a patch that is gone or does not fit is left out
+            DbPatch p = { hc_txp_defcfg(hc_boot_wanted_config()), hc_txp_defcfg(direct_cfg), false, true };
+            if (p.wanted) {
+                p.asks = p.resolved && hc_config_asks(direct_cfg);
+                p.answers = p.resolved || hc_txp_media_there();
+                in.ask = directboot_patch_asks(p);
+                if (directboot_patch_unused(p)) {
+                    STARTLOG("direct boot: the patch %s is not there or does not fit: started without it", hc_txp_defcfg_file(hc_boot_wanted_config()));
+                    startrec_event("auto config: patch %s not used (not there, or made for another core)", hc_txp_defcfg_file(hc_boot_wanted_config()));
+                }
+            }
         }
         in.key_cbm = menukeys_cbm();
         in.key_fire = menukeys_fire();
@@ -6191,6 +6211,7 @@ static void splash_hold(void)
 {
     while (!splash_key && (uint32_t)(now_ms() - splash_t0) < SPLASH_MS) {
         snap_poll_keys();
+        direct_ask_keys();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     splash_shown = false;
@@ -7042,9 +7063,22 @@ void hostui_run(void)
             move_ask_pass(nk, t);                                     // T358 D19
         }
         save_held_pass(t);                                        // #528
+        direct_ask_keys();
         if (direct_ask_pending && !apps_scr && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
-            start_boot_target("direct boot (ESP32 question)");
+            DbReason held = DB_START;
+#ifndef HOSTUI_RENDER_TEST
+            held = directboot_menu_start(menukeys_cbm(), menukeys_fire());   // T408 D2: C= or fire seen since power-on keeps the menu
+#endif
+            if (held == DB_START) {
+                start_boot_target("direct boot (ESP32 question)");
+            } else {
+                STARTLOG("direct boot: not started, %s", directboot_text(held));
+                startrec_event("automatic start cancelled: %s", directboot_text(held));
+                slog_flush();
+                set_note(directboot_text(held), HCT_WARN);
+                need_full = true;
+            }
         }
         {
             int or_ = hc_order_tick();                  // T347 D5: a moved order is written once the keys have rested
