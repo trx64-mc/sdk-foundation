@@ -34,6 +34,11 @@ struct BadFs : FakeFs {
     }
 };
 
+// a full card: the write fails and leaves half a file
+struct FullFs : FakeFs {
+    bool save(const char *path, const void *buf, uint32_t len) { FakeFs::save(path, buf, len / 2); return false; }
+};
+
 // The first byte of a file, -1 when it is missing or empty: a defect that copies nothing has to give a red check, not a crash.
 static int first_byte(FakeFs &fs, const char *path)
 {
@@ -121,6 +126,16 @@ int main()
         bf.bad = true;
         CHECK(!corefolder_move_cfg(&bf, "/SD/cores/demo.cor"));
         CHECK(bf.has("/SD/cores/demo.cfg") && !bf.has("/SD/cores/demo/demo.cfg"));
+    }
+
+    // ---- T414 D11: a copy that fails leaves no half file; a file that was there is not deleted
+    {
+        FullFs fs;
+        uint8_t tmp[64];
+        fs.FakeFs::save("/SD/a.rom", "0123456789", 10);
+        CHECK(!corefolder_copy_verified(&fs, "/SD/a.rom", "/SD/new.rom", tmp, sizeof(tmp)) && !fs.has("/SD/new.rom"));
+        fs.FakeFs::save("/SD/old.rom", "abc", 3);
+        CHECK(!corefolder_copy_verified(&fs, "/SD/a.rom", "/SD/old.rom", tmp, sizeof(tmp)) && fs.has("/SD/old.rom"));
     }
 
     // ---- S2: a ROM only in an old place is copied once, byte-identical, the original stays; then nothing outside the folder is read
