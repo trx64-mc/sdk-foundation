@@ -5,6 +5,7 @@
 #include "ctx.h"
 #include "exec.h"
 #include "corefolder.h"
+#include "setloc.h"
 #include "descrec.h"
 #include "overlay.h"
 #include "screensvc.h"
@@ -1005,16 +1006,24 @@ void LibLoader::add_services()
     screen_.error = LibSvc::scr_error;
 }
 
-// where a file of the menu goes: the folder the menu was on (MenuCtl::note_folder), else the first medium; the extension is added when the name has none
+// where a file of the menu goes: the folder the menu was on (MenuCtl::note_folder), else the card, else the first stick that can be listed (T415), else what
+// the root has besides them (a network drive) - never the flash and never the RAM disk "Temp", whose files are gone at power-off; the extension is added when the name has none
 bool ctx_target_path(CoreCtx *c, const char *name, const char *ext, char *out, int n)
 {
     char dir[200];
     snprintf(dir, sizeof(dir), "%s", c->media_dir);
     if (!dir[0] && c->fs) {
-        FsEntry r[4];
-        int k = c->fs->list("/", r, 4);
+        static char root[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];
+        static FsEntry r[8];
+        const int nr = setloc_roots(root, SETLOC_VOLS_MAX, true);
+        for (int i = 0; i < nr && !dir[0]; i++) {
+            if (c->fs->list(root[i], r, 1) >= 0) {
+                snprintf(dir, sizeof(dir), "%s", root[i]);
+            }
+        }
+        const int k = dir[0] ? 0 : c->fs->list("/", r, 8);
         for (int i = 0; i < k; i++) {
-            if (strcasecmp(r[i].name, "flash")) {
+            if (strcasecmp(r[i].name, "flash") && strcasecmp(r[i].name, "temp")) {
                 snprintf(dir, sizeof(dir), "/%s", r[i].name);
                 break;
             }

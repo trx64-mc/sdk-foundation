@@ -18,7 +18,37 @@
  SdCardManager :: ~SdCardManager()
  {
  	vTaskDelete(task_handle);
-@@ -47,8 +54,13 @@
+@@ -37,63 +44,108 @@
+ {
+ 	sd_card = new SdCard; // block device
+ 	sd_dev = new FileDevice(sd_card, "SD", "SD Card");
++	follow(0); // before the first poll: not listed
+ 	fm->add_root_entry(sd_dev);
+ 	xTaskCreate(poll_sdcard, "SD Card Manager", configMINIMAL_STACK_SIZE, this, PRIO_BACKGROUND, &task_handle );
+ }
+ 
++// T415: the entry "SD" of the root listing is hidden while the slot is empty. A card that is in and does not answer stays listed; "/SD" opens by its path either way.
++void SdCardManager :: follow(int sense)
++{
++	const t_device_state s = sd_card->get_state();
++	FileInfo *info = sd_dev->get_file_info();
++	if (s == e_device_no_media || (s == e_device_unknown && !(sense & SD_CARD_DETECT))) {
++		info->attrib |= AM_HID;
++	} else {
++		info->attrib &= ~AM_HID;
++	}
++}
++
++void SdCardManager :: tell(eFileManagerEventType e, int sense)
++{
++	follow(sense);
++	fm->sendEventToObservers(e, "/", sd_dev->get_name());
++}
++
+ void SdCardManager :: poll()
+ {
+ 	int	sense = sdio_sense(); // doesn't cost much time to do it every time
++	follow(sense); // and on every round: a probe() that ran across a removal writes the attribute
  	switch(sd_card->get_state()) {
  		case e_device_unknown: // boot state
  		    if(sense & SD_CARD_DETECT) {
@@ -33,7 +63,23 @@
  				} else { // initial insertion
  					sd_card->set_state(e_device_ready);
                      sd_dev->attach_disk(512); // block size
-@@ -69,14 +81,24 @@
+ 				}
+-				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
++				tell(eNodeUpdated, sense);
+ 		    } else {
+ 		    	sd_card->set_state(e_device_no_media);
+-				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
++				tell(eNodeUpdated, sense);
+ 		    }
+ 		    break;
+ 
+ 		case e_device_no_media:
+ 		    if(sense & SD_CARD_DETECT) { // insertion
+ 		    	sd_card->set_state(e_device_not_ready);
+-				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
++				tell(eNodeUpdated, sense);
+ 		    }
+ 		    break;
  
  		case e_device_not_ready:
  			vTaskDelay(50);
@@ -48,35 +94,43 @@
 +				err_ms = now_ms();
 +				if(!err_told) { // a retry that fails again is not news
 +					err_told = true;
-+					fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
++					tell(eNodeUpdated, sense);
 +				}
  			} else {
 +				err_told = false;
  				sd_card->set_state(e_device_ready);
                  sd_dev->attach_disk(512); // block size
- 				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
+-				fm->sendEventToObservers(eNodeUpdated, "/", sd_dev->get_name());
++				tell(eNodeUpdated, sense);
  			}
 +			}
  			break;
  		
  		case e_device_ready:
-@@ -85,6 +107,13 @@
- 				sd_dev->detach_disk();
+ 			if(!(sense & SD_CARD_DETECT)) { // removal
+-				fm->sendEventToObservers(eNodeMediaRemoved, "/", sd_dev->get_name());
+-				sd_dev->detach_disk();
  				sd_card->set_state(e_device_no_media);
++				tell(eNodeMediaRemoved, sense);
++				sd_dev->detach_disk();
  				fm->invalidate(sd_dev);
 +			} else if(sd_card->is_dead()) { // T322: the driver gave the card up (it did not answer CMD12 and did not start again): the volume goes, the start is tried again
-+				fm->sendEventToObservers(eNodeMediaRemoved, "/", sd_dev->get_name());
-+				sd_dev->detach_disk();
 +				sd_card->set_state(e_device_error);
++				tell(eNodeMediaRemoved, sense);
++				sd_dev->detach_disk();
 +				err_ms = now_ms();
 +				err_told = true;
 +				fm->invalidate(sd_dev);
  			}
  			break;
  
-@@ -94,6 +123,9 @@
- 				sd_dev->detach_disk();
+ 		case e_device_error:
+ 			if(!(sense & SD_CARD_DETECT)) { // removal
+-				fm->sendEventToObservers(eNodeMediaRemoved, "/", sd_dev->get_name());
+-				sd_dev->detach_disk();
  				sd_card->set_state(e_device_no_media);
++				tell(eNodeMediaRemoved, sense);
++				sd_dev->detach_disk();
  				fm->invalidate(sd_dev);
 +				err_told = false;
 +			} else if(now_ms() - err_ms >= SD_RETRY_MS) { // T322: the way back without taking the card out: init again every few seconds while it is in

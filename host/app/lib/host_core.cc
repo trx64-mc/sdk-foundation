@@ -190,6 +190,7 @@ static const HcKey KEYMAP[] = {
     // F3, the target pick of a copy or move
     K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
+    LET(HCX_BROWSE_PICK, 'o', BROWSE_HOME),                    // T414 D12: the pick of the ROM folder, while one is set
     K(HCX_BROWSE_PICK, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_PICK, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, the pick of a .cfw/.ue2 to look into
     K(HCX_BROWSE_INSPECT, KEY_UP, CURSOR_UP), K(HCX_BROWSE_INSPECT, KEY_DOWN, CURSOR_DOWN),
@@ -438,7 +439,7 @@ static const Seg F_ET[] = { SEL, S3("%/% or % change", WIFI_DEC, WIFI_INC, WIFI_
 static const Seg F_SET_ASK[] = { S1("% yes", SET_POWER_YES), S1("% no", SET_POWER_NO) };          // T305 D2: the words of the question's note
 static const Seg F_CM_LIST[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% ROM folder", CORES_FOLDER), S1("% import ROMs", CORES_IMPORT), S1("% delete the files of no core", CORES_DELETE), S1("% back", BACK) };
 static const Seg F_CM_EMPTY[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% ROM folder", CORES_FOLDER), S1("% import ROMs", CORES_IMPORT), S1("% back", BACK) };
-static const Seg F_BR_PICK_ROMS[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file uses this folder", BROWSE_OPEN),
+static const Seg F_BR_PICK_ROMS[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file uses this folder", BROWSE_OPEN), S1("% clear ROM folder", BROWSE_HOME),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_CM_ASK1[] = { S1("% continues", CORES_YES), S1("% or any other key cancels (No)", CORES_NO) };
 static const Seg F_CM_ASK2[] = { S1("% deletes the entries listed", CORES_YES), S1("% or any other key cancels (No)", CORES_NO) };

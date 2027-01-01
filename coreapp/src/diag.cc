@@ -7,6 +7,7 @@
 #include "netops.h"
 #include "ops_glue.h"
 #include "ctx.h"
+#include "setloc.h"
 #include "videomode.h"
 #include "u64.h"
 #include "FreeRTOS.h"
@@ -14,6 +15,7 @@
 #include "netsvc.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 // ---- the log ring: every byte the application prints goes through outbyte(); the linker wraps it (Makefile --wrap=outbyte) --------------------------------
 #define LOG_N 24576
@@ -239,7 +241,23 @@ static const char *medium_room(CoreCtx *c, const char *path)
     snprintf(b, sizeof(b), "%u MB free", (unsigned)(sz >> 20));
     return b;
 }
-static const char *st_sd(CoreCtx *c) { return medium_room(c, "/sd"); }
+// T415: the room of the card's volume (a card of several partitions: the first usable one); a card that is in and has no room to tell (blank, no answer) says "in", an empty slot "none"
+static const char *st_sd(CoreCtx *c)
+{
+    char root[SETLOC_ROOT_MAX];
+    const char *room = medium_room(c, setloc_drive_root("SD", root, sizeof(root)) ? root : "/sd");
+    if (strcmp(room, "none")) {
+        return room;
+    }
+    static FsEntry e[8];
+    const int n = c->fs->list("/", e, 8);
+    for (int i = 0; i < n; i++) {
+        if (!strcasecmp(e[i].name, "sd")) {
+            return "in";
+        }
+    }
+    return room;
+}
 static const char *st_usb0(CoreCtx *c) { return medium_room(c, "/usb0"); }
 static const char *st_usb1(CoreCtx *c) { return medium_room(c, "/usb1"); }
 static const char *st_flash(CoreCtx *c) { return medium_room(c, "/flash"); }

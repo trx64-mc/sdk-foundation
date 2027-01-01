@@ -545,7 +545,7 @@ const char *txp_write_str(txp_write_t r)
     case TXW_ERR_FIELD: return "a field of the patch is empty, too long or not plain ASCII";
     case TXW_ERR_READ: return "the application could not be read from the firmware file";
     case TXW_ERR_WRITE: return "the patch could not be written";
-    case TXW_ERR_ROOM: return "there is no room for the patch on the card";
+    case TXW_ERR_ROOM: return "there is no room for the patch";
     case TXW_ERR_VERIFY: return "what was written does not read back as written";
     case TXW_ERR_CANCEL: return "cancelled";
     }

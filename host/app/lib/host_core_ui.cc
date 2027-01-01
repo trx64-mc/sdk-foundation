@@ -1028,7 +1028,7 @@ void settings_key(int act, int rawk)
         } else if (!ri_folder(hs_romdir(), hc_folder_there, at, sizeof(at))) {
             char name[48], m[80];
             ri_short(hs_romdir(), name, sizeof(name), 40);
-            snprintf(m, sizeof(m), "%s is not there", name);
+            snprintf(m, sizeof(m), "%s is not there. R picks another.", name);
             hc_cm_say(HCT_WARN, m);
             g_changed = true;
         } else {
@@ -1881,6 +1881,16 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_BROWSE_PICK:                                 // T139: the browser picks the target folder
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_BROWSE_OPEN) { hc_ui_pick_confirm(); }
+        else if (act == HCA_BROWSE_HOME) {                    // T414 D12: no ROM folder, as O clears the home folder on the list of media
+            if (hc_fo_pick_roms() && hs_romdir()[0]) {
+                char m[200];
+                const int st = hostops_board("roms.folder", m, sizeof(m), "/");
+                if (st == OPE_OK) {
+                    hc_ui_pick_end();
+                }
+                hc_ui_note(m, st == OPE_OK ? HCT_OK : HCT_BAD);
+            }
+        }
         else if (act == HCA_BROWSE_PICK_CANCEL && hc_fo_pick_roms()) { hc_ui_pick_end(); }
         else if (act == HCA_BROWSE_PICK_CANCEL) {
             hc_ui_pick_end();

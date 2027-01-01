@@ -63,7 +63,7 @@ bool RomsJob::on_tick(void *ctx, const char *what, int files)
     if (!j.last || t - j.last > 200) {
         char l[124];
         j.last = t ? t : 1;
-        hp_page(&j.pg, HCT_HOST, "Import ROMs from a folder");
+        hp_page(&j.pg, HCT_HOST, "Import ROMs");
         hp_line(&j.pg, 0, HCT_INK, "Looking for ROM files ...");
         hp_line(&j.pg, 1, HCT_MUTED, what);
         snprintf(l, sizeof(l), "%d found that a core can use", files);
@@ -86,7 +86,7 @@ int RomsJob::on_copy(void *ctx, int phase, uint64_t done, uint64_t total)
         char l[124];
         const RiCopy &c = j.plan->copy[j.i];
         j.shown = pct;
-        hp_page(&j.pg, HCT_HOST, "Import ROMs from a folder");
+        hp_page(&j.pg, HCT_HOST, "Import ROMs");
         snprintf(l, sizeof(l), "Copying %d of %d: %s", j.i + 1, n, c.as);
         hp_line(&j.pg, 0, HCT_INK, l);
         snprintf(l, sizeof(l), "to %s", j.plan->core[c.core].label);
@@ -201,7 +201,7 @@ bool RomsJob::run()
             return end(false);
         }
         state = HCJ_RESULT;
-        list.draw(env, HCT_BAD, "Import ROMs from a folder", "RETURN back", "Close");
+        list.draw(env, HCT_BAD, "Import ROMs", "RETURN back", "Close");
         HJ_WAIT_KEY(k);
         return end(false);
     }
@@ -211,15 +211,19 @@ bool RomsJob::run()
         list.clear();
         list.add(HCT_WARN, "No core is installed. Install one with F5 first.");
     }
+    bool lacks = !plan->ncores;                                        // amber only while a core still misses a ROM
+    for (int c = 0; c < plan->ncores; c++) {
+        lacks = lacks || (plan->core[c].known && plan->core[c].after < plan->core[c].need);
+    }
     state = plan->ncopies ? HCJ_ASKING : HCJ_RESULT;
     if (plan->ncopies) {
         snprintf(t, sizeof(t), "Copy %d ROM %s to the cores?", plan->ncopies, plan->ncopies == 1 ? "file" : "files");
     } else {
-        snprintf(t, sizeof(t), "%s", "No ROM file to copy in this folder");
+        snprintf(t, sizeof(t), "%s", "Nothing to copy");
     }
     snprintf(title, sizeof(title), "%s", t);
     for (;;) {
-        list.draw(env, plan->ncopies ? HCT_HOST : HCT_WARN, title, plan->ncopies ? "RETURN copies    <- cancels" : "RETURN back", plan->ncopies ? "Copy" : "Close");
+        list.draw(env, plan->ncopies || !lacks ? HCT_HOST : HCT_WARN, title, plan->ncopies ? "RETURN copies    <- cancels" : "RETURN back", plan->ncopies ? "Copy" : "Close");
         do {
             HJ_WAIT_KEY(k);
             if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT || (k == KEY_RETURN && !plan->ncopies)) {

@@ -552,7 +552,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
 
 // The fall-back of a start that found the core in the flash and could not arm the one-shot or cycle the power: the application is read into the staging area now
 // (the slow way of 0.3.1, once). A patch is read from its file again.
-#define RESTAGE_MSG "Reading the application for the start from here..."   // under the last step (the panel never goes back): an SD-card start (D16) or a failed power cycle
+#define RESTAGE_MSG "Reading the core's program..."   // under the last step (the panel never goes back): an SD-card start (D16) or a failed power cycle
 bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, const char *patch)
 {
     if (p->app_in_ram) {

@@ -137,7 +137,7 @@ const HAction ACTIONS[] = {
     FIELD("eth.dhcp", "Use DHCP (Ethernet)", HVW_SET, "eth.dhcp", 1, 0, "the Ethernet page"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
     KEYSF("cores.folder", "Set the ROM folder", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: pick the folder that is imported from and searched when a core starts without a ROM"),
-    KEYSF("cores.import", "Import ROMs from a folder", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: a list of what each core gets from the ROM folder, then RETURN copies; without one it picks the folder first"),
+    KEYSF("cores.import", "Import ROMs", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: a list of what each core gets from the ROM folder, then RETURN copies; without one it picks the folder first"),
     KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the colour test (tab 1 of F8, the C key; it was the key of the F7 page) ----------------------------------------------------------------
     KEYS("net.colors", "Colour test", HVW_SET, 0, HAF_FIND, 0, -1, "F8 tab 1: the layer proof screen; <- returns"),

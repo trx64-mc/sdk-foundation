@@ -547,7 +547,7 @@ void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
         snprintf(other, sizeof(other), "A file also works under its other names.");           // $romother: only where a line says "(or another name)"
     }
     if (nofolder) {
-        snprintf(nof, sizeof(nof), "\"no folder yet\": its folder is not on the card yet.");
+        snprintf(nof, sizeof(nof), "\"no folder yet\": its folder is not made yet.");
     }
     int o = 0;
     for (const char *p = in; *p && o < cap - 1;) {
