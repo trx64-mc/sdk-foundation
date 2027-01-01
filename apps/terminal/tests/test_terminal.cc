@@ -161,7 +161,7 @@ static std::string fake(const std::string &m, const std::string &p, const std::s
                               "{\"name\":\"settings.set\",\"title\":\"Set\",\"word\":\"/set\",\"args\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"string\"}]}]}";
     if (p == "/v1/list/settings") return "{\"items\":[]}";
     if (p == "/v1/list/panels") {                             // four panels beside JOB: each is narrow
-        return "{\"items\":[{\"title\":\"NETWORK\",\"rows\":[{\"label\":\"Address\",\"value\":\"192.168.242.189\"},{\"label\":\"Name\",\"value\":\"a name that is far too long\"},"
+        return "{\"items\":[{\"title\":\"NETWORK\",\"rows\":[{\"label\":\"Address\",\"value\":\"203.113.100.189\"},{\"label\":\"Name\",\"value\":\"a name that is far too long\"},"
                "{\"label\":\"Up\",\"value\":\"yes\"}]},{\"title\":\"B\",\"rows\":[]},{\"title\":\"C\",\"rows\":[]}]}";
     }
     if (p == "/v1/list/media") return "{\"items\":[{\"name\":\"USB0\"}]}";
@@ -258,7 +258,7 @@ static void lines()
     Term *t = g_term = term_new(&PORT, 40);
     term_step(t);
     std::string s = screen(t);
-    CHECK(in(s, "192.168.242.189") && in(s, "Up ") && in(s, "...") && !in(s, "far too long"));
+    CHECK(in(s, "203.113.100.189") && in(s, "Up ") && in(s, "...") && !in(s, "far too long"));
     // N4: /help is shown from its first line, on a screen it does not fit
     term_free(t);
     t = g_term = term_new(&PORT, 24);
