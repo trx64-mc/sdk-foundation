@@ -2,6 +2,7 @@
 #include "menubuild.h"
 #include "video.h"
 #include "videomode.h"
+#include "board_info.h"
 #include "cfgfile.h"
 #include "fsif.h"
 #include "bootcfg.h"
@@ -177,7 +178,7 @@ static int current_sys(void)
 
 const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, const PictureEnv *env)
 {
-    g_mask = env ? (env->mask & EDID_ROW_MASK) : EDID_ROW_MASK;
+    g_mask = (env ? (env->mask & EDID_ROW_MASK) : EDID_ROW_MASK) & board_picture_rows();
     g_native = env ? env->native : 0;
     g_no_edid = env ? env->no_edid : false;
     g_edid_id = env ? env->edid_id : 0;
@@ -189,7 +190,7 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     g_vic_scale = vic_scaled;
     g_sysmode = g_msys;
     g_msys = vic_family(g_msys);
-    g_table = g_gw && !vic_scaled && d->video.w != 0 ? (uint16_t)(d->picture_rows & 0x0FFFu) : 0;   // T316 D2: a frame-buffer core on the gateware (the rows are its gateware's)
+    g_table = g_gw && !vic_scaled && d->video.w != 0 ? (uint16_t)(d->picture_rows & 0x0FFFu & board_picture_rows()) : 0;   // T316 D2: a frame-buffer core on the gateware (the rows are its gateware's)
     g_rate_names = false;
     for (int i = 0; i < d->nsettings; i++) {
         g_rate_names = g_rate_names || rate_values(d->settings[i]);
@@ -225,6 +226,9 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     }
     if (scaled) {
         menu_base_setting(store[d->nsettings + 1], *srow);
+        if (!(board_picture_rows() & (1u << VID_HDMI_1080P))) {
+            store[d->nsettings + 1].def = VID_SCALE_FIT;       // a board with 576p / 480p only: whole steps would leave the picture at its own size in the middle
+        }
         menu_base_setting(store[d->nsettings + 2], *mrow);
     }
     if (g_gw && env && env->follow && d->video.w != 0 && d->nsettings + extra + 1 <= SETTINGS_MAX) {      // T234: the Amiga cores' Frame follow, with the other picture rows (F5 Video)
@@ -254,7 +258,7 @@ void picture_env_read(PictureEnv *env, int sys)
     if (!video_read_edid(edid, sizeof(edid), &len)) {
         len = 0;
     }
-    env->mask = video_modes_offered(edid, len);
+    env->mask = video_modes_offered(edid, len) & board_picture_rows();
     EdidInfo info;
     bool ok = len > 0 && edid_parse(edid, len, &info);
     env->no_edid = !ok;                            // T235 §5: apart from the mask, which a valid EDID naming the six television rows also makes EDID_LIST_NONE
@@ -759,7 +763,7 @@ static uint16_t offered_rows(CoreCtx *c)
             return g_table;
         }
     }
-    return EDID_ROW_MASK;
+    return EDID_ROW_MASK & board_picture_rows();
 }
 
 void picture_set_system(CoreCtx *c, int sys)
@@ -1085,7 +1089,7 @@ int picture_service(CoreCtx *c)
     }
     g_sig = sig;
     g_have_sig = true;
-    uint16_t mask = video_modes_offered(edid, len);
+    uint16_t mask = video_modes_offered(edid, len) & board_picture_rows();
     EdidInfo ei;
     bool ok = edid_parse(edid, len, &ei);
     g_native = ok ? (uint16_t)(ei.native & mask) : 0;      // the new screen's native flags, not the last one's

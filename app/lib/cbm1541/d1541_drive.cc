@@ -1,13 +1,11 @@
 #include "d1541_drive.h"
 #include "newfile.h"
 #include "drvtab.h"
+#include "board_info.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
-#ifndef CLOCK_FREQ
-#define CLOCK_FREQ 100000000          // the clock the drive's bit timer counts (the u64ii build's -DCLOCK_FREQ)
-#endif
 #define SENSOR_DARK  0
 #define SENSOR_LIGHT 1
 #define TRACK_TWIST  2700             // Gideon's default "Track Twist" 27 (x 100)
@@ -189,7 +187,7 @@ static uint32_t param_off(uint32_t run_addr, uint32_t stride, uint32_t e)
 // Every half track points at the empty track and says it is as long as a real one: an unformatted track, not a loop of 257 bytes
 void CbmDrive::clear_params()
 {
-    uint32_t rotation = (uint32_t)CLOCK_FREQ / 20;
+    uint32_t rotation = board_clock_hz() / 20;
     uint32_t bit_time = rotation / GCR_DUMMYTRACKLEN;
     uint32_t dummy = phys_ + dummy_off_;
     memset(mem_ + dummy_off_, 0, GCR_DUMMYTRACKLEN);
@@ -201,7 +199,7 @@ void CbmDrive::clear_params()
 
 void CbmDrive::set_params()
 {
-    uint32_t rotation = (uint32_t)CLOCK_FREQ / 20;
+    uint32_t rotation = board_clock_hz() / 20;
     for (int i = 0; i < gcr_->count(); i++) {
         GcrTrack *tr = &gcr_->tracks[i];
         if (!tr->track_address || tr->track_length <= 0) {

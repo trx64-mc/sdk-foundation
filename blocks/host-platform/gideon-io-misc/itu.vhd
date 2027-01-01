@@ -16,6 +16,7 @@ generic (
     g_edge_init     : std_logic_vector(7 downto 0) := "00000001";
     g_capabilities  : std_logic_vector(31 downto 0) := X"5555AAAA";
     g_edge_write    : boolean := true;
+    g_board_type    : std_logic_vector(7 downto 0) := X"00"; -- read at 0x2A: 0 C64 Ultimate / Ultimate 64 Elite II, 1 Ultimate 64 (Cyclone V)
     g_baudrate      : integer := 115_200 );
 port (
     clock           : in  std_logic;
@@ -228,6 +229,8 @@ begin
                     io_resp_ms.data <= irq_high and imask_high;
                 when c_itu_irq_en_high =>
                     io_resp_ms.data <= imask_high;
+                when c_itu_board_type =>
+                    io_resp_ms.data <= g_board_type;
                 when others =>
                     null;
                 end case;

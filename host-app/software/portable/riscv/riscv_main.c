@@ -145,9 +145,7 @@ void custom_hardware_init()
 
 #include "dump_hex.h"
 
-#ifndef CLOCK_FREQ
-#define CLOCK_FREQ 50000000
-#endif
+#include "board_info.h"
 
 int main(int argc, char *argv[])
 {
@@ -170,7 +168,7 @@ void vPortSetupTimerInterrupt( void )
 {
 	__asm__("csrw mtvec, %0" :: "r" (freertos_risc_v_trap_handler));
 
-	uint32_t freq = CLOCK_FREQ;
+	uint32_t freq = board_clock_hz();
 	freq >>= 8;
 	freq /= 200; // 200 Hz is actually a lot, no need
 	freq -= 1;

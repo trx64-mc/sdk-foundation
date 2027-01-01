@@ -23,6 +23,7 @@
 #include <string.h>
 #include "integer.h"
 #include "sd_card.h"
+#include "board_info.h"
 
 extern "C" {
     #include "itu.h"
@@ -298,7 +299,7 @@ DSTATUS SdCard :: init_card(void)
 	else
 		rw_speed = sdio_set_rw_speed(RW_SPEED, RW_SPEED_IOB);
 #ifdef CLOCK_FREQ
-	printf("SD read/write speed: divider %d, SCK %d kHz%s\n", rw_speed, (int)(CLOCK_FREQ / (2 * (rw_speed + 1)) / 1000), (rw_speed == RW_SPEED) ? "" : " (IOB gateware)");
+	printf("SD read/write speed: divider %d, SCK %d kHz%s\n", rw_speed, (int)(board_clock_hz() / (2 * (rw_speed + 1)) / 1000), (rw_speed == RW_SPEED) ? "" : " (IOB gateware)");
 #else
 	printf("SD read/write speed: divider %d\n", rw_speed);
 #endif

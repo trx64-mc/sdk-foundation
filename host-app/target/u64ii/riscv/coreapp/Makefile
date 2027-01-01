@@ -50,6 +50,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			i2c_drv.cc \
 			hw_i2c_drv.cc \
 			nau8822.cc \
+			sgtl5000.cc \
 			small_printf.cc \
 			stream.cc \
 			stream_uart.cc \

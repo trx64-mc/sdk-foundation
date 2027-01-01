@@ -116,7 +116,7 @@ void video_layout(int w, int h, int hdmi, int sys, int bias_x, int bias_y, int *
 #define VID_SCALE_FILL    2
 #define VID_SCALE_COUNT   3
 const char *video_scale_name(int scale);
-// The active area the gateware drives in this mode and system (host/hdmi_modes.vh): 576p is 720 x 576 under PAL, 480p is 640 x 480.
+// The active area the gateware drives in this mode and system (host/hdmi_modes.vh): 576p is 720 x 576 under PAL, 480p is 640 x 480, on the Ultimate 64 720 x 480 (board_info.h).
 void video_active_size(int hdmi, int sys, int *w, int *h);
 // The mode number of the gateware's request register: family (0 = 50 Hz, 1 = 60 Hz) * 6 + hdmi.
 int video_mode_index(int hdmi, int sys);

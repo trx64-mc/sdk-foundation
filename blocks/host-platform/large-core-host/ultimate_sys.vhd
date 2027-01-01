@@ -76,7 +76,10 @@ generic (
     g_capabilities  : std_logic_vector(31 downto 0) := X"25C40222";
     -- T164 console flat builds (NO_NET in top.v): 0 leaves out the Ethernet interface; its I/O region (0x060800..) still acks with zeros
     -- so a read never hangs the RISC-V, its DMA port and interrupts are idle. The WiFi UART stays (it carries the ESP32 button events)
-    g_net           : integer := 1 );
+    g_net           : integer := 1;
+    -- the clock in MHz (a multiple of 4) and the board's type, which the application reads (itu.vhd, board_info.h)
+    g_clock_mhz     : integer := 100;
+    g_board_type    : std_logic_vector(7 downto 0) := X"00" );
 port (
     clock           : in  std_logic;            -- 100 MHz: the app's timers assume it
     reset           : in  std_logic;
@@ -610,7 +613,7 @@ begin
         g_rx_tag    => X"1F",
         g_tx_tag    => X"1E",
         g_events    => true,               -- the ESP32's button packets (below)
-        g_divisor   => 100_000_000 / 115_200 )
+        g_divisor   => g_clock_mhz * 1_000_000 / 115_200 )
     port map (
         clock       => clock,
         reset       => reset,
@@ -736,11 +739,11 @@ begin
     mem_resp.rack_tag <= mem_rack_tag;
     mem_resp.dack_tag <= mem_dack_tag;
 
-    -- 100 MHz * 4 / 25 = 16 MHz; /4, /16, /16000 for the ITU
+    -- clock * 4 / (MHz / 4) = 16 MHz; /4, /16, /16000 for the ITU
     i_ticks: entity work.fractional_div
     generic map (
         g_numerator   => 4,
-        g_denominator => 25 )
+        g_denominator => g_clock_mhz / 4 )
     port map (
         clock         => clock,
         tick          => tick_16MHz,
@@ -755,6 +758,7 @@ begin
         g_capabilities  => g_capabilities,
         g_edge_init     => "10000101",
         g_edge_write    => false,
+        g_board_type    => g_board_type,
         g_baudrate      => 115_200 )
     port map (
         clock       => clock,

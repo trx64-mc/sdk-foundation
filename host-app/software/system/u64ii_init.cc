@@ -8,6 +8,8 @@
 #include "color_timings.h" // FIXME: Doesn't belong here
 #include "itu.h"
 #include "mdio.h"
+#include "board_info.h"
+#include "sgtl5000.h"
 
 #define PLL1 0xC8
 #define HUB  0x58
@@ -117,13 +119,21 @@ void custom_hardware_init()
 
     // We are not yet running under FreeRTOS, so we cannot use mutexes here.
     // Initialize Audio codec
-    nau8822_init(I2C_CHANNEL_1V8);
+    const uint8_t parts = board_parts();
+    if (parts & BOARD_PART_SGTL5000) {
+        sgtl5000_init(I2C_CHANNEL_1V8);
+    } else {
+        nau8822_init(I2C_CHANNEL_1V8);
+    }
 
     // Initialize USB hub
     initialize_usb_hub();
 
 
     U64_HDMI_REG = U64_HDMI_DDC_ENABLE;
+    if (parts & BOARD_PART_NO_KBEXP) {
+        return;
+    }
     i2c->set_channel(I2C_CHANNEL_1V8);
     i2c->i2c_write_byte(0x40, 0x01, 0x00); // Output Port
     i2c->i2c_write_byte(0x40, 0x03, 0x00); // All pins output
@@ -140,6 +150,9 @@ void custom_hardware_init()
 
 extern "C" void SetVideoPll(t_video_mode mode, int ppm)
 {
+    if (board_parts() & BOARD_PART_NO_PLL) {
+        return;
+    }
     const t_video_color_timing *ct = color_timings[(int)mode];
 
     float m = ct->m + (ct->frac / (65536.0f * 65536.0f));
@@ -161,6 +174,9 @@ extern "C" void SetVideoPll(t_video_mode mode, int ppm)
 
 void SetExternalPLL(const uint8_t *blob)
 {
+    if (board_parts() & BOARD_PART_NO_PLL) {
+        return;
+    }
     uint8_t hw_version = (U2PIO_BOARDREV >> 3);
     i2c->i2c_lock("SetHdmiExtPll");
     i2c->set_channel(hw_version == 0x15 ? I2C_CHANNEL_1V8 : I2C_CHANNEL_HDMI);

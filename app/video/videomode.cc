@@ -1,3 +1,4 @@
+#include "board_info.h"
 #include "videomode.h"
 #include <stdio.h>
 #include <string.h>
@@ -94,7 +95,7 @@ void video_active_size(int hdmi, int sys, int *w, int *h)
             *h = 576;
         }
     } else if (hdmi == VID_HDMI_480_576 && w) {
-        *w = 640;
+        *w = board_info()->width_480p;
     }
 }
 

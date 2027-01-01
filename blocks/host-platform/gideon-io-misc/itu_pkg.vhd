@@ -30,4 +30,5 @@ package itu_pkg is
     constant c_itu_irq_en_high   : unsigned(3 downto 0) := X"7";
     constant c_itu_irq_act_high  : unsigned(3 downto 0) := X"8";
     constant c_itu_printer_busy  : unsigned(3 downto 0) := X"9";
+    constant c_itu_board_type    : unsigned(3 downto 0) := X"A"; -- board_info.h
 end package;

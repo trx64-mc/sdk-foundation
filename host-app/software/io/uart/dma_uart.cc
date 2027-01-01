@@ -11,6 +11,7 @@
 #include "semphr.h"
 #include "dump_hex.h"
 #include "itu.h"
+#include "board_info.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -136,9 +137,9 @@ int DmaUART::Read(uint8_t *buffer, int bufsize)
 
 void DmaUART::SetBaudRate(int bps)
 {
-	int twice = (CLOCK_FREQ * 2) / bps;
+	int twice = (board_clock_hz() * 2) / bps;
 	uint16_t rate = ((twice + 1) >> 1) - 1;
-    uint32_t actual = (CLOCK_FREQ * 2) / (2 * (rate + 1));
+    uint32_t actual = (board_clock_hz() * 2) / (2 * (rate + 1));
 	printf("SetBaudRate to %d bps => %d => actual = %d\n", bps, rate, actual);
 	uart->rate_h = rate >> 8;
 	uart->rate_l = rate & 0xFF;
