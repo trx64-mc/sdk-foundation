@@ -402,6 +402,16 @@ static int unknown(const TcBoard *b, TcCall *c, const char *w)
     return fail(c, "There is no command %.40s. /help lists them.", w);
 }
 
+// With a password among the arguments, no sentence repeats a typed word: an unquoted one with a blank would stand in it.
+static int secret_op(const TcOp *op)
+{
+    for (int i = 0; i < op->nargs && i < TC_ARGS; i++) {
+        if (is_secret(op, &op->args[i])) return 1;
+    }
+    return 0;
+}
+static int unfit(TcCall *c, const char *us) { return fail(c, "The words do not fit. It is: %s. A name or a password with blanks needs quotes.", us); }
+
 static int own_line(const TcBoard *b, TcCall *c, const Own *o, const Tok *t, int n)
 {
     const int max = (int)strlen(o->args);
@@ -477,6 +487,7 @@ int tc_parse(const TcBoard *b, const char *line, TcCall *c)
     for (int i = 0; i < c->n; i++) c->v[i].name = op->args[i].name;
     const Tok *of[TC_ARGS] = { 0 };
     for (int i = 0; i < n - base; i++) {
+        if (arg[i] < 0 && secret_op(op)) return unfit(c, us);
         if (arg[i] < 0) return fail(c, "\"%.40s\" is one word too many. It is: %s. A name with blanks needs quotes.", t[base + i].text, us);
         if (of[arg[i]]) return fail(c, "%s is there twice.", op->args[arg[i]].name);
         of[arg[i]] = &t[base + i];
@@ -489,6 +500,7 @@ int tc_parse(const TcBoard *b, const char *line, TcCall *c)
         }
         const int named = arg_index(op, of[i]) >= 0;
         const int r = value(b, c, i, of[i]->text + (named ? of[i]->eq + 1 : 0));
+        if (r == TC_ERROR && secret_op(op)) return unfit(c, us);
         if (r != TC_CALL) return r;
     }
     return c->kind;
@@ -523,7 +535,7 @@ int tc_json(const TcCall *c, int at, const char *text, char *out, int cap)
 }
 
 // ---- passwords -------------------------------------------------------------------------------------------------------------------------
-// Judged by the words alone, so a line with an error in it is covered too. A value of a setting whose kind is not known counts as one.
+// Judged by the words alone, so a line with an error in it is covered too. A value of a setting the list does not have (unknown, or hidden) counts as one.
 static int mask(const TcBoard *b, const char *line, char *out, int cap)
 {
     char buf[TC_LINE + 32];
@@ -546,7 +558,7 @@ static int mask(const TcBoard *b, const char *line, char *out, int cap)
             for (int k = base; l && k < n; k++) {
                 if (a > 0 && arg[k - base] == a - 1) r = row_of(l, t[k].text + (arg_index(op, &t[k]) >= 0 ? t[k].eq + 1 : 0), &many);
             }
-            s = r ? (r->flags & TC_SECRET) != 0 : !l || l->absent;
+            s = r ? (r->flags & TC_SECRET) != 0 : 1;
         }
         past |= s;
         if (!s) continue;
