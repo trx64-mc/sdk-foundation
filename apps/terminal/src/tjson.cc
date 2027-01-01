@@ -7,7 +7,7 @@ int json_count(const char *s)
     for (; *s; s++) {
         n += *s == ',' || *s == '[' || *s == '{';
     }
-    return n * 2;
+    return n;                    // a value is the text itself or follows a [ { or , : empty containers count one too many
 }
 
 namespace {

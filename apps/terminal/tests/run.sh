@@ -24,12 +24,21 @@ board() {
 board
 "$out/test_terminal" script "$here/s6.txt" >"$out/board.log"
 board
-set --
-while IFS= read -r l; do set -- "$@" "$l"; done <"$here/s6.txt"
-TRX64MC_HOME="$out/home" TRX64MC_KEY=trx_0123456789abcdef "$mc/trx64mc" 127.0.0.1:8064 run "$@" >"$out/computer.log" 2>&1 || true
+# the computer's `run` ends at the first line that fails, so each line gets its own run, behind the !cd that holds for it
+cd_line=
+: >"$out/computer.log"
+while IFS= read -r l; do
+    case $l in '!cd '*) cd_line=$l ;; esac
+    TRX64MC_HOME="$out/home" TRX64MC_KEY=trx_0123456789abcdef "$mc/trx64mc" 127.0.0.1:8064 run ${cd_line:+"$cd_line"} "$l" >>"$out/computer.log" 2>&1 </dev/null || true
+done <"$here/s6.txt"
 board
 "$out/test_terminal" script "$here/s6more.txt" >"$out/more.log"
 board
 "$out/test_terminal" screen 36 "$here/s6.txt" >"$out/screen36.txt"
 echo "logs in $out"
-diff "$out/computer.log" "$out/board.log" || true
+# the known differences: the board says that it is connected and repeats the line, wraps at its width and prints its memory; only a computer has /connect, !put and !get
+sed -e '/^> /d' -e '/^Connected: /d' -e '/^\/help lists the commands/d' -e '/^\[memory: /d' "$out/board.log" |
+    awk '/^                    [^ ]/ { sub(/^ +/, " "); held = held $0; next } NR > 1 { print held } { held = $0 } END { print held }' >"$out/board.cmp"
+sed -e '/^    \/connect /d' -e '/^    !put /d' -e '/^    !get /d' "$out/computer.log" >"$out/computer.cmp"
+diff "$out/computer.cmp" "$out/board.cmp"
+echo "s6: the same on both"

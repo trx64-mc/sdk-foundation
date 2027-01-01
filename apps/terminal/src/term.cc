@@ -84,6 +84,8 @@ struct Term {
     Choice qlabel[6];
     int nqlabel;
     bool qopen, asked;                      // asked: a question came up since the call began
+    bool stopped;                           // RUN/STOP or /cancel: no further file of this line is started
+    bool cut, cut_seen;                     // the list just read is not whole; one of this line's lists was not
     char own_job[12], told[12];
     char last[LOG_W + 1];
     TcCall call;
@@ -286,6 +288,10 @@ static bool ask(Term *t, const char *method, const char *path, const char *body,
 {
     d->nodes = d->root = 0;
     d->status = 0;
+    if (stopping(t)) {                                           // the base waits for the application to end
+        copy(t->err, sizeof(t->err), "The terminal is closing.");
+        return false;
+    }
     int n = t->port.request(t->port.user, method, path, body, t->resp, t->respcap, &d->status);
     char *big = 0;
     if (n == -4 && !strcmp(method, "GET") && t->respcap < RESP_MAX) {      // SVCL_E_FIT: the host's pages are longer than a core's
@@ -347,7 +353,7 @@ static int pages(Term *t, const char *path, const char *member, item_fn fn, void
 }
 
 // ---- rows of a list (board.rs row_of) --------------------------------------------------------------------------------------------------------
-struct Rows { TcRow *row; int n, cap; const char *list; Arena *mem; bool media_dirs; };
+struct Rows { TcRow *row; int n, cap; const char *list; Arena *mem; bool media_dirs, cut; };
 
 static const char *first(const J *v, const char *const *k, int n)
 {
@@ -384,10 +390,12 @@ static void append(char *o, int cap, const char *s)
 static TcRow *row_new(Term *t, Rows *r)
 {
     if (r->n == r->cap) {
-        if (r->cap >= ROWS_CAP) return 0;
         const int cap = r->cap ? r->cap * 2 : 32;
-        TcRow *n = (TcRow *)amem(t, r->mem, (uint32_t)cap * sizeof(TcRow));
-        if (!n) return 0;
+        TcRow *n = cap <= ROWS_CAP ? (TcRow *)amem(t, r->mem, (uint32_t)cap * sizeof(TcRow)) : 0;
+        if (!n) {
+            r->cut = true;
+            return 0;
+        }
         if (r->n) memcpy(n, r->row, (size_t)r->n * sizeof(TcRow));
         r->row = n;
         r->cap = cap;
@@ -470,7 +478,7 @@ static void add_row(Term *t, const J *v, void *user)
 // The rows of a list as the board gives them, in the memory of `mem`. `of`: "path=/SD", "entry=e0-1", "" none. 0 ok, else the status.
 static int rows_of(Term *t, const char *list, const char *of, Arena *mem, TcList *out)
 {
-    Rows r = { 0, 0, 0, list, mem, false };
+    Rows r = { 0, 0, 0, list, mem, false, false };
     char path[700];
     char *end = path + sizeof(path);
     if (!strcmp(list, "files") && !strcmp(of, "path=/")) {
@@ -497,6 +505,7 @@ static int rows_of(Term *t, const char *list, const char *of, Arena *mem, TcList
     out->row = r.row;
     out->n = rc ? 0 : r.n;
     out->absent = rc != 0;
+    t->cut = !rc && r.cut;
     return rc;
 }
 
@@ -513,6 +522,10 @@ static bool load_list(Term *t, const char *list, const char *of)
     TcList l;
     const int rc = rows_of(t, list, of, &t->lists_mem, &l);
     if (rc && rc != 400 && rc != 404 && rc != 405) return false;
+    if (t->cut) {
+        t->cut_seen = true;
+        sayf(t, TA_HINT, "Only the first %d entries.", l.n);
+    }
     int i = 0;
     while (i < t->nlists && (strcmp(t->list[i].list, l.list) || strcmp(t->list[i].of, l.of))) i++;
     if (i == LISTS_CAP) i = LISTS_CAP - 1;
@@ -541,8 +554,10 @@ static int show(Term *t, const char *list, const char *of)
         say(t, TA_ERR, t->err);
         return END_FAILED;
     }
-    if (!l.n) say(t, TA_NORMAL, !strcmp(list, "files") ? "The folder is empty." : "The list is empty.");
+    const bool cut = t->cut;
+    if (!l.n && !cut) say(t, TA_NORMAL, !strcmp(list, "files") ? "The folder is empty." : "The list is empty.");
     for (int i = 0; i < l.n && !stopping(t); i++) show_row(t, list, &l.row[i]);
+    if (cut) sayf(t, TA_HINT, "Only the first %d entries.", l.n);
     return END_OK;
 }
 
@@ -650,7 +665,7 @@ static bool snapshot(Term *t, Snap *s)
         }
     }
     for (const J *j = json_first(d.root, "jobs"); j; j = j->next) {
-        if (s->njob == JOBS) {                                   // the newest are the last
+        if (s->njob == JOBS) {                                   // more than the board has slots; they are not listed in the order of their numbers
             memmove(s->job, s->job + 1, (JOBS - 1) * sizeof(Job));
             s->njob--;
         }
@@ -755,6 +770,7 @@ static bool take_cancel(Term *t)
     lock(t);
     const bool c = t->cancel;
     t->cancel = false;
+    if (c) t->stopped = true;
     unlock(t);
     return c;
 }
@@ -806,9 +822,19 @@ static void hexdump(Term *t, const uint8_t *p, int n)
     }
 }
 
+// the highest job number of a state: the board uses its slots again, so the last of the list need not be the newest
+static int newest(const Snap *s)
+{
+    int best = 0;
+    for (int i = 0; i < s->njob; i++) {
+        if (number(s->job[i].id) > best) best = number(s->job[i].id);
+    }
+    return best;
+}
+
 static int follow(Term *t, const TcOp *op, const Called *c)
 {
-    const int old = t->before.njob ? number(t->before.job[t->before.njob - 1].id) : 0;
+    const int old = newest(&t->before);
     char job[12];
     copy(job, sizeof(job), c->job);
     const uint32_t settle = (op->flags & TC_JOB) ? 3000 : 1200;
@@ -836,7 +862,7 @@ static int follow(Term *t, const TcOp *op, const Called *c)
             events(t);                                           // how it was answered
             answered(t, "");
         }
-        if (!job[0]) {
+        if (!job[0] && t->before.ok) {                       // without the state from before, an old job could pass for this one
             int best = old;
             for (int i = 0; i < s->njob; i++) {
                 if (number(s->job[i].id) > best) {
@@ -891,7 +917,10 @@ static int call(Term *t, const TcOp *op, const char *args)
     const bool leaves = tc_leaves(op->name);
     memset(&t->before, 0, sizeof(t->before));
     events(t);
-    if ((op->flags & (TC_ASKS | TC_JOB)) || leaves) snapshot(t, &t->before);
+    if (!snapshot(t, &t->before) && ((op->flags & (TC_ASKS | TC_JOB)) || leaves)) {
+        sayf(t, TA_ERR, "%s Nothing was sent to the board.", t->err);
+        return END_FAILED;
+    }
     if (strlen(args) > BODY_MAX) {
         say(t, TA_ERR, "This line is too long for the board.");
         return END_FAILED;
@@ -924,6 +953,9 @@ static int call(Term *t, const TcOp *op, const char *args)
     copy(c->job, sizeof(c->job), json_str(d.root, "job"));
     base64(json_str(d.root, "data"), c->data, sizeof(c->data), &c->ndata);
     done(t, &d);
+    if (leaves) {                                                // the other program needs a moment; asked at once, this one would still answer
+        for (int i = 0; i < 10 && !stopping(t); i++) t->port.sleep(t->port.user, 100);
+    }
     int end = END_OK;
     if (!c->q[0] && c->status != 202 && !c->job[0] && !(op->flags & TC_JOB)) {
         if (c->msg[0] || !c->ndata) say(t, TA_NORMAL, c->msg[0] ? c->msg : "Done.");
@@ -956,13 +988,18 @@ static void several(Term *t, const TcCall *c)
         say(t, TA_ERR, t->err);
         return;
     }
-    int hits = 0;
+    if (t->cut) {
+        sayf(t, TA_ERR, "Only the first %d entries. Nothing was done.", l.n);
+        return;
+    }
+    int hits = 0, started = 0;
     for (int i = 0; i < l.n; i++) hits += !(l.row[i].flags & TC_DIR) && tc_match(base_name(pattern), l.row[i].name);
     if (!hits) {
         sayf(t, TA_ERR, "No file in %s matches %s.", dir, base_name(pattern));
         return;
     }
     if (hits > 1) sayf(t, TA_NORMAL, "%d files match.", hits);
+    t->stopped = false;
     for (int i = 0; i < l.n && !stopping(t); i++) {
         if ((l.row[i].flags & TC_DIR) || !tc_match(base_name(pattern), l.row[i].name)) continue;
         char full[320], args[BODY_MAX + 8];
@@ -971,8 +1008,12 @@ static void several(Term *t, const TcCall *c)
             say(t, TA_ERR, "This line is too long for the board.");
             return;
         }
+        if (take_cancel(t) || t->stopped) {
+            sayf(t, TA_HINT, "Stopped. %d of %d files were not started.", hits - started, hits);
+            return;
+        }
+        started++;
         call(t, c->op, args);
-        if (take_cancel(t)) return;
     }
 }
 
@@ -1034,6 +1075,7 @@ static void own(Term *t, const TcCall *c)
         for (int i = 0; i < l.n; i++) {
             if (!strcmp(l.row[i].id, a)) show_row(t, "settings", &l.row[i]), hit++;
         }
+        if (t->cut) sayf(t, TA_HINT, "Only the first %d entries.", l.n);
         if (!hit) sayf(t, TA_ERR, "There is no setting \"%s\". /get shows them.", a);
     } else if (!strcmp(w, "/list")) {
         const char *list = a ? a : "lists";
@@ -1073,7 +1115,7 @@ static void own(Term *t, const TcCall *c)
             say(t, TA_ERR, t->err);
             return;
         }
-        Rows r = { 0, 0, 0, "states", &t->lists_mem, false };
+        Rows r = { 0, 0, 0, "states", &t->lists_mem, false, false };
         add_row(t, d.root, &r);
         done(t, &d);
         for (int i = 0; i < r.n; i++) show_row(t, "states", &r.row[i]);
@@ -1132,9 +1174,10 @@ static void history_add(Term *t, const char *s)
     unlock(t);
 }
 
-static void exec(Term *t, const char *line)
+static void run_line(Term *t, const char *line)
 {
     lists_reset(t);
+    t->cut_seen = false;
     TcCall *c = &t->call;
     bool failed = false;
     for (int i = 0; i < 8; i++) {
@@ -1159,7 +1202,9 @@ static void exec(Term *t, const char *line)
     } else if (c->kind == TC_OWN) {
         own(t, c);
     } else if (c->kind == TC_CALL) {
-        if (c->wild >= 0) {
+        if (t->cut_seen && (c->op->flags & TC_ASKS)) {            // a name looked up in part of a list may not be the only one
+            say(t, TA_ERR, "The list is not whole. Nothing was done.");
+        } else if (c->wild >= 0) {
             several(t, c);
         } else {
             char args[BODY_MAX + 8];
@@ -1168,6 +1213,11 @@ static void exec(Term *t, const char *line)
         }
     }
     job_panel(t, 0);
+}
+static void exec(Term *t, const char *line)
+{
+    run_line(t, line);
+    lists_reset(t);                                               // a long list is not kept while nothing is typed
 }
 
 // ---- Tab ---------------------------------------------------------------------------------------------------------------------------------
@@ -1237,7 +1287,9 @@ static bool connect(Term *t)
     t->word[n] = 0;
     if (!n) copy(t->word, sizeof(t->word), host ? "host" : "core");
     done(t, &d);
-    t->nops = 0;
+    t->nops = 0;                                                  // a try that failed left its operations behind
+    memset(&t->settings_kept, 0, sizeof(t->settings_kept));
+    areset(t, &t->fixed);
     const int rc = pages(t, "/v1/ops", "ops", add_op, 0);
     if (rc && rc != 404 && rc != 405) {
         say(t, TA_ERR, t->err);
@@ -1556,7 +1608,16 @@ void term_render(Term *t)
     int cur = 0;                                              // in cells
     {
         const TcBoard bd = { t->op, t->ready ? t->nops : 0, &t->settings_kept, t->ready && t->settings_kept.list ? 1 : 0, "/", 0 };
-        if (t->len && tc_has_secret(&bd, t->line)) {             // a password is not shown as it is typed
+        // before "Connected" it is not known which commands take a password: nothing behind a /command is shown
+        const char *w = t->line;
+        while (*w == ' ') w++;
+        const char *blank = !t->ready && *w == '/' ? strchr(w, ' ') : 0;
+        const char *word = blank;
+        while (word && *word == ' ') word++;
+        if (word && *word) {
+            snprintf(t->in_text, sizeof(t->in_text), "%.*s ****", (int)(blank - t->line), t->line);
+            cur = (int)strlen(t->in_text);
+        } else if (t->len && tc_has_secret(&bd, t->line)) {      // a password is not shown as it is typed
             tc_mask(&bd, t->line, t->in_text, sizeof(t->in_text));
             cur = (int)strlen(t->in_text);
         } else {

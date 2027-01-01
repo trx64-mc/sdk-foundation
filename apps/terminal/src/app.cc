@@ -94,6 +94,7 @@ VISIBLE int app_main(const LibApi *api, AppCtx *)
     Term *t = g_lock ? term_new(&port, canvas_rows()) : 0;
     if (!t) {
         if (api->dlg) api->dlg->message("Terminal", "Not enough memory for the terminal.");
+        p_close(0);                                      // no empty screen stays behind
         return 1;
     }
     g_term = t;

@@ -1,5 +1,5 @@
 // The terminal of the board on the computer: the session and the drawing of apps/terminal/src, with a TermPort that asks the mock board of trx64-mc/terminal over HTTP.
-//   test_terminal unit                       the parts without a board, and the snprintf of src/tlibc.c against the computer's
+//   test_terminal unit                       the parts without a board, lines against a board of canned answers, and the snprintf of src/tlibc.c against the computer's
 //   test_terminal script <file>              the lines of the file typed key by key; prints the log (127.0.0.1:8064, `cargo run --example mock_board` there)
 //   test_terminal screen <rows> <file>       the same, and prints the screen
 #include "term.h"
@@ -43,11 +43,18 @@ static int http(const char *method, const char *path, const char *body, std::str
     return atoi(r.c_str() + 9);
 }
 
+// a board of canned answers, in place of the mock board (unit)
+static std::string (*g_fake)(const std::string &method, const std::string &path, const std::string &body, int *status);
+
 static int p_request(void *, const char *method, const char *address, const char *body, char *out, int cap, int *status)
 {
     if (g_offline) return -1;
     std::string r;
-    *status = http(method, address, body, r);
+    *status = g_fake ? 0 : http(method, address, body, r);
+    if (g_fake) {
+        *status = 200;
+        r = g_fake(method, address, body ? body : "", status);
+    }
     if (!*status) return -1;
     if ((int)r.size() >= cap) return -4;
     memcpy(out, r.c_str(), r.size() + 1);
@@ -67,7 +74,7 @@ static void p_sleep(void *, uint32_t ms)
 {
     g_ms += ms;
     if (g_ms > 3000000) { printf("the script waits for a question nobody answers\n"); exit(1); }
-    usleep(20000);
+    if (!g_fake) usleep(20000);
     if (g_answer) {                                        // the base's popup: the person answers there
         std::string r;
         http("GET", "/v1/ui/state", 0, r);
@@ -133,6 +140,115 @@ static std::string command_row(Term *t)
 static int g_fail;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); g_fail++; } } while (0)
 
+struct Fake {
+    int posts, states, fail_state, files;
+    bool press_stop, running, cancelled;
+    std::string jobs, after;                   // "jobs" of the state; `after`: what it is from the third state behind an operation on
+} F;
+static Term *g_term;
+
+static std::string job(int n, const char *phase, const char *text)
+{
+    return "{\"id\":\"j" + std::to_string(n) + "\",\"title\":\"t\",\"phase\":\"" + phase + "\",\"cancelable\":true,\"result\":{\"ok\":true,\"text\":\"" + text + "\"}}";
+}
+
+static std::string fake(const std::string &m, const std::string &p, const std::string &, int *status)
+{
+    if (p == "/v1/ui/hello") return "{\"app\":\"host\",\"name\":\"Host\",\"version\":\"1\"}";
+    if (p == "/v1/ops") return "{\"ops\":[{\"name\":\"files.delete\",\"title\":\"Delete\",\"word\":\"!delete\",\"asks\":true,\"args\":[{\"name\":\"path\",\"type\":\"path\"}]},"
+                              "{\"name\":\"wifi.join\",\"title\":\"Join\",\"word\":\"/join\",\"args\":[{\"name\":\"ssid\",\"type\":\"string\"},{\"name\":\"key\",\"type\":\"string\",\"optional\":true}]},"
+                              "{\"name\":\"settings.set\",\"title\":\"Set\",\"word\":\"/set\",\"args\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"value\",\"type\":\"string\"}]}]}";
+    if (p == "/v1/list/settings" || p == "/v1/list/panels") return "{\"items\":[]}";
+    if (p.compare(0, 15, "/v1/list/files?") == 0) {
+        const size_t at = p.find("from=");
+        const int from = at == std::string::npos ? 0 : atoi(p.c_str() + at + 5);
+        std::string o = "{\"items\":[";
+        int i = from;
+        for (; i < F.files && i < from + 256; i++) o += std::string(i == from ? "" : ",") + "{\"name\":\"f" + std::to_string(i) + ".x\"}";
+        return o + "]" + (i < F.files ? ",\"next\":" + std::to_string(i) : std::string()) + "}";
+    }
+    if (p == "/v1/ui/state") {
+        if (F.fail_state) {
+            F.fail_state--;
+            *status = 503;
+            return "{}";
+        }
+        if (F.posts && F.press_stop) {                        // RUN/STOP at the board while the job runs
+            F.press_stop = false;
+            term_key(g_term, TK_STOP);
+        }
+        if (F.posts && !F.after.empty() && ++F.states > 2) F.jobs = F.after;
+        if (F.running) return "{\"jobs\":[" + job(F.posts, F.cancelled ? "cancelled" : "running", "Cancelled.") + "]}";
+        return "{\"jobs\":[" + F.jobs + "]}";
+    }
+    if (p == "/v1/ui/intent") {
+        F.cancelled = true;
+        return "{\"r\":\"taken\"}";
+    }
+    if (m == "POST") {
+        F.posts++;
+        *status = 202;
+        return "{}";
+    }
+    *status = 404;
+    return "{}";
+}
+
+// one line against the canned board, on a terminal that is connected; the log
+static std::string run_fake(const char *line, const Fake &f)
+{
+    F = Fake();
+    Term *t = g_term = term_new(&PORT, 40);
+    term_step(t);
+    F = f;
+    term_key(t, TK_CLEAR);
+    type(t, line);
+    term_key(t, TK_RETURN);
+    term_step(t);
+    const std::string o = log_of(t);
+    term_key(t, TK_UP);                                       // what the history gives back
+    const std::string back = command_row(t);
+    term_free(t);
+    return o + "[up] " + back;
+}
+static bool in(const std::string &s, const char *w) { return s.find(w) != std::string::npos; }
+
+static void lines()
+{
+    g_fake = fake;
+    Fake f = Fake();
+    // H2: slots used again, the newest job is not the last of the list: an old one is never taken for the new one
+    f.jobs = job(7, "done", "old seven") + "," + job(3, "done", "old three");
+    f.after = job(7, "done", "old seven") + "," + job(8, "done", "the new one");
+    std::string o = run_fake("!delete /d/a", f);
+    CHECK(F.posts == 1 && in(o, "the new one") && !in(o, "old seven"));
+    f.after = "";
+    f.fail_state = 1;                                          // no state from before: nothing is sent
+    o = run_fake("!delete /d/a", f);
+    CHECK(F.posts == 0 && in(o, "Nothing was sent") && !in(o, "old seven"));
+    // M1: RUN/STOP ends the whole line, not only the job of one file
+    f = Fake();
+    f.files = 3;
+    f.running = f.press_stop = true;
+    o = run_fake("!delete /d/*", f);
+    CHECK(F.posts == 1 && F.cancelled && in(o, "Stopped. 2 of 3 files were not started."));
+    // M2: an unquoted password with a blank is in no sentence
+    o = run_fake("/join home my secretword", Fake());
+    CHECK(F.posts == 0 && in(o, "The words do not fit") && !in(o, "secretword"));
+    // M3: a setting the board does not list: its value is masked, and the line is in no history
+    o = run_fake("/set web.hidden hunter2", Fake());
+    CHECK(F.posts == 0 && !in(o, "hunter2") && in(o, "****"));
+    // M5: a list that is cut says so, and nothing is deleted over it
+    f = Fake();
+    f.files = 1100;
+    o = run_fake("!delete /d/*", f);
+    CHECK(F.posts == 0 && in(o, "Only the first 1024 entries. Nothing was done."));
+    o = run_fake("!ls /d", f);
+    CHECK(in(o, "f1023.x") && !in(o, "f1024.x") && in(o, "Only the first 1024 entries."));
+    CHECK(g_mem == 0);
+    g_fake = 0;
+}
+
 static void unit()
 {
     // the formats of termcmd.c and term.cc, against the computer's snprintf
@@ -153,6 +269,16 @@ static void unit()
     CHECK(v && !strcmp(json_str(json_first(v, "a")->next->next, "b"), "x\n\xc3\xa4\"") && json_true(v, "c") && json_num(v, "e") == 1);
     char bad[] = "{\"a\":";
     CHECK(!json_parse(bad, n, 32));
+    // json_count is enough nodes, also with empty and full objects and arrays in one another
+    static const char *const SHAPES[] = { "{}", "[]", "1", "\"x,[{\"", "[1]", "[[],[],[]]", "{\"a\":[],\"b\":{},\"c\":[{},[],[[[]]]],\"d\":[1,2,3]}", "[{\"a\":1,\"b\":[2,3]},{\"a\":4,\"b\":{}}]" };
+    for (unsigned i = 0; i < sizeof(SHAPES) / sizeof(SHAPES[0]); i++) {
+        char s[100];
+        strcpy(s, SHAPES[i]);
+        const int max = json_count(s);
+        CHECK(max <= 64);
+        J some[64];
+        CHECK(json_parse(s, some, max));
+    }
 
     // no board: the screen and the command line
     g_offline = true;
@@ -193,7 +319,13 @@ static void unit()
         term_free(t);
         CHECK(g_mem == 0);
     }
+    // before "Connected" no password can be read on the command line
+    Term *t = term_new(&PORT, 40);
+    type(t, "/join home pw123");
+    CHECK(command_row(t).find("> /join ****") != std::string::npos && command_row(t).find("pw123") == std::string::npos);
+    term_free(t);
     g_offline = false;
+    lines();
 }
 
 int main(int argc, char **argv)
