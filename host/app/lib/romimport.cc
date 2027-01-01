@@ -1,6 +1,7 @@
 // The import of ROM files (romimport.h).
 #include "romimport.h"
 #include "cfgswap.h"
+#include "corefolder.h"
 #include "hostfs.h"
 #include "setloc.h"
 #include "sha256.h"
@@ -400,7 +401,7 @@ static void sort_named(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
             best = i;
         }
     }
-    if (best < 0) {
+    if (best < 0 || (p->start && rank >= RANK_NAME && row_listed(c, row))) {      // T414: before a start, never a mere match of name and size where dumps are listed
         return;
     }
     if (listed(c, row, p->file[best], &at) >= 0) {                // the same place in the list is the same content
@@ -517,6 +518,15 @@ static bool set_has(FoFs &fs, const RiPlan *p, int core, RiFile &f, const Sort &
     return false;
 }
 
+static bool row_listed(const RiCore &c, int row) { return romsum_has(c.sums, c.nsums, sum_rom(c.rows->req[row], row)); }
+
+// T414: before a start a row with listed dumps takes no file of a set by name and size alone: a listed one, one in a folder named as the core, or a Kickstart by its version
+static bool start_takes(const RiPlan *p, int core, int row, const RiFile &f)
+{
+    const RiCore &c = p->core[core];
+    return !p->start || f.head || !row_listed(c, row) || listed(c, row, f) >= 0 || own_folder(f, base_name(c.dir));
+}
+
 // An empty folder: the file Auto shall start. The first dump of the core's list; without one the version Auto wants, its highest revision; two different files of that revision cannot be told
 // apart (3.1 (40.68) is there for the A1200, the A3000 and the A4000): none is taken and it is said. -1: none
 static int set_first(FoFs &fs, RiPlan *p, int core, int row)
@@ -528,7 +538,7 @@ static int set_first(FoFs &fs, RiPlan *p, int core, int row)
     for (int i = 0; i < p->nfiles; i++) {
         RiFile &f = p->file[i];
         const int l = listed(p->core[core], row, f);
-        if ((l < 0 && cm_row_takes(r, f.name(), f.size) < 0) || (want && !f.head)) {
+        if ((l < 0 && cm_row_takes(r, f.name(), f.size) < 0) || (want && !f.head) || !start_takes(p, core, row, f)) {
             continue;
         }
         const int cls = want ? auto_class(f.ver, want) : 0;
@@ -581,7 +591,7 @@ static void sort_set(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
         for (int i = 0; i < p->nfiles; i++) {
             RiFile &f = p->file[i];
             const bool named = cm_row_takes(r, f.name(), f.size) >= 0, known = listed(p->core[core], row, f) >= 0;
-            if ((!named && !known) || (want && !f.head) || (pass < 0 ? i != first : (known ? 0 : 1) != pass) || set_has(fs, p, core, f, s, there)) {
+            if ((!named && !known) || (want && !f.head) || (pass < 0 ? i != first : (known ? 0 : 1) != pass) || !start_takes(p, core, row, f) || set_has(fs, p, core, f, s, there)) {
                 continue;
             }
             char as[48];
@@ -623,6 +633,9 @@ bool ri_sort(CmFs &list, FoFs &fs, RiPlan *p, RiTick tick, void *ctx)
         cm_rom_status_rows(*o.rows, s.e, s.n, &o.need, &o.have, o.missing, sizeof(o.missing));
         for (int i = 0; i < o.rows->n; i++) {
             const CmReq &r = o.rows->req[i];
+            if (o.elsewhere >> i & 1) {
+                continue;
+            }
             if (r.flags & 4) {
                 sort_set(fs, p, c, i, s);
             } else if (!cm_row_present(r, s.e, s.n) && !((r.flags & 8) && (r.flags >> 4) <= o.rows->n && cm_row_present(o.rows->req[(r.flags >> 4) - 1], s.e, s.n)) &&
@@ -654,15 +667,9 @@ bool ri_copy(FoFs &fs, RiPlan *p, int i, uint8_t *buf, uint32_t cap, FoProgress 
         c.why = "the roms folder could not be made";
         return true;
     }
-    FoResult r = fo_plan(fs, f.path, dir, false, &pl);
-    if (r == FO_EXISTS || r == FO_OK) {                           // FO_EXISTS: a file of the source's name; the copy may have another one
-        if (strlen(dir) + 1 + strlen(c.as) >= sizeof(pl.dst)) {
-            c.why = "the path is too long";
-            return true;
-        }
-        snprintf(pl.dst, sizeof(pl.dst), "%s/%s", dir, c.as);
-        pl.exists = false;
-        r = fs.stat(pl.dst, &st) ? FO_EXISTS : fo_copy(fs, pl, false, buf, cap, cb, ctx);
+    FoResult r = fo_plan(fs, f.path, dir, false, &pl, c.as);       // the target name: the copy may have another one than its source
+    if (r == FO_OK) {
+        r = fo_copy(fs, pl, false, buf, cap, cb, ctx);
     }
     c.why = r == FO_OK ? 0 : r == FO_EXISTS ? "a file of that name is there and stays" : fo_text(r);
     return r != FO_CANCELLED;
@@ -675,19 +682,34 @@ bool ri_folder(const char *set, bool (*there)(const char *path), char *out, int 
     if (there(set)) {
         return true;
     }
-    const char *rest = set[0] == '/' ? strchr(set + 1, '/') : 0;
     if (set[0] != '/' || strncasecmp(set + 1, "usb", 3)) {
         return false;
     }
+    const int vl = setloc_volume_len(set + 1);                        // "USB0", "USB0/Part2"
+    const char *rest = set + 1 + vl;
+    if (!rest[0]) {
+        return false;                                                 // a drive alone: another stick is not that folder
+    }
+    const int dl = (int)strcspn(set + 1, "/");                         // the drive's name in `set`; behind it the partition, if any
+    char part[12] = "";
+    if (vl > dl && vl - dl < (int)sizeof(part)) {
+        memcpy(part, set + 1 + dl, (size_t)(vl - dl));
+        part[vl - dl] = 0;
+    }
     SetVolume v[SETLOC_VOLS_MAX];
     const int n = setloc_volumes_fn() ? setloc_volumes_fn()(v, SETLOC_VOLS_MAX) : 0;
-    const size_t dl = rest ? (size_t)(rest - set - 1) : strlen(set + 1);      // the drive's name in `set`
     for (int i = 0; i < n; i++) {
         char p[CM_PATH];
-        if (strncasecmp(v[i].name, "usb", 3) || (strlen(v[i].name) == dl && !strncasecmp(v[i].name, set + 1, dl))) {
+        const int vd = (int)strcspn(v[i].name, "/");
+        if (strncasecmp(v[i].name, "usb", 3) || (vd == dl && !strncasecmp(v[i].name, set + 1, (size_t)dl))) {
             continue;
         }
-        if (snprintf(p, sizeof(p), "/%s%s", v[i].name, rest ? rest : "") < (int)sizeof(p) && there(p)) {
+        char drive[16];
+        snprintf(drive, sizeof(drive), "%s", v[i].name);
+        if (vd < (int)sizeof(drive)) {
+            drive[vd] = 0;
+        }
+        if (snprintf(p, sizeof(p), "/%s%s%s", drive, part[0] ? part : v[i].name + vd, rest) < (int)sizeof(p) && there(p)) {
             snprintf(out, (size_t)cap, "%s", p);
             return true;
         }
@@ -715,6 +737,29 @@ void ri_short(const char *path, char *out, int cap, int max)
     }
 }
 
+void ri_cut_names(const char *names, char *out, int cap, int max)
+{
+    if ((int)strlen(names) <= max) {
+        snprintf(out, (size_t)cap, "%s", names);
+        return;
+    }
+    int end = 0;
+    for (int i = 1; i <= max - 5; i++) {                       // room for ", ..."
+        if (names[i] == ',') {
+            end = i;
+        }
+    }
+    const char *tail = ", ...";
+    if (!end) {                                                // one name longer than the line
+        end = max - 3;
+        tail = "...";
+    }
+    snprintf(out, (size_t)cap, "%s", names);
+    if (end < cap) {
+        snprintf(out + end, (size_t)(cap - end), "%s", tail);
+    }
+}
+
 namespace {
 struct StartRun {
     const RiStartIo &io;
@@ -736,17 +781,79 @@ void start_show(StartRun &r, const char *line)
         r.io.wait(r.io.ctx, 100);
     }
 }
-// What the core's folder has: true when it can start; else the names in `missing`
-bool start_complete(CmFs &list, const char *roms, const CmRows &rows, int *need, int *have, char *missing, int missing_len)
+// The files a row takes in the places the core copies ROMs from itself, one per row
+struct Elsewhere {
+    CmEntry e[CM_ROWS];
+    int n;
+    uint32_t rows;
+};
+// What the core's folder has, with what it copies from elsewhere: true when it can start; else the names in `missing`
+bool start_complete(CmFs &list, const char *roms, const CmRows &rows, const Elsewhere *other, int *need, int *have, char *missing, int missing_len)
 {
-    CmEntry *e = (CmEntry *)malloc(CM_SUB * sizeof(CmEntry));
+    CmEntry *e = (CmEntry *)malloc((CM_SUB + CM_ROWS) * sizeof(CmEntry));
     if (!e) {
         return true;                                                  // no memory: as if nothing was missing, the start goes on
     }
     int n = list.dir_exists(roms) ? list.list(roms, e, CM_SUB) : 0;
-    cm_rom_status_rows(rows, e, n < 0 ? 0 : n, need, have, missing, missing_len);
+    n = n < 0 ? 0 : n;
+    for (int i = 0; other && i < other->n; i++) {
+        e[n++] = other->e[i];
+    }
+    cm_rom_status_rows(rows, e, n, need, have, missing, missing_len);
     free(e);
     return *have >= *need;
+}
+// The core's own places (corefolder.h rom_place), by the same names and sizes. The board's /flash/roms counts for a core whose .cor states no ROM needs: a standalone board
+// names it (TRX64U); a core with a record is a MultiCore core, which a host starts and which does not read it.
+void look_elsewhere(CmFs &list, const char *cor, const char *folder, bool stated, const CmRows &rows, Elsewhere *out)
+{
+    enum { N = 128 };                                                 // as many as the core reads of a folder (romfind.cc)
+    struct Work {
+        char store[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];
+        const char *roots[SETLOC_VOLS_MAX + 2];
+        CmEntry e[N];
+    };
+    out->n = 0;
+    out->rows = 0;
+    Work *w = (Work *)malloc(sizeof(Work));
+    if (!w) {
+        return;
+    }
+    w->roots[0] = "/flash";
+    const int nr = setloc_roots(w->store, SETLOC_VOLS_MAX, false);
+    for (int i = 0; i < nr; i++) {
+        w->roots[i + 1] = w->store[i];
+    }
+    w->roots[nr + 1] = 0;
+    char beside[CM_PATH + 8], src[CM_PATH + 8];
+    snprintf(beside, sizeof(beside), "%s", cor);
+    char *slash = strrchr(beside, '/');
+    snprintf(slash ? slash : beside, 8, "/roms");
+    bool shared = false;
+    for (int i = 0; i < rows.n; i++) {
+        shared = shared || (rows.req[i].flags & 2);
+    }
+    int kind;
+    for (int k = 0; rom_place(k, stated ? 0 : ROM_FLASH_PLACE, w->roots, folder, shared, beside, src, sizeof(src), &kind); k++) {
+        if ((kind == ROMPLACE_CORE && !folder[0]) || !list.dir_exists(src)) {
+            continue;
+        }
+        const int n = list.list(src, w->e, N);
+        for (int i = 0; i < rows.n; i++) {
+            const CmReq &r = rows.req[i];
+            if ((out->rows >> i & 1) || (kind == ROMPLACE_SHARED && !(r.flags & 2)) || ((r.flags & 4) && kind != ROMPLACE_BOARD && kind != ROMPLACE_CORE)) {
+                continue;
+            }
+            for (int f = 0; f < n; f++) {
+                if (!w->e[f].dir && cm_row_takes(r, w->e[f].name, w->e[f].size) >= 0) {
+                    out->rows |= 1u << i;
+                    out->e[out->n++] = w->e[f];
+                    break;
+                }
+            }
+        }
+    }
+    free(w);
 }
 }  // namespace
 
@@ -758,21 +865,42 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
         return RI_GO;                                                 // D4: no folder set, nothing is read
     }
     const uint32_t t0 = io.now(io.ctx);
-    char dir[CM_PATH], roms[CM_PATH + 8], missing[120], log[CM_PATH + 160];
+    char dir[CM_PATH], roms[CM_PATH + 8], missing[CM_MISS], log[CM_PATH + CM_MISS + 64];
     snprintf(dir, sizeof(dir), "%s", cor);
     dir[cl - 4] = 0;
     snprintf(roms, sizeof(roms), "%s/roms", dir);
     CmRows *rows = 0;
     void *m = malloc(sizeof(CmRows));
     int need = 0, have = 0;
-    bool complete = true;
+    bool complete = true, stated = false;
     if (m) {
         rows = new (m) CmRows;
-        complete = !cm_rows_of_core(list, cor, rows) || start_complete(list, roms, *rows, &need, &have, missing, sizeof(missing));
+        stated = list.core_roms(cor, rows);
+        complete = (!stated && !cm_rows_of_core(list, cor, rows)) || start_complete(list, roms, *rows, 0, &need, &have, missing, sizeof(missing));
     }
     snprintf(log, sizeof(log), "[host] roms: %d of %d there, looked in %u ms", have, need, (unsigned)(io.now(io.ctx) - t0));
     io.log(io.ctx, log);
+    Elsewhere *other = 0;
+    if (!complete) {                                                  // what the core copies itself at its start is not looked for
+        other = (Elsewhere *)malloc(sizeof(Elsewhere));
+        if (other) {
+            char folder[32] = "";
+            if (stated) {
+                list.core_folder(cor, folder, sizeof(folder));
+            } else if (rows->n) {
+                snprintf(folder, sizeof(folder), "%s", rows->req[0].folder);
+            }
+            look_elsewhere(list, cor, folder, stated, *rows, other);
+            complete = start_complete(list, roms, *rows, other, &need, &have, missing, sizeof(missing));
+            if (complete) {
+                io.log(io.ctx, "[host] roms: the core has them in a place of its own");
+            }
+        } else {
+            complete = true;                                          // no memory: as if nothing was missing
+        }
+    }
     if (complete) {
+        free(other);
         if (rows) {
             rows->~CmRows();
             free(rows);
@@ -784,9 +912,11 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
     int result = RI_GO;
     RiPlan *plan = 0;
     uint8_t *buf = 0;
+    char cut[64];
     if (!ri_folder(set, there, at, sizeof(at))) {
         ri_short(set, name, sizeof(name), 26);
-        snprintf(said, sizeof(said), "%s is not there:\n%s", name, missing);
+        ri_cut_names(missing, cut, sizeof(cut), 55);
+        snprintf(said, sizeof(said), "%s is not there:\n%s", name, cut);
         snprintf(log, sizeof(log), "[host] roms: %s is not there: %s", set, missing);
         io.log(io.ctx, log);
         start_show(r, said);
@@ -798,28 +928,45 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
         const char *base = base_name(dir);
         if (!plan || !buf) {
             io.log(io.ctx, "[host] roms: no memory for the search");
-        } else if (!start_ask(r) && ri_core_one(list, cor, dir, base, plan) && ri_walk(page, fs, at, plan, start_tick, &r) && ri_sort(list, fs, plan, start_tick, &r)) {
-            for (int i = 0; i < plan->ncopies && result == RI_GO && !start_ask(r); i++) {
-                if (ri_copy(fs, plan, i, buf, 32768, start_copy, &r) && plan->copy[i].why) {
-                    static char bad[128];
-                    snprintf(bad, sizeof(bad), "%s not copied: %s", plan->copy[i].as, plan->copy[i].why);
-                    *why = bad;
-                    result = RI_FAILED;
-                } else if (plan->copy[i].done && !plan->copy[i].why) {
-                    snprintf(log, sizeof(log), "[host] roms: %s copied from %s", plan->copy[i].as, plan->file[plan->copy[i].file].path);
-                    io.log(io.ctx, log);
-                }
+        } else if (!start_ask(r) && ri_core_one(list, cor, dir, base, plan)) {
+            plan->start = true;
+            if (plan->ncores) {
+                plan->core[0].elsewhere = other->rows;
             }
-            snprintf(log, sizeof(log), "[host] roms: %d files looked at, %d copies, %u ms", plan->seen, plan->ncopies, (unsigned)(io.now(io.ctx) - t0));
-            io.log(io.ctx, log);
-            if (result == RI_GO && !r.stopped && !start_complete(list, roms, *rows, &need, &have, missing, sizeof(missing))) {
-                snprintf(said, sizeof(said), "Not found in %s:\n%s", name, missing);
-                snprintf(log, sizeof(log), "[host] roms: not found in %s: %s", at, missing);
+            if (ri_walk(page, fs, at, plan, start_tick, &r) && ri_sort(list, fs, plan, start_tick, &r)) {
+                static char bad[128];
+                bool failed = false;
+                for (int i = 0; i < plan->ncopies && !start_ask(r); i++) {
+                    if (ri_copy(fs, plan, i, buf, 32768, start_copy, &r) && plan->copy[i].why) {
+                        if (!failed) {
+                            snprintf(bad, sizeof(bad), "%s not copied: %s", plan->copy[i].as, plan->copy[i].why);
+                            failed = true;
+                        }
+                        snprintf(log, sizeof(log), "[host] roms: %s not copied: %s", plan->copy[i].as, plan->copy[i].why);
+                        io.log(io.ctx, log);
+                    } else if (plan->copy[i].done && !plan->copy[i].why) {
+                        snprintf(log, sizeof(log), "[host] roms: %s copied from %s", plan->copy[i].as, plan->file[plan->copy[i].file].path);
+                        io.log(io.ctx, log);
+                    }
+                }
+                snprintf(log, sizeof(log), "[host] roms: %d files looked at, %d copies, %u ms", plan->seen, plan->ncopies, (unsigned)(io.now(io.ctx) - t0));
                 io.log(io.ctx, log);
-                start_show(r, said);
+                if (!r.stopped && !start_complete(list, roms, *rows, other, &need, &have, missing, sizeof(missing))) {
+                    if (failed) {                                     // a copy that failed stops the start only when the core lacks a ROM
+                        *why = bad;
+                        result = RI_FAILED;
+                    } else {
+                        ri_cut_names(missing, cut, sizeof(cut), 55);
+                        snprintf(said, sizeof(said), "Not found in %s:\n%s", name, cut);
+                        snprintf(log, sizeof(log), "[host] roms: not found in %s: %s", at, missing);
+                        io.log(io.ctx, log);
+                        start_show(r, said);
+                    }
+                }
             }
         }
     }
+    free(other);
     free(buf);
     ri_plan_free(plan);
     rows->~CmRows();

@@ -4,6 +4,38 @@
 #define COREAPP_COREFOLDER_H
 
 #include "fsif.h"
+#include <stdio.h>
+
+// ---- the places a core copies its ROMs from (T148 D2) ----------------------------------------------------------------------------
+// One list, read by the core (romfind.cc rom_import, romset.cc romset_import) and by the host before it searches the ROM folder (romimport.cc, T414).
+#define ROM_FLASH_PLACE "/flash/roms"     // the place a standalone board names (board.h BOARD_MONOLITH_ROM_DIR)
+enum { ROMPLACE_BOARD, ROMPLACE_CORE, ROMPLACE_SHARED, ROMPLACE_BESIDE };
+
+// Place number k, from 0: `board` (null: none), <root>/roms/<folder> of every root, <root>/roms of every root when `shared`, then `beside` (the old roms/ beside
+// the .cor; null: none). False past the last. A ROM set takes the first two kinds only, a shared folder serves a shared device ROM only.
+static inline bool rom_place(int k, const char *board, const char *const *roots, const char *folder, bool shared, const char *beside, char *out, int n, int *kind)
+{
+    int nr = 0;
+    while (roots[nr]) {
+        nr++;
+    }
+    if (board && board[0] && k-- == 0) {
+        *kind = ROMPLACE_BOARD;
+        snprintf(out, n, "%s", board);
+    } else if (k < nr) {
+        *kind = ROMPLACE_CORE;
+        snprintf(out, n, "%s/roms/%s", roots[k], folder);
+    } else if (shared && k < 2 * nr) {
+        *kind = ROMPLACE_SHARED;
+        snprintf(out, n, "%s/roms", roots[k - nr]);
+    } else if (k == (shared ? 2 * nr : nr) && beside && beside[0]) {
+        *kind = ROMPLACE_BESIDE;
+        snprintf(out, n, "%s", beside);
+    } else {
+        return false;
+    }
+    return true;
+}
 
 // "<dir>/<name>.cor" -> "<dir>/<name>". False (out empty) when the path is empty, relative, has no ".cor" extension, has no folder below a
 // medium ("/x.cor"), or does not fit (refused, never cut).

@@ -67,27 +67,22 @@ static void romset_import(CoreCtx *c, const char *own, FsEntry *ls)
     for (int i = 0; i < nown; i++) {
         total += !ls[i].dir && ext_is(ls[i].name, s.ext);
     }
-    char srcs[8][96];
-    int ns = 0;
-    if (c->board && c->board->rom_dir && c->board->rom_dir[0]) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s", c->board->rom_dir);
-    }
+    const char *board = c->board ? c->board->rom_dir : 0;
     const char *const *rr = rom_roots_list();
-    for (int r = 0; rr[r] && ns < 8; r++) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms/%s", rr[r], c->desc->folder);
-    }
-    for (int d = 0; d < ns && total < s.max; d++) {
-        if (!strcasecmp(srcs[d], own)) {
+    char src[96];
+    int kind;
+    for (int d = 0; total < s.max && rom_place(d, board, rr, c->desc->folder, false, 0, src, sizeof(src), &kind); d++) {
+        if (!strcasecmp(src, own)) {
             continue;
         }
-        int n = c->fs->list(srcs[d], ls, LIST_MAX);
+        int n = c->fs->list(src, ls, LIST_MAX);
         for (int i = 0; i < n && total < s.max; i++) {
             const FsEntry &fe = ls[i];
             if (fe.dir || !ext_is(fe.name, s.ext) || !size_ok(s, fe.size) || fe.size > impmax || strlen(fe.name) >= ROMSET_NAME) {
                 continue;
             }
             char sp[96 + ROMSET_NAME], dp[96 + ROMSET_NAME];
-            snprintf(sp, sizeof(sp), "%s/%s", srcs[d], fe.name);
+            snprintf(sp, sizeof(sp), "%s/%s", src, fe.name);
             snprintf(dp, sizeof(dp), "%s/%s", own, fe.name);
             uint64_t have = 0;
             bool isdir = false;

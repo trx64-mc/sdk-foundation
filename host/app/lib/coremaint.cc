@@ -523,6 +523,16 @@ bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
     return ok;
 }
 
+bool cm_folder_from_record(const uint8_t *rec, uint32_t n, char *out, int len)
+{
+    DescRecord *d = new DescRecord;                  // as cm_rows_from_record: on the heap, only while it is read
+    char why[120];
+    const bool ok = descrec_parse(rec, n, d, why, sizeof(why)) == 0 && d->has_core && d->sec && d->sec->ident.folder;
+    snprintf(out, (size_t)len, "%s", ok ? d->sec->ident.folder : "");
+    delete d;
+    return ok;
+}
+
 bool cm_setting_from_record(const uint8_t *rec, uint32_t n, const char *key, const char *value, char *store, int scap, char *def, int dcap)
 {
     store[0] = def[0] = 0;

@@ -460,6 +460,7 @@ void trx_start_step(TrxStartPanel *p, const char *text, const char *hint);      
 void trx_start_text(TrxStartPanel *p, const char *text);                                        // the line changes within a step: one label
 void trx_start_bar(TrxStartPanel *p, int pct);                                                  // the number beside the line and the bar's fill; pct < 0: no number, no bar (T356: the panel opens so)
 void trx_start_error(TrxStartPanel *p, const char *text);                                      // the failure line under the hint
+void trx_start_notice(TrxStartPanel *p, const char *text);                                     // T414: the same line directly under the step's, above the hint (no bar then); "" puts it back
 void trx_start_close(TrxStartPanel *p);
 int trx_start_bar_px(const TrxStartPanel *p, int *track_w);              // bench: the fill in pixels (0: hidden) and the track's width
 

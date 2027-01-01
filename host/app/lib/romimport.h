@@ -51,6 +51,7 @@ struct RiCore {
     CmRows *rows;
     RomSum *sums;            // T378: the known dumps the core lists, null none
     int nsums;
+    uint32_t elsewhere;      // T414: a bit per row whose ROM the core copies from a place of its own (corefolder.h rom_place): the search before a start leaves it
 };
 
 struct RiPlan {
@@ -58,10 +59,11 @@ struct RiPlan {
     int ncores, nfiles, ncopies, seen;
     bool full;               // more files or copies than the plan holds
     bool unread;             // a folder could not be read
+    bool start;              // T414: the search before a start: a row with listed dumps takes a listed one, or a file in a folder named as the core
     RiCore core[CM_CORES];
     RiFile file[RI_FILES];
     RiCopy copy[RI_COPIES];
-    RiPlan() : ncores(0), nfiles(0), ncopies(0), seen(0), full(false), unread(false) { root[0] = 0; }
+    RiPlan() : ncores(0), nfiles(0), ncopies(0), seen(0), full(false), unread(false), start(false) { root[0] = 0; }
     ~RiPlan();
     RiPlan(const RiPlan &) = delete;
     RiPlan &operator=(const RiPlan &) = delete;
@@ -86,6 +88,8 @@ bool ri_copy(FoFs &fs, RiPlan *p, int i, uint8_t *buf, uint32_t cap, FoProgress 
 bool ri_folder(const char *set, bool (*there)(const char *path), char *out, int cap);
 // A path for a line of the screen: itself up to `max` characters, else its start and its end with "..." between.
 void ri_short(const char *path, char *out, int cap, int max);
+// A list "a, b, c" for a line of the screen: itself up to `max` characters, else the whole names that fit and ", ...".
+void ri_cut_names(const char *names, char *out, int cap, int max);
 
 // The search before a start (D3-D6): `say` shows the line (a second row after '\n') and looks at the keys, true = the person stops the start.
 struct RiStartIo {
@@ -96,8 +100,9 @@ struct RiStartIo {
     uint32_t (*now)(void *ctx);
 };
 
-// The core at `cor` that cannot start with what its folder has (a ROM it needs, or a complete set, is missing) gets it from `set` and below, by the import's rules. Nothing is read
-// without a set folder, or when nothing is missing; no memory: no search. RI_GO: start (with or without the ROMs), RI_STOPPED: the person stopped, RI_FAILED: a copy failed, *why says it.
+// The core at `cor` that cannot start with what its folder has (a ROM it needs, or a complete set, is missing) gets it from `set` and below, by the import's rules (a row with listed
+// dumps: a listed one, or a file in a folder named as the core). What the core copies at its own start from its old places counts as there. Nothing is read
+// without a set folder, or when nothing is missing; no memory: no search. RI_GO: start (with or without the ROMs), RI_STOPPED: the person stopped, RI_FAILED: a copy failed and the core lacks a ROM, *why says it.
 int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path), const char *cor, const char *set, const RiStartIo &io, const char **why);
 
 // ---- the folder the web page puts dropped files into ----

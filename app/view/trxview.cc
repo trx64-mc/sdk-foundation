@@ -2507,6 +2507,12 @@ void trx_start_error(TrxStartPanel *p, const char *text)
     trx_lbl_set(p->err, text);
 }
 
+void trx_start_notice(TrxStartPanel *p, const char *text)
+{
+    lv_obj_set_y(p->err, text[0] ? 96 : 146);
+    trx_lbl_set(p->err, text);
+}
+
 void trx_start_close(TrxStartPanel *p)
 {
     if (p->root) {
