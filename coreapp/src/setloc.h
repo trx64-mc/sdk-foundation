@@ -27,7 +27,8 @@
 
 enum SetMedium { SETM_FLASH = 0, SETM_SD = 1, SETM_USB = 2 };
 enum SetState { SETS_UNKNOWN = 0, SETS_THERE = 1, SETS_MISSING = 2, SETS_AMBIGUOUS = 3 };   // ambiguous: two media answer to the pointer's serial (D13): treated like missing, never written
-enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };   // SECRET: hidden from every caller but the host's own code; GUARD: read by everybody, changed only by the host's own code (setloc_secrets.h)
+enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3, SETC_CACHE = 4 };   // SECRET: hidden from every caller but the host's own code; GUARD: read by everybody, changed only by the host's own code (setloc_secrets.h);
+// CACHE (T407): made again when it is gone: <MultiCore folder>/caches whatever the settings' choice, its flash folder while no medium is named; a move does not copy it
 
 #include "setloc_paths.h"
 #define SETLOC_PATH_MAX    160
@@ -46,7 +47,8 @@ enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };
     X(MENU_SNAP,      "menu.snap",       SETLOC_FLASH,     MOVE)   \
     X(NETDRIVES_CFG,  "netdrives.cfg",   SETLOC_FLASH_TRX, MOVE)   \
     X(REG_SOURCES,    "registries.txt",  SETLOC_FLASH_TRX, MOVE)   \
-    X(REG_INDEX,      "registry.idx",    SETLOC_FLASH_TRX, MOVE)   \
+    X(REG_INDEX,      "registry.idx",    SETLOC_FLASH_TRX, CACHE)  \
+    X(CORE_TABLE,     "cores.tbl",       SETLOC_FLASH_TRX, CACHE)  \
     X(TXP_CFG,        "txp.cfg",         SETLOC_FLASH_TRX, MOVE)   \
     X(SEESAW_STATE,   "seesaw.state",    SETLOC_FLASH_TRX, MOVE)   \
     X(WIZ_FLOW,       "wizardFlow.toml", SETLOC_FLASH_TRX, MOVE)   \
@@ -306,7 +308,16 @@ static inline bool setloc_resolve_on(SetFile f, SetMedium m, char *dir, int dn, 
         return false;
     }
     int a, b;
-    if (r->cls != SETC_STAY && m != SETM_FLASH) {
+    if (r->cls == SETC_CACHE) {                                          // T407: the MultiCore folder's medium, not the settings'
+        const SetMedium c = setloc_global().mc;
+        if (c == SETM_FLASH) {
+            a = snprintf(dir, (size_t)dn, "%s", r->flash_dir);
+        } else if (setloc_global().state != SETS_THERE) {
+            a = snprintf(dir, (size_t)dn, "%s", SETLOC_NOWHERE);
+        } else {
+            a = snprintf(dir, (size_t)dn, "%s%s/%s", setloc_root(c), setloc_global().folder, SETLOC_CACHES);
+        }
+    } else if (r->cls != SETC_STAY && m != SETM_FLASH) {
         if (m == setloc_global().mc && setloc_global().state != SETS_THERE) {
             a = snprintf(dir, (size_t)dn, "%s", SETLOC_NOWHERE);         // T358 review F2: the medium is not there: the path is no path (no file system has a name like this), whoever forgets to ask the state
         } else {
@@ -327,7 +338,7 @@ struct SetPath {
     explicit SetPath(SetFile f)
     {
         dir[0] = path[0] = 0;
-        if (setloc_medium() != SETM_FLASH) {
+        if (setloc_medium() != SETM_FLASH || (setloc_row(f) && setloc_row(f)->cls == SETC_CACHE && setloc_global().mc != SETM_FLASH)) {
             setloc_medium_ok();                                          // F2: the card that was there may be another one now: the answer is looked up again (a kept list: cheap) before the path is made
         }
         if (!setloc_resolve_on(f, setloc_medium(), dir, (int)sizeof(dir), path, (int)sizeof(path))) {
@@ -425,6 +436,9 @@ static inline SetState setloc_probe(SetIo &io, bool settled)
 static inline bool setloc_file_ready(SetFile f)
 {
     const SetFileRow *r = setloc_row(f);
+    if (r && r->cls == SETC_CACHE) {
+        return setloc_global().mc == SETM_FLASH || setloc_medium_ok();
+    }
     return r && (r->cls == SETC_STAY || setloc_medium() == SETM_FLASH || setloc_medium_ok());
 }
 

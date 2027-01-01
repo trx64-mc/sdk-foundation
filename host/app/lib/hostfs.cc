@@ -176,6 +176,36 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundle
     return list_infos(path, max, only_bundles, total, put_host, out, 0, cut);
 }
 
+namespace {
+struct Visit {
+    void (*put)(void *ctx, const RcFile &f);
+    void *ctx;
+};
+void put_visit(void *c, int, FileInfo *f, bool dir)
+{
+    Visit &v = *(Visit *)c;
+    RcFile e;
+    memset(&e, 0, sizeof(e));
+    if (strlen(f->lfname) >= sizeof(e.name)) {
+        return;                                              // a name that does not fit is no core's and no core folder's
+    }
+    snprintf(e.name, sizeof(e.name), "%s", f->lfname);
+    e.dir = dir;
+    e.size = f->size;
+    const uint32_t m = ((uint32_t)f->date << 16) | f->time;  // as hostfs_stat
+    e.mtime = dir ? 0 : (m ? m : 1);
+    v.put(v.ctx, e);
+}
+}  // namespace
+
+int hostfs_visit(const char *path, void (*put)(void *ctx, const RcFile &f), void *ctx)
+{
+    Visit v = { put, ctx };
+    bool cut = false;
+    const int n = list_infos(path, 0x7fffffff, false, NULL, put_visit, &v, 0, &cut);
+    return n < 0 ? -1 : cut ? -2 : 0;
+}
+
 int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)
 {
     return list_infos(path, max, false, NULL, put_host, out, suffix ? suffix : "");
@@ -667,6 +697,8 @@ public:
             return false;
         }
         const bool dated = hostfs_stat(cor_path, &out->size, &out->mtime);
+        out->large = false;
+        out->version[0] = out->bits[0] = 0;
         CorInfo ci;
         cor_result_t r = cor_probe(src, ci);                 // as core_name and record
         if (r == COR_ERR_IO) {
@@ -678,6 +710,11 @@ public:
         }
         snprintf(out->name, sizeof(out->name), "%s", ci.name);
         out->named = ci.name[0] != 0;
+        if (r == COR_ERR_LARGE) {                            // T407: F5 asks these of every installed core
+            out->large = true;
+            snprintf(out->version, sizeof(out->version), "%s", ci.version);
+            snprintf(out->bits, sizeof(out->bits), "%s", ci.sha[COR_PART_FULL]);
+        }
         if (ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
             out->shared = true;                              // no record 6 (or one the host does not read): no ROM rows, no shared setting
             return dated;

@@ -7,6 +7,7 @@
 #include "cor.h"
 #include "fileops.h"
 #include "coremaint.h"
+#include "rccor.h"
 
 #define HOSTFS_NAME_CUT "The name is longer than 55 characters."
 struct HostDirEntry {
@@ -33,6 +34,9 @@ void hostfs_why(const char *path, char *out, int n);
 typedef const char *(*HostfsWhy)(const char *drive);      // the words of a drive that knows its trouble, "" when it does not
 void hostfs_set_why(HostfsWhy f);
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total, bool *cut = 0);      // *cut: read in part (a damaged entry): the answer is what was read before it
+
+// T407: every entry of `path` to `put`, in one pass, without a limit: 0 all of it, -2 the listing broke off (what was read was given), -1 it cannot be read.
+int hostfs_visit(const char *path, void (*put)(void *ctx, const RcFile &f), void *ctx);
 
 // Only the files of `path` whose names end in `suffix` (case ignored; null or "" = every file), no folders, at most max: a folder of many folders hides none
 // of them (T239.4.2 review A3, A5). Returns the number of entries, -1 if the path cannot be read.

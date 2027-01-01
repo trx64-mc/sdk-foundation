@@ -299,7 +299,7 @@ void set_dir(const McPlace *p, SetFile f, char *out, int n)             // p nul
     }
 }
 bool cache_file(int f) { return f == SETF_MENU_ROWS || f == SETF_MENU_SNAP; }      // made again by the host: they hold the old paths
-bool moves(int f) { return setloc_row((SetFile)f)->cls != SETC_STAY; }
+bool moves(int f) { const SetClass c = setloc_row((SetFile)f)->cls; return c != SETC_STAY && c != SETC_CACHE; }   // T407: a cache is not copied
 
 struct SetCopy {
     const McEnv *e;
@@ -559,6 +559,15 @@ void old_folder_gone(const McEnv &e, const McPlace &p)                  // trx a
 {
     char t[SETLOC_PATH_MAX];
     mc_path(p, SETLOC_TRX, t, sizeof(t));
+    fo_delete(*e.fs, t);
+    mc_path(p, SETLOC_CACHES, t, sizeof(t));                            // T407: made again at the new place: its files go, then the folder when it is empty
+    for (int f = 0; f < SETF_COUNT; f++) {
+        if (setloc_row((SetFile)f)->cls == SETC_CACHE) {
+            char p2[SETLOC_PATH_MAX + 24];
+            snprintf(p2, sizeof(p2), "%s/%s", t, setloc_name((SetFile)f));
+            e.fs->remove(p2);
+        }
+    }
     fo_delete(*e.fs, t);
     if (p.folder[0]) {
         mc_path(p, "", t, sizeof(t));

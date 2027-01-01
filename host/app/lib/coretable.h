@@ -6,14 +6,19 @@
 //  - an action of the host on a .cor (coretouch.h) reads its entry again at once, or drops it when the file is gone; a folder drops every entry below it;
 //  - the next part that asks for a dropped or new .cor reads it, once. Everything else is answered from RAM.
 // The table fills at the first part that needs it, not at the start (spec T319 §5: a read at the start would make every start slower). The UI task only.
-// RAM: the entries are part of the table (static, sizeof(CoreTable)); the ROM rows of the entries are packed one after the other into one pool on the heap
-// (CT_POOL bytes, taken before the first read), so the kept rows do not cut up the heap between the reads' big temporaries.
+// T407: F5 asks the same rows (version, name, bitstream and file SHA-256, the .source record), and the table is kept on the card (<MultiCore folder>/caches/cores.tbl),
+// so a .cor is read once and not at every start. A row counts while name, size and date of the .cor are the listing's; one that is not a core this host reads is not kept
+// on the card. A medium that is away keeps its rows.
+// RAM: CT_ROWS entries and the pool of the ROM rows (CT_POOL bytes), both on the heap from the first use, so the kept rows do not cut up the heap between the reads'
+// big temporaries.
 #ifndef HOST_CORETABLE_H
 #define HOST_CORETABLE_H
 #include "setloc.h"
 
 #include <stdint.h>
 #include "coremaint.h"
+#include "fileops.h"
+#include "rccor.h"
 
 struct CtEntry {
     char medium[SETLOC_VOL_MAX];             // "SD"
@@ -26,8 +31,15 @@ struct CtEntry {
     CmShare share[CM_SHARE];
     uint8_t *rows;               // the ROM rows, packed (coretable.cc pack_into): in the pool, a block of its own for the spare; null when there are none
     uint16_t rows_len;
+    // T407
+    bool large, has_source, seen, norows;   // large: a core this host reads; seen: listed or asked since the load; norows: its ROM rows did not fit the pool
+    char version[24];
+    char bits[65], sha[65];
+    char source[RC_SOURCE_MAX];
 };
 
+#define CT_ROWS 128              // the .cor files the table holds
+#define CT_FORMAT 1              // of the file on the card: a change of CtEntry raises it
 #define CT_POOL 16384            // the pool of the kept entries' ROM rows (what today's cores take of it: spec T319 §5); a read whose rows do not fit is not kept
 
 class CoreTable : public CmFs {
@@ -47,9 +59,24 @@ public:
     int reads(void) const { return reads_; }       // .cor files read through the real CmFs since the table was made (core_read; a pass-through counts too)
     int entries(void) const;
 
+    // ---- T407: F5 (regclient.h RcEnv forwards to these) -----------------------------------------------------------------------------------------
+    // The row of the .cor at `path` that counts for this size and date; without one and with `read` the .cor is read now. False: no row (or it cannot be read).
+    bool rc_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out);
+    void rc_note(const char *path, const char *source, const char *sha);    // the row's .source record and file SHA-256 (null: as it is); no row: nothing
+    // A listing of the cores folder `dir`: a row whose .cor has another size or date goes, and one whose .cor is not in it when `whole` (a listing that broke off
+    // says nothing about what it does not show)
+    void rc_seen(const char *dir, const RcFile *f, int n, bool whole);
+    void rc_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx);   // the rows of that folder, as a listing would give them
+    // The bitstream's SHA-256 of a .cor as its row holds it (null: no row); *keyed false: the path is no .cor of a cores folder
+    const char *peek_bits(const char *path, bool *keyed);
+    bool load(FoFs &fs, const char *path);     // the rows of the file that are not in the table yet; false: not there, damaged or of another format
+    bool save(FoFs &fs, const char *path);     // written when it differs from what was loaded or last written; false: it could not be written
+
 private:
     CmFs &in_;
-    CtEntry e_[CM_CORES];
+    CtEntry *e_;                      // CT_ROWS of calloc, taken at the first entry (null: nothing is kept)
+    uint8_t last_[32];                // the checksum of the file as loaded or written
+    bool have_last_;
     CtEntry spare_;                   // the answer of a read that is not kept (core_read false, the table or the pool full)
     int reads_;
     uint8_t *pool_;                   // CT_POOL bytes of malloc, taken at the first read; null when there was no memory (then no entry with ROM rows is kept)
@@ -58,12 +85,13 @@ private:
     CtEntry *get(const char *cor_path, bool *keyed);
     CtEntry *store(const char *medium, const char *pre, const char *file, const CmCoreRead &r, bool keep, const char **why);
     void drop(CtEntry &e);
-    void check(const char *medium, const char *pre, const CmEntry *out, int n);
+    void check(const char *medium, const char *pre, const CmEntry *out, int n, bool whole);
     CoreTable(const CoreTable &);
     CoreTable &operator=(const CoreTable &);
 };
 
-// The host's table, over hostfs_cm(): made at the first call (no file is read then).
+// The host's table, over hostfs_cm(): made at the first call (no file is read then). host_table() is the same one for F5.
 CmFs *host_cores(void);
+CoreTable &host_table(void);
 
 #endif

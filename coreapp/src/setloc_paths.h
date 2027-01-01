@@ -7,6 +7,7 @@
 #define SETLOC_FLASH_TRX   "/Flash/trx"          // the host's own folder in the flash
 #define SETLOC_TRX         "trx"                 // the folder on any medium a MOVE file lies in: "our /trx folder with everything there" (Alex)
 #define SETLOC_POINTER     "settings.ptr"        // the pointer's file, in SETLOC_FLASH_TRX
+#define SETLOC_CACHES      "caches"              // T407: the folder in the MultiCore folder whose files are made again when they are gone
 #define SETLOC_TOUR_DIR    "tours"               // SETLOC_TRX/tours: one <name>.toml per tour (wizard.h)
 
 // The path of a STAY file, whole, for a string built at compile time (a log line, a member's name). A MOVE or SECRET file has no such macro.

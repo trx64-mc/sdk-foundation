@@ -116,6 +116,9 @@ struct CmShare {
 };
 struct CmCoreRead {
     uint32_t size, mtime;     // the file's size and directory date as the listing gives them (CmEntry), 0 when not known
+    bool large = false;       // T407: a core this host reads: version and bits are its manifest's
+    char version[24] = "";    // T407: the manifest's version
+    char bits[65] = "";       // T407: the bitstream's SHA-256 as the manifest names it
     bool named;               // core_name's answer, in name
     char name[48];
     bool roms;                // core_roms's answer, in rows
