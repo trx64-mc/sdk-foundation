@@ -80,7 +80,7 @@ int main()
         { SETF_HOST_CFG, "/Flash/trx/host.cfg" }, { SETF_BOOT_CFG, "/Flash/boot.cfg" }, { SETF_BOOT_STATE, "/Flash/trx/boot.state" }, { SETF_MENU_CFG, "/Flash/trx/menu.cfg" },
         { SETF_MENU_NEW, "/Flash/trx/menu.new" }, { SETF_MENU_BAK, "/Flash/trx/menu.bak" }, { SETF_MENU_ROWS, "/Flash/menu.rows" }, { SETF_MENU_SNAP, "/Flash/menu.snap" },
         { SETF_NETDRIVES_CFG, "/Flash/trx/netdrives.cfg" }, { SETF_NETDRIVES_PW, "/Flash/trx/netdrives.pw" }, { SETF_REG_SOURCES, "/Flash/trx/registries.txt" },
-        { SETF_REG_INDEX, "/Flash/trx/registry.idx" }, { SETF_TLS_SESSIONS, "/Flash/trx/tls.sessions" }, { SETF_TXP_CFG, "/Flash/trx/txp.cfg" },
+        { SETF_REG_INDEX, "/Flash/trx/registry.idx" }, { SETF_CORE_TABLE, "/Flash/trx/cores.tbl" }, { SETF_TLS_SESSIONS, "/Flash/trx/tls.sessions" }, { SETF_TXP_CFG, "/Flash/trx/txp.cfg" },
         { SETF_SEESAW_STATE, "/Flash/trx/seesaw.state" }, { SETF_API_TOKEN, "/Flash/trx/ui.token" }, { SETF_API_TOKEN_NEW, "/Flash/trx/ui.new" }, { SETF_WIZ_FLOW, "/Flash/trx/wizardFlow.toml" },
         { SETF_WIZ_UPDATE, "/Flash/trx/updateFlow.toml" }, { SETF_RECOVERY_APP, "/Flash/trx/hostrecovery.app" }, { SETF_RECOVERY_NEW, "/Flash/trx/hostrecovery.new" },
         { SETF_RECOVERY_STAMP, "/Flash/trx/hostrecovery.stm" }, { SETF_REGISTRY_APP, "/Flash/trx/registry.u2a" }, { SETF_NETDRIVES_APP, "/Flash/trx/netdrives.u2a" },
@@ -212,6 +212,17 @@ int main()
         CHECK(setloc_start(m, 0) == SETS_THERE && setloc_state() == SETS_THERE);
         CHECK_STR(SetPath(SETF_HOST_CFG).path, "/USB1/MultiCore/trx/host.cfg");
         CHECK_STR(SetPath(SETF_TLS_SESSIONS).path, "/USB1/MultiCore/trx/tls.sessions");
+        CHECK_STR(SetPath(SETF_REG_INDEX).path, "/USB1/MultiCore/caches/registry.idx");                   // T407 E1: the caches folder, not trx
+        CHECK_STR(SetPath(SETF_CORE_TABLE).path, "/USB1/MultiCore/caches/cores.tbl");
+        {   // settings in the flash, the folder on the stick: the caches stay on the stick
+            const std::string whole_ptr = m.f["/Flash/trx/settings.ptr"];
+            m.f["/Flash/trx/settings.ptr"] = sealed("multicore=usb\nsettings=flash\nserial=CAFE0001\nfolder=/MultiCore\n");
+            CHECK(setloc_start(m, 0) == SETS_THERE);
+            CHECK_STR(SetPath(SETF_HOST_CFG).path, "/Flash/trx/host.cfg");
+            CHECK_STR(SetPath(SETF_CORE_TABLE).path, "/USB1/MultiCore/caches/cores.tbl");
+            m.f["/Flash/trx/settings.ptr"] = whole_ptr;
+            CHECK(setloc_start(m, 0) == SETS_THERE);
+        }
         CHECK_STR(SetPath(SETF_RECOVERY_APP).path, "/Flash/trx/hostrecovery.app");
         CHECK_STR(setloc_root(SETM_USB), "/USB1");
         char d[2][SETLOC_PATH_MAX];
