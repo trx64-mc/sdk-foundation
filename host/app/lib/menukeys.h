@@ -9,6 +9,7 @@
 void menukeys_sample(void);          // one look at both keys, latched
 bool menukeys_cbm(void);
 bool menukeys_fire(void);
+bool menukeys_down(void);             // T411 D3: C= or fire in the last look (the level, not the latch)
 uint32_t menukeys_samples(void);     // how many looks so far (for the console line)
 
 #endif

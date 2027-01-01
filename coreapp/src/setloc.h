@@ -637,8 +637,8 @@ static inline SetState setloc_start_wait(SetIo &io, int limit_ms = -1)
     return st == SETS_UNKNOWN ? setloc_find_medium(io, true) : st;
 }
 // D13, S9: the wait of the host at power-on, which must not look like a dead board: the first look for the medium costs nothing; only when it is not there yet the caller's `begin` puts a picture and a
-// line up (the host: the video mode and one line in the text layer), `tick(ms left)` is called at every step (it draws the countdown and returns true when the person asked for the menu: a key),
-// `end` takes the line down. A key or the limit end the wait the same way: the medium is missing now (the menu comes with the notice; nothing starts, nothing is written). Never taken for a card: it is
+// line up (the host: the video mode and one line in the text layer), `tick(ms left)` is called at every step (it draws the countdown and returns true to end the wait now; the host: a press of
+// C= or fire, T411), `end` takes the line down. A key or the limit end the wait the same way: the medium is missing now (the menu comes with the notice; nothing starts, nothing is written). Never taken for a card: it is
 // there at power-on (SD: the plain wait of setloc_start_wait, SETLOC_WAIT_SD_MS at most, no picture).
 struct SetWaitUi {
     virtual ~SetWaitUi() { }

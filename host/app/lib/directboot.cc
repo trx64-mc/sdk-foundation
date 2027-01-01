@@ -1,5 +1,6 @@
 #include "directboot.h"
 #include "bootcfg.h"
+#include <stdio.h>
 
 bool directboot_cfg_absent(bool loaded, bool boot_cfg_exists, bool menu_cfg_exists) { return !loaded && !boot_cfg_exists && !menu_cfg_exists; }
 
@@ -118,4 +119,54 @@ DbDefault directboot_look(const DbEnv &env, bool removable, uint32_t limit_ms, u
         env.waiting(env.ctx, false);
     }
     return d;
+}
+
+StickWait &directboot_stick_wait(void)
+{
+    static StickWait w;
+    return w;
+}
+
+bool stickwait_begin(StickWait &w, bool keeps, bool latched, bool down)
+{
+    w = StickWait();
+    w.keeps = keeps;
+    w.noted = latched || down;
+    w.was_down = down;
+    return down;
+}
+
+bool stickwait_tick(StickWait &w, bool latched, bool down, bool *pressed)
+{
+    if (pressed) {
+        *pressed = down && !w.was_down;
+    }
+    w.was_down = down;
+    w.noted = w.noted || latched || down;
+    if (!w.noted) {
+        return false;
+    }
+    if (!w.keeps) {
+        return true;
+    }
+    if (down) {
+        w.up = 0;
+        return w.armed;
+    }
+    if (w.up < 2 && ++w.up == 2) {
+        w.armed = true;
+    }
+    return false;
+}
+
+void stickwait_text(const StickWait &w, uint32_t s, char *out, int n)
+{
+    const char *keys = !w.keeps ? "C= or fire: go to the menu" : w.noted ? "Menu comes next. C= again: do not wait" : "C= or fire: menu, no auto start";
+    snprintf(out, (size_t)n, "Waiting for the USB stick: %u s\n%s", (unsigned)s, keys);
+}
+
+void stickwait_log(const StickWait &w, char *out, int n)
+{
+    const char *end = w.end == STICK_FOUND ? "stick" : w.end == STICK_KEY ? "key" : "limit";
+    snprintf(out, (size_t)n, "wait for the settings stick: %u ms, menu key %s, ended by %s", (unsigned)w.ms, w.noted ? "noted" : "not seen", end);
 }

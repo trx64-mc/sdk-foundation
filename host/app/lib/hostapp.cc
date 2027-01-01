@@ -28,6 +28,7 @@
 #include "startlog.h"
 #include "i2c_drv.h"
 #include "menukeys.h"
+#include "directboot.h"
 #include "hostcfg.h"
 #include "fm_setio.h"
 #include "guard.h"
@@ -103,39 +104,66 @@ static void move_resume(void)
 }
 
 // T358 D13, S9: the settings are on a USB stick that is not there yet (it enumerates in the background, seconds after power-on). The host does not sit in front of a dark screen: the first look is free;
-// when the stick is not there, the picture goes up (the scan mode the first call of video_init picks, as for every start) and two rows count down in the hardware text layer (the seconds, and the keys that end it). C= or fire (the two keys the
-// host can read before its screen exists, menukeys.h) end the wait: the menu comes, with the notice that the stick is missing. After the limit the same. A start never goes on with half its settings.
+// when the stick is not there, the picture goes up (the scan mode the first call of video_init picks, as for every start) and two rows count down in the hardware text layer (the seconds, and what C= or fire does: the two
+// keys the host can read before its screen exists, menukeys.h). What a press does is directboot.h's stickwait_* (T411): the menu instead of the auto core; with the settings on the stick only a second press ends the wait.
+// A wait that ends without the stick brings the menu with the notice that it is missing. A start never goes on with half its settings.
 namespace {
 class StickWaitUi : public SetWaitUi {
     uint32_t shown_ = 0xFFFFFFFFu;
+    bool shown_noted_ = false;
+    uint32_t t0_ = 0;
+    bool by_key_ = false;
     void line(uint32_t s)
     {
-        char l[96];                                       // two rows of 40 columns (ovtext_line): the keys that work are the two the host can read before its screen exists
-        snprintf(l, sizeof(l), "Waiting for the USB stick: %u s\nC= or fire: go to the menu", (unsigned)s);
+        char l[96];                                       // two rows of 40 columns (ovtext_line)
+        shown_ = s;
+        shown_noted_ = directboot_stick_wait().noted;
+        stickwait_text(directboot_stick_wait(), s, l, sizeof(l));
         ovtext_line(l);
+    }
+    static void pressed(void)
+    {
+        STARTLOG("waiting for the settings stick: C= or fire pressed");
     }
 public:
     void begin(uint32_t limit_ms) override
     {
         STARTLOG("phase waiting for the settings stick (limit %u ms): the picture first", (unsigned)limit_ms);
+        t0_ = startlog_ms();
+        by_key_ = false;
         video_init();
         STARTLOG("phase video mode up before the wait: the picture and the countdown line are on screen");
         menukeys_sample();
-        shown_ = (limit_ms + 999) / 1000;
-        line(shown_);
+        if (stickwait_begin(directboot_stick_wait(), setloc_medium() != SETM_FLASH, menukeys_cbm() || menukeys_fire(), menukeys_down())) {
+            pressed();
+        }
+        line((limit_ms + 999) / 1000);
     }
     bool tick(uint32_t left_ms) override
     {
         menukeys_sample();
+        bool press;
+        const bool stop = stickwait_tick(directboot_stick_wait(), menukeys_cbm() || menukeys_fire(), menukeys_down(), &press);
+        if (press) {
+            pressed();
+        }
         const uint32_t s = (left_ms + 999) / 1000;
         if (s != shown_) {
-            shown_ = s;
-            line(s);
             STARTLOG("waiting for the settings stick: %u s left", (unsigned)s);
         }
-        return menukeys_cbm() || menukeys_fire();
+        if (s != shown_ || directboot_stick_wait().noted != shown_noted_) {
+            line(s);
+        }
+        by_key_ = by_key_ || stop;
+        return stop;
     }
-    void end() override { ovtext_off(); }
+    void end() override
+    {
+        StickWait &w = directboot_stick_wait();
+        w.ms = startlog_ms() - t0_;
+        w.end = by_key_ ? STICK_KEY : setloc_state() == SETS_THERE || setloc_state() == SETS_AMBIGUOUS ? STICK_FOUND : STICK_LIMIT;
+        ovtext_off();
+    }
 };
 StickWaitUi g_stick_wait;
 }

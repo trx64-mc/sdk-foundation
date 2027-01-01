@@ -7,7 +7,7 @@
 extern uint8_t keyb_joy_select;
 extern uint8_t wasd_to_joy;
 
-static bool latch_cbm, latch_fire;
+static bool latch_cbm, latch_fire, down_now;
 static uint32_t n_samples;
 
 // The registers and their order are Keyboard_C64::scan()'s (vendor/gideon/software/io/c64/keyboard_c64.cc), read there for this:
@@ -39,6 +39,7 @@ void menukeys_sample(void)
     if (!(r & 0x20)) {
         latch_cbm = true;
     }
+    down_now = !(j & 0x10) || !(r & 0x20);
     startrec_key(j, r);
     U64II_KEYB_COL = 0xFF;
     BLING_RX_FLAGS = 0x00;
@@ -48,4 +49,5 @@ void menukeys_sample(void)
 
 bool menukeys_cbm(void) { return latch_cbm; }
 bool menukeys_fire(void) { return latch_fire; }
+bool menukeys_down(void) { return down_now; }
 uint32_t menukeys_samples(void) { return n_samples; }

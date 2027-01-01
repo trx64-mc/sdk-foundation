@@ -4377,6 +4377,12 @@ static void core_record_flush(void) { slog_flush(); }
 // T383 D9: the settings and what became of the last power cycle, after the decision's own lines
 static void slog_facts(void)
 {
+    const StickWait &sw = directboot_stick_wait();          // T411 D5: only a start that waited for the settings stick has the line
+    if (sw.end != STICK_NONE) {
+        char w[120];
+        stickwait_log(sw, w, sizeof(w));
+        startrec_event("%s", w);
+    }
     startrec_event("last start by power cycle: %s", legacy_fast_text());
     wifi_net_status(&c_wifi);
     static char t[1024];
