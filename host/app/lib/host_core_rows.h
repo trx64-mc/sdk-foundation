@@ -30,7 +30,7 @@ HcStatus &hc_status(void);
 // T324 D11: what the applications offer on a file, the labels with " / " between them, "" none (hostapps.cc sets it; null: no applications).
 bool hc_u2a_name(const char *name);                          // ".u2a" in any case
 extern void (*hc_file_labels)(const char *path, char *out, int n);
-// T324 D16: the page Apps: 0 there is none (no application asks for it), 1 there is one, 2 it is up (hostapps_state); null: no applications here. F6, the rail and the
+// T324 D16: the page Apps: 0 there is none (no application asks for it), 1 there is one, 2 it is up, 3 an application is open (hostapps_state); null: none here. F6, the rail and the
 // snapshot's areas follow it.
 extern int (*hc_apps_state)(void);
 // The scan of the apps folders the applications are from (hostapps_rev): a client reads the list again when it changes; null with hc_apps_state.

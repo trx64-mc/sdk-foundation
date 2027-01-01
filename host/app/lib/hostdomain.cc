@@ -678,6 +678,7 @@ public:
                 w.ks("title", APPS_PAGE_TITLE);
                 w.ks("key", "f6");
                 w.kb("active", apps == 2);
+                w.kb("open", apps == 3);                           // an application is open: a client offers to close it
                 w.ku("rev", hc_apps_rev ? hc_apps_rev() : 0);      // another scan of the folders: a client reads the list `apps` again
                 w.close('}');
             }

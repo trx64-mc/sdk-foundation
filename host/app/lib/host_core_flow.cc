@@ -4,6 +4,7 @@
 #include "host_core_flow_util.h"
 #include "coremaint.h"
 #include "stageguard.h"
+#include "fmtconfirm.h"
 #include "fwconfirm.h"
 #include "mediaui.h"
 #include "cor.h"
@@ -1062,13 +1063,20 @@ protected:
         hp_yesno(&pg, "Yes", KEY_RETURN, "No");
         pg.hint_foot = true;
         draw(env, pg);
+        guard.open(env.now(env.ctx));                      // T324 D16: a typed-ahead or held RETURN of the board does not answer (returnguard.h)
         for (;;) {
             HJ_WAIT_KEY(k);
             if (k == KEY_RETURN) {
+                if (hostapi_key_local() && !guard.counts(env.now(env.ctx))) {
+                    continue;
+                }
                 return finish(true);
             }
             if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
                 return finish(false);
+            }
+            if (hostapi_key_local()) {
+                guard.open(env.now(env.ctx));              // a key that is no answer: the person is typing
             }
         }
         HJ_END();
@@ -1077,6 +1085,7 @@ protected:
 private:
     char title[64], text[200];
     HcPage pg;
+    ReturnGuard guard;
     int k;
 };
 }  // namespace

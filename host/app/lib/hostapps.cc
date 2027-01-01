@@ -4,6 +4,7 @@
 #include "hostops.h"
 #include "host_core_flow_fileops.h"
 #include "setloc.h"
+#include "setloc_corefs.h"
 #include "host_core_rows.h"
 #include "ops_glue.h"
 #include "keyboard.h"
@@ -42,12 +43,16 @@ struct Rig {
     char file[FS_PATH_MAX];              // what the application that is open was opened with
     bool was_busy;
     uint32_t page_gen;                   // the index's scan the page Apps was built from
+    // what was picked on the page Apps goes back to it when it closes
+    bool from_page, page_screens;        // page_screens: its screens have been up
+    char page_keep[U2A3_NAME_MAX];
     // the question which action
     Act act[ACTS_MAX];
     int nact, sel;
     char act_path[FS_PATH_MAX];
-    explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), page_gen(0), nact(0), sel(0)
+    explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), page_gen(0), from_page(false), page_screens(false), nact(0), sel(0)
     {
+        page_keep[0] = 0;
         file[0] = act_path[0] = 0;
         log.fn = e.log;
     }
@@ -113,6 +118,34 @@ bool file_of_app(const char *dir, const char *name, char *file, int n, uint32_t 
     return hit;
 }
 
+// Where app.add copies to: the apps folder of the MultiCore folder (the pointer), else the one beside the cores folder the host reads (the card, then the sticks, either
+// layout: the folders the page Apps lists, appindex.cc). False: there is no cores folder on any medium.
+bool apps_dir(char *out, int n)
+{
+    if (setloc_app_dir(0, out, n)) {
+        return true;
+    }
+    SetIoCoreFs io(g->env.fs);
+    char roots[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];
+    const int nr = setloc_roots(roots, SETLOC_VOLS_MAX, true);
+    for (int r = 0; r < nr; r++) {
+        char dirs[2][SETLOC_PATH_MAX];
+        const int nd = setloc_cores_dirs(io, roots[r], dirs);
+        for (int d = 0; d < nd; d++) {
+            if (io.exists(dirs[d])) {
+                return snprintf(out, (size_t)n, "%s/%s", dirs[d], APP_SHARED_FOLDER) < n;
+            }
+        }
+    }
+    return false;
+}
+
+int file_kind(const char *path)
+{
+    U2a3Header h;
+    return g && head_of(path, &h) ? (int)h.kind : -1;
+}
+
 bool add_plan(const char *path, HcAppPlan *p, char *why, int n)
 {
     memset(p, 0, sizeof(*p));
@@ -155,7 +188,7 @@ bool add_plan(const char *path, HcAppPlan *p, char *why, int n)
         snprintf(why, n, "Not added: %s was built for another base.", h.name);
         return false;
     }
-    if (!setloc_app_dir(0, p->dir, sizeof(p->dir))) {
+    if (!apps_dir(p->dir, sizeof(p->dir))) {
         snprintf(why, n, "Not added: there is no MultiCore folder.");
         return false;
     }
@@ -209,7 +242,7 @@ void add_done(const HcAppPlan &p, const char *dst, char *note, int n)
     }
     free(e);
 }
-const HcAppAdd g_add = { add_plan, add_done };
+const HcAppAdd g_add = { add_plan, add_done, file_kind };
 
 int open_hook(CoreCtx *c, const char *app, const char *action, const char *file, char *msg, int msglen)
 {
@@ -513,14 +546,30 @@ bool hostapps_service(bool may_open)
     }
     const bool was_pending = g->app->busy();
     if (g->app->pending() || g->app->dialog_open()) {            // D15: what was picked on the page Apps is opening: the page steps aside
+        if (apps_page()) {
+            g->from_page = true;
+            g->page_screens = false;
+            snprintf(g->page_keep, sizeof(g->page_keep), "%s", apps_page_selected());
+        }
         apps_page_close();
     }
     bool changed = g->app->service(may_open);
+    g->page_screens |= g->app->session() != 0;
+    bool back = g->from_page && g->page_screens && !g->app->session() && !g->app->pending();      // its screens are gone (a resident one stays loaded)
     if (g->app->open_name()[0]) {
         g->was_busy = true;
     } else if (!g->app->busy() && (g->was_busy || (was_pending && may_open))) {
+        back |= g->from_page && g->was_busy;                     // one that never ran leaves the host's screen with its note
+        g->from_page &= g->was_busy;
         g->was_busy = false;
         g->env.ended(g->file);
+    }
+    if (back) {                                                  // an application started from the page Apps goes back to it, while there is one
+        g->from_page = false;
+        rescan();
+        apps_page_open(hostops_ctx(), g->idx, &g_mh, g->page_keep);
+        g->page_gen = g->idx.generation();
+        changed = true;
     }
     return changed;
 }
@@ -551,7 +600,7 @@ int hostapps_state(void)
     if (!g) {
         return 0;
     }
-    return apps_page() && !g->app->session() ? 2 : g->app->session() || g->idx.page_count() > 0 ? 1 : 0;
+    return g->app->session() ? 3 : apps_page() ? 2 : g->idx.page_count() > 0 ? 1 : 0;
 }
 
 void hostapps_close_page(void) { apps_page_close(); }
@@ -650,9 +699,13 @@ bool hostapps_key(int k)
             return false;                                        // a client's intent for the host: it does not wait for an application that is open (S7)
         }
         if (s->key(k) == MenuCtl::R_CLOSE) {
-            char why[160];
+            char why[160], name[U2A3_NAME_MAX];
+            snprintf(name, sizeof(name), "%s", g->app->open_name());
             if (!g->app->close_session(why, sizeof(why))) {
                 s->say(why, true);
+            } else {
+                snprintf(why, sizeof(why), "%s closed.", name);
+                g->env.note(why, false);
             }
         }
         return true;
@@ -701,6 +754,7 @@ bool hostapps_leave(char *why, int n)
         return true;
     }
     g->nact = 0;
+    g->from_page = false;
     apps_page_close();
     if (g->app->working()) {
         snprintf(why, n, "%s is still working: the core is not started.", g->app->open_name());
