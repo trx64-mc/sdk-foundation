@@ -1,0 +1,11 @@
+# The terminal on the board (T386 D15): one text screen of 80 columns; terminal.key takes every key (api.md 9.6). `apps_page` shows it on the page Apps.
+apps_page = true
+
+[[area]]
+key = "APP"
+  [[area.tab]]
+  id = "term"
+  name = "Terminal"
+  widget = "nodes"
+  layout = "terminal"
+  ui = { grid = "textgrid", keys = "terminal.key" }

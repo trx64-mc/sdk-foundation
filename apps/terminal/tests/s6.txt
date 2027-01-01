@@ -1,0 +1,20 @@
+/help
+/help /start
+/list
+/media
+!ls
+!ls /USB0
+!cd /USB0/games
+!pwd
+!ls
+/get
+/get sound.volume
+/set sound.volume 10
+/set sound.volume 7
+/list menu
+/list panels
+/state
+!copy game.d64 /SD
+!copy nope.d64 /SD
+/cancel
+/frobnicate
