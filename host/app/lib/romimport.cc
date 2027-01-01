@@ -803,8 +803,8 @@ bool start_complete(CmFs &list, const char *roms, const CmRows &rows, const Else
     free(e);
     return *have >= *need;
 }
-// The core's own places (corefolder.h rom_place), by the same names and sizes. The board's /flash/roms counts for a core whose .cor states no ROM needs: a standalone board
-// names it (TRX64U); a core with a record is a MultiCore core, which a host starts and which does not read it.
+// The core's own places (corefolder.h rom_place), by the same names and sizes. The board's /flash/roms counts only for a core of the machine whose ROMs
+// lie there (ROM_FLASH_FOLDER; TRX64U copies them at its first start) and for one whose .cor states no ROM needs. For any other machine a file of the same name and size there is a wrong ROM.
 void look_elsewhere(CmFs &list, const char *cor, const char *folder, bool stated, const CmRows &rows, Elsewhere *out)
 {
     enum { N = 128 };                                                 // as many as the core reads of a folder (romfind.cc)
@@ -834,7 +834,7 @@ void look_elsewhere(CmFs &list, const char *cor, const char *folder, bool stated
         shared = shared || (rows.req[i].flags & 2);
     }
     int kind;
-    for (int k = 0; rom_place(k, stated ? 0 : ROM_FLASH_PLACE, w->roots, folder, shared, beside, src, sizeof(src), &kind); k++) {
+    for (int k = 0; rom_place(k, stated && strcmp(folder, ROM_FLASH_FOLDER) ? 0 : ROM_FLASH_PLACE, w->roots, folder, shared, beside, src, sizeof(src), &kind); k++) {
         if ((kind == ROMPLACE_CORE && !folder[0]) || !list.dir_exists(src)) {
             continue;
         }
