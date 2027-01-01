@@ -102,7 +102,7 @@ static void *amem(Term *t, Arena *a, uint32_t n)
 {
     n = (n + 7) & ~7u;
     if (!a->head || a->head->used + n > a->head->cap) {
-        const uint32_t cap = n > CHUNK ? n : CHUNK;
+        const uint32_t cap = n > CHUNK ? n : (uint32_t)CHUNK;
         Chunk *c = (Chunk *)take(t, sizeof(Chunk) + 8 + cap);
         if (!c) return 0;
         c->used = 0;
@@ -1581,7 +1581,7 @@ void term_render(Term *t)
 
 int term_rows(const Term *t) { return t->rows; }
 const char *term_line(const Term *t, int r) { return r >= 0 && r < t->rows ? t->grid[r] : ""; }
-int term_attr(const Term *t, int r) { return r >= 0 && r < t->rows ? t->gattr[r] : TA_NORMAL; }
+int term_attr(const Term *t, int r) { return r >= 0 && r < t->rows ? t->gattr[r] : (int)TA_NORMAL; }
 void term_cursor(const Term *t, int *x, int *y) { *x = t->cx; *y = t->cy; }
 uint32_t term_sig(const Term *t) { return t->rev; }
 
