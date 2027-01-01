@@ -376,6 +376,14 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.13.0 (base API 4.7)
+
+- **`SD` is on the screen only while a card is in (Jondalar/TRX64U-MultiCore, T415).** Without a card the core's menu has no `SD` in its file areas, no SD line in its status, and a new file never goes to a card that is not there. A core
+  gets this with a new build of its application, without a change of its own. `help` texts of a core's own rows that say "on the SD card" should say "card or stick".
+- **The folders in which a core looks for its ROMs (T414)** stand in one place, `coreapp/src/corefolder.h`, which the host reads too. Nothing changes for a core: the host now looks for a missing ROM in the ROM folder the user set, and copies it into
+  the core's `roms/` before the core starts.
+- No header of the base API changes, no new bitstream is needed.
+
 ## What is new in 0.12.0 (base API 4.7)
 
 - **F6 is Apps (T324 D16).** The area shows only when an application that asks for a page (`apps_page = true`) is installed. An application keeps its own screen while the menu asks a question or copies files. In a core without menu
