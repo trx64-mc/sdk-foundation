@@ -1277,6 +1277,7 @@ bool hc_reg_remove_ask(int i, char *q, int qn)
 bool hc_reg_remove(int i, char *note_, int n)
 {
     bool opened;
+    spare_drop();                                                    // a parked client has the list of registries of its time: the file is read anew before it is written
     RegClient *rc = tab_open(&opened);
     if (!rc) {
         copy(note_, n, g_rwhy);
@@ -1310,6 +1311,7 @@ bool hc_reg_remove(int i, char *note_, int n)
 bool hc_reg_add(const char *typed, char *note_, int n)
 {
     bool opened;
+    spare_drop();                                                    // a parked client has the list of registries of its time: the file is read anew before it is written
     RegClient *rc = tab_open(&opened);
     if (!rc) {
         copy(note_, n, g_rwhy);
