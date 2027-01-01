@@ -43,6 +43,8 @@ void hostapps_rescan(void);                                      // the apps fol
 MenuCtl *hostapps_screen(void);
 void hostapps_open_page(void);                                   // F6: the page Apps
 void hostapps_close_page(void);
+// T324 D16: 0 no page Apps, 1 there is one (an application asks for it, or an application's screens are up), 2 it is up
+int hostapps_state(void);
 
 // The page that is up (a question of the application, its progress bar or the question which action): false when there is none (also while the application has screens:
 // its dialogs are drawn on them, ui_dialog_render). The page is zeroed first, so two

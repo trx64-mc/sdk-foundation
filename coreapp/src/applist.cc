@@ -35,6 +35,15 @@ static bool app_head(CoreCtx *c, AppRow *a)
         a->apps_page = app_wants_apps_page(f, h);
     }
     c->fs->close(f);
+    if (ok && a->apps_page) {                       // T324 D16: the list marks what is on the page Apps, by AppIndex's rule; on the network's task, so the file is read here, no member of the index is touched
+        AppEntry *e = (AppEntry *)malloc(sizeof(AppEntry));
+        a->apps_page = false;
+        if (e && AppIndex::read_file(c->fs, a->path, *e, 0)) {
+            a->apps_page = AppIndex::page_rule(*e);
+            AppIndex::drop_entry(*e);
+        }
+        free(e);
+    }
     if (ok) {
         h.name[U2A3_NAME_MAX - 1] = 0;
         strcpy(a->name, h.name);

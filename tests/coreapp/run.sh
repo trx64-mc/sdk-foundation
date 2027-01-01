@@ -523,6 +523,24 @@ RARGS="$BUN" run coretour test_coretour.cc coretour.cc tour.cc instfiles.cc inst
 # persistence, the record-8 installer (instfiles.cc): never over a file that is there (the person may have edited it), but over an unedited earlier version
 control instfiles_overwrite instfiles.cc 's/if (fs->stat(path, \&sz, \&dir) \&\& (dir || /if (false \&\& (dir || /' test_bundle.cc $BUNSRC
 control instfiles_superseded instfiles.cc 's/(dir || !is_earlier_version(fs, path, sz, olds, nold))/(true)/' test_bundle.cc $BUNSRC
+# T324 D16 (S19): the area F6 of a core, over the real index: an application that asks for the page, one that does not, one of a newer base (tools/u2a_pack.py over the loader's fixture)
+F6="$T/appsf6fx"; mkdir -p "$F6"
+python3 -I - "$F6" "$ROOT" <<'PY'
+import os, sys
+out, root = sys.argv[1:]
+sys.path.insert(0, os.path.join(root, "tools"))
+import descrec, u2a_pack
+elf = open(os.path.join(root, "tests/loader/fixtures/testlib.at0.elf"), "rb").read()
+screen = '[[area]]\nkey = "APP"\n  [[area.tab]]\n  id = "t"\n  name = "Screen"\n  widget = "nodes"\n[[node]]\nanchor = "APP/t"\nkind = "group"\nlabel = "Here"\n'
+for name, ask, base in (("page", True, "4.0"), ("plain", False, "4.0"), ("new", True, "99.0")):
+    menu = descrec.compile_desc(descrec.toml_loads(screen))
+    blob = u2a_pack.pack(elf, "app", name, u2a_pack.parse_version("0.1"), needs=[u2a_pack.parse_need("base>=" + base)], menu=menu, manifest=b'{"apps_page":true}\0' if ask else b"",
+                         register_sym="lib_register", main_sym="lib_register")[0]
+    open(os.path.join(out, name + ".u2a"), "wb").write(blob)
+PY
+CC_EXTRA="$F6/page.u2a $F6/plain.u2a $F6/new.u2a"
+RARGS="$F6" run appsf6 test_appsf6.cc ${BUNSRC/appindex_stub.cc/appindex.cc} svcjson.cc
+CC_EXTRA=""
 run firststart test_firststart.cc ${BUNSRC/appindex_stub.cc/appindex.cc} svcjson.cc   # TRX64-Ultimate finding: a sub-app that record 8 installs is listed at the first start
 # T239.3 D17: the data description of every core that has one (cores/*/app/desc.toml, found by gen_bundle.py's glob) compiled by the real tool, made into a descriptor by the generic
 # reader (from the record and from a bundle by start_identify), and compared field by field with the compiled-in descriptor of the same core; a damaged record or an unknown section

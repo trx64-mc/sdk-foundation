@@ -74,6 +74,7 @@ CorSource *open_src(const char *path)
 
 HcStatus &hc_status(void) { return g_st; }
 void (*hc_file_labels)(const char *path, char *out, int n);
+int (*hc_apps_state)(void);
 
 // T324 D11: the labels of the applications' actions for the file in the cursor.
 static bool app_labels(char *out, int n)
@@ -333,6 +334,12 @@ bool hc_browse_sel_file(char *path, int n)
 }
 
 // T111 Q1: the File Browser lists every file; only the types the boot menu takes (.cor, .cfw, a large .cor) can be added or started.
+bool hc_u2a_name(const char *name)
+{
+    const size_t n = strlen(name);
+    return n > 4 && !strcasecmp(name + n - 4, ".u2a");
+}
+
 bool hc_browse_sel_bundle(char *path, int n)
 {
     return hc_browse_sel_file(path, n) && discover_is_bundle(hc_nav().bl[hc_nav().bsel].name);
@@ -483,6 +490,9 @@ static const char *browse_foot_base(void)
     }
     if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_txp_name(v.bl[v.bsel].name)) {
         return hc_foot(HCF_BR_TXP);                                                        // T271 D12: P registers a .txp
+    }
+    if (hc_app_add && v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_u2a_name(v.bl[v.bsel].name)) {
+        return hc_foot(HCF_BR_U2A);                                                        // T324 D16: A adds it to the apps
     }
     return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (has_app_actions() ? hc_foot(HCF_BR_APP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
 }

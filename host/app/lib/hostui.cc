@@ -51,6 +51,7 @@
 #include "coremaint.h"
 #include "coretable.h"
 #include "lineedit.h"
+#include "contrib.h"
 #include "sha256.h"
 #include "coreboot.h"
 #include "hostfs.h"
@@ -201,7 +202,8 @@ static int nav_w_compact(void)
 enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS };
 #define NAV_N 6          // the entries of the navigation: the views but V_COLORS, and the page Apps (T324 D15) between F5 and F7
 #define NAV_APPS_AT 3
-static int rail_of_view(int v) { return v >= NAV_APPS_AT ? v + 1 : v; }
+static bool rail_apps;   // D16: the rail shows the page Apps (apps_rail_sync)
+static int rail_of_view(int v) { return rail_apps && v >= NAV_APPS_AT ? v + 1 : v; }
 
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
@@ -1342,11 +1344,12 @@ static const TrxRoute &host_route(void)
 {
     static TrxArea areas[NAV_N];
     static TrxRoute route = { areas, NAV_N, false };
-    for (int i = 0; i < NAV_N; i++) {
-        if (i == NAV_APPS_AT) {
-            areas[i] = { hc_apps_key(), "Apps", 0, 0 };
+    route.nareas = rail_apps ? NAV_N : NAV_N - 1;
+    for (int i = 0; i < route.nareas; i++) {
+        if (rail_apps && i == NAV_APPS_AT) {
+            areas[i] = { hc_apps_key(), APPS_PAGE_TITLE, 0, 0 };
         } else {
-            const int v = i > NAV_APPS_AT ? i - 1 : i;
+            const int v = rail_apps && i > NAV_APPS_AT ? i - 1 : i;
             areas[i] = { hc_nav_key(v), nav_title(v), 0, 0 };
         }
     }
@@ -6565,8 +6568,24 @@ static void apps_screen_sync(void)
         lv_obj_delete(apps_scr);
         apps_scr = 0;
         ui_attach(scr, 0);
+        rail_apps = hc_apps_state && hc_apps_state();
         host_rebuild(true);
     }
+}
+// T324 D16: the row F6 comes and goes with the applications. Nothing is redrawn during a job, a text field or a question: it waits for a plain view.
+static void apps_rail_sync(void)
+{
+    const bool shown = hc_apps_state && hc_apps_state();
+    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || hc_wiz_is_open()) {
+        return;
+    }
+    const int c = hc_ui_view_ctx();
+    if (c != HCX_MENU && c != HCX_BROWSE && c != HCX_DOWNLOAD && c != HCX_EDIT && c != HCX_SET && c != HCX_COLORS) {
+        return;
+    }
+    rail_apps = shown;
+    host_rebuild(true);
+    hc_ui_changed();
 }
 static bool apps_leave(void)
 {
@@ -6624,6 +6643,7 @@ static void apps_pass(void)
         apps_page_drop();
         return;
     }
+    apps_rail_sync();
     static HcPage pg, shown;
     static bool flow;
     const DlgView &v = hostapps_apphost()->dialog_view();

@@ -59,6 +59,20 @@ bool hc_fo_replace_pending(void);                                               
 void hc_fo_replace_drop(void);                                                      // the question is answered or gone
 void hc_fo_replace_run(const HcFoEnv &e);                                           // the answer is yes
 
+// ---- T324 D16: app.add, an application file into the apps folder of the MultiCore folder ----
+// What an application is, whether it may be added and what is said at the end is hostapps.cc's, which sets hc_app_add.
+struct HcAppPlan {
+    char dir[FO_PATH_MAX];                    // "<MultiCore folder>/cores/apps"
+    char as[128];                             // the name of the copy: the file of the same application there, else "<name>.u2a"
+    char name[16];
+    uint32_t ver, old_ver;                    // old_ver: of the file that is replaced
+};
+struct HcAppAdd {
+    bool (*plan)(const char *path, HcAppPlan *plan, char *why, int n);            // false: refused, why says it in one sentence; nothing is written
+    void (*done)(const HcAppPlan &plan, const char *dst, char *note, int n);      // the copy is there: the folders are read again, note is the closing sentence
+};
+extern const HcAppAdd *hc_app_add;
+void hc_fo_app_next(const char *path);                                             // the next hc_fo_job adds this application file
 // ---- copy and move with their paths, as a job (T389) ----
 // Checks and plans; null: hc_fo_job runs it (it asks when the target is there), else why not, and *gone: something named is not there.
 const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, int n, bool *gone);

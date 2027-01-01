@@ -404,6 +404,8 @@ static const Seg F_BR_TXU[] = { SEL, S1("% mark", BROWSE_MARK), S1("% update", B
                                 S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_APP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% actions", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_U2A[] = { SEL, S1("% mark", BROWSE_MARK), S1("% start", BROWSE_OPEN), S1("% add to apps", BROWSE_ADD), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME),
+                                S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up a folder", BROWSE_UP), PIC };      // T324 D16
 static const Seg F_BR_INSPECT[] = { SEL, S1("% open folder", BROWSE_ENTER), S1("% up a folder", BROWSE_UP), S1("% inspects a .cfw/.ue2", BROWSE_OPEN),
                                     S1("% back", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_CFW[] = { SEL, S1("% mark", BROWSE_MARK), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
@@ -457,6 +459,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_BROWSE_PICK, F_BR_PICK_ROMS),
     FT(HCX_CFG, F_CFG_TAKE),
     FT(HCX_BROWSE, F_BR_MARKS),
+    FT(HCX_BROWSE, F_BR_U2A),
 };
 
 #define FOOT_MAX 240

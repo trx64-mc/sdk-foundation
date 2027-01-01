@@ -200,6 +200,7 @@ struct {                                        // what the next hc_fo_job does
     char from[FO_PATH_MAX], to[FO_PATH_MAX], as[256];
     bool marked;                                // the list is the browser's marks: what is left out stays marked
     char reg[FO_PATH_MAX];                      // the .txp that hc_fo_register_next named instead
+    char app[FO_PATH_MAX];                      // ... or the application file of hc_fo_app_next (T324 D16)
 } next_job;
 FoNames next_names;
 
@@ -211,6 +212,7 @@ void job_next(int kind, const char *from, const char *to, const char *as, const 
     snprintf(next_job.as, sizeof(next_job.as), "%s", as);
     next_job.marked = marked;
     next_job.reg[0] = 0;
+    next_job.app[0] = 0;
     next_names.set(names);
 }
 
@@ -271,6 +273,8 @@ public:
     {
         snprintf(reg, sizeof(reg), "%s", next_job.reg);
         next_job.reg[0] = 0;
+        snprintf(app, sizeof(app), "%s", next_job.app);
+        next_job.app[0] = 0;
         snprintf(from, sizeof(from), "%s", next_job.from);
         snprintf(to, sizeof(to), "%s", next_job.to);
         snprintf(as, sizeof(as), "%s", next_job.as);
@@ -282,6 +286,28 @@ protected:
     bool run() override
     {
         HJ_BEGIN();
+        if (app[0]) {                                                // T324 D16
+            state = HCJ_RUNNING;
+            HJ_YIELD();
+            k = app_look();
+            if (k == APP_DONE) {
+                return finish(ok);
+            }
+            if (k == APP_ASK) {
+                state = HCJ_ASKING;
+                app_ask();
+                do {
+                    HJ_WAIT_KEY(k);
+                } while (k != KEY_RETURN && k != KEY_ESCAPE && k != KEY_BREAK && k != KEY_LEFT);
+                if (k != KEY_RETURN) {
+                    note(e, "Not done. Nothing was changed.", HCT_MUTED);
+                    return finish(false);
+                }
+            }
+            state = HCJ_RUNNING;
+            app_copy();
+            return finish(ok);
+        }
         if (reg[0]) {
             state = HCJ_RUNNING;
             HJ_YIELD();
@@ -361,6 +387,72 @@ protected:
     }
 
 private:
+    enum { APP_DONE, APP_COPY, APP_ASK };
+    // T324 D16: the file is looked at and the apps folder made; a refusal is the note.
+    int app_look(void)
+    {
+        ok = false;
+        q[0] = 0;
+        if (!hc_app_add || !hc_app_add->plan(app, &ap, q, sizeof(q))) {
+            note(e, q[0] ? q : "The applications are not ready.", HCT_WARN);
+            return APP_DONE;
+        }
+        FoFs &ffs = *hostfs_fo();
+        FoStat st;
+        char up[FO_PATH_MAX];
+        dir_of(up, sizeof(up), ap.dir);
+        if ((!ffs.stat(up, &st) && !ffs.make_dir(up)) || (!ffs.stat(ap.dir, &st) && !ffs.make_dir(ap.dir))) {
+            note(e, "Not added: the apps folder could not be made.", HCT_BAD);
+            return APP_DONE;
+        }
+        const FoResult r = fo_plan(ffs, app, ap.dir, false, &plan, ap.as);
+        if (r == FO_ERR_SAME) {
+            char t[80];
+            snprintf(t, sizeof(t), "%s is in the apps folder already.", ap.name);
+            note(e, t, HCT_OK);
+            ok = true;
+            return APP_DONE;
+        }
+        if (r != FO_OK && r != FO_EXISTS) {
+            fo_say(e, r, &plan);
+            return APP_DONE;
+        }
+        return r == FO_EXISTS ? APP_ASK : APP_COPY;
+    }
+    void app_ask(void)
+    {
+        hp_page(&pg, HCT_WARN, "Add to apps");
+        snprintf(pg.ask, sizeof(pg.ask), "%s %u.%u is there already. Replace it with %u.%u?", ap.name, (unsigned)(ap.old_ver >> 16), (unsigned)(ap.old_ver & 0xFFFF),
+                 (unsigned)(ap.ver >> 16), (unsigned)(ap.ver & 0xFFFF));
+        question(plan.dst);
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN yes    <- no");
+        hp_yesno(&pg, "Write over it", KEY_RETURN);
+        hcf::draw(env, pg);
+    }
+    void app_copy(void)
+    {
+        char t[200];
+        snprintf(t, sizeof(t), "Adding %s", ap.name);
+        hp_page(&pg, HCT_HOST, t);
+        snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels");
+        snprintf(fo_label, sizeof(fo_label), "%s", base_of(plan.src));
+        fo_env = &e;
+        fo_page = &pg;
+        fo_line = 0;
+        const FoResult r = fo_copy(*hostfs_fo(), plan, plan.exists, e.buf, e.buf_size, fo_progress, 0);
+        fo_env = 0;
+        fo_page = 0;
+        hcf::flog(*e.base, "[host] add application %s -> %s: %s", plan.src, plan.dst, fo_text(r));
+        ok = r == FO_OK;
+        if (ok) {
+            t[0] = 0;
+            hc_app_add->done(ap, plan.dst, t, sizeof(t));
+            note(e, t, HCT_OK);
+        } else {
+            fo_say(e, r, &plan);
+        }
+        hostapi_fs_touched();                                        // F3 reads its folder again
+    }
     const char *doing(void) const { return kind_ == FB_DELETE ? "Deleting" : kind_ == FB_MOVE ? "Moving" : "Copying"; }
     void question(const char *path)
     {
@@ -500,13 +592,15 @@ private:
     const HcFoEnv &e;
     FoBatch b;
     FoNames names;
-    FoPlan plan;                                 // the registering's
+    FoPlan plan;                                 // the registering's, and app.add's
+    char app[FO_PATH_MAX];                       // T324 D16: the application file app.add copies
+    HcAppPlan ap;
     bool marked;
     int kind_;
     int k;
     uint32_t drawn = 0;
     bool hit[BOOT_MAX];
-    char t[72], q[96], reg[FO_PATH_MAX], from[FO_PATH_MAX], to[FO_PATH_MAX], as[256];
+    char t[72], q[160], reg[FO_PATH_MAX], from[FO_PATH_MAX], to[FO_PATH_MAX], as[256];
     HcPage pg;
 };
 
@@ -665,8 +759,18 @@ const char *hc_fo_paths(bool move, const char *from, const char *to, char *why, 
 void hc_fo_register_next(const char *path)
 {
     snprintf(next_job.reg, sizeof(next_job.reg), "%s", path);
+    next_job.app[0] = 0;
     next_names.clear();
 }
+
+void hc_fo_app_next(const char *path)
+{
+    snprintf(next_job.app, sizeof(next_job.app), "%s", path);
+    next_job.reg[0] = 0;
+    next_names.clear();
+}
+
+const HcAppAdd *hc_app_add;
 
 HcJob *hc_fo_job(const HcFoEnv &e) { return new FilesJob(e); }
 

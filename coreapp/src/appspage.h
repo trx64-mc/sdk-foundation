@@ -7,7 +7,7 @@
 #include "appindex.h"
 #include "menuctl.h"
 
-// Builds the page from the index as it stands (again when it is up). Null: no memory.
+// Builds the page from the index as it stands (again when it is up). Null: no application asks for the page (D16), or no memory.
 MenuCtl *apps_page_open(CoreCtx *c, const AppIndex &idx, MenuHost *mh);
 void apps_page_close(void);
 MenuCtl *apps_page(void);                 // the page that is up, else null

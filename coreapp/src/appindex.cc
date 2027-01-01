@@ -159,6 +159,7 @@ bool AppIndex::read_file(CoreFs *fs, const char *path, AppEntry &a, LibLog *log)
     a.fsize = fsize;
     a.image_bytes = h.payload_size + h.bss_size + h.align;
     a.apps_page = app_wants_apps_page(cf, h);
+    a.abi_ok = h.abi_min <= U2A_ABI_MAJOR && h.abi_max >= U2A_ABI_MAJOR;
     for (int k = 0; k < h.needs_count && k < U2A3_NEEDS_MAX; k++) {
         U2a3Need nd;
         if (src.read(h.needs_offset + k * U2A3_NEED_SIZE, &nd, sizeof(nd))) {
@@ -169,6 +170,8 @@ bool AppIndex::read_file(CoreFs *fs, const char *path, AppEntry &a, LibLog *log)
                 a.cart_only = true;
             } else if (strcmp(nd.name, "base")) {
                 a.needs[a.nneeds++] = nd;
+            } else if (nd.min_version > a.base_need) {
+                a.base_need = nd.min_version;
             }
         }
     }
@@ -212,7 +215,7 @@ bool AppIndex::read_file(CoreFs *fs, const char *path, AppEntry &a, LibLog *log)
     return true;
 }
 
-static void free_entry(AppEntry &a)
+void AppIndex::drop_entry(AppEntry &a)
 {
     delete a.menu;
     delete[] a.menu_bytes;
@@ -250,7 +253,7 @@ void AppIndex::scan(CoreFs *fs, char folders[][APP_PATH_MAX], int nf, LibLog *lo
             }
             if (find(tmp.name)) {
                 say(log, "[app] %s: \"%s\" is on the medium twice; the first one counts", path, tmp.name);
-                free_entry(tmp);
+                drop_entry(tmp);
                 continue;
             }
             app_[n_++] = tmp;
@@ -332,12 +335,12 @@ const AppEntry *AppIndex::adhoc(CoreFs *fs, const char *path, LibLog *log)
         return 0;
     }
     if (has_extra_) {
-        free_entry(extra_);
+        drop_entry(extra_);
         has_extra_ = false;
     }
     const AppEntry *same = find(tmp.name);
     if (same) {
-        free_entry(tmp);
+        drop_entry(tmp);
         return same;                                     // the one of the folder is the application
     }
     extra_ = tmp;
@@ -358,7 +361,7 @@ const AppEntry *AppIndex::find(const char *name) const
     return 0;
 }
 
-bool AppIndex::need_bytes(const AppEntry &a, const LibLoader *ld, uint64_t *need) const
+bool AppIndex::need_bytes(const AppEntry &a, const LibLoader *ld, uint64_t *need)
 {
     (void)ld;
     for (int k = 0; k < a.nneeds; k++) {
@@ -370,7 +373,7 @@ bool AppIndex::need_bytes(const AppEntry &a, const LibLoader *ld, uint64_t *need
     return true;
 }
 
-bool AppIndex::available(const AppEntry &a, const LibLoader *ld) const
+bool AppIndex::available(const AppEntry &a, const LibLoader *ld)
 {
     uint64_t n;
     return need_bytes(a, ld, &n);
@@ -404,6 +407,56 @@ bool AppIndex::needs_linked(const AppEntry &a, char *err, int errlen) const
         }
     }
     return true;
+}
+
+int AppIndex::page_count() const
+{
+    int n = 0;
+    for (int i = 0; i < n_; i++) {
+        n += on_page(app_[i]);
+    }
+    return n;
+}
+
+int AppIndex::page_rows(const char *anchor, AppPageRows *out) const
+{
+    memset(out, 0, sizeof(*out));
+    int n = 0;
+    for (int i = 0; i < n_; i++) {
+        const AppEntry &e = app_[i];
+        if (!on_page(e)) {
+            continue;
+        }
+        snprintf(out->name[n], sizeof(out->name[n]), "%s", e.name);
+        snprintf(out->chip[n], sizeof(out->chip[n]), "chip=%u.%u", (unsigned)(e.version >> 16), (unsigned)(e.version & 0xFFFF));
+        const OpBind b[3] = { B_STR("app", out->name[n]), B_STR("action", ""), B_STR("file", "") };
+        memcpy(out->bind[n], b, sizeof(b));
+        LibNodeDecl &d = out->node[n];
+        d.anchor = anchor;
+        d.kind = LN_OP;
+        d.label = out->name[n];
+        d.id = out->name[n];
+        d.op = "app.open";
+        d.order = (int16_t)n;
+        d.bind = out->bind[n];
+        d.nbind = 3;
+        d.attr = out->chip[n];
+        n++;
+    }
+    return n;
+}
+
+const LibRecord *AppIndex::page_record() const
+{
+    const int n = page_rows(APPS_PAGE_ANCHOR, &page_rows_);
+    if (!n) {
+        return 0;
+    }
+    memset(&page_rec_, 0, sizeof(page_rec_));
+    page_rec_.struct_size = sizeof(page_rec_);
+    page_rec_.nodes = page_rows_.node;
+    page_rec_.nnodes = n;
+    return &page_rec_;
 }
 
 int AppIndex::contributors(Contributor *out, int max) const

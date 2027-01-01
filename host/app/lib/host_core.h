@@ -149,6 +149,7 @@ enum HcFoot {
     HCF_BR_PICK_ROMS,          // T373: the folder pick of the ROM import
     HCF_CFG_TAKE,              // T382: the config overlay on "Take over settings from ..."
     HCF_BR_MARKS,              // T393: the browser with marked rows
+    HCF_BR_U2A,                // T324 D16: a .u2a: start it or add it to the apps
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept

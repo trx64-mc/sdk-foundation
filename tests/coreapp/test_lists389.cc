@@ -130,7 +130,7 @@ int main()
     s = list(&c, "apps", "");
     printf("%s\n", s.c_str());
     CHECK(has(s, "\"items\":[{\"name\":\"unzip\",\"version\":\"1.2\",\"path\":\"/sd/cores/test/apps/unzip.u2a\",\"apps_page\":false}],\"next\":null"));
-    // T324 D15: a file whose manifest the packer wrote apps_page into has the mark, in the list and in the index
+    // T324 D15: a file whose manifest the packer wrote apps_page into has the mark in the index
     const char mark[] = "{\"apps_page\":true}";
     h.manifest_offset = sizeof(h);
     h.manifest_size = sizeof(mark);
@@ -138,7 +138,8 @@ int main()
     std::vector<uint8_t> shown((uint8_t *)&h, (uint8_t *)&h + sizeof(h));
     shown.insert(shown.end(), mark, mark + sizeof(mark));
     fs.put("/sd/cores/apps/term.u2a", shown);
-    CHECK(has(list(&c, "apps", ""), "\"path\":\"/sd/cores/apps/term.u2a\",\"apps_page\":true}"));
+    // D16: the list marks what is on the page: this file has the manifest's mark and no screens
+    CHECK(has(list(&c, "apps", ""), "\"path\":\"/sd/cores/apps/term.u2a\",\"apps_page\":false}"));
     AppIndex idx;
     CHECK(idx.adhoc(&fs, "/sd/cores/apps/term.u2a", 0) && idx.find("term")->apps_page);
     CHECK(idx.adhoc(&fs, "/sd/cores/apps/unzip.u2a", 0) && !idx.find("unzip")->apps_page);

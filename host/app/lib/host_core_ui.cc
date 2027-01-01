@@ -1733,7 +1733,7 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
     case HCA_NAV_APPS:                                                          // T324 D15: a page over the view that is up
-        if (g_env.open_apps && !env_busy()) {
+        if (g_env.open_apps && !env_busy() && hc_apps_state && hc_apps_state()) {      // D16: without an application F6 does nothing
             g_env.open_apps(g_env.ctx);
         }
         return;
@@ -1858,6 +1858,11 @@ void hc_ui_input(int k, HcUiResult *res)
         } else if (act == HCA_BROWSE_ADD) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {       // offered for the types the boot menu takes, nowhere else (T111 Q1)
                 key_op("menu.add", path);
+            } else if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_u2a_name(v.bl[v.bsel].name)) {     // T324 D16
+                key_op("app.add", path);
+                hc_ui_changed();
+                res->redraw = true;
+                g_changed = true;
             }
         } else if (act == HCA_BROWSE_CONVERT) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_txp_name(v.bl[v.bsel].name)) {     // T271 D12: P registers a .txp

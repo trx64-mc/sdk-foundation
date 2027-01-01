@@ -189,6 +189,24 @@ static int op_add(CoreCtx *, const OpArgs &a, OpOut &o)
     return r == UR_TAKEN ? started(o, "Adding", a.s(0)) : hostops_ope(r);
 }
 
+// T324 D16: an application file into the apps folder. What is refused is said at once; the job asks before it replaces one.
+static int op_app_add(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    char np[240];
+    const int f = file_arg(a.s(0), np, sizeof(np), o);
+    if (f != OPE_OK) {
+        return f;
+    }
+    HcAppPlan p;
+    char why[160] = "The applications are not ready.";
+    if (!hc_app_add || !hc_app_add->plan(np, &p, why, sizeof(why))) {
+        SAY(o, "%s", why);
+        return OPE_FAILED;
+    }
+    hc_fo_app_next(np);
+    return flow(o, HUF_FILES, np, "Adding", np);
+}
+
 static int op_remove(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     const int i = webapi_find(&hc_cfg(), a.s(0));
@@ -1328,6 +1346,7 @@ static const ArgSpec A_SET[] = { ARG_STRING("name", UIC_ID_MAX), ARG_STRING("val
 static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } OPS[] = {
     { "menu.start", A_START, 4, op_start },       { "menu.default", A_ENTRY, 1, op_default }, { "menu.move", A_MOVE, 2, op_move },
     { "menu.add", A_PATH, 1, op_add },            { "menu.remove", A_ENTRY, 1, op_remove },   { "firmware.update", A_PATH, 1, op_update },
+    { "app.add", A_PATH, 1, op_app_add },
     { "roms.import", A_PATH, 1, op_roms },        { "roms.drop", A_PATH, 1, op_roms_drop },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
     { "board.power_cycle", 0, 0, op_power_cycle }, { "board.power_off", 0, 0, op_power_off },  { "firmware.restore", A_PATH, 1, op_restore },
     { "files.format", A_MEDIUM, 1, op_format },   { "flash.format", 0, 0, op_flash_format },  { "flash.free", 0, 0, op_flash_free },
@@ -1380,6 +1399,7 @@ static const OpDesc DESC[] = {
     { "menu.default", "Make auto", "Makes an entry of the boot menu the core that starts at power-on.", "/auto", 0, 0 },
     { "menu.move", "Move", "Puts an entry of the boot menu at another place; the first place is 0.", "/order", 0, 0 },
     { "menu.add", "Add to the boot menu", "Checks a core or firmware file and adds it to the boot menu; a patch goes to the patches.", "/add", 0, OD_JOB },
+    { "app.add", "Add to apps", "Copies an application file (.u2a) into the apps folder of the MultiCore folder under its own name; asks before it replaces one.", "!addapp", 0, OD_JOB },
     { "menu.remove", "Remove from the menu", "Takes an entry out of the boot menu; the file stays.", "/remove", 0, OD_ASKS },
     { "firmware.update", "Install an update", "Checks an update file (.txu), asks, and writes it to the flash.", "/update", 0, OD_JOB | OD_ASKS },
     { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder, shows what each core gets, asks, and copies them.", "/roms", 0, OD_JOB | OD_ASKS },

@@ -1,3 +1,5 @@
+#include "contrib.h"
+#include "host_core_rows.h"
 #include "hostdomain.h"
 #include "host_core_webcfg.h"
 #include "hostdecl.h"
@@ -657,6 +659,7 @@ public:
             w.ks("crumb", tmp);
         }
         w.kopen("areas", '[');
+        const int apps = hc_apps_state ? hc_apps_state() : 0;      // T324 D16: the page Apps, while there is one
         for (int i = 0; i < d.npages; i++) {
             if (!d.pages[i].nav) {
                 continue;
@@ -666,8 +669,17 @@ public:
             w.ks("id", d.pages[i].id);
             w.ks("title", d.pages[i].title);
             w.ks("key", d.pages[i].nav);
-            w.kb("active", d.pages[i].view == pg.view);
+            w.kb("active", apps != 2 && d.pages[i].view == pg.view);
             w.close('}');
+            if (apps && d.pages[i].view == HVW_DOWNLOAD) {        // its place in the rail: after F5
+                w.sep();
+                w.open('{');
+                w.ks("id", "apps");
+                w.ks("title", APPS_PAGE_TITLE);
+                w.ks("key", "f6");
+                w.kb("active", apps == 2);
+                w.close('}');
+            }
         }
         w.close(']');
         w.kopen("tabs", '[');

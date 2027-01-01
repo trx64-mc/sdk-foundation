@@ -59,9 +59,19 @@ struct AppEntry {
     LibNodeDecl *nodes;                   // both halves of the node list, host first
     bool has_screens;                     // the record gives the application a route of its own
     bool apps_page;                       // T324 D15: it asks to be shown on the page Apps
+    uint32_t base_need;                   // `needs base >= x.y` of the file (major << 16 | minor), 0: none
+    bool abi_ok;                          // the file knows this base's major
     uint32_t image_bytes;                 // T197: what the image takes from the heap (image + bss + alignment)
     uint8_t nneeds;                       // the libraries it needs (not "base"), by name and minimum version
     U2a3Need needs[U2A3_NEEDS_MAX];
+};
+
+// T324 D16: the rows of the applications on the page Apps (the host's page and the area F6 of a core): one `app.open` row each, with name and version. The strings of
+// the rows live here, so the object stays as long as a menu shows them.
+struct AppPageRows {
+    LibNodeDecl node[APPS_MAX];
+    OpBind bind[APPS_MAX][3];
+    char name[APPS_MAX][U2A3_NAME_MAX], chip[APPS_MAX][32];
 };
 
 class AppIndex {
@@ -82,6 +92,23 @@ public:
     int count() const { return n_; }
     const AppEntry *at(int i) const { return i >= 0 && i < n_ ? &app_[i] : 0; }
     const AppEntry *find(const char *name) const;
+    // T324 D16: one rule for the page Apps, the rail, the key F6, the snapshot and the list `apps`: offered, every need met, screens of its own, asks for the page, and this base
+    // is new enough for the file.
+    bool on_page(const AppEntry &a) const { return offered(a) && page_rule(a); }
+    static bool page_rule(const AppEntry &a)
+    {
+        return a.has_screens && a.apps_page && a.abi_ok && a.base_need <= U2A3_VERSION(U2A_ABI_MAJOR, U2A_BASE_MINOR) && available(a, 0);
+    }
+    int page_count() const;
+    // The rows of the applications on_page, anchored at `anchor`; returns how many.
+    int page_rows(const char *anchor, AppPageRows *out) const;
+    // The same as a contributor of the core's menu (the area F6); null when no application is on the page. Reused by the next call.
+    const LibRecord *page_record() const;
+    // The next rescan reads the files again, also when no name or size changed (a file replaced by one of the same size).
+    void forget() { sig_ = 0; }
+    // One file as scan() reads it, for a caller that looks at it; on true the caller gives it back with drop_entry.
+    static bool read_file(CoreFs *fs, const char *path, AppEntry &a, LibLog *log);
+    static void drop_entry(AppEntry &a);
     // An application file from anywhere on the media (opened in the Library): read, and kept as an entry of its own until the next scan. Null: it is not usable (log).
     const AppEntry *adhoc(CoreFs *fs, const char *path, LibLog *log);
     uint32_t signature() const { return sig_; }
@@ -92,9 +119,9 @@ public:
     bool fits(const AppEntry &a, uint32_t room, const LibLoader *ld) const;
     // Is every library export the application needs linked (LibLoader::find_export, at exactly the major of the need)? The menu lists the actions of such an
     // application whatever the room is (D9); the memory is checked at the press, by prepare_open.
-    bool available(const AppEntry &a, const LibLoader *ld) const;
+    static bool available(const AppEntry &a, const LibLoader *ld);
     // The bytes `a` takes from the heap now: image + APP_WORK_BYTES. False: a need no linked export answers (*need is not set).
-    bool need_bytes(const AppEntry &a, const LibLoader *ld, uint64_t *need) const;
+    static bool need_bytes(const AppEntry &a, const LibLoader *ld, uint64_t *need);
     // The room and loader the menu merge sees (D9: the room no longer hides anything).
     void set_room(uint32_t room, const LibLoader *ld) { room_ = room; room_ld_ = ld; }
     // Every need of `a` is answered by a linked export; false and a sentence in err (the application, the name and the version) if one is not.
@@ -117,7 +144,6 @@ public:
     const FileAction *prg_action(CoreFs *fs, const char *name, uint64_t size, bool dir);
 
 private:
-    bool read_file(CoreFs *fs, const char *path, AppEntry &a, LibLog *log);
     uint32_t room_;
     const LibLoader *room_ld_;
     AppEntry app_[APPS_MAX];
@@ -125,6 +151,8 @@ private:
     uint32_t sig_;
     AppEntry extra_;
     bool has_extra_;
+    mutable AppPageRows page_rows_;       // page_record()
+    mutable LibRecord page_rec_;
     bool multicore_ = false;
     bool cart_ = false;
     bool prg_on_ = false;
