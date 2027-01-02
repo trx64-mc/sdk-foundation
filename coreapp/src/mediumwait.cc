@@ -4,7 +4,8 @@
 #include <string.h>
 #include <strings.h>
 
-// The root to wait for: a stick ("/Usb0") or the card ("/SD", #541). Any other path needs no waiting.
+// The root to wait for: a stick ("/Usb0"), one slot of a card reader ("/Usb0L1", usb_scsi.cc inquiry()) or the card ("/SD", #541).
+// Any other path needs no waiting.
 static bool medium_root(const char *path, char *root, int rootlen)
 {
     if (path && !strncasecmp(path, "/sd", 3) && (!path[3] || path[3] == '/') && rootlen > 3) {
@@ -20,6 +21,10 @@ static bool medium_root(const char *path, char *root, int rootlen)
         n++;
     }
     n++;                                                   // the digits end here: "/Usb0" is n characters
+    if ((path[n] == 'L' || path[n] == 'l') && path[n + 1] >= '0' && path[n + 1] <= '9') {
+        for (n += 2; path[n] >= '0' && path[n] <= '9'; n++) {
+        }
+    }
     if (n + 1 > rootlen || (path[n] && path[n] != '/')) {
         return false;
     }

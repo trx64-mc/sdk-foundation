@@ -21,8 +21,8 @@ struct MediumWait {
     bool waited;
     uint32_t ms;
 };
-// Waits until the root of `path` lists, at most limit_ms, for a USB root ("/UsbN") or the card ("/SD"), any case. A missing medium after the limit is not
-// an error here: the step that follows says what it cannot do, in its own words.
+// Waits until the root of `path` lists, at most limit_ms, for a USB root ("/UsbN", or "/UsbNLm" for one slot of a card reader) or the card
+// ("/SD"), any case. A missing medium after the limit is not an error here: the step that follows says what it cannot do, in its own words.
 void medium_wait(CoreFs *fs, const char *path, MediumEnv *env, uint32_t limit_ms, MediumWait *out);
 // The start's use of the hand-over path (run.cc): waits for the medium, then makes the core folder and moves an old .cfg in.
 // The bundle read and the library scan run after it and find the medium up. False: the folder or one of roms/, saves/, configs/ is not there and could not be made.
