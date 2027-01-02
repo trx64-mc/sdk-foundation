@@ -94,8 +94,10 @@ private:
     CoreTable &operator=(const CoreTable &);
 };
 
-// The host's table, over hostfs_cm(): made at the first call (no file is read then). host_table() is the same one for F5.
+// The host's table, over hostfs_cm(): made at the first call, which also reads cores.tbl when there is a card or stick (no .cor is read then). host_table() is the same one for F5.
 CmFs *host_cores(void);
 CoreTable &host_table(void);
+// T419 D5: cores.tbl written when the table differs from it (never to the flash)
+void host_table_save(void);
 
 #endif

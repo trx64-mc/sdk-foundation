@@ -50,6 +50,7 @@
 #include "fileops.h"
 #include "coremaint.h"
 #include "coretable.h"
+#include "cachefile.h"
 #include "lineedit.h"
 #include "contrib.h"
 #include "sha256.h"
@@ -2303,9 +2304,12 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
     }
     return abort_key();
 }
+static void cm_done(void *) { host_table_save(); }              // T419 D5
 static const HcCmEnv &cm_env_ref(void)
 {
     static HcCmEnv env;
+    cache_clock() = now_ms;                                     // T419 D8
+    env.done = cm_done;
     env.cm = host_cores();                                      // T319: the core table in front of the card
     env.fo = hostfs_fo();
     env.flow = &flow_env_ref();
@@ -4306,7 +4310,9 @@ static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, 
 {
     RomsSay s = { &h, direct, "" };
     const RiStartIo io = { &s, roms_say, roms_wait, roms_log, roms_now };
+    cache_clock() = now_ms;                                     // T419 D8
     const int r = ri_start(*host_cores(), *hostfs_fo(), hostfs_page, hc_folder_there, cor, hs_romdir(), io, why);
+    host_table_save();                                          // T419 D5
     if (!direct && have_ui && st.err && s.shown[0]) {
         trx_start_notice(&st, "");
     }
@@ -5769,6 +5775,11 @@ static void apply_updates(void)
     need_full = need_sel = false;
     {                                                         // T294: the setup wizard's panel, from the core's state when it changed (a full redraw put the view's keys back: drawn again)
         static uint32_t wz_shown;
+        static bool wz_was;
+        if (wz_was && !hc_wiz_is_open()) {
+            host_table_save();                                // T419 D5: the setup read the cores
+        }
+        wz_was = hc_wiz_is_open();
         if (have_ui && hc_wiz_is_open()) {
             lv_obj_t *up = hc_wiz_coach() ? co_o.root : wz_root;       // T299 R8: a coach step hides the wizard's panel; its own root says whether it is up
             if (wz_shown != hc_wiz_rev() || was_full || (up && lv_obj_has_flag(up, LV_OBJ_FLAG_HIDDEN))) {

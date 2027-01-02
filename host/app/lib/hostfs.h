@@ -70,8 +70,10 @@ bool hostfs_stat(const char *path, uint32_t *size, uint32_t *mtime);
 struct HostPageEntry {
     char name[256];
     bool dir;
+    uint32_t mtime;           // T419: a file's directory date as hostfs_stat gives it, 0 for a folder (it lies in what was padding: the struct is no bigger)
     uint64_t size;
 };
+static_assert(sizeof(HostPageEntry) == 272, "webapi.cc counts on 272 bytes an entry");
 // The folders only the calling task may change from now on (FileManager::hold_paths: FTP, REST and the page are refused); n 0: none. False: a file in one of them is being written, or no room; then none is held.
 bool hostfs_hold(const char *const *paths, int n);
 int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);

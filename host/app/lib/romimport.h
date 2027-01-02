@@ -21,12 +21,11 @@ typedef int (*RiPage)(const char *path, const char *after, bool after_dir, HostP
 struct RiFile {
     char path[CM_PATH];
     uint8_t name_at;         // the file name inside path
-    bool head, hashed;       // a Kickstart's version is in ver / rev; the SHA-256 was read
-    bool summed;             // sha1 was read (T378: only of a file whose size fits a ROM with listed dumps)
+    bool head;               // a Kickstart's version is in ver / rev
+    bool summed;             // sha holds the file's SHA-1 (T378: taken of a file whose size fits a ROM with listed dumps, else when two files are compared)
     uint16_t ver, rev;
-    uint32_t size;
-    uint8_t sha[32];
-    uint8_t sha1[20];
+    uint32_t size, mtime;
+    uint8_t sha[20];
     const char *name(void) const { return path + name_at; }
 };
 

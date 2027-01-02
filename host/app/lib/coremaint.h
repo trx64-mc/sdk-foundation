@@ -175,6 +175,7 @@ struct CmOrphan {
     bool deletable;           // listed for "delete files that belong to no core"
     uint64_t size;
     char why[40];
+    char copy[CM_PATH];       // CMK_OLD_ROMS: the file in a core folder that holds the same (cm_delete compares the two), "" none
 };
 
 struct CmDup {

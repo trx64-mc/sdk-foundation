@@ -3,8 +3,8 @@
 #include "cfgswap.h"
 #include "corefolder.h"
 #include "hostfs.h"
+#include "romsums.h"
 #include "setloc.h"
-#include "sha256.h"
 #include <ctype.h>
 #include <new>
 #include <stdlib.h>
@@ -120,46 +120,11 @@ static bool kick_version(FoFs &fs, const char *path, uint16_t *ver, uint16_t *re
     return *ver >= 30 && *ver <= 60;
 }
 
-static bool sha_of(FoFs &fs, const char *path, uint8_t out[32])
-{
-    uint8_t b[512];
-    sha256_t h;
-    int n;
-    void *f = fs.open_read(path);
-    if (!f) {
-        return false;
-    }
-    sha256_init(&h);
-    while ((n = fs.read(f, b, sizeof(b))) > 0) {
-        sha256_update(&h, b, (uint32_t)n);
-    }
-    fs.close(f);
-    sha256_final(&h, out);
-    return n == 0;
-}
-
+// The file's SHA-1, remembered while size and date are the same (romsums.h)
 static bool sha_file(FoFs &fs, RiFile &f)
 {
-    f.hashed = f.hashed || sha_of(fs, f.path, f.sha);
-    return f.hashed;
-}
-
-static bool sha1_of(FoFs &fs, const char *path, uint8_t out[20])
-{
-    static uint8_t b[4096];
-    Sha1 h;
-    int n;
-    void *f = fs.open_read(path);
-    if (!f) {
-        return false;
-    }
-    sha1_begin(&h);
-    while ((n = fs.read(f, b, sizeof(b))) > 0) {
-        sha1_add(&h, b, (uint32_t)n);
-    }
-    fs.close(f);
-    sha1_end(&h, out);
-    return n == 0;
+    f.summed = f.summed || rom_sums().get(fs, f.path, f.size, f.mtime, false, f.sha);
+    return f.summed;
 }
 
 static int sum_rom(const CmReq &r, int row) { return r.flags & 4 ? ROMSUM_SET : row; }
@@ -170,7 +135,7 @@ static bool row_listed(const RiCore &c, int row) { return romsum_has(c.sums, c.n
 static int listed(const RiCore &c, int row, const RiFile &f, int *at = 0)
 {
     const CmReq &r = c.rows->req[row];
-    return f.summed && cm_row_size(r, f.size) ? romsum_find(c.sums, c.nsums, sum_rom(r, row), f.sha1, at) : -1;
+    return f.summed && cm_row_size(r, f.size) ? romsum_find(c.sums, c.nsums, sum_rom(r, row), f.sha, at) : -1;
 }
 
 static void take_file(FoFs &fs, RiPlan *p, const char *dir, const HostPageEntry &e, RiTick tick, void *ctx, bool *go)
@@ -200,12 +165,13 @@ static void take_file(FoFs &fs, RiPlan *p, const char *dir, const HostPageEntry 
     snprintf(f.path, sizeof(f.path), "%s/%s", dir, e.name);
     f.name_at = (uint8_t)(dl + 1);
     f.size = (uint32_t)e.size;
+    f.mtime = e.mtime;
     if (sums) {                                                   // T378: the content is read only for a size that a listed dump can have; <- stops before the next file
         if (tick && tick(ctx, dir, p->nfiles)) {
             *go = false;
             return;
         }
-        f.summed = sha1_of(fs, f.path, f.sha1);
+        sha_file(fs, f);
         for (int c = 0; f.summed && c < p->ncores; c++) {
             for (int i = 0; i < p->core[c].rows->n; i++) {
                 if (listed(p->core[c], i, f) >= 0) {
@@ -230,7 +196,7 @@ static void take_file(FoFs &fs, RiPlan *p, const char *dir, const HostPageEntry 
 static bool walk(RiPage page, FoFs &fs, const char *dir, int depth, RiPlan *p, RiTick tick, void *ctx)
 {
     const int N = 128;                                                 // hostfs_page reads the folder anew for every page
-    HostPageEntry *e = (HostPageEntry *)malloc(N * sizeof(HostPageEntry));
+    HostPageEntry *e = (HostPageEntry *)calloc(N, sizeof(HostPageEntry));
     char after[256] = "";
     bool after_dir = false, go = true;
     if (!e) {
@@ -415,7 +381,7 @@ static void sort_named(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
     }
     for (int i = best + 1; i < p->nfiles; i++) {
         RiFile &a = p->file[best], &b = p->file[i];
-        if (rank_of(c, row, b, cn) == rank && (!sha_file(fs, a) || !sha_file(fs, b) || memcmp(a.sha, b.sha, 32))) {
+        if (rank_of(c, row, b, cn) == rank && (!sha_file(fs, a) || !sha_file(fs, b) || memcmp(a.sha, b.sha, 20))) {
             snprintf(p->core[core].unsure, sizeof(p->core[core].unsure), "%s", a.name());
             return;
         }
@@ -505,15 +471,15 @@ static bool set_has(FoFs &fs, const RiPlan *p, int core, RiFile &f, const Sort &
     }
     for (int k = 0; k < p->ncopies; k++) {
         const RiFile &o = p->file[p->copy[k].file];
-        if (p->copy[k].core == core && o.hashed && !memcmp(o.sha, f.sha, 32)) {
+        if (p->copy[k].core == core && o.summed && !memcmp(o.sha, f.sha, 20)) {
             return true;
         }
     }
     for (int k = 0; k < there; k++) {
         char q[CM_PATH + 70];
-        uint8_t sh[32];
+        uint8_t sh[20];
         snprintf(q, sizeof(q), "%s/roms/%s", p->core[core].dir, s.e[k].name);
-        if (s.e[k].size == f.size && (!strcmp(q, f.path) || (sha_of(fs, q, sh) && !memcmp(sh, f.sha, 32)))) {
+        if (s.e[k].size == f.size && (!strcmp(q, f.path) || (rom_sums().get(fs, q, f.size, s.e[k].mtime, false, sh) && !memcmp(sh, f.sha, 20)))) {
             return true;
         }
     }
@@ -549,7 +515,7 @@ static int set_first(FoFs &fs, RiPlan *p, int core, int row)
             twice = false;
         } else if (rk == rank && want && l < 0) {
             RiFile &a = p->file[best];
-            twice = twice || !sha_file(fs, a) || !sha_file(fs, f) || memcmp(a.sha, f.sha, 32);
+            twice = twice || !sha_file(fs, a) || !sha_file(fs, f) || memcmp(a.sha, f.sha, 20);
         }
     }
     if (twice) {
@@ -865,7 +831,8 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
     if (!set[0] || cl < 5 || cl >= CM_PATH || strcasecmp(cor + cl - 4, ".cor")) {
         return RI_GO;                                                 // D4: no folder set, nothing is read
     }
-    const uint32_t t0 = io.now(io.ctx);
+    const uint32_t t0 = io.now(io.ctx), t0c = cache_now();
+    const CacheStat before = cache_stat();
     char dir[CM_PATH], roms[CM_PATH + 8], missing[CM_MISS], log[CM_PATH + CM_MISS + 64];
     snprintf(dir, sizeof(dir), "%s", cor);
     dir[cl - 4] = 0;
@@ -968,6 +935,11 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
             }
         }
     }
+    rom_sums().save(fs);                                              // T419 D7, D8
+    char counts[128], sline[160];
+    cache_line(counts, sizeof(counts), before, t0c);
+    snprintf(sline, sizeof(sline), "[host] roms search: %s", counts);
+    io.log(io.ctx, sline);
     free(other);
     free(buf);
     ri_plan_free(plan);

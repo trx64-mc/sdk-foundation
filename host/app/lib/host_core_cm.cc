@@ -1,5 +1,6 @@
 // The page "Cores and ROMs" (host_core_cm.h): the code of hostui.cc's cm_* functions, moved with its texts unchanged.
 #include "host_core_cm.h"
+#include "cachefile.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow_fileops.h"
 #include "mediaui.h"
@@ -295,20 +296,55 @@ struct ProgressFs : CmFs {
 };
 }  // namespace
 
+namespace {
+bool g_have_rep;                // g_rep is a whole report
+// Every scan of the page: T419 D8 the log line, D5 the hook
+bool scan(const HcCmEnv &e, CmFs &list)
+{
+    const CacheStat was = cache_stat();
+    const uint32_t t0 = cache_now();
+    g_have_rep = cm_scan(list, *e.fo, &g_rep);
+    char counts[128];
+    cache_line(counts, sizeof(counts), was, t0);
+    printf("[host] roms scan: %s\n", counts);
+    if (e.done) {
+        e.done(e.ctx);
+    }
+    return g_have_rep;
+}
+void show_report(void);
+}  // namespace
+
 bool hc_cm_open(const HcCmEnv &e)
 {
     ProgressFs pfs(*e.cm, e);
-    if (!cm_scan(pfs, *e.fo, &g_rep)) {
+    if (!scan(e, pfs)) {
         hc_note_clear();
         return false;
     }
+    show_report();
+    return true;
+}
+
+void hc_cm_show(const HcCmEnv &e)
+{
+    if (g_have_rep) {
+        show_report();
+    } else {
+        hc_cm_open(e);
+    }
+}
+
+namespace {
+void show_report(void)
+{
     hc_nav_rw().cm_mode = HCM_LIST;
     hc_nav_rw().cm_top = 0;
     g_msg[0] = 0;
     lines_build();
     hc_note_clear();
-    return true;
 }
+}  // namespace
 
 void hc_cm_close(void)
 {
@@ -336,7 +372,7 @@ void hc_cm_ask_sync(const HcCmEnv &e)
 
 int hc_cm_clean_scan(const HcCmEnv &e, char *msg, int n)
 {
-    if (!cm_scan(*e.cm, *e.fo, &g_rep) || g_rep.incomplete) {
+    if (!scan(e, *e.cm) || g_rep.incomplete) {
         snprintf(msg, (size_t)n, "The scan was incomplete: nothing is offered for deletion.");
         return -1;
     }
@@ -348,7 +384,7 @@ bool hc_cm_clean_run(const HcCmEnv &e, char *msg, int n)
     CmDelete dl;
     int tone;
     hc_fo_cores_delete(*e.flow, g_rep, &dl, msg, n, &tone);
-    cm_scan(*e.cm, *e.fo, &g_rep);
+    scan(e, *e.cm);
     return tone == HCT_OK;
 }
 

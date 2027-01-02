@@ -18,9 +18,11 @@ struct HcCmEnv {
     void (*ask)(void *ctx, const char *text, int yes_key, int no_key);
     void *ctx;
     bool (*progress)(void *ctx, const char *what, int done, int total, const char *file);   // S10: shown while the scan runs; true = ESC pressed (may be NULL)
+    void (*done)(void *ctx);   // T419 D5: after a scan (hostui.cc writes cores.tbl; may be NULL)
 };
 
 bool hc_cm_open(const HcCmEnv &e);                  // the scan, the list, the cursor on the top; false when ESC ended the scan (the page does not open)
+void hc_cm_show(const HcCmEnv &e);                  // T419 D6: the page with the report it has (after a pick of the ROM folder); without one: hc_cm_open
 int hc_cm_clean_scan(const HcCmEnv &e, char *msg, int n);      // T389: the scan of the page; how many entries belong to no core, -1 with msg
 bool hc_cm_clean_run(const HcCmEnv &e, char *msg, int n);     // deletes what the last scan found; the page's second Y runs it too
 void hc_cm_close(void);

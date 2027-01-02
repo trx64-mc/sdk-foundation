@@ -561,6 +561,9 @@ void old_folder_gone(const McEnv &e, const McPlace &p)                  // trx a
     mc_path(p, SETLOC_TRX, t, sizeof(t));
     fo_delete(*e.fs, t);
     mc_path(p, SETLOC_CACHES, t, sizeof(t));                            // T407: made again at the new place: its files go, then the folder when it is empty
+    char sums[SETLOC_PATH_MAX + 24];
+    snprintf(sums, sizeof(sums), "%s/romsums.tbl", t);                  // T419 D7: it is not in SETLOC_FILES
+    e.fs->remove(sums);
     for (int f = 0; f < SETF_COUNT; f++) {
         if (setloc_row((SetFile)f)->cls == SETC_CACHE) {
             char p2[SETLOC_PATH_MAX + 24];

@@ -441,8 +441,12 @@ void hc_ui_pick_end(void)
     if (hc_fo_pick_marks()) {
         hc_mark_set(hc_fo_pick_back(), hc_fo_pick_marks());        // T393 D3: the folder comes back with its marks
     }
-    if (hc_fo_pick_roms()) {
-        hc_ui_cores_reopen();
+    if (hc_fo_pick_roms()) {                          // T419 D6: a pick, a clearing or a cancel shows the report the page has; only an import scans again
+        hc_ui_go(HCV_SET);
+        if (hc_nav().cm_mode == HCM_OFF && g_env.cm) {
+            hc_cm_show(*g_env.cm);
+        }
+        g_changed = true;
     }
     if (hc_fo_pick_mc()) {
         hc_ui_go(HCV_SET);

@@ -7,6 +7,7 @@
 #include "hostfs.h"
 #include "keyboard.h"
 #include "romimport.h"
+#include "romsums.h"
 #include <new>
 #include <stdlib.h>
 #include <stdio.h>
@@ -204,7 +205,9 @@ bool RomsJob::run()
     can_cancel = true;
     on_tick(this, root, 0);
     HJ_YIELD();
-    if (!plan || !ri_cores(cm, plan, on_tick, this) || !ri_walk(hostfs_page, *hostfs_fo(), root, plan, on_tick, this) || !ri_sort(cm, *hostfs_fo(), plan, on_tick, this)) {
+    k = plan && ri_cores(cm, plan, on_tick, this) && ri_walk(hostfs_page, *hostfs_fo(), root, plan, on_tick, this) && ri_sort(cm, *hostfs_fo(), plan, on_tick, this);
+    rom_sums().save(*hostfs_fo());                                    // T419 D7: also after a stop
+    if (!k) {
         if (!stopped) {
             list.add(HCT_BAD, "Not enough memory for the list. Restart the board and try again.");
         } else {

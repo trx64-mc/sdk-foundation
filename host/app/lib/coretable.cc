@@ -1,5 +1,6 @@
 // The host's core table (coretable.h, T319).
 #include "coretable.h"
+#include "cachefile.h"
 #include "coretouch.h"
 #include "hostfs.h"
 #include "hostshare.h"
@@ -291,7 +292,10 @@ CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
     }
     CmCoreRead *r = new CmCoreRead;                   // CmRows is 6 KB: on the heap, only while the .cor is read
     reads_++;
+    const uint32_t t0 = cache_now();
     const bool ok = in_.core_read(cor_path, r);
+    cache_stat().cores++;
+    cache_stat().core_ms += cache_now() - t0;
     const char *why = "a read failed (open, directory entry, probe or record)";
     e = ok || r->named ? store(m, pre, f, *r, ok, &why) : 0;
     if (e && e->used) {
@@ -584,49 +588,17 @@ const char *CoreTable::bits_of(const char *path, bool *keyed)
     return e && e->large ? e->bits : 0;
 }
 
-// ---- T407: the file on the card: magic, format, sizeof(CtEntry), rows, pool bytes, the rows as they lie (`rows` holds the offset in the pool), the pool, the SHA-256
-// of all of it. A dump of the structure: a build whose CtEntry is another one raises CT_FORMAT or has another size, and the file is made again.
+// ---- T407: the file on the card (cachefile.h): the rows as they lie (`rows` holds the offset in the pool). A dump of the structure: a build whose CtEntry is another one raises CT_FORMAT or has another
+// size, and the file is made again.
 namespace {
 const char CT_MAGIC[8] = { 'T', 'R', 'X', 'C', 'O', 'R', 'E', '1' };
-struct CtHead {
-    char magic[8];
-    uint32_t format, rowsize, rows, pool;
-};
-void ct_sum(const uint8_t *p, size_t n, uint8_t out[32])
-{
-    sha256_t c;
-    sha256_init(&c);
-    sha256_update(&c, p, (uint32_t)n);
-    sha256_final(&c, out);
-}
 }  // namespace
 
 bool CoreTable::load(FoFs &fs, const char *path)
 {
-    FoStat st;
-    const size_t most = sizeof(CtHead) + CT_ROWS * sizeof(CtEntry) + CT_POOL + 32;
-    if (!fs.stat(path, &st) || st.dir || st.size > most || st.size < sizeof(CtHead) + 32) {
-        return false;
-    }
-    const size_t n = (size_t)st.size;
-    uint8_t *b = (uint8_t *)malloc(n);
-    void *h = b ? fs.open_read(path) : 0;
-    size_t got = 0;
-    for (int r = 1; h && got < n && r > 0; got += r > 0 ? (size_t)r : 0) {
-        r = fs.read(h, b + got, (uint32_t)(n - got));
-    }
-    if (h) {
-        fs.close(h);
-    }
-    uint8_t sum[32];
-    CtHead hd;
-    bool ok = got == n;
-    if (ok) {
-        memcpy(&hd, b, sizeof(hd));
-        ct_sum(b, n - 32, sum);
-        ok = !memcmp(hd.magic, CT_MAGIC, 8) && hd.format == CT_FORMAT && hd.rowsize == sizeof(CtEntry) && hd.rows <= CT_ROWS && hd.pool <= CT_POOL &&
-             n == sizeof(hd) + hd.rows * sizeof(CtEntry) + hd.pool + 32 && !memcmp(sum, b + n - 32, 32);
-    }
+    CacheHead hd;
+    uint8_t *b = cache_read(fs, path, CT_MAGIC, CT_FORMAT, sizeof(CtEntry), CT_ROWS, CT_POOL, &hd);
+    bool ok = b != 0;
     if (ok && !e_) {
         e_ = (CtEntry *)calloc(CT_ROWS, sizeof(CtEntry));
     }
@@ -669,7 +641,7 @@ bool CoreTable::load(FoFs &fs, const char *path)
         *to = r;
     }
     if (ok) {
-        memcpy(last_, b + n - 32, 32);
+        memcpy(last_, b + sizeof(hd) + hd.rows * sizeof(CtEntry) + hd.pool, CACHE_SUM);
         have_last_ = true;
         dirty_ = held;
     }
@@ -682,7 +654,7 @@ bool CoreTable::save(FoFs &fs, const char *path)
     if (!dirty()) {
         return true;
     }
-    CtHead hd;
+    CacheHead hd;
     memset(&hd, 0, sizeof(hd));
     memcpy(hd.magic, CT_MAGIC, 8);
     hd.format = CT_FORMAT;
@@ -693,7 +665,7 @@ bool CoreTable::save(FoFs &fs, const char *path)
             hd.pool += e_[i].rows_len;
         }
     }
-    const size_t n = sizeof(hd) + hd.rows * sizeof(CtEntry) + hd.pool + 32;
+    const size_t n = sizeof(hd) + hd.rows * sizeof(CtEntry) + hd.pool + CACHE_SUM;
     uint8_t *b = (uint8_t *)malloc(n);
     if (!b) {
         return false;
@@ -714,36 +686,30 @@ bool CoreTable::save(FoFs &fs, const char *path)
             row += sizeof(r);
         }
     }
-    ct_sum(b, n - 32, b + n - 32);
-    bool ok = true;
-    if (!have_last_ || memcmp(last_, b + n - 32, 32)) {
-        char dir[FO_PATH_MAX];
-        snprintf(dir, sizeof(dir), "%s", path);
-        char *sl = strrchr(dir, '/');
-        FoStat st;
-        if (sl) {
-            *sl = 0;
-            if (!fs.stat(dir, &st)) {
-                fs.make_dir(dir);
-            }
-        }
-        void *h = fs.open_write(path);
-        ok = h && fs.write(h, b, (uint32_t)n);
-        ok = h && fs.close(h) && ok;
-        if (ok) {
-            memcpy(last_, b + n - 32, 32);
-            have_last_ = true;
-        }
-    }
+    const bool ok = cache_write(fs, path, b, n, last_, &have_last_);
     dirty_ = !ok;
     free(b);
     return ok;
 }
 
+// T419 D5: the table of the card is read at the first use there is a card or stick to read it from (E10: without a MultiCore folder the table lives in memory only)
 CoreTable &host_table(void)
 {
     static CoreTable t(*hostfs_cm());
+    static bool in;
+    if (!in && setloc_mc_medium() != SETM_FLASH && setloc_file_ready(SETF_CORE_TABLE)) {
+        in = true;
+        t.load(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE));
+    }
     return t;
+}
+
+void host_table_save(void)
+{
+    CoreTable &t = host_table();
+    if (setloc_mc_medium() != SETM_FLASH && t.dirty() && setloc_file_ready(SETF_CORE_TABLE) && !t.save(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE))) {
+        printf("[host] core table: %s could not be written\n", setloc_cpath(SETF_CORE_TABLE));
+    }
 }
 
 CmFs *host_cores(void)

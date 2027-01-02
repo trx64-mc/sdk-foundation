@@ -1,5 +1,5 @@
 #include "coremaint.h"
-#include "sha256.h"
+#include "romsums.h"
 #include "descrec.h"
 #include "hostshare.h"
 #include "setloc.h"
@@ -585,7 +585,8 @@ struct Cand {                    // a ROM file looked at for duplicates
     char name[56];
     uint64_t size;
     bool old;                    // in an old place (<medium>/roms, <cores>/roms), not in a core folder
-    uint8_t sha[32];
+    uint32_t mtime;
+    uint8_t sha[20];             // SHA-1 (romsums.h)
     bool hashed;
 };
 static Cand cand[CM_FILES];
@@ -659,27 +660,6 @@ void cm_cores_pre(const char *medium, const char *cores, char *pre, int cap)
     }
 }
 
-static bool sha_of(FoFs &fs, const char *path, uint8_t out[32])
-{
-    static uint8_t buf[2048];
-    void *h = fs.open_read(path);
-    if (!h) {
-        return false;
-    }
-    sha256_t c;
-    sha256_init(&c);
-    int n;
-    while ((n = fs.read(h, buf, sizeof(buf))) > 0) {
-        sha256_update(&c, buf, (uint32_t)n);
-    }
-    fs.close(h);
-    if (n < 0) {
-        return false;
-    }
-    sha256_final(&c, out);
-    return true;
-}
-
 static void add_cand(CmReport *rep, const char *dir, const CmEntry &e, bool old)
 {
     if (ncand >= CM_FILES) {
@@ -690,6 +670,7 @@ static void add_cand(CmReport *rep, const char *dir, const CmEntry &e, bool old)
     snprintf(c.path, sizeof(c.path), "%s/%s", dir, e.name);
     snprintf(c.name, sizeof(c.name), "%s", e.name);
     c.size = e.size;
+    c.mtime = e.mtime;
     c.old = old;
     c.hashed = false;
 }
@@ -706,6 +687,7 @@ static CmOrphan *add_orphan(CmReport *rep, const char *path, int kind, bool dir,
     o.dir = dir;
     o.size = size;
     o.deletable = deletable;
+    o.copy[0] = 0;
     snprintf(o.why, sizeof(o.why), "%s", why);
     return &o;
 }
@@ -898,7 +880,7 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium,
     }
 }
 
-bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
+static bool scan_all(CmFs &list, FoFs &fs, CmReport *rep)
 {
     memset(rep, 0, sizeof(*rep));
     ncand = 0;
@@ -939,26 +921,27 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
         snprintf(roms, sizeof(roms), "/%s/roms", media[i].name);
         old_roms_dir(list, rep, roms);
     }
-    // duplicates: only files of one size can be equal, so only those are read
+    // duplicates: only files of one size can be equal, so only those are looked at; a remembered sum is taken (the page only shows it: cm_delete compares the bytes)
+    static bool need[CM_FILES];
     int to_hash = 0, hashed_n = 0;
-    for (int i = 0; i < ncand; i++) {
-        for (int k = 0; k < ncand; k++) {
-            if (k != i && cand[k].size == cand[i].size && cand[i].size > 0) {
-                to_hash += !cand[i].hashed;
-                break;
-            }
-        }
-    }
     for (int i = 0; i < ncand; i++) {
         bool same_size = false;
         for (int k = 0; k < ncand && !same_size; k++) {
             same_size = k != i && cand[k].size == cand[i].size && cand[i].size > 0;
         }
-        if (same_size && !cand[i].hashed) {
+        need[i] = false;
+        if (same_size) {
+            cand[i].hashed = rom_sums().peek(fs, cand[i].path, (uint32_t)cand[i].size, cand[i].mtime, true, cand[i].sha);
+            need[i] = !cand[i].hashed;
+            to_hash += need[i];
+        }
+    }
+    for (int i = 0; i < ncand; i++) {
+        if (need[i]) {
             if (list.progress("Comparing ROM files", ++hashed_n, to_hash, cand[i].name)) {
                 return false;
             }
-            cand[i].hashed = sha_of(fs, cand[i].path, cand[i].sha);
+            cand[i].hashed = rom_sums().read(fs, cand[i].path, (uint32_t)cand[i].size, cand[i].mtime, cand[i].sha);
         }
     }
     static bool grouped[CM_FILES];
@@ -974,7 +957,7 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
         if (!grouped[i]) {
             int members[CM_FILES], nmem = 0;
             for (int k = i; k < ncand; k++) {
-                if (cand[k].hashed && cand[k].size == cand[i].size && !memcmp(cand[k].sha, cand[i].sha, 32)) {
+                if (cand[k].hashed && cand[k].size == cand[i].size && !memcmp(cand[k].sha, cand[i].sha, 20)) {
                     members[nmem++] = k;
                     grouped[k] = true;
                 }
@@ -992,11 +975,16 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
             }
         }
         if (cand[i].old) {
+            const char *copy = 0;
             for (int k = 0; k < ncand && !copy_in_core; k++) {
-                copy_in_core = !cand[k].old && cand[k].hashed && cand[k].size == cand[i].size && !memcmp(cand[k].sha, cand[i].sha, 32);
+                copy_in_core = !cand[k].old && cand[k].hashed && cand[k].size == cand[i].size && !memcmp(cand[k].sha, cand[i].sha, 20);
+                copy = copy_in_core ? cand[k].path : 0;
             }
-            add_orphan(rep, cand[i].path, CMK_OLD_ROMS, false, cand[i].size, copy_in_core,
-                       copy_in_core ? "a copy is in a core folder" : "old place, no copy in a core folder");
+            CmOrphan *o = add_orphan(rep, cand[i].path, CMK_OLD_ROMS, false, cand[i].size, copy_in_core,
+                                     copy_in_core ? "a copy is in a core folder" : "old place, no copy in a core folder");
+            if (o && copy) {
+                snprintf(o->copy, sizeof(o->copy), "%s", copy);
+            }
         }
     }
     rep->incomplete = g_cut;
@@ -1010,6 +998,14 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
         }
     }
     return true;
+}
+
+// T419 D7: the sums read are written once, also after a stopped scan
+bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
+{
+    const bool whole = scan_all(list, fs, rep);
+    rom_sums().save(fs);
+    return whole;
 }
 
 // T294 D5: the per-core part of scan_medium, for every medium, with the full names of what is missing.
@@ -1152,6 +1148,36 @@ bool cm_may_delete(FoFs &fs, const char *path)
     return s && !strncasecmp(s, "/roms/", 6);
 }
 
+// n bytes, or less at the file's end; -1: it cannot be read
+static int read_full(FoFs &fs, void *h, uint8_t *b, int n)
+{
+    int got = 0, r = 1;
+    while (got < n && (r = fs.read(h, b + got, (uint32_t)(n - got))) > 0) {
+        got += r;
+    }
+    return r < 0 ? -1 : got;
+}
+
+// T419 D4: both files byte by byte. False: not equal, or one cannot be read.
+static bool same_bytes(FoFs &fs, const char *a, const char *b)
+{
+    static uint8_t x[2048], y[2048];
+    void *f = fs.open_read(a);
+    void *g = f ? fs.open_read(b) : 0;
+    bool same = g != 0;
+    for (int n = 1; same && n > 0;) {
+        n = read_full(fs, f, x, (int)sizeof(x));
+        same = n >= 0 && read_full(fs, g, y, (int)sizeof(y)) == n && !memcmp(x, y, (size_t)n);
+    }
+    if (f) {
+        fs.close(f);
+    }
+    if (g) {
+        fs.close(g);
+    }
+    return same;
+}
+
 void cm_delete(FoFs &fs, const CmReport &rep, CmDelete *out)
 {
     memset(out, 0, sizeof(*out));
@@ -1166,6 +1192,13 @@ void cm_delete(FoFs &fs, const CmReport &rep, CmDelete *out)
                 out->refused++;
                 continue;
             }
+            // T419 D4: an old ROM file goes only while the copy holds the same bytes, whatever the remembered sums say
+            if (o.kind == CMK_OLD_ROMS && !(o.copy[0] && same_bytes(fs, o.path, o.copy))) {
+                rom_sums().forget(o.path);
+                rom_sums().forget(o.copy);
+                out->refused++;
+                continue;
+            }
             if (fo_delete(fs, o.path) == FO_OK) {
                 out->deleted++;
                 out->bytes += o.size;
@@ -1174,4 +1207,5 @@ void cm_delete(FoFs &fs, const CmReport &rep, CmDelete *out)
             }
         }
     }
+    rom_sums().save(fs);
 }

@@ -20,7 +20,7 @@ static inline int hostpage_cmp(bool da, const char *a, bool db, const char *b)
     return da != db ? (da ? -1 : 1) : strcasecmp(a, b);
 }
 
-static inline void hostpage_add(HostPage *x, const char *name, bool dir, uint64_t size)
+static inline void hostpage_add(HostPage *x, const char *name, bool dir, uint64_t size, uint32_t mtime = 0)
 {
     x->total++;
     if (x->after[0] && hostpage_cmp(dir, name, x->after_dir, x->after) <= 0) {
@@ -41,6 +41,7 @@ static inline void hostpage_add(HostPage *x, const char *name, bool dir, uint64_
     }
     snprintf(x->out[at].name, sizeof(x->out[at].name), "%s", name);
     x->out[at].dir = dir;
+    x->out[at].mtime = mtime;
     x->out[at].size = size;
 }
 
