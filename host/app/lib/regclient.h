@@ -8,7 +8,8 @@
 //   <medium>/cores/<id>.cor                      the core
 //   <medium>/cores/<id>/<id>.source              the source record: "url=<source url>\nname=<owner/name>\n"
 //   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry; a body that breaks off keeps it for the next try (D13)
-//   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
+//   <medium>/cores/<id>.cor.old                  T412: the version before the last update (corerepair.h); of a maker's firmware only for the instant of a replace
+//   <medium>/cores/<id>/<id>.update              T412: "skip=<version>", the version the person went back from, beside keys of others
 //   <medium>/cores/<id>.fwz, <id>.fwb            T374: a maker's firmware on its way to <id>.cor: the zip as downloaded, the file for this machine out of it; both go at the end
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
 //   RcEnv::keep_file()                           D10, T407: the index of every source as last read, with the time it was read and the server's mark of each
@@ -65,7 +66,8 @@ enum RcMark {
     RCM_NOSOURCE,                  // a core of this id is installed and has no source record (or its source is not in the list): I binds it (D4);
                                    // also a row without an entry (T328 D19): a core whose record names a source that lists it no more
     RCM_NEEDFW,                    // T379: a patch whose firmware is not installed, or has no boot menu line (RCP_NOFW, RCP_NOMENU)
-    RCM_NOFIT                      // T379: a patch whose firmware is installed in another version (RCP_OTHER)
+    RCM_NOFIT,                     // T379: a patch whose firmware is installed in another version (RCP_OTHER)
+    RCM_SKIPPED                    // T412 D3: the entry is newer than the installed core, and the person went back from it (or from a newer one): U leaves it out, install takes it
 };
 // RcRow::flags
 #define RCF_INSTALLED     1        // a <id>.cor is on a medium (RcRow::installed, ::medium)
@@ -143,6 +145,7 @@ struct RcEnv {
         return true;
     }
     virtual void cor_note(const char *path, const char *source, const char *sha) { (void)path; (void)source; (void)sha; }   // the record's text and the file's SHA-256 (null: as it is)
+    virtual void cor_before(const char *path, const RcCor &c) { (void)path; (void)c; }   // T412: the version before and the skipped one of RcCor
     virtual void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { (void)dir; (void)f; (void)n; (void)whole; }   // the listing of a cores folder, for the table
     virtual void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { (void)dir; (void)put; (void)ctx; }   // E6: what the table knows of a folder whose listing did not come whole
     virtual void cor_save() { }                                    // the table to the card, when it changed
@@ -186,6 +189,8 @@ struct RcRow {
     char origin[48];               // an installed core's origin: the registry its .source record names ("" when it has no record, or is not installed)
     int fit;                       // T379: a patch: RcFit
     char fwhave[RC_VER_MAX];       // T379: a patch: the installed version of that maker's firmware ("" when none is)
+    char before[RC_VER_MAX];       // T412: an installed core: its version before ("" when there is none to go back to)
+    char skipped[RC_VER_MAX];      // T412: and the version the person went back from ("" when none)
 };
 
 // T328 D19: an installed core whose source record names a source that lists it no more (a removed registry, or an id every index dropped). It stays
@@ -236,7 +241,8 @@ enum RcResult {
     RCR_SAVE,                      // the source list or the setting could not be stored
     RCR_HOME_GONE,                 // T404 D5: the medium the boot menu names does not answer: nothing is done, no question for another one
     RCR_NO_FIT,                    // T379: the entry's patch needs another firmware than the installed one, which fits and stays
-    RCR_READING                    // T407 E5: the installed file has not been read yet
+    RCR_READING,                   // T407 E5: the installed file has not been read yet
+    RCR_NO_BEFORE                  // T412: there is no version before to go back to
 };
 const char *rc_result_str(int r);
 
@@ -347,7 +353,8 @@ public:
     void set_home(const char *medium);                                      // the user's answer for this session (used only while the rule gives none)
     RcResult install(int row, RcOutcome *o);                                // RETURN, I: download, check, name, source record, boot menu line; an installed core is updated or bound (D4) in place
     RcResult download(int row, RcOutcome *o);                               // D: as I, without a boot menu line; a patch (T379) has none: both put <id>.txp into the patches folder
-    RcResult remove(int row, RcOutcome *o);                                 // DEL: the .cor, its source record and its boot menu line go; <id>.cfg, roms/, saves/ and configs/ stay (S15)
+    RcResult remove(int row, RcOutcome *o);                                 // DEL: the .cor, its version before, both records and its boot menu line go; <id>.cfg, roms/, saves/ and configs/ stay (S15)
+    RcResult previous(int row, RcOutcome *o);                               // T412 D3: an installed core and its version before (<id>.cor.old) change places; the version left is skipped when it is the newer one; the menu line follows. RCR_NO_BEFORE, RCR_RECORD (the skip cannot be stored): no core file changed
     RcResult install_host(int row, RcOutcome *o);                           // a host entry: downloaded to <home>/txu/, checked, o->path is the .txu for the existing update flow (S24)
     void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk with the bytes so far and the entry's size (S33); non-zero cancels the download and leaves no .part
 
@@ -386,6 +393,8 @@ private:
     void sessions_in();
     void sessions_out();
     void keep_save(const struct RcRead *rd);
+    bool repair_core(const char *cor);
+    void repair_cut();            // T412 D4: core_repair for every .cor with a .cor.old or .cor.part beside it; it deletes nothing
     void clean_cut();
     static int watch_cb(void *ctx, int what, const char *host, int64_t n);
     // T407

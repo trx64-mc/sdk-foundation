@@ -36,10 +36,14 @@ struct CtEntry {
     char version[24];
     char bits[65], sha[65];
     char source[RC_SOURCE_MAX];
+    // T412 D5: RcCor's fields of the same names
+    bool has_before;
+    uint32_t old_size, old_mtime;
+    char before[24], skip[24];
 };
 
 #define CT_ROWS 128              // the .cor files the table holds
-#define CT_FORMAT 1              // of the file on the card: a change of CtEntry raises it
+#define CT_FORMAT 2              // of the file on the card: a change of CtEntry raises it
 #define CT_POOL 16384            // the pool of the kept entries' ROM rows (what today's cores take of it: spec T319 §5); a read whose rows do not fit is not kept
 
 class CoreTable : public CmFs {
@@ -66,6 +70,7 @@ public:
     // The row of the .cor at `path` that counts for this size and date; without one and with `read` the .cor is read now. False: no row (or it cannot be read).
     bool rc_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out);
     void rc_note(const char *path, const char *source, const char *sha);    // the row's .source record and file SHA-256 (null: as it is); no row: nothing
+    void rc_before(const char *path, const RcCor &c);                       // T412: the row's version before and skipped version; no row: nothing
     // A listing of the cores folder `dir`: a row whose .cor has another size or date goes, and one whose .cor is not in it when `whole` (a listing that broke off
     // says nothing about what it does not show)
     void rc_seen(const char *dir, const RcFile *f, int n, bool whole);

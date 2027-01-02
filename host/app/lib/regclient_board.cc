@@ -93,6 +93,7 @@ public:
     }
     bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out) { return host_table().rc_row(path, size, mtime, read, out); }
     void cor_note(const char *path, const char *source, const char *sha) { host_table().rc_note(path, source, sha); }
+    void cor_before(const char *path, const RcCor &c) { host_table().rc_before(path, c); }
     void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { host_table().rc_seen(dir, f, n, whole); }
     void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { host_table().rc_known(dir, put, ctx); }
     void cor_save() { host_table_save(); }
@@ -116,8 +117,9 @@ public:
         return p;
     }
     const BootCfg &boot() { return hc_cfg(); }
-    // The header checks (the manifest, the IDCODEs), then the line. The parts are not hashed again here (T331 P2, #444): both callers
-    // hand over a file whose whole SHA-256 matched the registry's entry (fetch(): the stream; load(): file_sha() of a cut .part).
+    // The header checks (the manifest, the IDCODEs), then the line. The parts are not hashed again here (T331 P2, #444): the callers
+    // hand over a file whose whole SHA-256 matched the registry's entry when it was installed (fetch(): the stream; load(): file_sha() of a cut .part;
+    // T412: the version before, and core_repair() for a core with a source record, which trusts that record: it does not read the file).
     // A file the File Browser adds has no such proof and keeps the full check (host_core_flow_fileops.cc hc_fo_add_full).
     int boot_add(const char *path, char *why, int whylen)
     {

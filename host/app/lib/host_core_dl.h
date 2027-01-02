@@ -25,7 +25,7 @@ void hc_dl_init(const HcDlEnv *e);
 
 // ---- F5 Download --------------------------------------------------------------------------------------------------------------------------------
 enum { HDL_CLOSED = 0, HDL_LOADING, HDL_NOCLIENT, HDL_GATE, HDL_NOINDEX, HDL_LIST };   // not opened, reading, no client (reg_open said why), the four checks, no source answered, the list
-enum { HDQ_NONE = 0, HDQ_REMOVE, HDQ_ALL, HDQ_HOME };                       // the question that is up
+enum { HDQ_NONE = 0, HDQ_REMOVE, HDQ_ALL, HDQ_HOME, HDQ_PREVIOUS };                       // the question that is up
 #define HC_DL_ROWS 16                                                       // the rows a window holds at most
 
 struct HcDlRow {
@@ -87,6 +87,9 @@ int hc_dl_update_all_start(char *msg, int n);                              // U 
 int hc_dl_updates(char *msg, int n);                                       // how many updates U would install; -1: the list is not there, msg says why
 bool hc_dl_removable(const char *id, char *name, int nn, char *msg, int n, int *code);     // DEL is offered on this row
 bool hc_dl_remove_run(const char *id, char *msg, int n);                   // DEL after its question
+void hc_dl_before_text(char *out, int n);                                  // T412: " and its version before (1.0.0)" of the selected row, "" when it has none
+bool hc_dl_previous_ask(const char *id, char *ask, int an, char *msg, int n, int *code);   // T412 D3: B on this row: its question; false: not possible (msg, code as hc_dl_removable)
+bool hc_dl_previous_run(const char *id, char *msg, int n);                 // B after its question
 bool hc_dl_read_start(char *msg, int n);                                   // R: the read runs behind the list, state "reading"
 class HcJob;
 struct HcFlowEnv;

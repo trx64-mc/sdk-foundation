@@ -432,16 +432,16 @@ static void add_row(Term *t, const J *v, void *user)
     TcRow *x = row_new(t, r);
     if (!x) return;
     const bool by_name = !strcmp(list, "media") || !strcmp(list, "files") || !strcmp(list, "states");
-    static const char *const NAMES[] = { "name", "n" }, *const IDS[] = { "id", "key", "name", "ssid" }, *const FIELDS[] = { "value", "state", "mark", "version", "installed", "medium", "auth", "url" },
+    static const char *const NAMES[] = { "name", "n" }, *const IDS[] = { "id", "key", "name", "ssid" }, *const FIELDS[] = { "value", "state", "mark", "version", "installed", "before", "skipped", "medium", "auth", "url" },
                       *const TITLES[] = { "name", "title" }, *const HEAD[] = { "title", "name" }, *const FLAGS[] = { "auto", "running", "official" };
     const char *id = by_name ? first(v, NAMES, 2) : first(v, IDS, 4);
     const bool secret = secret_row(v);
     char val[200] = "", one[120];
-    for (int i = 0; i < 8; i++) {
+    for (size_t i = 0; i < sizeof(FIELDS) / sizeof(FIELDS[0]); i++) {
         const char *s = json_str(v, FIELDS[i]);
         if (!*s || (!strcmp(FIELDS[i], "medium") && !strcmp(list, "cores") && !json_str(v, "installed")[0])) continue;
-        if (!strcmp(FIELDS[i], "installed")) {
-            snprintf(one, sizeof(one), "(installed %s)", s);
+        if (!strcmp(FIELDS[i], "installed") || !strcmp(FIELDS[i], "before") || !strcmp(FIELDS[i], "skipped")) {   // T412 D5: F5's two other versions
+            snprintf(one, sizeof(one), "(%s %s)", FIELDS[i], s);
             s = one;
         }
         append(val, sizeof(val), s);

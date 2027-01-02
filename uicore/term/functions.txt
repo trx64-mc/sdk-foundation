@@ -16,6 +16,7 @@ op|config.save|||bare|
 op|config.take|||bare|
 op|cores.download|||bare|
 op|cores.install|||bare|
+op|cores.previous|||bare|
 op|cores.read|||bare|
 op|cores.remove|||bare|
 op|cores.update_all|||bare|
@@ -170,6 +171,8 @@ parse|/op cores.install|call cores.install {}
 parse|/op cores.download|call cores.download {}
 # H41 Remove an installed core
 parse|/op cores.remove|call cores.remove {}
+# T412 Change to the version before
+parse|/op cores.previous|call cores.previous {}
 # H42 Update all
 parse|/op cores.update_all|call cores.update_all {}
 # H43 Read the registries again

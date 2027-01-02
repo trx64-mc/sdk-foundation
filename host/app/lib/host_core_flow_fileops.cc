@@ -1,5 +1,6 @@
 // The File Browser's file operations as the core runs them (host_core_flow_fileops.h). The text of every note is the old hostui.cc's, word for word.
 #include "host_core_flow_fileops.h"
+#include "corerepair.h"
 #include "keyboard.h"
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
@@ -194,6 +195,15 @@ bool reg_copy(const HcFoEnv &e, const FoPlan &plan, bool replace, HcPage *page =
     hc_cfgov_forget();                                    // T271: a file that came into a patches folder changes what the Config menus offer
     reg_report(e, plan.dst, "Registered");
     return true;
+}
+
+// T412: `path` was deleted by the person: a .cor takes its version before and its record along, any other file nothing
+void cor_deleted(const HcFoEnv &e, const char *path)
+{
+    FoStat st;
+    if (!hostfs_fo()->stat(path, &st) && !core_rests_remove(*hostfs_fo(), path)) {
+        hcf::flog(*e.base, "[host] delete %s: its version before could not be deleted", path);
+    }
 }
 
 struct {                                        // what the next hc_fo_job does
@@ -544,6 +554,13 @@ private:
     // D7: one line at the end. A list of one says what it said before.
     bool report(void)
     {
+        for (int i = 0; kind_ == FB_DELETE && i < b.items(); i++) {    // at the end, not per file: the version before can be on the list itself
+            if (!b.item_dir(i) && !b.failed.has(b.name_of_item(i))) {
+                char p[FO_PATH_MAX];
+                b.item_path(i, p, sizeof(p));
+                cor_deleted(e, p);
+            }
+        }
         const char *verb = kind_ == FB_DELETE ? "deleted" : kind_ == FB_MOVE ? "moved" : "copied";
         int nref = 0;
         for (int i = 0; i < BOOT_MAX; i++) {
@@ -957,6 +974,19 @@ int hc_fo_delete_list(const char *dir, const FoNames &names, bool again, char *a
         return 2;
     }
     fb_delete_question(check, hc_cfg(), again, ask, cap);
+    bool before = false;
+    for (int i = 0; i < check.items() && !before; i++) {
+        char p[FO_PATH_MAX];
+        check.item_path(i, p, sizeof(p));
+        before = !check.item_dir(i) && core_has_before(*hostfs_fo(), p);
+    }
+    static const char say[] = " A version before goes too.", last[] = " Other keys cancel.";
+    const size_t l = strlen(ask);
+    if (before && l + sizeof(say) <= (size_t)cap) {              // T412 S7: in front of the board's last words
+        const size_t tail = again && l >= sizeof(last) - 1 ? sizeof(last) - 1 : 0;
+        memmove(ask + l - tail + sizeof(say) - 1, ask + l - tail, tail + 1);
+        memcpy(ask + l - tail, say, sizeof(say) - 1);
+    }
     return 0;
 }
 
@@ -975,7 +1005,7 @@ void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int ca
     }
     int idx[BOOT_MAX];
     int nref = row.is_dir ? 0 : fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
-    char uses[96] = "", en[32] = "", nm[64];
+    char uses[128] = "", en[32] = "", nm[64];
     if (nref) {
         fb_entry_name(hc_cfg().e[idx[0]].name, en, sizeof(en));
     }
@@ -983,6 +1013,9 @@ void hc_fo_delete_arm_text(const HcFoRow &row, const char *path, char *t, int ca
         snprintf(uses, sizeof(uses), " Menu entry %s points at this file.", en);
     } else if (nref > 1) {
         snprintf(uses, sizeof(uses), " %d menu entries point at this file (%s, ...).", nref, en);
+    }
+    if (!row.is_dir && core_has_before(*hostfs_fo(), path)) {    // T412 S7
+        strcat(uses, " Its version before goes too.");
     }
     // the last words must be there: the name gives way
     fb_tail(row.name, cap - 1 - (int)strlen("DEL again deletes . Other keys cancel.") - (int)strlen(uses), nm, sizeof(nm));
@@ -1003,6 +1036,9 @@ bool hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     }
     for (int k = 0; k < nref && k < BOOT_MAX; k++) {
         e.mark(e.ctx, idx[k]);                           // the menu shows them as missing, as for any file that is gone
+    }
+    if (!row.is_dir) {
+        cor_deleted(e, path);
     }
     if (hc_txp_under(path)) {
         hc_cfgov_forget();                               // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
