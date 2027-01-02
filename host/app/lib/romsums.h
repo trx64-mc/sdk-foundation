@@ -213,6 +213,7 @@ private:
         int i = find(r.key);
         if (i < 0 && n_ < ROMSUMS_MAX) {
             i = n_++;
+            dirty_ = true;
         }
         for (int k = 0; i < 0 && k < n_; k++) {
             if (!m_->asked[k]) {
@@ -222,7 +223,7 @@ private:
         if (i < 0) {
             return;
         }
-        if (memcmp(&m_->row[i], &r, sizeof(r))) {     // a slot taken just now holds whatever was there: it differs, or it is this row already
+        if (memcmp(&m_->row[i], &r, sizeof(r))) {
             dirty_ = true;
         }
         m_->row[i] = r;

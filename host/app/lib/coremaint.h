@@ -60,6 +60,10 @@ struct CmFs {
     // T319: the answers for this .cor are at hand without a read (the core table holds them): a scan counts and shows no "Reading cores" step for it. With `key`
     // (and `value`): core_setting(key, value) of it is answered without a read too (a setting the host does not share is read from the .cor). Default: never.
     virtual bool core_known(const char *cor_path, const char *key = 0, const char *value = 0) { (void)cor_path; (void)key; (void)value; return false; }
+    // T419: the .cor's directory entry has this size and date; false: another one, or the file is not there. Default: nothing to compare with.
+    virtual bool core_same(const char *cor_path, uint32_t size, uint32_t mtime) { (void)cor_path; (void)size; (void)mtime; return true; }
+    // T419: for a part that asks for one .cor without listing its folder (the start of a core): what a table in front knows of another version of the file goes.
+    virtual void core_fresh(const char *cor_path) { (void)cor_path; }
     // T239.6 S10: called before each step of the scan with what is being done ("Reading cores", "Comparing ROM files"), the step (from 1), the steps of the phase and the file;
     // true ends the scan (ESC on the board). The default does nothing, so a view that does not show the scan is not asked.
     virtual bool progress(const char *what, int done, int total, const char *file) { (void)what; (void)done; (void)total; (void)file; return false; }

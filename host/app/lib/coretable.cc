@@ -149,7 +149,7 @@ void unpack(const uint8_t *b, uint16_t len, CmRows *out)
 
 }  // namespace
 
-CoreTable::CoreTable(CmFs &in) : in_(in), e_(0), have_last_(false), dirty_(false), reads_(0), pool_(0), pool_used_(0)
+CoreTable::CoreTable(CmFs &in) : first(0), in_(in), e_(0), have_last_(false), dirty_(false), reads_(0), pool_(0), pool_used_(0)
 {
     memset(&spare_, 0, sizeof(spare_));
     g_table = this;
@@ -307,8 +307,24 @@ CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
     return e;
 }
 
+// T419: a core starts without a listing of its folder, and its row may be that of the file before (replaced over FTP or on a PC)
+void CoreTable::core_fresh(const char *cor_path)
+{
+    char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX], f[56];
+    if (first) {
+        first(*this);
+    }
+    CtEntry *e = key_of(cor_path, m, sizeof(m), pre, sizeof(pre), f, sizeof(f)) ? find(m, pre, f) : 0;
+    if (e && !in_.core_same(cor_path, e->size, e->mtime)) {
+        drop(*e);
+    }
+}
+
 int CoreTable::list(const char *dir, CmEntry *out, int max)
 {
+    if (first) {
+        first(*this);
+    }
     int n = in_.list(dir, out, max);
     char m[SETLOC_VOL_MAX], pre[SETLOC_FOLDER_MAX];
     if (cores_dir(dir, m, sizeof(m), pre, sizeof(pre))) {
@@ -693,14 +709,26 @@ bool CoreTable::save(FoFs &fs, const char *path)
 }
 
 // T419 D5: the table of the card is read at the first use there is a card or stick to read it from (E10: without a MultiCore folder the table lives in memory only)
-CoreTable &host_table(void)
+static void table_in(CoreTable &t)
 {
-    static CoreTable t(*hostfs_cm());
     static bool in;
     if (!in && setloc_mc_medium() != SETM_FLASH && setloc_file_ready(SETF_CORE_TABLE)) {
         in = true;
         t.load(*hostfs_fo(), setloc_cpath(SETF_CORE_TABLE));
     }
+}
+
+static CoreTable &the_table(void)
+{
+    static CoreTable t(*hostfs_cm());
+    t.first = table_in;
+    return t;
+}
+
+CoreTable &host_table(void)
+{
+    CoreTable &t = the_table();
+    table_in(t);
     return t;
 }
 
@@ -714,5 +742,5 @@ void host_table_save(void)
 
 CmFs *host_cores(void)
 {
-    return &host_table();
+    return &the_table();
 }

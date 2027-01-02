@@ -4312,7 +4312,9 @@ static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, 
     const RiStartIo io = { &s, roms_say, roms_wait, roms_log, roms_now };
     cache_clock() = now_ms;                                     // T419 D8
     const int r = ri_start(*host_cores(), *hostfs_fo(), hostfs_page, hc_folder_there, cor, hs_romdir(), io, why);
-    host_table_save();                                          // T419 D5
+    if (hs_romdir()[0]) {                                       // T419 D5; without the folder nothing was read
+        host_table_save();
+    }
     if (!direct && have_ui && st.err && s.shown[0]) {
         trx_start_notice(&st, "");
     }

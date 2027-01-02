@@ -843,6 +843,7 @@ int ri_start(CmFs &list, FoFs &fs, RiPage page, bool (*there)(const char *path),
     bool complete = true, stated = false;
     if (m) {
         rows = new (m) CmRows;
+        list.core_fresh(cor);                                         // T419: nothing has listed the folder
         stated = list.core_roms(cor, rows);
         complete = (!stated && !cm_rows_of_core(list, cor, rows)) || start_complete(list, roms, *rows, 0, &need, &have, missing, sizeof(missing));
     }

@@ -56,6 +56,8 @@ public:
     bool core_setting(const char *cor_path, const char *key, const char *value, char *store, int scap, char *def, int dcap);
     bool core_read(const char *cor_path, CmCoreRead *out);
     bool core_known(const char *cor_path, const char *key = 0, const char *value = 0);
+    bool core_same(const char *cor_path, uint32_t size, uint32_t mtime) { return in_.core_same(cor_path, size, mtime); }
+    void core_fresh(const char *cor_path);
     void touched(const char *path);   // coretouch.h
     int reads(void) const { return reads_; }       // .cor files read through the real CmFs since the table was made (core_read; a pass-through counts too)
     int entries(void) const;
@@ -74,6 +76,7 @@ public:
     bool load(FoFs &fs, const char *path);     // the rows of the file that are not in the table yet; false: not there, damaged or of another format
     bool save(FoFs &fs, const char *path);     // written when it differs from what was loaded or last written; false: it could not be written
     bool dirty(void) const { return dirty_ || !have_last_; }   // false: save() has nothing to do
+    void (*first)(CoreTable &t);               // T419: asked before a listing and before core_fresh(): the host's table reads cores.tbl there, not when the board starts; null: nothing
 
 private:
     CmFs &in_;
@@ -94,7 +97,7 @@ private:
     CoreTable &operator=(const CoreTable &);
 };
 
-// The host's table, over hostfs_cm(): made at the first call, which also reads cores.tbl when there is a card or stick (no .cor is read then). host_table() is the same one for F5.
+// The host's table, over hostfs_cm(). host_cores() only names it; cores.tbl is read at its first listing or core_fresh(), or by host_table() (F5), once there is a card or stick.
 CmFs *host_cores(void);
 CoreTable &host_table(void);
 // T419 D5: cores.tbl written when the table differs from it (never to the flash)

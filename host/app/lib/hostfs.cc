@@ -700,6 +700,11 @@ public:
     // entry cannot be read (the table could not tell a later change), a read failed (the probe's COR_ERR_IO, record 6), no memory for the record. A read that
     // fails after the probe keeps the probe's name in *out for this ask (the compiled table then answers the ROMs by that name, T318) and leaves the shared
     // settings to core_setting (shared false).
+    bool core_same(const char *cor_path, uint32_t size, uint32_t mtime)
+    {
+        uint32_t s, m;
+        return hostfs_stat(cor_path, &s, &m) && s == size && m == mtime;
+    }
     bool core_read(const char *cor_path, CmCoreRead *out)
     {
         out->size = out->mtime = 0;
