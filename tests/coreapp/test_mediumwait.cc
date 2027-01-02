@@ -131,5 +131,35 @@ int main()
         medium_wait(&fs, "/USB12/cores/a.cor", &env, START_MEDIUM_WAIT_MS, &w);
         CHECK(w.waited && w.present && w.ms >= 500);
     }
+    // a card reader with several slots: the USB driver names each slot "USB<n>L<slot>" (usb_scsi.cc inquiry()); the folders are made there too
+    {
+        const char *const cors[] = { "/USB1L1/cores/a.cor", "/usb1l0/cores/a.cor", "/Usb12L10/cores/a.cor", "/USB1L1/Part2/cores/a.cor" };
+        for (int i = 0; i < 4; i++) {
+            FakeFs fs;
+            fs.put_size(cors[i], 1);
+            Clock env(&fs, 2900);
+            MediumWait w;
+            medium_wait(&fs, cors[i], &env, START_MEDIUM_WAIT_MS, &w);
+            CHECK(w.waited && w.present && w.ms >= 2900 && w.ms < 3100);
+        }
+        FakeFs fs;
+        fs.put_size("/USB1L1/cores/demo_core.cor", 100);
+        Clock env(&fs, 2900);
+        CoreCtx c;
+        ctx_for(&c, &fs, "/USB1L1/cores/demo_core.cor");
+        CHECK(start_core_folder(&c, &env));
+        uint64_t sz; bool dir;
+        CHECK(fs.stat("/USB1L1/cores/demo_core/saves", &sz, &dir) && dir);
+    }
+    // an "L" without a slot number is no name of the driver
+    {
+        FakeFs fs;
+        Clock env(&fs, 0xFFFFFFFFu);
+        MediumWait w;
+        medium_wait(&fs, "/USB1L/cores/a.cor", &env, START_MEDIUM_WAIT_MS, &w);
+        CHECK(w.present && !w.waited);
+        medium_wait(&fs, "/USB1Lx/cores/a.cor", &env, START_MEDIUM_WAIT_MS, &w);
+        CHECK(w.present && !w.waited);
+    }
     DONE("test_mediumwait");
 }
